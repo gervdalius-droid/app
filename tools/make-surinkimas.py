@@ -9,7 +9,7 @@ src = open(os.path.join(ROOT, 'shopflow-app/index.html'), encoding='utf-8').read
 head, body = src.split('<body>', 1)
 ver = re.search(r'name="shopflow-build" content="([^"]+)"', head).group(1)
 guard = re.search(r'(  <!-- =+\s*\n\s*Boot guard.*?</script>\n)', body, re.S).group(1).replace('ShopFlow neįsijungė', 'Surinkimas neįsijungė').replace('ShopFlow did not start', 'Assembly did not start')
-skip = ('realdata.js', 'kainynas', 'builder-link.js', 'notices.js', 'workshop-auth.js', 'swood.js', 'sheet-export.js', 'gpm.js', 'wb.js')
+skip = ('realdata.js', 'kainynas', 'matpick', 'builder-link.js', 'notices.js', 'workshop-auth.js', 'swood.js', 'sheet-export.js', 'gpm.js', 'wb.js')
 scripts = []
 for m in re.finditer(r'  <script src="([^"]+)"([^>]*)></script>', body):
     s, rest = m.group(1), m.group(2)

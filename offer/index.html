@@ -210,6 +210,8 @@
   @media(max-width:520px){.fgrid .f.wide{grid-column:auto}}
   .matf{display:flex;gap:6px;align-items:center}
   .matf select{flex:1;min-width:0}
+  .mpf{flex:1;min-width:0;display:block;position:relative}.mpf .mp-in{width:100%!important;min-width:0}
+  .mpf .mp-in:not(:placeholder-shown){font-weight:600}
   .matf input{width:72px;flex:none}
   .matf .mpr{font-size:11.5px;color:var(--ink2);white-space:nowrap}
   details.more{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
@@ -1369,7 +1371,10 @@ const TYPE_LABEL={'PASTATOMOS':['Pastatoma','Base'],'PAKABINAMOS':['Pakabinama',
 function typeOptions(c){const cur=c.dishwasher?'__dish':c.type;return TYPES.concat(['__dish']).map(x=>`<option ${eq(cur,x)?'selected':''} value="${x}">${LL(TYPE_LABEL[x][0],TYPE_LABEL[x][1])}</option>`).join('');}
 /* material picker: catalogue select; a €/m² box only when the price is entered by hand */
 function matField(label,cat,sel,price,onSel,onPrice){
-  return `<label class="f wide"><span class="l">${label}</span><div class="matf"><select onchange="${onSel}">${matOptions(cat,sel)}</select>${sel?`<span class="mpr mono">€${fx(num(price))}</span>`:`<input type="number" step="0.01" value="${fx(num(price),2)}" oninput="${onPrice}" title="€/m²">`}</div></label>`;}
+  return `<label class="f wide"><span class="l">${label}</span><div class="matf">${matPickHtml(cat,sel,onSel)}${sel?`<span class="mpr mono">€${fx(num(price))}</span>`:`<input type="number" step="0.01" value="${fx(num(price),2)}" oninput="${onPrice}" title="€/m²">`}</div></label>`;}
+/* the material field: type to search the shared price list (kainynas-offer.js, /hub/shared/matpick.js); the choice is a hidden input whose change runs the handler */
+function matLabel(sel){if(!sel)return '';if(sel==='__cheap__')return t('cheapest');const m=S.materials.find(x=>x.id===sel);return m?m.name:'';}
+function matPickHtml(cat,sel,onSel){return `<span class="mpf"><input type="text" class="mp-in" data-mp-cat="${cat||''}" value="${escapeHtml(matLabel(sel))}" placeholder="${LANG==='lt'?'Kaina ranka · rašykite ieškoti…':'Price by hand · type to search…'}" autocomplete="off" spellcheck="false"><input type="hidden" class="mp-val" value="${escapeHtml(sel||'')}" onchange="${onSel}"></span>`;}
 function numField(label,val,oninput,extra){return `<label class="f"><span class="l">${label}</span><input type="number" value="${val}" oninput="${oninput}" ${extra||''}></label>`;}
 function selField(label,opts,cur,onchange){return `<label class="f"><span class="l">${label}</span><select onchange="${onchange}">${opts.map(o=>{const v=Array.isArray(o)?o[0]:o,l=Array.isArray(o)?o[1]:o;return `<option ${eq(cur,v)?'selected':''} value="${v}">${l}</option>`;}).join('')}</select></label>`;}
 function meterText(c,cu){return `${Math.round(cu.sumExplicit)} / ${Math.round(num(c.H))} mm${cu.nFill>0?` · ${t('fFill').toLowerCase()} ${Math.round(cu.fillH)}`:''}${cu.over?' · '+t('overH'):''}`;}
@@ -1577,7 +1582,7 @@ function renderBoards(){const tb=document.getElementById('boardBody');tb.innerHT
       <td class="num"><input type="number" value="${b.L}" oninput="upBoardSoft(${i},'L',this.value)"></td>
       <td class="num"><input type="number" value="${b.W}" oninput="upBoardSoft(${i},'W',this.value)"></td>
       <td class="num"><input type="number" value="${b.qty}" oninput="upBoardSoft(${i},'qty',this.value)" style="width:54px"></td>
-      <td><select onchange="upBoard(${i},'mat',this.value)">${matOptions('',b.mat)}</select></td>
+      <td style="min-width:220px">${matPickHtml('',b.mat,`upBoard(${i},'mat',this.value)`)}</td>
       <td class="num"><input type="number" step="0.01" value="${fx(num(b.m2price),2)}" ${b.mat?'disabled style="background:#eef0f3"':''} oninput="upBoardSoft(${i},'m2price',this.value)" style="width:70px"></td>
       <td class="num"><input type="number" value="${b.lamL}" oninput="upBoardSoft(${i},'lamL',this.value)" style="width:48px"></td>
       <td class="num"><input type="number" value="${b.lamW}" oninput="upBoardSoft(${i},'lamW',this.value)" style="width:48px"></td>
@@ -2169,6 +2174,7 @@ window.addEventListener('beforeunload',()=>saveNow());
 <script src="import-module.js"></script>
 <script src="render-module.js"></script>
 <script src="builder-sync.js"></script>
+<script src="/hub/shared/matpick.js"></script>
 <script src="/hub/shared/kainynas.js"></script>
 <script src="kainynas-offer.js"></script>
 <script>window.WORKSHOP_CLOUD={slot:"office"}</script>

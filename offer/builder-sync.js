@@ -36,7 +36,10 @@
   const r3 = v => Math.round((+v || 0) * 1000) / 1000;
 
   /* ------------------------------------------------------------------ prices */
-  const findMat = name => { const k = nkey(name); return k ? (S.materials || []).find(m => nkey(m.name) === k) : null; };
+  const findMat = name => {   // the project's material, else the shared price list's (kainynas-offer.js copies it in with its price)
+    const k = nkey(name); if (!k) return null;
+    return (S.materials || []).find(m => nkey(m.name) === k) || (root.offerMatFromList ? root.offerMatFromList(name) : null);
+  };
   const catOf = kind => kind === 'facade' ? 'FASADAS' : (kind === 'carc' || kind === 'drawer') ? 'KARKASAS' : 'KITA';
   function boardPrice(c, name, kind) {
     const m = findMat(name);

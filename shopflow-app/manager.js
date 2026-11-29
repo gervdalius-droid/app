@@ -3191,6 +3191,7 @@ var Warehouse = {
 
         <div class="field"><label>Stock item</label>
           ${Picker.html("dm-link", {
+      catalog: true,
       value: r.material ? r.material.id : "",
       placeholder: `Search ${mats.length} stock items…`,
       empty: "— not in the warehouse —",
@@ -3538,8 +3539,9 @@ var Warehouse = {
             </div>`;
     }).join("") : `<span class="t-caption">Nothing on this order yet.</span>`}
         </div>
-        ${draft && canEdit && free.length ? `<div class="po-add-row">
+        ${draft && canEdit && (free.length || typeof KainynasSF !== "undefined" && KainynasSF.catalogCount()) ? `<div class="po-add-row">
           ${Picker.html("po-newmat", {
+      catalog: true,
       value: "",
       placeholder: `Search ${free.length} materials…`,
       options: free.map(m => ({
@@ -5277,10 +5279,16 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
             </div>`;
     }).join("") || `<div class="t-caption" style="margin-bottom:8px">No materials linked yet</div>`}
           ${canMats ? `<div class="mat-add-row">
-            <select class="select" id="od-mat-sel">
-              <option value="">Add material…</option>
-              ${Store.state.materials.map(m => `<option value="${m.id}">${esc(m.name)} (${m.qty} ${esc(m.unit)})</option>`).join("")}
-            </select>
+            ${Picker.html("od-mat-sel", {
+      catalog: true,
+      value: "",
+      placeholder: `Add material — search ${Store.state.materials.length} stock items${typeof KainynasSF !== "undefined" && KainynasSF.catalogCount() ? " and the price list" : ""}…`,
+      options: Store.state.materials.map(m => ({
+        value: m.id,
+        label: m.name,
+        sub: `${m.sku ? m.sku + " · " : ""}${m.qty} ${m.unit} in stock`
+      }))
+    })}
             <input class="input" id="od-mat-qty" type="number" min="0" step="any" placeholder="Qty">
             <button class="btn subtle" id="od-mat-add">Add</button>
           </div>` : ""}
@@ -5422,6 +5430,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
        modal's X and its Done button at Drawer.close() — so they shut the
        drawer behind the sheet and the sheet itself sat there, dead. */
     if (el.closest && el.closest("#drawer-root")) $$("[data-close]", el).forEach(b => b.onclick = () => Drawer.close());
+    Picker.bind(el);   // the material field (od-mat-sel) searches the warehouse and the price list
     var inCockpit = App.usesCockpit(); // handlers below are all null-guarded:
     // a control the role can't use simply isn't rendered
 

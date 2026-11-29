@@ -29,7 +29,7 @@
 (function (root) {
   'use strict';
   if (root.Kainynas) return;
-  var ROW = 'dedes-kainynas';
+  var ROW = 'dedes-kainynas', ROW_N = 'dedes-medziagos';
   var TEMPLATE = '/hub/shared/kainynas/Kainynas_sablonas.xlsx';
 
   /* ------------------------------------------------------------ helpers */
@@ -258,16 +258,31 @@
     var byCode = it.code ? list.filter(function (x) { return x.code && key(x.code) === key(it.code); })[0] : null;
     return byCode || list.filter(function (x) { return key(x.name) === key(it.name); })[0] || null;
   }
-  function merge(base, add) {
-    var out = { v: 1, materials: (base && base.materials || []).slice(), hardware: (base && base.hardware || []).slice() };
+  /* add over base: matched by code (both have one) or else by name; indexed, so 7 000 rows take milliseconds.
+     replace: a supplier in the new list loses its old rows that the new list no longer has (discontinued, renamed) */
+  function merge(base, add, opts) {
+    var out = { v: 1, materials: [], hardware: [] }, removed = 0;
     ['materials', 'hardware'].forEach(function (k) {
-      (add[k] || []).forEach(function (it) {
-        var i = -1; out[k].some(function (x, j) { if (same(x, it) || (it.code && !x.code && key(x.name) === key(it.name))) { i = j; return true; } return false; });
-        if (i >= 0) out[k][i] = it; else out[k].push(it);
+      var list = (base && base[k] || []).slice(), inc = add && add[k] || [], bc = new Map(), bn = new Map(), touched = new Set();
+      var idx = function (x, i) { if (x.code) { var c = key(x.code); if (!bc.has(c)) bc.set(c, i); } var n = key(x.name); if (!bn.has(n)) bn.set(n, i); };
+      list.forEach(idx);
+      inc.forEach(function (it) {
+        var i = it.code ? bc.get(key(it.code)) : undefined;
+        if (i == null) { var j = bn.get(key(it.name)); if (j != null && (!it.code || !list[j].code)) i = j; }
+        if (i != null && !touched.has(i)) { list[i] = it; touched.add(i); }
+        else { list.push(it); touched.add(list.length - 1); idx(it, list.length - 1); }
       });
+      if (opts && opts.replace) {
+        var sup = new Set(); inc.forEach(function (it) { if (it.supplier) sup.add(key(it.supplier)); });
+        if (sup.size) list = list.filter(function (x, i) { if (touched.has(i) || !x.supplier || !sup.has(key(x.supplier))) return true; removed++; return false; });
+      }
+      out[k] = list;
     });
+    out.removed = removed;
     return out;
   }
+  var NOPRICE = { price: 1, disc: 1, net: 1, netM2: 1, src: 1 };
+  function noPrices(list) { return (list || []).map(function (it) { var o = {}; Object.keys(it).forEach(function (k) { if (!NOPRICE[k] && k[0] !== '_' && it[k] != null && it[k] !== '') o[k] = it[k]; }); return o; }); }
 
   /* ------------------------------------------------------------ the shared price list in the cloud */
   var WA = function () { return root.WorkshopAuth && typeof root.WorkshopAuth.rest === 'function' ? root.WorkshopAuth : null; };
@@ -280,13 +295,18 @@
         var d = r.data; d.updatedAt = r.updated_at; d.updatedBy = r.updated_by; return d;
       });
     },
-    put: function (cat, who) {
+    put: function (cat, who, opts) {
       var w = WA(); if (!w) return Promise.reject(new Error('no-cloud'));
       var whoP = who ? Promise.resolve(who) : (typeof w.me === 'function' ? Promise.resolve(w.me()).then(function (m) { return (m && (m.display_name || m.name)) || ''; }, function () { return ''; }) : Promise.resolve(''));
       return whoP.then(function (nm) { who = nm; return cloud.get(); }).catch(function () { return null; }).then(function (cur) {
-        var m = merge(cur, cat); m.at = Date.now(); m.by = who || ''; m.file = cat.file || '';
-        return w.rest('workspaces', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify({ id: ROW, data: m, updated_at: new Date().toISOString(), updated_by: who || null }) }).then(function () { return m; });
+        var m = merge(cur, cat, opts); m.at = Date.now(); m.by = who || ''; m.file = cat.file || '';
+        var removed = m.removed; delete m.removed;
+        var post = function (id, data) { return w.rest('workspaces', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ id: id, data: data, updated_at: new Date().toISOString(), updated_by: who || null }) }); };
+        return post(ROW, m).then(function () {
+          // the same list without prices, for the workshop accounts' material fields (db/workshop/0021_medziagos.sql)
+          return post(ROW_N, { v: 1, at: m.at, by: m.by, materials: noPrices(m.materials), hardware: noPrices(m.hardware) }).catch(function (e) { console.warn('[kainynas] materials list', e); });
+        }).then(function () { m.removed = removed; return m; });
       });
     }
   };
@@ -349,7 +369,7 @@
         : ['', T('Kodas', 'Code'), T('Pavadinimas', 'Name'), T('Grupė', 'Group'), T('Kaina', 'Price'), T('Nuol.', 'Disc.'), T('Grynoji', 'Net'), T('Tiekėjas', 'Supplier')];
       var warnBy = {}; (st.parsed.warnings || []).forEach(function (w) { warnBy[w.src] = w.msgs; });
       return '<table><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + list.slice(0, 400).map(function (it) {
-        var ex = exists(it), stc = ex === null ? '' : ex ? '<span class="kn-st upd">' + T('Atnaujinama', 'Update') + '</span>' : '<span class="kn-st new">' + T('Nauja', 'New') + '</span>';
+        var ex = exists(it), stc = ex === null ? '' : ex ? '<span class="kn-st upd">' + T('Atnaujinama', 'Update') + '</span>' : '<span class="kn-st new" title="' + esc(T('Bus randama rašant medžiagos lauke', 'Found by typing in a material field')) + '">' + T('Paieškai', 'To search') + '</span>';
         var w = warnBy[it.src] ? '<span class="kn-st warn" title="' + esc(warnBy[it.src].join('; ')) + '">!</span>' : '';
         var cells = kind === 'mat'
           ? [esc(it.code), esc(it.name), esc(TYPE_LT[it.type] || it.type) + (it.use ? ' · ' + esc(USE_LT[it.use] || it.use) : ''), it.t != null ? it.t : '', it.L && it.W ? it.L + '×' + it.W : '', money(it.price) + ' / ' + esc(it.unitLabel), it.disc ? it.disc + ' %' : '', it.netM2 != null && it.unit === 'sheet' ? money(it.netM2) + ' / m²' : money(it.net), esc(it.supplier)]
@@ -383,7 +403,7 @@
       if (p) {
         var t = take(p), cm = count(t.materials), ch = count(t.hardware);
         h += '<div class="kn-sum">';
-        if (uses.mat) h += '<span class="kn-chip">' + T('Medžiagos: ', 'Materials: ') + '<b>' + t.materials.length + '</b>' + (cm.n + cm.u ? ' (' + cm.n + T(' naujų, ', ' new, ') + cm.u + T(' atnaujinamų)', ' to update)') : '') + '</span>';
+        if (uses.mat) h += '<span class="kn-chip">' + T('Medžiagos: ', 'Materials: ') + '<b>' + t.materials.length + '</b>' + (cm.u ? ' · ' + cm.u + T(' jau šioje programoje — kainos atsinaujins', ' already in this app — prices update') : '') + '</span>';
         if (uses.hw) h += '<span class="kn-chip">' + T('Furnitūra: ', 'Hardware: ') + '<b>' + t.hardware.length + '</b>' + (ch.n + ch.u ? ' (' + ch.n + T(' naujų, ', ' new, ') + ch.u + T(' atnaujinamų)', ' to update)') : '') + '</span>';
         if (!uses.mat && p.materials.length) h += '<span class="kn-chip">' + T('Medžiagų šiai programai nereikia: ', 'Materials not used here: ') + p.materials.length + '</span>';
         if (!uses.hw && p.hardware.length) h += '<span class="kn-chip">' + T('Furnitūros šiai programai nereikia: ', 'Hardware not used here: ') + p.hardware.length + '</span>';
@@ -401,8 +421,11 @@
       h += '</div><div class="kn-ft">';
       var n = p ? take(p).materials.length + take(p).hardware.length : 0;
       if (opts.alt && !st.done) h += '<button class="kn-btn" data-k="alt" style="border-style:dashed">' + esc(opts.alt.label) + '</button>';
-      if (canCloud && p && !p.fromShared) h += '<label><input type="checkbox" data-k="tocloud" ' + (st.toCloud !== false ? 'checked' : '') + '> ' + T('Išsaugoti ir bendrame kainyne (kitoms programoms)', 'Also save to the shared price list (for the other apps)') + '</label>';
-      else h += '<span style="flex:1"></span>';
+      if (p && !p.fromShared && !st.done) {
+        h += '<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:240px">';
+        if (canCloud) h += '<label><input type="checkbox" data-k="tocloud" ' + (st.toCloud !== false ? 'checked' : '') + '> ' + T('Išsaugoti ir bendrame kainyne (kitoms programoms)', 'Also save to the shared price list (for the other apps)') + '</label>';
+        h += '<label title="' + esc(T('Pvz. įkėlus naują Termopalo kainoraštį, senos Termopalo prekės, kurių jame nebėra, išmetamos iš sąrašo. Kitų tiekėjų prekės lieka.', 'E.g. a new Termopalas list removes the old Termopalas rows it no longer has. Other suppliers stay.')) + '"><input type="checkbox" data-k="replace" ' + (st.replace !== false ? 'checked' : '') + '> ' + T('Šių tiekėjų prekes, kurių faile nebėra, pašalinti', 'Remove these suppliers\' rows that the file no longer has') + '</label></div>';
+      } else h += '<span style="flex:1"></span>';
       h += '<button class="kn-btn" data-k="x">' + (st.done ? T('Uždaryti', 'Close') : T('Atšaukti', 'Cancel')) + '</button>';
       if (!st.done) h += '<button class="kn-btn pri" data-k="go" ' + (!n || st.busy ? 'disabled' : '') + '>' + (st.busy ? T('Importuojama…', 'Importing…') : T('Importuoti', 'Import') + (n ? ' (' + n + ')' : '')) + '</button>';
       h += '</div>';
@@ -420,6 +443,7 @@
       }
       Array.prototype.forEach.call(box.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { st.tab = b.getAttribute('data-tab'); render(); }; });
       var tc = box.querySelector('[data-k="tocloud"]'); if (tc) tc.onchange = function () { st.toCloud = tc.checked; };
+      var rp = box.querySelector('[data-k="replace"]'); if (rp) rp.onchange = function () { st.replace = rp.checked; };
       var sb = box.querySelector('[data-k="shared"]'); if (sb) sb.onclick = function () {
         var s = st.shared; st.file = T('Bendras kainynas', 'Shared price list'); st.error = null; st.done = null;
         st.parsed = { materials: (s.materials || []).slice(), hardware: (s.hardware || []).slice(), errors: [], warnings: [], sheets: [{}], fromShared: true }; render();
@@ -447,16 +471,30 @@
         var lines = [];
         lines.push('✓ ' + T('Šioje programoje: ', 'In this app: ') + (res.added || 0) + T(' pridėta, ', ' added, ') + (res.updated || 0) + T(' atnaujinta', ' updated') + (res.skipped ? ', ' + res.skipped + T(' praleista', ' skipped') : '') + '.');
         if (res.note) lines.push(esc(res.note));
-        var toCloud = canCloud && !p.fromShared && st.toCloud !== false;
+        var toCloud = canCloud && !p.fromShared && st.toCloud !== false, repl = { replace: st.replace !== false };
         var fin = function (extra, cls) { if (extra) lines.push(extra); st.busy = false; st.done = { html: lines.join('<br>'), cls: cls || '', res: res }; render(); };
-        if (!toCloud) return fin();
-        return cloud.put(full, who).then(function (m) {
+        var MP = root.MatPick;
+        var local = function (m) {   // this browser's catalogue for the search fields (hub/shared/matpick.js)
+          if (!MP) return Promise.resolve();
+          if (!m) { var it = MP.items(); m = merge(p.fromShared ? null : MP.strip({ materials: it.filter(function (x) { return x.kind === 'mat'; }), hardware: it.filter(function (x) { return x.kind === 'hw'; }) }), full, repl); m.at = Date.now(); }
+          return MP.store(m).then(function () {
+            lines.push('✓ ' + T('Pasirinkimo sąrašuose šioje naršyklėje: ', 'In the search fields in this browser: ') + m.materials.length + T(' medžiagų, ', ' materials, ') + m.hardware.length + T(' furnitūros', ' hardware') + (m.removed ? T(' (pašalinta nebeesančių: ', ' (removed, no longer listed: ') + m.removed + ')' : '') + '.');
+          });
+        };
+        if (p.fromShared) return local({ at: st.shared && st.shared.at || Date.now(), materials: p.materials, hardware: p.hardware }).then(function () { fin(); });
+        if (!toCloud) return local().then(function () { fin(); });
+        return MP && MP.ready ? MP.ready().then(go2, go2) : go2();
+        function go2() { return cloud.put(full, who, repl).then(function (m) {
           st.shared = m;
-          fin('✓ ' + T('Bendrame kainyne dabar ', 'The shared list now has ') + m.materials.length + T(' medžiagų ir ', ' materials and ') + m.hardware.length + T(' furnitūros — kitos programos jį pritaikys mygtuku „Naudoti bendrą kainyną“.', ' hardware — the other apps take it with "Use the shared list".'));
+          return local(m).then(function () {
+            fin('✓ ' + T('Bendrame kainyne dabar ', 'The shared list now has ') + m.materials.length + T(' medžiagų ir ', ' materials and ') + m.hardware.length + T(' furnitūros — kitos programos jį gauna automatiškai.', ' hardware — the other apps get it automatically.'));
+          });
         }, function (e) {
           var s = e && e.status, m = String(e && e.message || e);
-          fin('⚠ ' + (s === 401 || s === 403 || /row-level|permission|42501/i.test(m) ? T('Bendro kainyno neišsaugojo — jį keisti gali tik vadovai.', 'Not saved to the shared list — only managers may change it.') : T('Bendro kainyno išsaugoti nepavyko: ', 'Could not save the shared list: ') + esc(m.slice(0, 140))), 'warn');
-        });
+          return local().then(function () {
+            fin('⚠ ' + (s === 401 || s === 403 || /row-level|permission|42501/i.test(m) ? T('Bendro kainyno neišsaugojo — jį keisti gali tik vadovai.', 'Not saved to the shared list — only managers may change it.') : T('Bendro kainyno išsaugoti nepavyko: ', 'Could not save the shared list: ') + esc(m.slice(0, 140))), 'warn');
+          });
+        }); }
       }).catch(function (e) { st.busy = false; st.error = T('Importuoti nepavyko: ', 'Import failed: ') + String(e && e.message || e); render(); });
     }
     render();
@@ -477,7 +515,7 @@
   root.Kainynas = {
     TEMPLATE: TEMPLATE, ROW: ROW,
     open: open, readFile: readFile, parseSheets: parseSheets, readXlsx: readXlsx, readCsv: readCsv,
-    find: find, key: key, merge: merge, cloud: cloud,
+    find: find, key: key, merge: merge, cloud: cloud, noPrices: noPrices, ROW_N: ROW_N,
     labels: { type: TYPE_LT, use: USE_LT, group: GROUP_LT, unit: UNIT_LABEL }
   };
 })(typeof window !== 'undefined' ? window : this);

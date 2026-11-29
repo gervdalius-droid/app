@@ -1025,13 +1025,15 @@ var Picker = {
     placeholder = "Search…",
     empty = "",
     actions = [],
-    attrs = ""
+    attrs = "",
+    catalog = false
   } = {}) {
     var key = id || "pk" + ++this._seq;
     this._cfg[key] = {
       options,
       empty,
-      actions
+      actions,
+      catalog
     };
     var cur = options.find(o => String(o.value) === String(value));
     var act = actions.find(a => String(a.value) === String(value));
@@ -1062,7 +1064,15 @@ var Picker = {
       };
       var render = () => {
         var q = this.norm(typed ? input.value.trim() : "");
-        var hits = q ? cfg.options.filter(o => this.norm(o.label + " " + (o.sub || "")).includes(q)) : cfg.options;
+        /* every word typed must be there, in any order: "egger 1180 18" */
+        var words = q.split(/[\s,;]+/).filter(Boolean);
+        var hits = q ? cfg.options.filter(o => {
+          var h = o._pk || (o._pk = this.norm(o.label + " " + (o.sub || "")));
+          return words.every(w => h.includes(w));
+        }) : cfg.options;
+        /* a material field also searches the shared price list (KainynasSF.catalogRows): picking a row
+           there makes it a warehouse item, 0 in stock */
+        var kn = cfg.catalog && q && typeof KainynasSF !== "undefined" ? KainynasSF.catalogRows(input.value.trim(), cfg.options) : null;
         rows = [
         /* "— none —" is noise once you have typed a query; the create action
            is the opposite — it is exactly what you want after a bad search */
@@ -1070,13 +1080,14 @@ var Picker = {
           value: "",
           label: cfg.empty,
           muted: true
-        }] : []), ...cfg.actions, ...hits.slice(0, this.MAX)];
-        var more = hits.length - Math.min(hits.length, this.MAX);
-        menu.innerHTML = rows.map((o, i) => `<button type="button" class="picker-row ${i === active ? "on" : ""} ${o.muted ? "muted" : ""}" data-i="${i}">
+        }] : []), ...cfg.actions, ...hits.slice(0, this.MAX), ...(kn ? kn.rows.slice(0, this.MAX) : [])];
+        var more = hits.length - Math.min(hits.length, this.MAX) + (kn ? kn.total - Math.min(kn.total, this.MAX) : 0);
+        var firstKn = rows.findIndex(o => o.kn);
+        menu.innerHTML = rows.map((o, i) => (i === firstKn ? `<div class="picker-sep">${typeof I18N !== "undefined" && I18N.lang === "lt" ? "Kainyne — dar ne sandėlyje" : "In the price list — not in the warehouse yet"}</div>` : "") + `<button type="button" class="picker-row ${i === active ? "on" : ""} ${o.muted ? "muted" : ""} ${o.kn ? "kn" : ""}" data-i="${i}">
             <span>${esc(o.label)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}
-          </button>`).join("") + (more > 0 ? `<div class="picker-more">…and ${more} more — keep typing</div>` : "")
+          </button>`).join("") + (cfg.catalog && !q && typeof KainynasSF !== "undefined" && KainynasSF.catalogCount() ? `<div class="picker-more">${typeof I18N !== "undefined" && I18N.lang === "lt" ? "Rašykite — ieškoma ir kainyne (" + KainynasSF.catalogCount() + ")" : "Type — the price list is searched too (" + KainynasSF.catalogCount() + ")"}</div>` : "") + (more > 0 ? `<div class="picker-more">…and ${more} more — keep typing</div>` : "")
         /* judged on the HITS, not on rows — the create action is always there,
-           and "nothing matches" is still the useful thing to say */ + (q && !hits.length ? `<div class="picker-more">Nothing matches “${esc(input.value.trim())}”</div>` : "");
+           and "nothing matches" is still the useful thing to say */ + (q && !hits.length && !(kn && kn.total) ? `<div class="picker-more">Nothing matches “${esc(input.value.trim())}”</div>` : "");
         $$(".picker-row", menu).forEach(b => b.onmousedown = e => {
           e.preventDefault();
           choose(+b.dataset.i);
@@ -1107,6 +1118,12 @@ var Picker = {
       var choose = i => {
         var o = rows[i];
         if (!o) return;
+        if (o.kn) {   // a price-list row: it becomes a warehouse item now
+          var mat = KainynasSF.materialize(o.kn);
+          if (!mat) return;
+          o = { value: mat.id, label: mat.name, sub: mat.sku || "" };
+          cfg.options.push(o);
+        }
         hidden.value = o.value;
         input.value = o.value ? o.label : cfg.empty;
         close();

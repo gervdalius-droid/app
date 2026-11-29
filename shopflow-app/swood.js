@@ -1290,6 +1290,7 @@ var SwoodImport = {
         <input class="input sw-qty" type="number" min="0" step="any" data-cqty="${c.i}" value="${c.qty}">
         <span class="sw-unit">${esc(c.unit)}${this.scope > 1 ? `<span class="sw-arith">${c.edited ? "typed" : `${c.base} × ${this.scope}`}</span>` : ""}</span>
         <span class="sw-link ${c.mat ? "on" : ""}">${Picker.html("swl-" + c.i, {
+      catalog: true,
       value: c.mat ? c.mat.id : "",
       placeholder: `Search ${mats.length} stock items…`,
       empty: "— not in the warehouse —",
