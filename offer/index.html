@@ -306,7 +306,7 @@
     <div class="card">
       <div class="head"><span class="eyebrow" data-i="matEy">Medžiagos</span><h2 data-i="matTitle">Medžiagų kainoraščiai</h2>
         <div class="hspace"></div>
-        <button class="btn sm" onclick="openImport()" data-i="importPrice">⤓ Importuoti kainoraštį</button>
+        <button class="btn sm" onclick="openKainynas()" data-i="importPrice">⤓ Importuoti kainyną</button>
         <button class="btn sm primary" onclick="addMaterial()" data-i="addMat">＋ Medžiaga</button></div>
       <div class="body">
         <div class="tblwrap" style="margin-top:12px"><table><thead><tr>
@@ -316,7 +316,7 @@
       </div>
     </div>
     <div class="card" style="margin-top:14px">
-      <div class="head"><span class="eyebrow" data-i="furCatEy">Furnitūra</span><h2 data-i="furCatTitle">Furnitūros kainos (€ / vnt.)</h2></div>
+      <div class="head"><span class="eyebrow" data-i="furCatEy">Furnitūra</span><h2 data-i="furCatTitle">Furnitūros kainos (€ / vnt.)</h2><div class="hspace"></div><button class="btn sm" onclick="openKainynas()" data-i="importPrice">⤓ Importuoti kainyną</button></div>
       <div class="body">
         <div class="grid3" id="hwRatesBox" style="margin-top:12px"></div>
       </div>
@@ -577,7 +577,7 @@ const I18N={
   ratesNote:"<b>Kam tai:</b> centrinės kainos, naudojamos visose spintelėse. Furnitūros sąraše galite <b>keisti kainas</b> ir <b>pridėti savo furnitūrą</b> — ji atsiras sekcijų sąrašuose.",
   cabNote:'<b>Naujovė:</b> spintelė sudaroma iš <b>sekcijų</b>, sudėtų viena ant kitos (apačia → viršus). Kiekviena sekcija — stalčiai, durys arba atvira dalis su lentynomis. Nustatykite aukščius (arba „likęs aukštis"), pridėkite vertikalias pertvaras ar lentynas — eskizas ir kaina atsinaujina iškart.',
   kCount:"Spintelių",kFacadeM2:"Fasadų m²",kCarcM2:"Karkaso m²",kCabCost:"Spintelių kaina €",
-  matEy:"Medžiagos",matTitle:"Medžiagų kainoraščiai",importPrice:"⤓ Importuoti kainoraštį",addMat:"＋ Medžiaga",
+  matEy:"Medžiagos",matTitle:"Medžiagų kainoraščiai",importPrice:"⤓ Importuoti kainyną",addMat:"＋ Medžiaga",
   matNote:'<b>Kaip veikia:</b> įkelkite tiekėjų kainoraščius (CSV / Excel / įklijuokite), nurodykite nuolaidą % — programa paskaičiuoja <b>grynąją €/m²</b>, kurią spintelės parenka automatiškai.',
   cName:"Pavadinimas",cCode:"Kodas",cSupplier:"Tiekėjas",cCat:"Paskirtis",cUnit:"Vnt.",cPrice:"Kaina",cSheet:"Lakšto mm",cDisc:"Nuol.%",cNet:"Gryna €/m²",
   ratesEy:"Operaciniai kaštai",ratesTitle:"Operacijų ir kaštų įkainiai",opRates:"Operacijos (€ / metrui)",hwRates:"Furnitūra (€ / vnt.)",rateNote:"Pjovimas — perimetrui; laminavimas — briaunoms.",
@@ -618,7 +618,7 @@ const I18N={
   ratesNote:"<b>What this is:</b> central prices used across all cabinets. In the hardware list you can <b>edit prices</b> and <b>add your own fittings</b> — they'll appear in the section dropdowns.",
   cabNote:'<b>New:</b> a cabinet is built from <b>sections</b> stacked bottom → top. Each section is drawers, doors, or an open part with shelves. Set heights (or “fill remaining”), add vertical partitions or shelves — the elevation and price update instantly.',
   kCount:"Cabinets",kFacadeM2:"Facade m²",kCarcM2:"Carcass m²",kCabCost:"Cabinets cost €",
-  matEy:"Materials",matTitle:"Material pricelists",importPrice:"⤓ Import pricelist",addMat:"＋ Material",
+  matEy:"Materials",matTitle:"Material pricelists",importPrice:"⤓ Import price list",addMat:"＋ Material",
   matNote:'<b>How it works:</b> import supplier pricelists (CSV / Excel / paste), set discount % — the app computes the <b>net €/m²</b> used when costing cabinets.',
   cName:"Name",cCode:"Code",cSupplier:"Supplier",cCat:"Use",cUnit:"Unit",cPrice:"Price",cSheet:"Sheet mm",cDisc:"Disc.%",cNet:"Net €/m²",
   ratesEy:"Operational costs",ratesTitle:"Operation & cost rates",opRates:"Operations (€ / metre)",hwRates:"Hardware (€ / unit)",rateNote:"Cutting — perimeter; edgebanding — edges.",
@@ -2169,6 +2169,8 @@ window.addEventListener('beforeunload',()=>saveNow());
 <script src="import-module.js"></script>
 <script src="render-module.js"></script>
 <script src="builder-sync.js"></script>
+<script src="/hub/shared/kainynas.js"></script>
+<script src="kainynas-offer.js"></script>
 <script>window.WORKSHOP_CLOUD={slot:"office"}</script>
 <script src="workshop-auth.js"></script>
 <script src="/hub/shared/notices.js" defer></script>

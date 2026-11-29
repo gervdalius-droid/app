@@ -1724,7 +1724,7 @@ var Palette = {
     try {
       for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {
         var _m = _step4.value;
-        var low = _m.qty <= _m.minQty;
+        var low = D.isLow(_m);
         html += `<button class="palette-item" data-material="${_m.id}">
         <span class="ico">${matIcon(_m, 17)}</span>
         <span class="grow"><b>${esc(_m.name)}</b><span>${esc(_m.sku)} · ${_m.qty} ${esc(_m.unit)} in stock</span></span>

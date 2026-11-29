@@ -639,6 +639,7 @@ body.print-mode{background:#fff}
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
       <div class="sec" data-i18n="materialBoards" style="margin:0">Material Boards</div>
       <div style="display:flex;gap:4px">
+        <button class="sec-add-board" onclick="openKainynas()" title="Kainynas: plokščių lakšto dydis, storis, kryptis ir €/m² iš Excel šablono (vienas visoms programoms)">€ Kainynas</button>
         <button class="sec-add-board" onclick="openWarehouseModal()" title="Naršyti sandėlio likučius ir pridėti į plokštes">📦 Sandėlis</button>
         <button class="sec-add-board" onclick="document.getElementById('scrapBoardIn').click()" title="Import a scrap/offcut DXF and use it as a board for nesting">♻ Scrap</button>
         <button class="sec-add-board" onclick="addBoard()"><span style="font-size:14px">＋</span> <span data-i18n="addBoardBtn">Add board</span></button>
@@ -20751,6 +20752,8 @@ root.SvgNest = {
 <script src="/hub/shared/project-lock.js"></script>
 <script src="locks.js"></script>
 <script src="/hub/shared/back.js"></script>
+<script src="/hub/shared/kainynas.js"></script>
+<script src="kainynas-nesting.js"></script>
 <script>HubBackQ.push(function(B){B.tabs('.ux-step','data-step');B.tabs('.ux-view','data-view');B.layer('.dxf-overlay,.hist-overlay,.mat-ov,.ov2,.pw-overlay,.ga-panel');B.ignore('.startup-overlay');});</script>
 </body>
 </html>

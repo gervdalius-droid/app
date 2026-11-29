@@ -2698,6 +2698,9 @@ var D = {
   stationsOf: kind => Store.state.stations.filter(s => (s.kind || "prod") === kind),
   order: id => Store.state.orders.find(o => o.id === id) || null,
   material: id => Store.state.materials.find(m => m.id === id) || null,
+  /* low stock: at or under its minimum — a minimum of 0 asks for no alert (only stock gone negative), so
+     items kept at 0 (the price list brings hundreds) do not all shout "low" */
+  isLow: m => !!m && ((+m.minQty || 0) > 0 ? (+m.qty || 0) <= +m.minQty : (+m.qty || 0) < 0),
   article: id => Store.state.articles.find(a => a.id === id) || null,
   portfolio: id => Store.state.portfolios.find(p => p.id === id) || null,
   board: id => (Store.state.boards || []).find(b => b.id === id) || null,
@@ -3791,7 +3794,7 @@ var D = {
   },
   /* ---------- Warehouse ---------- */
   lowStock() {
-    return Store.state.materials.filter(m => m.qty <= m.minQty);
+    return Store.state.materials.filter(m => D.isLow(m));
   },
   lastMove(materialId) {
     return Store.state.stockMoves.filter(sm => sm.materialId === materialId).sort((a, b) => b.ts - a.ts)[0] || null;

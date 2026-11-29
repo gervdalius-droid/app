@@ -300,6 +300,8 @@ var LT = {
   "All items": "Visos prekės",
   "Search materials…": "Ieškoti medžiagų…",
   "Add material": "Pridėti medžiagą",
+  "Import price list": "Importuoti kainyną",
+  "One Excel template for every app: materials and own hardware": "Vienas Excel šablonas visoms programoms: medžiagos ir furnitūra",
   "Material": "Medžiaga",
   "In stock": "Sandėlyje",
   "Min": "Min",

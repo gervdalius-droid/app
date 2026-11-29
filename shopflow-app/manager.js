@@ -3453,9 +3453,9 @@ var Warehouse = {
     var s = Store.state;
     var q = this.search.trim().toLowerCase();
     var list = [...s.materials];
-    if (this.filter === "low") list = list.filter(m => m.qty <= m.minQty);
+    if (this.filter === "low") list = list.filter(m => D.isLow(m));
     if (q) list = list.filter(m => m.name.toLowerCase().includes(q) || m.sku.toLowerCase().includes(q) || (m.location || "").toLowerCase().includes(q));
-    list.sort((a, b) => (a.qty <= a.minQty ? 0 : 1) - (b.qty <= b.minQty ? 0 : 1) || a.name.localeCompare(b.name));
+    list.sort((a, b) => (D.isLow(a) ? 0 : 1) - (D.isLow(b) ? 0 : 1) || a.name.localeCompare(b.name));
     var low = D.lowStock().length;
     return `<div>
       <div class="toolbar">
@@ -3465,6 +3465,7 @@ var Warehouse = {
         </div>
         <div class="grow"></div>
         <div class="search-box" style="min-width:230px">${icon("search", 14)}<input id="mat-search" placeholder="Search materials…" value="${esc(this.search)}"></div>
+        ${App.can("warehouse.edit") && typeof KainynasSF !== "undefined" ? `<button class="btn" id="mat-kainynas" title="One Excel template for every app: materials and own hardware">${icon("import", 13)} Import price list</button>` : ""}
         ${App.can("warehouse.edit") ? `<button class="btn primary" id="mat-add">${icon("plus", 13)} Add material</button>` : ""}
       </div>
       <div class="table-card">
@@ -3472,7 +3473,7 @@ var Warehouse = {
           <thead><tr><th>Material</th><th>In stock</th><th>Min</th><th>Location</th><th>Last movement</th><th></th></tr></thead>
           <tbody>
             ${list.map(m => {
-      var isLow = m.qty <= m.minQty;
+      var isLow = D.isLow(m);
       var onOrder = D.onOrder(m.id);
       var lm = D.lastMove(m.id);
       return `<tr data-mat="${m.id}">
@@ -3737,6 +3738,8 @@ Confirm.del('supplier','tiekėją',sup.name,'Materials keep their stock but lose
     };
     var matAdd = $("#mat-add", root);
     if (matAdd) matAdd.onclick = () => this.addModal();
+    var matKn = $("#mat-kainynas", root);
+    if (matKn) matKn.onclick = () => KainynasSF.open();
     if (App.can("warehouse.edit")) $$("tr[data-mat]", root).forEach(tr => tr.onclick = () => this.materialModal(tr.dataset.mat));
     $$("[data-receive]", root).forEach(b => b.onclick = e => {
       e.stopPropagation();
@@ -3987,7 +3990,7 @@ Confirm.del('article','gaminį',a.name).then(ok => {
     var _m$reorderQty;
     var m = D.material(matId);
     if (!m) return;
-    var isLow = m.qty <= m.minQty;
+    var isLow = D.isLow(m);
     var moves = D.materialMoves(matId).slice(0, 10);
     Modal.open(`
       <header>
@@ -4075,7 +4078,7 @@ Confirm.del('article','gaminį',a.name).then(ok => {
         Toast.show(`${sign > 0 ? "＋" : "−"}${qv} ${m.unit} ${m.name} — now ${nm.qty} ${m.unit}`, {
           emoji: sign > 0 ? "📦" : "📤"
         });
-        if (nm.qty <= nm.minQty) Toast.show(`${m.name} is low — ${nm.qty} ${m.unit} left`, {
+        if (D.isLow(nm)) Toast.show(`${m.name} is low — ${nm.qty} ${m.unit} left`, {
           emoji: "📉",
           ms: 4200
         });
@@ -5767,7 +5770,7 @@ Confirm.del('step','etapą',Confirm.nm(D.station((o.ops.find(x => x.id === b.dat
         emoji: "📤"
       });
       var nm = D.material(mat.id);
-      if (wasShort || nm.qty <= nm.minQty) Toast.show(`${mat.name}: ${nm.qty} ${mat.unit} left${nm.qty < 0 ? " — negative stock!" : " — low"}`, {
+      if (wasShort || D.isLow(nm)) Toast.show(`${mat.name}: ${nm.qty} ${mat.unit} left${nm.qty < 0 ? " — negative stock!" : " — low"}`, {
         emoji: "📉",
         ms: 4200
       });
