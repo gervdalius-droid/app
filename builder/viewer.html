@@ -3050,6 +3050,14 @@ html.nvv .nv3-foot{padding:8px 14px;font-size:15px}
 html.nvv .nv3-range input{min-height:34px}
 html.nvv:not(.nvv-on) body::after{content:"Kraunama…";position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#f6f5f1;color:#55605a;font:600 16px system-ui,sans-serif}
 html.nvv #toast{display:none!important}
+/* "Slėpti:" — leave drawers, shelves, dividers, the back, doors or the marked board out of the picture */
+html.nvv .nvv-hide{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--panel);font:600 14px/1.2 var(--f-body)}
+html.nvv .nvv-hl{color:var(--muted);margin-right:2px}
+html.nvv .nvv-h{min-height:40px;padding:6px 14px;border:1px solid var(--line2,#c9c6bd);border-radius:999px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+html.nvv .nvv-h.on{background:#e5484d;border-color:#e5484d;color:#fff;text-decoration:line-through}
+html.nvv .nvv-h[data-h="all"]{margin-left:auto;border-style:dashed}
+html.nvv .nvv-h[data-h="mark"]{border-color:#1c4fd8;color:#1c4fd8}
+html.nvv .nvv-hn{color:var(--muted);font-weight:500;font-size:13px}
 
 </style>
 </head>
@@ -13060,7 +13068,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="88bcdaf224"</script>
+<script>window.NV_BUILD="97e7b41679"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -22169,6 +22177,8 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
      → { type:'load', project, settings, cab, sel }   the project as the builder handed it over, the cabinet (index), a panel
      → { type:'select', name }                         the panel to mark (its builder name = ShopFlow's part.solid)
      → { type:'cab', cab, sel }                        another cabinet of the same project
+     → { type:'hide', hide }                           what to leave out of the picture (see HIDE below)
+     ← { type:'hidden', hide }                         the same, whenever it is changed here (the page around keeps it)
      ← { type:'ready' } once, { type:'loaded', ok, error }, { type:'pick', name } when a board is tapped
    The picture, its buttons (Surinkta, Be fasadų, Jungtys, views, opening, hardware, dimensions) are the builder's own;
    the ones that edit (Kraštai, part operations, boards) are hidden, and a tapped board is marked instead of opened. */
@@ -22185,6 +22195,7 @@ if (window.NV_VIEWER) (function () {
     var m = (NV3.pick || []).filter(function (o) { return o.userData.key === p.key; })[0];
     if (m) { if (NV3.markKey !== p.key || !NV3.mark || !NV3.mark.parent || NV3.mark.parent !== m) nv3Mark(m); }
     else { nv3Mark(null); NV3.markKey = p.key; NV3.markPart = null; }   // not in the picture now (a front with the fronts off): marked when it is back
+    if (typeof bar === 'function') bar();
   }
   function show(cab, sel) {
     S.picking = false; S.home = false; S.tab = 'cab';
@@ -22192,6 +22203,8 @@ if (window.NV_VIEWER) (function () {
     NV.view = '3d'; NV.r3off = null; NV3.edges = false; NV3.focus = null; NV.kOn = false;
     if (NV.topic !== 'joints') NV.topic = NV.topic || 'body';
     want = sel || null; NV3.markKey = null; NV3.markPart = null;
+    if (HIDE.names.length && show._cab !== S.sel) HIDE.names = [];   // one board hidden is about that cabinet only
+    show._cab = S.sel;
     render(); mark();
     setTimeout(mark, 60);   // the model is built after the page: mark it once it is there
   }
@@ -22201,6 +22214,7 @@ if (window.NV_VIEWER) (function () {
       if (d.settings && typeof d.settings === 'object') { S.settings = Object.assign(defSettings(), d.settings); applyRules(); }
       var p = clone(d.project); delete p.pricing;
       openProject(p);
+      if (d.hide) setHide(d.hide, false);
       show(d.cab, d.sel);
       document.documentElement.classList.add('nvv-on');
       post({ type: 'loaded', ok: true, cabs: S.proj.cabinets.length });
@@ -22212,6 +22226,7 @@ if (window.NV_VIEWER) (function () {
     if (d.type === 'load') load(d);
     else if (d.type === 'select' && S.proj) { want = d.name || null; mark(); }
     else if (d.type === 'cab' && S.proj) show(d.cab, d.sel);
+    else if (d.type === 'hide') setHide(d.hide, false);
   });
   /* a tapped board is marked and told to the page around, never opened for editing */
   nv3Click = function (e) {
@@ -22219,8 +22234,69 @@ if (window.NV_VIEWER) (function () {
     var k = h.object.userData.key, p = k ? panelBy(function (q) { return q.key === k; }) : null;
     if (!p) return;
     want = p.name; nv3Mark(h.object);   // (the page around answers with 'select' for the same board: mark() leaves it)
+    bar();
     post({ type: 'pick', name: p.name });
   };
+  /* ---- leaving things out, to see inside a cabinet at the bench: drawers, shelves, dividers, the back, doors,
+     or one board (the one marked). A bar under the builder's own buttons; what is hidden cannot be tapped. ---- */
+  var HIDE = { drawers: false, shelves: false, dividers: false, back: false, doors: false, names: [] };
+  var GROUPS = [['drawers', 'Stalčiai', 'Drawers'], ['shelves', 'Lentynos', 'Shelves'], ['dividers', 'Pertvaros', 'Dividers'], ['back', 'Nugara', 'Back'], ['doors', 'Durys', 'Doors']];
+  var hidden = function (p) {
+    var r = up(p.role);
+    if (HIDE.names.indexOf(up(p.name)) >= 0) return true;
+    if (HIDE.drawers && (p.drawerOf || r.indexOf('STALC') === 0)) return true;
+    if (HIDE.shelves && r === 'LENTYNA') return true;
+    if (HIDE.dividers && r === 'PERTVARA') return true;
+    if (HIDE.back && (r === 'NUGARA' || r === 'PLAUSAS')) return true;
+    if (HIDE.doors && r === 'DURYS') return true;
+    return false;
+  };
+  var anyHidden = function () { return GROUPS.some(function (g) { return HIDE[g[0]]; }) || HIDE.names.length > 0; };
+  var seen = function (o) { while (o) { if (o.visible === false) return false; o = o.parent; } return true; };
+  function applyHide() {
+    if (!NV3.root) return;
+    var inf = S._info && S._info[S.sel], ps = (inf && inf.r && inf.r.panels) || [], by = {};
+    ps.forEach(function (p) { if (p.key) by[p.key] = p; });
+    NV3.root.traverse(function (o) { var k = o.userData && o.userData.key; if (k && by[k]) o.visible = !hidden(by[k]); });
+    (NV3.moving || []).forEach(function (mv) { if (mv.g) mv.g.visible = !(mv.door ? HIDE.doors : HIDE.drawers); });
+    NV3.pick = (NV3.pick || []).filter(seen);
+    bar();
+  }
+  var build0 = nv3Build;
+  nv3Build = function () { var r = build0.apply(this, arguments); try { applyHide(); } catch (e) { if (window.console) console.warn('[viewer] hide', e); } return r; };
+  function setHide(h, tell) {
+    if (h && typeof h === 'object') { GROUPS.forEach(function (g) { HIDE[g[0]] = !!h[g[0]]; }); HIDE.names = Array.isArray(h.names) ? h.names.map(up) : []; }
+    applyHide();
+    if (tell) post({ type: 'hidden', hide: { drawers: HIDE.drawers, shelves: HIDE.shelves, dividers: HIDE.dividers, back: HIDE.back, doors: HIDE.doors, names: HIDE.names.slice() } });
+  }
+  /* only the groups this cabinet has */
+  function has(g) {
+    var inf = S._info && S._info[S.sel], ps = (inf && inf.r && inf.r.panels) || [];
+    if (g === 'drawers') return ps.some(function (p) { return p.drawerOf || up(p.role).indexOf('STALC') === 0; }) || (NV3.moving || []).some(function (m) { return !m.door; });
+    if (g === 'doors') return ps.some(function (p) { return up(p.role) === 'DURYS'; });
+    return ps.some(function (p) { var r = up(p.role); return g === 'shelves' ? r === 'LENTYNA' : g === 'dividers' ? r === 'PERTVARA' : (r === 'NUGARA' || r === 'PLAUSAS'); });
+  }
+  function bar() {
+    var host = document.getElementById('nv3'); if (!host) return;
+    var el = host.querySelector('.nvv-hide');
+    if (!el) { el = document.createElement('div'); el.className = 'nvv-hide'; var tools = host.querySelector('.nv3-tools'); host.insertBefore(el, tools ? tools.nextSibling : host.firstChild); }
+    var lt = S.lang !== 'en', b = function (k, label, on) { return '<button type="button" class="nvv-h' + (on ? ' on' : '') + '" data-h="' + k + '" aria-pressed="' + !!on + '">' + label + '</button>'; };
+    var html = '<span class="nvv-hl">' + (lt ? 'Slėpti:' : 'Hide:') + '</span>' +
+      GROUPS.filter(function (g) { return has(g[0]) || HIDE[g[0]]; }).map(function (g) { return b(g[0], lt ? g[1] : g[2], HIDE[g[0]]); }).join('') +
+      (want && HIDE.names.indexOf(up(want)) < 0 ? b('mark', lt ? 'Pažymėtą detalę' : 'The marked board', false) : '') +
+      (HIDE.names.length ? '<span class="nvv-hn">' + (lt ? 'paslėpta detalių: ' : 'boards hidden: ') + HIDE.names.length + '</span>' : '') +
+      (anyHidden() ? b('all', lt ? 'Rodyti viską' : 'Show all', false) : '');
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('.nvv-hide [data-h]'); if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    var k = t.getAttribute('data-h');
+    if (k === 'all') { GROUPS.forEach(function (g) { HIDE[g[0]] = false; }); HIDE.names = []; }
+    else if (k === 'mark') { if (want) { HIDE.names.push(up(want)); want = null; nv3Mark(null); } }
+    else HIDE[k] = !HIDE[k];
+    setHide(null, true);
+  }, true);
   nv3JHit = function () { return null; };                 // Jungtys: shown, not edited (no point to drag, no joint to add)
   nv3JClick = function (e) { nv3Click(e); };
   nv3JDrop = function () { nv3Build(); };

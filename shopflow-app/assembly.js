@@ -415,6 +415,7 @@ var Assembly = {
   },
   /* which of the builder's cabinets: the one its sheet was drawn for */
   cabIndex(o, key) { var sh = this.sheetFor(o, key); return sh && sh.drw && sh.drw.cab != null ? +sh.drw.cab : null; },
+  hide3d() { try { return JSON.parse(localStorage.getItem("asm.hide") || "null"); } catch (e) { return null; } },
   post3d(m) { try { if (this._ifr && this._ifr.contentWindow) this._ifr.contentWindow.postMessage(m, location.origin); } catch (e) {} },
   show3d() {
     var self = this, c = this.cur, o = D.order(c.orderId), box = document.getElementById("asm-canvas"), L = this.L.bind(this);
@@ -435,7 +436,9 @@ var Assembly = {
         var s = self._3d;
         if (e.origin !== location.origin || !s || !s.ifr || e.source !== s.ifr.contentWindow || !e.data) return;
         var d = e.data;
-        if (d.type === "ready") s.data.then(j => { if (self._3d === s) self.post3d({ type: "load", project: j.proj, settings: j.settings, cab: s.cab, sel: (self.cur && self.cur.sel) || null }); });
+        if (d.type === "ready") s.data.then(j => { if (self._3d === s) self.post3d({ type: "load", project: j.proj, settings: j.settings, cab: s.cab, sel: (self.cur && self.cur.sel) || null, hide: self.hide3d() }); });
+        /* what is left out of the 3-D picture (drawers, shelves…) stays so for the next cabinet on this tablet */
+        else if (d.type === "hidden" && d.hide) { try { var h = Object.assign({}, d.hide); delete h.names; localStorage.setItem("asm.hide", JSON.stringify(h)); } catch (e2) {} }
         else if (d.type === "pick" && d.name && self.cur) self.pick(d.name, null, true);
         else if (d.type === "loaded" && !d.ok) { console.warn("[assembly] 3-D", d.error); }
       });
