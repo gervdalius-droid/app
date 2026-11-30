@@ -13068,7 +13068,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="97e7b41679"</script>
+<script>window.NV_BUILD="f8b4ea5ff8"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -22192,10 +22192,46 @@ if (window.NV_VIEWER) (function () {
   function mark() {
     var p = want ? panelBy(function (q) { return up(q.name) === up(want); }) : null;
     if (!p) { nv3Mark(null); return; }
+    var r0 = up(p.role), front = r0 === 'FASADAS' || r0 === 'DURYS', drawerPart = !!p.drawerOf || r0.indexOf('STALC') === 0;
+    /* a scanned front, or a part of a drawer, must be in the picture: bring the fronts back, show what hides it */
+    if (typeof HIDE !== 'undefined' && (front || drawerPart)) {
+      var ch = false;
+      if (HIDE.names.indexOf(up(p.name)) >= 0) { HIDE.names = HIDE.names.filter(function (n) { return n !== up(p.name); }); ch = true; }
+      if (drawerPart && HIDE.drawers) { HIDE.drawers = false; ch = true; }
+      if (front && r0 === 'DURYS' && HIDE.doors) { HIDE.doors = false; ch = true; }
+      if (front && r0 === 'FASADAS' && HIDE.drawers) { HIDE.drawers = false; ch = true; }
+      if ((front || drawerPart) && NV3.mode !== 'assembly') { NV3.mode = 'assembly'; ch = true; }
+      if (ch) { post({ type: 'hidden', hide: { drawers: HIDE.drawers, shelves: HIDE.shelves, dividers: HIDE.dividers, back: HIDE.back, doors: HIDE.doors, names: HIDE.names.slice() } }); NV3.markKey = null; render(); return; }   // rebuilt: NVAFTER marks it again
+    }
     var m = (NV3.pick || []).filter(function (o) { return o.userData.key === p.key; })[0];
     if (m) { if (NV3.markKey !== p.key || !NV3.mark || !NV3.mark.parent || NV3.mark.parent !== m) nv3Mark(m); }
-    else { nv3Mark(null); NV3.markKey = p.key; NV3.markPart = null; }   // not in the picture now (a front with the fronts off): marked when it is back
+    else if (drawerPart && markDrawer(p)) { /* the drawer box drawn from Blum's models has no board of its own: the box is marked */ }
+    else { nv3Mark(null); NV3.markKey = p.key; NV3.markPart = null; }   // not in the picture now: marked when it is back
     if (typeof bar === 'function') bar();
+  }
+  /* a drawer's bottom or back that is part of a Blum model (no board mesh): mark the box of that drawer — the drawer
+     its front belongs to — inside its slide, so it moves with the opening */
+  function markDrawer(p) {
+    var T = NV3.T; if (!T || !p.drawerOf) return false;
+    var fp = panelBy(function (q) { return up(q.name) === up(p.drawerOf); });
+    var fm = fp && (NV3.pick || []).filter(function (o) { return o.userData.key === fp.key; })[0];
+    var inner = fm && fm.parent; if (!inner || !inner.parent) return false;
+    inner.updateMatrixWorld(true);
+    var inv = inner.matrixWorld.clone().invert(), box = new T.Box3(), any = false;
+    inner.children.forEach(function (ch) {
+      if (ch === fm) return;
+      ch.traverse(function (o) { if (!o.geometry || o.type === 'LineSegments') return; o.geometry.computeBoundingBox(); var b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv); box.union(b); any = true; });
+    });
+    if (!any || box.isEmpty()) return false;
+    nv3Mark(null);
+    var sz = new T.Vector3(), cen = new T.Vector3(); box.getSize(sz); box.getCenter(cen);
+    var geo = new T.BoxGeometry(Math.max(sz.x, 4), Math.max(sz.y, 4), Math.max(sz.z, 4)), g = new T.Group();
+    var eg = new T.EdgesGeometry(geo), ln = new T.LineSegments(eg, new T.LineBasicMaterial({ color: 0x1c4fd8, depthTest: false, transparent: true }));
+    ln.renderOrder = 9; ln.userData.own = true; g.add(ln);
+    var fill = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x1c4fd8, transparent: true, opacity: 0.18, depthTest: false })); fill.renderOrder = 8; fill.userData.own = true; g.add(fill);
+    g.position.copy(cen); inner.add(g);
+    NV3.mark = g; NV3.markKey = p.key; NV3.markPart = null;
+    return true;
   }
   function show(cab, sel) {
     S.picking = false; S.home = false; S.tab = 'cab';
