@@ -4,291 +4,524 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Baldų savikainos / pasiūlymo skaičiuoklė</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
+  /* The look of the cabinet builder (Spintelių kūrėjas): warm paper, white cards, ink-black main actions,
+     one blue for "selected", green / amber / red only for state. Variable names are this app's own, so the
+     add-on modules (drawing import, builder sync, 3D) follow the same palette. */
   :root{
-    --bench:#eceef2;--paper:#ffffff;--ink:#1b1e26;--ink2:#667085;
-    --line:#e6e8ed;--line2:#d2d7df;--amber:#2f54eb;--amber-d:#1e3aa8;
-    --steel:#334155;--steel-l:#647488;--good:#15803d;--bad:#dc2626;
-    --chip:#eef1f6;--shadow:0 1px 2px rgba(20,24,33,.06),0 1px 1px rgba(20,24,33,.04);
-    --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;
-    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --bg:#f4f2ed;--panel:#ffffff;--sunk:#f8f7f3;--muted:#69726c;
+    --bench:#f4f2ed;--paper:#ffffff;--ink:#1c211e;--ink2:#69726c;
+    --line:#e4e1d8;--line2:#d0ccc0;--amber:#2a55d9;--amber-d:#1f43b5;--accent:#2a55d9;--accent-soft:#e7edfd;
+    --steel:#1c211e;--steel-l:#69726c;--good:#1b7a48;--bad:#b3261e;--bad-bg:#fdecea;--bad-line:#f3b8b2;
+    --warn:#8a5a00;--warn-bg:#fff5d9;--warn-line:#ecc968;--ok:#1b7a48;--ok-bg:#e2f4e9;--ok-line:#a9dcbd;
+    --chip:#f8f7f3;--shadow:0 1px 2px rgba(28,33,30,.05),0 4px 14px rgba(28,33,30,.05);--shadow-lg:0 12px 40px rgba(28,33,30,.16);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --r:12px;--top:58px;
+    --paper-line:#e0dcd2;--f-body:var(--sans);--f-display:var(--sans);--f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;--info:#3d5a73;--info-bg:#e8f0f7;
+    --nv-r:12px;--nv-shadow:var(--shadow);--nv-shadow-lg:var(--shadow-lg);
   }
-  *{box-sizing:border-box}
+  *{box-sizing:border-box;min-width:0}
   html,body{margin:0}
-  body{font-family:var(--sans);background:var(--bench);color:var(--ink);font-size:13px;line-height:1.4}
-  h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
-  a{color:var(--amber-d)}
-  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-  header{position:sticky;top:0;z-index:30;background:var(--ink);color:#e8ebf0;border-bottom:3px solid var(--amber)}
-  .hwrap{max-width:1320px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:9px 16px}
-  .brand{display:flex;align-items:center;gap:11px}
-  .brand .logo{font-family:var(--mono);font-weight:700;letter-spacing:.04em;background:var(--amber);color:#fff;padding:3px 8px;border-radius:4px;font-size:12px}
-  .brand .brandlogo{height:38px;width:auto;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
-  .brand h1{font-size:15px}
+  body{font:14px/1.5 var(--sans);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.2px}
+  a{color:var(--accent)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .mono,.num{font-variant-numeric:tabular-nums}
   .hspace{flex:1}
-  .hbtns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-  .hbtns button{font:inherit;cursor:pointer;border:1px solid #2c3340;background:#232a36;color:#e8ebf0;border-radius:6px;padding:5px 10px;font-size:12px}
-  .hbtns button:hover{background:#353d4b}
-  .lang{display:inline-flex;border:1px solid #2c3340;border-radius:6px;overflow:hidden}
-  .lang button{border:0;border-radius:0;padding:5px 9px}
-  .lang button.on{background:var(--amber);color:#fff;font-weight:650}
-  nav.tabs{position:sticky;top:var(--hh,59px);z-index:25;background:var(--paper);border-bottom:1px solid var(--line)}
-  .twrap{max-width:1320px;margin:0 auto;display:flex;gap:2px;padding:0 12px;overflow-x:auto}
-  nav.tabs button{font:inherit;cursor:pointer;border:0;background:transparent;color:var(--ink2);padding:11px 14px;border-bottom:2.5px solid transparent;white-space:nowrap;font-weight:550}
-  nav.tabs button .ic{font-family:var(--mono);color:var(--line2);margin-right:6px}
-  nav.tabs button:hover{color:var(--ink)}
-  nav.tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
-  nav.tabs button.on .ic{color:var(--amber)}
-  main{max-width:1320px;margin:0 auto;padding:18px 16px 90px}
-  .panel{display:none}.panel.on{display:block;animation:fade .18s ease}
-  @keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
-  .card{background:var(--paper);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow);margin-bottom:16px}
-  .card>.head{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-  .card>.head h2{font-size:14px}
-  .card>.body{padding:14px}
-  .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber-d);font-weight:600}
-  .btn{font:inherit;cursor:pointer;border:1px solid var(--line2);background:#fff;color:var(--ink);border-radius:7px;padding:7px 12px;font-weight:550;display:inline-flex;align-items:center;gap:7px}
-  .btn:hover{border-color:var(--amber);color:var(--amber-d)}
-  .btn.primary{background:var(--amber);border-color:var(--amber-d);color:#fff}
-  .btn.primary:hover{background:var(--amber-d);color:#fff}
-  .btn.sm{padding:4px 9px;font-size:12px;border-radius:6px}
-  .btn.danger:hover{border-color:var(--bad);color:var(--bad)}
-  .icon-btn{cursor:pointer;border:0;background:transparent;color:var(--ink2);font-family:var(--mono);font-size:14px;padding:2px 7px;border-radius:5px}
-  .icon-btn:hover{background:var(--chip);color:var(--bad)}
-  .icon-btn.mv:hover{color:var(--steel)}
-  label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
-  label.f span.l{font-weight:550;color:var(--ink)}
-  input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line2);border-radius:6px;padding:6px 8px;width:100%}
-  input:focus,select:focus{outline:2px solid #b9c5f5;border-color:var(--amber)}
-  input[type=number],input.numin{font-family:var(--mono);text-align:right}
-  input.numin.bad{border-color:var(--bad);background:#fff5f5}
-  input.fillh{background:#eef0f3;color:var(--ink2);cursor:pointer}
-  input.fillh:hover{background:#e6e9ee}
-  input[type=checkbox]{width:auto}
-  .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:9px}
-  table{border-collapse:collapse;width:100%;font-size:12.5px;background:var(--paper)}
-  th,td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
-  thead th{position:sticky;top:0;background:#eef1f5;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink2);font-weight:650;z-index:1}
-  tbody tr:hover{background:#f3f5f9}
-  td.num,th.num{text-align:right;font-family:var(--mono)}
-  td input,td select{padding:4px 6px;border-radius:5px}
-  td input[type=number],td input.numin{min-width:60px}
-  tfoot td{font-weight:650;background:#eef1f5;border-top:2px solid var(--line2)}
-  .pill{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:20px;background:var(--chip);color:var(--ink2)}
-  .muted{color:var(--ink2)}.right{text-align:right}
-  .note{font-size:11.5px;color:var(--ink2);background:#eef3ff;border:1px solid #cdd9f5;border-radius:8px;padding:9px 11px}
-  .note b{color:var(--amber-d)}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
-  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+
+  /* ---- top bar: brand · project · the steps · totals · tools */
+  header.ot{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
+  .ot-in{display:flex;align-items:center;gap:12px;min-height:var(--top);padding:6px 16px;max-width:1880px;margin:0 auto}
+  .ot-brand{display:inline-flex;align-items:center;gap:9px;font-weight:600;white-space:nowrap;flex:none;color:var(--ink);text-decoration:none}
+  .ot-brand .logo{width:34px;height:34px;border-radius:9px;background:var(--ink);display:grid;place-items:center;flex:none;overflow:hidden}
+  .ot-brand .logo img{width:28px;height:28px;object-fit:contain;display:block}
+  .ot-brand-t{font-size:13px;color:var(--muted)}
+  .ot-proj{flex:0 1 230px;min-width:110px}
+  .ot-proj input{width:100%;border:1px solid transparent;background:transparent;border-radius:8px;padding:7px 9px;font:600 15px var(--sans);letter-spacing:-.1px;color:var(--ink);text-overflow:ellipsis}
+  .ot-proj input:hover{border-color:var(--line2);background:var(--panel)}
+  .ot-proj input:focus{border-color:var(--accent);background:var(--panel);outline:0;box-shadow:0 0 0 3px var(--accent-soft)}
+  .ot-stages{display:flex;align-items:center;gap:2px;margin:0 auto;padding:0 4px;overflow-x:auto;scrollbar-width:none}
+  .ot-stages::-webkit-scrollbar{display:none}
+  .ot-stage{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:7px 11px;border-radius:999px;cursor:pointer;color:var(--muted);font:600 13.5px var(--sans);white-space:nowrap;flex:none}
+  .ot-stage:hover{background:var(--sunk);color:var(--ink)}
+  .ot-stage .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--sunk);border:1px solid var(--line2);color:var(--muted)}
+  .ot-stage.on{background:var(--ink);color:#fff}
+  .ot-stage.on .n{background:#fff;border-color:#fff;color:var(--ink)}
+  .ot-stage .sb{font:600 11px var(--sans);font-variant-numeric:tabular-nums;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--sunk);color:var(--muted);border:1px solid var(--line);text-align:center}
+  .ot-stage.on .sb{background:rgba(255,255,255,.16);border-color:transparent;color:#fff}
+  .ot-stage.quick .n{font-size:13px}
+  .ot-sep{width:10px;height:1px;background:var(--line2);flex:none}
+  .ot-stage .sb{font-style:normal}
+  .ot-sum{display:flex;align-items:center;gap:8px;flex:none}
+  .ot-sum .sx{display:flex;flex-direction:column;line-height:1.15;padding:3px 4px;white-space:nowrap}
+  .ot-sum .sk{font-size:11px;color:var(--muted);font-weight:600}
+  .ot-sum .sv{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
+  .ot-sum .offer{cursor:pointer;background:var(--ink);color:#fff;border-radius:12px;padding:5px 12px}
+  .ot-sum .offer:hover{background:#000}
+  .ot-sum .offer .sk{color:rgba(255,255,255,.7)}
+  .ot-sum .offer .sv{color:#fff;font-size:15px}
+  .ot-tools{display:flex;align-items:center;gap:6px;flex:none}
+  .ot-tools>button{font:600 13px var(--sans);cursor:pointer;border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:8px;min-height:32px;padding:4px 11px}
+  .ot-tools>button:hover{border-color:var(--ink)}
+  .lang{display:inline-flex}
+  .lang button{border:1px solid var(--line2);background:var(--panel);padding:5px 8px;font:600 11px var(--sans);cursor:pointer;color:var(--muted)}
+  .lang button:first-child{border-radius:8px 0 0 8px}.lang button:last-child{border-radius:0 8px 8px 0;border-left:0}
+  .lang button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  @media(max-width:1560px){.ot-brand-t{display:none}.ot-proj{flex-basis:170px}.ot-stage{padding:7px 9px;gap:6px}.ot-in{gap:10px}}
+  @media(max-width:1640px){.ot-sum .sx:not(.offer){display:none}.ot-sep{width:5px}.ot-proj{flex-basis:150px}.ot-stage{padding:7px 8px}}
+  @media(max-width:1420px){.ot-stage:not(.on) .l{display:none}}
+  @media(max-width:820px){
+    .ot-in{flex-wrap:wrap;gap:8px;padding:6px 10px}
+    .ot-proj{flex:1 1 120px}
+    .ot-stages{order:3;width:100%;margin:0;padding:0;justify-content:space-between}
+    .ot-sum .sx:not(.offer){display:none}
+  }
+  @media(max-width:560px){.ot-sep{display:none}.ot-stage{padding:5px 6px}.ot-stage:not(.on) .sb{display:none}.ot-tools{margin-left:auto}}
+
+  main{max-width:1880px;margin:0 auto;padding:18px 16px 90px}
+  .panel{display:none}.panel.on{display:block;animation:fade .16s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  #p-boards,#p-materials,#p-rates,#p-quote,#p-prelim{max-width:1320px;margin:0 auto}
+  /* ---- Baldai (the builder's room view, room-module.js) */
+  .orm-head{display:flex;align-items:flex-end;gap:16px;margin:0 0 12px}
+  .orm-head h2{font:700 24px/1.15 var(--sans);letter-spacing:-.5px}
+  .orm-head p{margin:4px 0 0;color:var(--muted);max-width:80ch}
+  .orm .lbl{font:600 12px/1.3 var(--sans);color:var(--muted);letter-spacing:.02em}
+  .orm .note{background:none;border:0;padding:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+  .orm .note.bad{color:var(--bad)}.orm .note.ok{color:var(--ok)}
+  .orm .unit{font-size:12.5px;color:var(--muted)}
+  .orm input[type=text]{min-height:34px;padding:5px 8px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+  .orm select{min-height:34px;padding:5px 8px}
+  .orm .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+  .orm .xbtn{border:0;background:none;cursor:pointer;color:var(--muted)}
+  .orm .rm-render,.orm [data-ledadd],.orm .rm-sided,.orm .rm-visd:not(:has(.rm-vis)),.orm .rm-vis [data-v="B"]{display:none!important}
+
+  /* ---- building blocks */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:16px}
+  .card>.head{display:flex;align-items:center;gap:10px;padding:14px 18px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .card>.head h2{font:700 17px/1.2 var(--sans);letter-spacing:-.2px}
+  .card>.body{padding:16px 18px}
+  .eyebrow{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .card>.head .eyebrow{display:none}
+  .btn{font:600 13.5px var(--sans);cursor:pointer;border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:10px;min-height:36px;padding:6px 13px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
+  .btn:hover:not(:disabled){border-color:var(--ink)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.primary,.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.primary:hover:not(:disabled),.btn.pri:hover:not(:disabled){background:#000}
+  .btn.ghost{border-color:transparent;background:none}
+  .btn.ghost:hover:not(:disabled){background:var(--sunk);border-color:var(--line)}
+  .btn.sm{min-height:30px;padding:4px 10px;font-size:13px;border-radius:8px}
+  .btn.lg{min-height:46px;padding:10px 20px;font-size:15px;border-radius:12px}
+  .btn.danger{color:var(--bad)}
+  .btn.danger:hover:not(:disabled){border-color:var(--bad);background:var(--bad-bg)}
+  .icon-btn{cursor:pointer;border:1px solid transparent;background:none;color:var(--muted);font:600 14px var(--sans);min-width:30px;height:30px;padding:0 7px;border-radius:8px;display:inline-grid;place-items:center}
+  .icon-btn:hover:not(:disabled){background:var(--sunk);border-color:var(--line);color:var(--bad)}
+  .icon-btn.mv:hover:not(:disabled){color:var(--ink)}
+  .icon-btn:disabled{opacity:.3;cursor:default}
+  label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+  label.f span.l{font-weight:600;color:var(--muted)}
+  input,select{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:7px 10px;min-height:38px;width:100%}
+  input:focus,select:focus,textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  input[type=number],input.numin{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+  input.numin.bad{border-color:var(--bad);background:var(--bad-bg)}
+  input.fillh{background:var(--sunk);color:var(--muted);cursor:pointer}
+  input.fillh:hover{border-color:var(--ink)}
+  input[type=checkbox]{width:auto;min-height:0;accent-color:var(--ink)}
+  input[type=date]{max-width:220px}
+  input:disabled,select:disabled{background:var(--sunk);color:var(--muted)}
+  textarea{font:13px/1.5 var(--sans);width:100%;min-height:130px;border:1px solid var(--line2);border-radius:10px;padding:10px;color:var(--ink)}
+  .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+  table{border-collapse:collapse;width:100%;font-size:13px;background:var(--panel)}
+  th,td{padding:6px 9px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  thead th{position:sticky;top:0;background:var(--sunk);font-size:11.5px;letter-spacing:.02em;color:var(--muted);font-weight:600;z-index:1}
+  tbody tr:hover{background:#fbfaf7}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  td input,td select{padding:4px 7px;border-radius:7px;min-height:32px;font-size:13px}
+  td input[type=number],td input.numin{min-width:64px}
+  tfoot td{font-weight:700;background:var(--sunk);border-top:1px solid var(--line2)}
+  .pill{display:inline-grid;place-items:center;min-width:24px;height:24px;font-size:12px;font-weight:700;padding:0 7px;border-radius:999px;background:var(--sunk);border:1px solid var(--line2);color:var(--muted)}
+  .muted{color:var(--muted)}.right{text-align:right}
+  .note{font-size:12.5px;line-height:1.45;color:var(--muted);background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .note b{color:var(--ink)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
   @media(max-width:980px){.grid4{grid-template-columns:repeat(2,1fr)}}
   @media(max-width:760px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
-  /* cost-entry fields (material / fittings prices) — amber so they're easy to spot */
-  input.cost{background:#fff7e0;border-color:#e3a900 !important;box-shadow:inset 0 0 0 1px #f1c953;font-weight:600}
-  input.cost:focus{background:#fffdf4;border-color:#c98f00 !important;box-shadow:inset 0 0 0 1px #e3a900}
-  #p-prelim input.cost{background:#fff7e0}
-  /* cabinet layout */
-  .cabgrid{display:grid;grid-template-columns:1fr 320px;gap:16px}
-  @media(max-width:900px){.cabgrid{grid-template-columns:1fr}}
-  .side{position:sticky;top:96px;align-self:start}
-  .preview{background:#f4f6fa;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:center;min-height:160px}
-  /* section builder */
-  .sec{border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:#f8fafc}
-  .sec>.sh{display:flex;align-items:center;gap:8px;padding:7px 9px;border-bottom:1px solid var(--line);background:#eef1f6;border-radius:9px 9px 0 0}
-  .sec>.sb{padding:9px}
-  .sec .num{font-family:var(--mono);font-size:11px;color:var(--ink2)}
-  .seg{display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden}
-  .seg button{font:inherit;border:0;background:#fff;padding:5px 11px;cursor:pointer;color:var(--ink2);font-size:12px;display:flex;gap:5px;align-items:center}
-  .seg button.on{background:var(--steel);color:#fff;font-weight:550}
-  .sechint{font-family:var(--mono);font-size:11px;color:var(--steel-l);margin-top:6px}
-  .meter{height:8px;border-radius:5px;background:#e3e7ee;overflow:hidden;margin:4px 0}
-  .meter>i{display:block;height:100%;background:var(--amber)}
+  /* price-entry fields (material / fittings prices): amber so they are easy to spot */
+  input.cost{background:var(--warn-bg);border-color:var(--warn-line)!important;font-weight:700}
+  input.cost:focus{background:#fffdf4;border-color:#d79a12!important;box-shadow:0 0 0 3px #fbe7b3}
+  .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--line2);border-radius:10px;background:var(--sunk)}
+  .seg button{font:600 13px var(--sans);border:0;background:none;border-radius:7px;padding:5px 11px;min-height:30px;cursor:pointer;color:var(--muted);display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+  .seg button:hover{color:var(--ink)}
+  .seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+  .meter{height:8px;border-radius:5px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line2);overflow:hidden;margin:4px 0}
+  .meter>i{display:block;height:100%;background:var(--ink)}
   .meter.over>i{background:var(--bad)}
-  .brk{font-family:var(--mono);font-size:12px}
-  .brk .br{display:flex;gap:8px;padding:4px 0;border-bottom:1px dotted var(--line)}
-  .brk .br .bl{flex:1;font-family:var(--sans);color:var(--ink2)}
-  .brk .br .bm{min-width:54px;text-align:right;color:var(--steel-l)}
-  .brk .br .bv{min-width:70px;text-align:right}
-  .brk .br.tot{border-top:2px solid var(--line2);border-bottom:0;font-weight:700;margin-top:3px}
-  .brk .br.grand{background:var(--ink);color:#e8ebf0;border-radius:7px;padding:8px 10px;margin-top:6px}
-  .brk .br.grand .bl{color:#e8ebf0;font-weight:650}
+  .brk{font-size:13px;font-variant-numeric:tabular-nums}
+  .brk .br{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+  .brk .br .bl{flex:1;color:var(--muted)}
+  .brk .br .bm{min-width:58px;text-align:right;color:var(--muted)}
+  .brk .br .bv{min-width:74px;text-align:right;font-weight:600}
+  .brk .br.tot{border-top:1px solid var(--line2);border-bottom:0;font-weight:700;margin-top:3px}
+  .brk .br.tot .bl{color:var(--ink)}
+  .brk .br.grand{background:var(--ink);color:#fff;border-radius:10px;padding:9px 12px;margin-top:6px;border:0}
+  .brk .br.grand .bl{color:#fff;font-weight:600}
   .brk .br.grand .bv{font-size:15px;font-weight:700}
-  .kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-  .kpi{flex:1;min-width:140px;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
-  .kpi .k{font-size:11px;color:var(--ink2);font-weight:550}
-  .kpi .v{font-family:var(--mono);font-size:19px;font-weight:700;margin-top:2px}
-  .kpi.accent{background:linear-gradient(180deg,#f2f5ff,#e4ebfe);border-color:#cdd9f5}
-  .kpi.accent .v{color:var(--amber-d)}
-  .ladder{font-family:var(--mono)}
-  .ladder .lr{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px dotted var(--line)}
-  .ladder .lr .ll{flex:1;font-family:var(--sans);color:var(--ink2)}
-  .ladder .lr .lv{min-width:96px;text-align:right}
-  .ladder .lr.tot{border-top:2px solid var(--line2);border-bottom:0;margin-top:4px;font-weight:700}
-  .ladder .lr.tot .ll{color:var(--ink);font-weight:650}
-  .ladder .lr.grand{background:var(--ink);color:#e8ebf0;border-radius:8px;padding:10px 12px;margin-top:8px}
-  .ladder .lr.grand .ll{color:#e8ebf0;font-size:15px;font-weight:650}
-  .ladder .lr.grand .lv{font-size:18px;font-weight:700}
-  .modal{position:fixed;inset:0;background:rgba(17,20,27,.55);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+  .kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  .kpi{flex:1;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;box-shadow:var(--shadow)}
+  .kpi .k{font-size:12px;color:var(--muted);font-weight:600}
+  .kpi .v{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;letter-spacing:-.3px}
+  .kpi.accent{background:var(--ink);border-color:var(--ink);color:#fff}
+  .kpi.accent .k{color:rgba(255,255,255,.7)}
+  .ladder{font-variant-numeric:tabular-nums}
+  .ladder .lr{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+  .ladder .lr .ll{flex:1;color:var(--muted)}
+  .ladder .lr .lv{min-width:96px;text-align:right;font-weight:600}
+  .ladder .lr.tot{border-top:1px solid var(--line2);border-bottom:0;margin-top:4px;font-weight:700}
+  .ladder .lr.tot .ll{color:var(--ink);font-weight:600}
+  .ladder .lr.grand{background:var(--ink);color:#fff;border-radius:12px;padding:11px 14px;margin-top:8px;border:0}
+  .ladder .lr.grand .ll{color:#fff;font-size:15px;font-weight:600}
+  .ladder .lr.grand .lv{font-size:19px;font-weight:700}
+  .modal{position:fixed;inset:0;background:rgba(28,33,30,.45);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
   .modal.on{display:flex}
-  .modal .box{background:var(--paper);border-radius:12px;max-width:760px;width:100%;max-height:88vh;overflow:auto;border:1px solid var(--line2)}
-  .modal .box .mh{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper)}
-  .modal .box .mb{padding:16px}
-  textarea{font-family:var(--mono);font-size:12px;width:100%;min-height:130px;border:1px solid var(--line2);border-radius:8px;padding:9px}
+  .modal .box{background:var(--panel);border-radius:14px;max-width:760px;width:100%;max-height:88vh;overflow:auto;border:1px solid var(--line);box-shadow:var(--shadow-lg)}
+  .modal .box .mh{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+  .modal .box .mh h2{font-size:17px}
+  .modal .box .mb{padding:16px 18px}
   .addbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-  .empty{padding:24px;text-align:center;color:var(--ink2)}
-  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#e8ebf0;padding:9px 16px;border-radius:8px;font-size:13px;z-index:80;opacity:0;transition:.25s;pointer-events:none}
+  .addbar>input,.addbar>select{width:auto;flex:0 1 auto}
+  .empty{padding:24px;text-align:center;color:var(--muted)}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:12px;font-weight:600;font-size:13.5px;z-index:80;opacity:0;transition:.25s;pointer-events:none;box-shadow:var(--shadow-lg)}
   .toast.on{opacity:1}
   details.adv{margin-top:8px}
-  details.adv summary{cursor:pointer;color:var(--steel-l);font-size:12px;font-weight:550}
-  /* --- UX layer --- */
-  .tabscroll{display:flex;gap:2px;overflow-x:auto;flex:1}
-  .tabsummary{display:flex;gap:16px;align-items:center;padding-left:14px;margin-left:auto;border-left:1px solid var(--line);white-space:nowrap}
-  .tabsummary .sx{display:flex;flex-direction:column;line-height:1.15}
-  .tabsummary .sk{font-size:9.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
-  .tabsummary .sv{font-weight:700;font-variant-numeric:tabular-nums;font-size:13px}
-  .tabsummary .offer{cursor:pointer;background:var(--amber);color:#fff;border-radius:8px;padding:5px 12px}
-  .tabsummary .offer:hover{background:var(--amber-d)}
-  .tabsummary .offer .sk{color:#c9d4ff}
-  .tabsummary .offer .sv{color:#fff;font-size:14px}
-  @media(max-width:760px){.tabsummary{display:none}}
-  .emptyq{text-align:center;padding:34px 18px;border:1.5px dashed var(--line2);border-radius:14px;background:linear-gradient(180deg,#fff,#fafbfd)}
+  details.adv summary{cursor:pointer;color:var(--muted);font-size:13px;font-weight:600}
+  .emptyq{text-align:center;padding:34px 18px;border:1.5px dashed var(--line2);border-radius:var(--r)}
   .emptyq .eqi{font-size:30px;margin-bottom:6px}
-  .emptyq .eqt{font-weight:650;font-size:15px;margin-bottom:4px}
-  .emptyq .eqd{color:var(--ink2);font-size:12px;max-width:440px;margin:0 auto 14px}
+  .emptyq .eqt{font-weight:700;font-size:16px;margin-bottom:4px}
+  .emptyq .eqd{color:var(--muted);font-size:13px;max-width:440px;margin:0 auto 14px}
   .emptyq .eqb{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-  .helptip{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:var(--chip);color:var(--ink2);font-size:10px;font-weight:700;cursor:help;margin-left:4px;border:1px solid var(--line2);font-family:var(--sans)}
-  .qgroup{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
-  .qgh{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;display:flex;align-items:center;gap:6px}
-  .qg-op{background:#eef2f7;border-color:#d6dee8}
-  .qg-op .qgh{color:#3f5168}
-  .qg-op input,.qg-op select{background:#fff}
-  .qg-fur{background:#eef6f0;border-color:#cde4d4}
-  .qg-fur .qgh{color:#2f6b43}
-  .qg-fur input,.qg-fur select{background:#fff}
-  .qg-fur table th{background:#e2efe7}
-  /* --- GREITAS (prelim) distinct teal theme --- */
-  nav.tabs button[data-tab="prelim"]{color:#0f766e}
-  nav.tabs button[data-tab="prelim"] .ic{color:#0d9488}
-  nav.tabs button[data-tab="prelim"].on{border-bottom-color:#0d9488;color:#0f766e}
-  #p-prelim{background:linear-gradient(180deg,#f0fbf8,transparent 240px);border-radius:14px;padding:10px;margin:-10px -10px 0}
-  #p-prelim .eyebrow{color:#0f766e}
-  #p-prelim .card>.head{background:linear-gradient(90deg,#effbf7,transparent)}
-  #p-prelim .kpi.accent{background:#0d9488;border-color:#0a6b60}
-  #p-prelim .kpi.accent .k{color:#c7efe8}
-  #p-prelim .kpi.accent .v{color:#ffffff}
-  #p-prelim .btn.primary{background:#0d9488;border-color:#0a6b60}
-  #p-prelim .btn.primary:hover{background:#0f766e}
-  #p-prelim .btn:hover{border-color:#0d9488;color:#0f766e}
-  #p-prelim .qg-fur{background:#e6f5f1;border-color:#bfe3d8}
-  #p-prelim .qg-fur .qgh{color:#0f766e}
-  #p-prelim .qg-fur table th{background:#d8efe7}
-  #p-prelim .ladder .lr.grand{background:#0f766e}
-  #p-prelim input:focus,#p-prelim select:focus,#p-prelim textarea:focus{outline:2px solid #99e0d2;border-color:#0d9488}
-  #p-prelim .note{background:#e6f5f1;border-color:#bfe3d8}
-  #p-prelim .note b{color:#0f766e}
-  /* appliance groups */
+  .helptip{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1px solid var(--line2);font:600 10px/1 var(--sans);color:var(--muted);cursor:help;margin-left:4px}
+  .qgroup{border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-top:12px;background:var(--sunk)}
+  .qgh{font-size:13px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px;color:var(--ink)}
+  .qgroup input,.qgroup select{background:var(--panel)}
+  .qgroup table th{background:var(--panel)}
   .applgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   @media(max-width:760px){.applgrid{grid-template-columns:1fr}}
-  .applgrp{border:1px solid #cfe7df;border-radius:11px;background:#fff;overflow:hidden;display:flex;flex-direction:column}
-  .applhead{display:flex;align-items:center;gap:9px;padding:10px 12px;background:#e6f5f1;font-weight:650;font-size:13px;color:#0f4f47;cursor:pointer;border-bottom:1px solid #cfe7df}
+  .applgrp{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden;display:flex;flex-direction:column}
+  .applhead{display:flex;align-items:center;gap:9px;padding:10px 12px;background:var(--sunk);font-weight:600;font-size:13.5px;cursor:pointer;border-bottom:1px solid var(--line)}
   .applhead.static{cursor:default}
-  .applhead input{width:auto;accent-color:#0d9488}
-  .applsub{padding:11px 12px;display:flex;flex-direction:column;gap:9px;transition:opacity .15s}
-  .ckmini{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:12px;color:var(--ink)}
-  .ckmini input{width:auto;accent-color:#0d9488}
-  /* --- lean layout --- */
-  .card>.head .eyebrow{display:none}
-  .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
-  .fgrid.dims input,.fgrid.dims select{font-size:14px;font-weight:600}
+  .applhead input{width:auto}
+  .applsub{padding:12px;display:flex;flex-direction:column;gap:10px;transition:opacity .15s}
+  .ckmini{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+  .ckmini input{width:auto}
+  .ot-stage.quick.on{background:var(--ink)}
+  .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px 12px}
   .fgrid.sub{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line2)}
   .inrow{display:flex;gap:6px;align-items:center}
   .inrow input,.inrow select{flex:1;min-width:0}
-  .ck{display:inline-flex;gap:5px;align-items:center;font-size:11.5px;color:var(--ink2);white-space:nowrap;cursor:pointer}
+  .ck{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--ink);white-space:nowrap;cursor:pointer}
   .ck input{width:auto;margin:0}
-  input:disabled,select:disabled{background:#eef0f3;color:var(--ink2)}
   .fgrid .f.wide{grid-column:span 2}
   @media(max-width:520px){.fgrid .f.wide{grid-column:auto}}
   .matf{display:flex;gap:6px;align-items:center}
-  .matf select{flex:1;min-width:0}
-  .mpf{flex:1;min-width:0;display:block;position:relative}.mpf .mp-in{width:100%!important;min-width:0}
+  .matf select{flex:1;min-width:0;font-weight:600}
+  .mpf{flex:1;min-width:0;display:block;position:relative}.mpf .mp-in{width:100%!important;min-width:0;text-align:left}
   .mpf .mp-in:not(:placeholder-shown){font-weight:600}
-  .matf input{width:72px;flex:none}
-  .matf .mpr{font-size:11.5px;color:var(--ink2);white-space:nowrap}
-  details.more{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
-  details.more>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--steel-l);list-style:none;user-select:none}
+  .matf input{width:84px;flex:none}
+  .matf .mpr{font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  details.more{margin-top:12px;border-top:1px dashed var(--line2);padding-top:4px}
+  details.more>summary{cursor:pointer;list-style:none;padding:8px 0;font-weight:600;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;user-select:none}
   details.more>summary::-webkit-details-marker{display:none}
-  details.more>summary::before{content:"▸ "}
-  details.more[open]>summary::before{content:"▾ "}
-  details.more[open]>summary{margin-bottom:10px}
+  details.more>summary::before{content:'›';display:inline-block;transition:transform .15s;font-size:16px;line-height:1}
+  details.more[open]>summary::before{transform:rotate(90deg)}
   details.more>summary:hover{color:var(--ink)}
-  .checks{display:flex;gap:18px;margin-top:10px}
-  .card.cab{box-shadow:none}
-  .card.cab>.head{padding:8px 12px}
-  .card.cab>.head .cname{max-width:280px;font-weight:650;font-size:14px;border-color:transparent;background:transparent}
-  .card.cab>.head .cname:hover{border-color:var(--line2)}
-  .card.cab>.head .cname:focus{background:#fff}
-  .cprice{font-weight:700;color:var(--amber-d);font-size:14px;margin-right:4px}
-  .secs{margin-top:18px}
-  .secs.multi{border:1px solid var(--line);border-radius:9px;padding:10px}
-  .secshead{display:flex;align-items:baseline;gap:10px;justify-content:space-between;flex-wrap:wrap}
-  .sect{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--steel)}
-  .metertxt{font-size:11px;color:var(--ink2)}
-  .metertxt.bad{color:var(--bad);font-weight:650}
-  .secs .meter{height:4px;margin:6px 0 10px}
-  .addsec{display:inline-flex;align-items:center;margin-bottom:8px;border:1px dashed var(--line2);border-radius:8px;overflow:hidden;max-width:100%;flex-wrap:wrap}
-  .addsec span{padding:0 9px;color:var(--ink2);font-weight:700}
-  .addsec button{font:inherit;font-size:12px;border:0;border-left:1px solid var(--line);background:transparent;padding:5px 12px;cursor:pointer;color:var(--ink)}
-  .addsec button:hover{background:var(--chip);color:var(--amber-d)}
-  .sec>.sh .sechint{margin:0 0 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .sec>.sh .seg button{padding:4px 10px}
-  .insbar{display:flex;align-items:center;gap:10px;margin:-6px 0 10px;opacity:.5;transition:opacity .15s}
-  .insbar::before,.insbar::after{content:"";flex:1;border-top:1px dashed var(--line2)}
-  .insbar:hover{opacity:1}
-  .insbar button{font:inherit;font-size:11.5px;border:0;background:transparent;color:var(--ink2);cursor:pointer;padding:2px 6px}
-  .insbar button:hover{color:var(--amber-d)}
-  .side details.more{margin-top:10px}
+  .checks{display:flex;gap:18px;margin-top:10px;flex-wrap:wrap}
+  .preview{background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:center;min-height:160px}
+  .cprice{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sechint{font-size:12px;color:var(--muted)}
+
+  /* ================= SPINTELĖS: the cabinet workspace (strip · picture · inspector) =================
+     From 1100 px up the workspace is one screen high: the picture stays put, the strip and the inspector scroll. */
+  #p-cabinets{margin:-4px 0 0}
+  .ows{display:grid;grid-template-columns:232px minmax(0,1fr) minmax(400px,480px);gap:16px;height:calc(100vh - var(--hh,58px) - 36px);min-height:560px;position:relative}
+  .ows>.card{margin:0}
+  /* strip */
+  .ows-strip{display:flex;flex-direction:column;min-height:0;padding:0;background:none;border:0;box-shadow:none;gap:8px}
+  .ows-strip>.head{padding:2px 2px 0;border:0;gap:6px}
+  .ows-strip>.head .ows-sh{font:600 12px/1.2 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .ows-strip>.head .ows-n{font:600 12px var(--sans);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+  .ows-strip>.head .btn{flex:1 1 100%;justify-content:flex-start;background:var(--panel);font-size:12.5px}
+  .ows-cards{flex:0 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:2px;margin:-2px;scrollbar-width:thin}
+  .ows-cardb{flex:none;display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px 8px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;color:var(--ink);min-height:66px;font:inherit}
+  .ows-cardb:hover{border-color:var(--line2);box-shadow:var(--shadow)}
+  .ows-cardb.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;background:var(--accent-soft)}
+  .ows-mini{flex:none;width:46px;height:52px;border-radius:7px;background:var(--sunk);display:grid;place-items:center;padding:4px;overflow:hidden}
+  .ows-cardb.on .ows-mini{background:var(--panel)}
+  .ows-mini svg{width:100%;height:100%;display:block}
+  .ows-ci{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .ows-cn{display:flex;align-items:baseline;gap:6px;min-width:0}
+  .ows-cn i{font-style:normal;font:700 12px var(--sans);color:var(--muted);flex:none}
+  .ows-cardb.on .ows-cn i{color:var(--accent)}
+  .ows-cn b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ows-ci small{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .ows-ci .ows-cp{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+  .ows-mark{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font:700 11.5px/1 var(--sans);color:#fff;background:var(--bad)}
+  .ows-new{flex:none;min-height:44px;border:1.5px dashed var(--line2);border-radius:12px;background:none;color:var(--ink);font:600 14px var(--sans);cursor:pointer}
+  .ows-new:hover{border-color:var(--ink);border-style:solid;background:var(--panel)}
+  /* canvas */
+  .ows-canvas{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+  .ows-chead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 10px 18px;flex:none}
+  .ows-ctitle{display:flex;align-items:baseline;gap:12px;min-width:0}
+  .ows-ctitle b{font:700 17px/1.2 var(--sans);letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ows-ctitle b i{font-style:normal;color:var(--muted);font-weight:600;margin-right:8px}
+  .ows-ctitle>span{color:var(--muted);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .ows-view{flex:none}
+  .ows-view button{min-width:64px;justify-content:center}
+  .ows-stage{flex:1;min-height:0;display:grid;place-items:center;padding:52px 104px 52px 104px;container-type:size;background:var(--sunk);border-top:1px solid var(--line);border-bottom:1px solid var(--line);position:relative}
+  .ows-pic{position:relative;width:min(100cqw,calc(100cqh * var(--a,1)));aspect-ratio:var(--a,1)}
+  .ows-pic>svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:hidden}
+  .ows-3d{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px;background:var(--sunk);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .ows-3d .preview{width:min(560px,100%);background:none;border:0;padding:0}
+  .ows-simple{width:min(360px,80%)}
+  .ows-simple svg{width:100%;height:auto;display:block}
+  .ows-tip{margin:0;padding:8px 18px 0;font-size:12.5px;color:var(--muted);text-align:center;flex:none}
+  .ows-cfoot{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 18px 14px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .ows-cfoot b{color:var(--ink);font-weight:600}
+  .ows-cfoot .ows-big{margin-left:auto;font-size:13px}
+  .ows-cfoot .ows-big b{font-size:20px;font-weight:700;letter-spacing:-.3px}
+  .ows-issue{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;border:1px solid var(--bad-line);background:var(--bad-bg);color:var(--bad);font-weight:600;font-size:13px;margin:8px 14px 0}
+  .ows-nopic{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;border:1.5px dashed var(--line2);border-radius:12px;color:var(--muted);padding:16px}
+  .ows-nopic b{color:var(--ink);font-size:15px}
+  /* the button layer over the picture, in per cent of the picture's viewBox */
+  .ows-colhit,.ows-hit{position:absolute;margin:0;padding:0;border:0;background:none;border-radius:3px;cursor:pointer;font:inherit;color:inherit}
+  .ows-colhit{cursor:default}
+  .ows-colhit.over{box-shadow:inset 0 0 0 2px var(--bad)}
+  .ows-hit{transition:box-shadow .1s,background .1s}
+  .ows-hit:hover{box-shadow:inset 0 0 0 2px rgba(28,33,30,.7);background:rgba(255,255,255,.16)}
+  .ows-hit.on,.ows-hit.on:hover{box-shadow:inset 0 0 0 2.5px var(--accent),0 0 0 3px rgba(42,85,217,.22);background:rgba(42,85,217,.10)}
+  .ows-hit.bad{box-shadow:inset 0 0 0 2px var(--bad);background:rgba(179,38,30,.08)}
+  .ows-chip{position:absolute;left:6px;top:6px;display:none;padding:2px 9px;border-radius:999px;background:var(--ink);color:#fff;font:600 12px/1.5 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.2);z-index:1}
+  .ows-hit:hover .ows-chip,.ows-hit:focus-visible .ows-chip{display:block}
+  .ows-hit.on .ows-chip{display:block;background:var(--accent)}
+  /* the line between two sections: drag it to change their heights */
+  .ows-div{position:absolute;height:14px;margin-top:-7px;cursor:ns-resize;z-index:3;touch-action:none}
+  .ows-div::after{content:'';position:absolute;left:50%;top:50%;width:44px;height:6px;margin:-3px 0 0 -22px;border-radius:3px;background:#e8820c;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.25);opacity:0;transition:opacity .12s}
+  .ows-pic:hover .ows-div::after,.ows-div.drag::after{opacity:.95}
+  .ows-div.drag::after{background:var(--accent)}
+  .ows-dtip{position:absolute;z-index:8;transform:translate(-50%,-130%);padding:3px 10px;border-radius:999px;background:var(--ink);color:#fff;font:600 12.5px/1.5 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+  /* "+" above a column (or over an empty column) with the menu of kinds */
+  .ows-add{position:absolute;top:-40px;width:28px;margin-left:-14px;z-index:4}
+  .ows-add[open]{z-index:9}
+  .ows-add>summary{list-style:none;box-sizing:border-box;width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--ink);display:grid;place-items:center;font:600 19px/1 var(--sans);cursor:pointer;box-shadow:0 1px 2px rgba(28,33,30,.08)}
+  .ows-add>summary::-webkit-details-marker{display:none}
+  .ows-add>summary:hover,.ows-add[open]>summary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .ows-menu{position:absolute;top:34px;left:50%;transform:translateX(-50%);min-width:176px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;gap:1px}
+  .ows-add.l .ows-menu{left:-6px;transform:none}.ows-add.r .ows-menu{left:auto;right:-6px;transform:none}
+  .ows-menu-t{padding:4px 10px 5px;font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+  .ows-menu button{display:flex;align-items:center;gap:10px;min-height:36px;padding:5px 10px;border:0;border-radius:8px;background:none;cursor:pointer;font:600 13.5px var(--sans);color:var(--ink);text-align:left;white-space:nowrap}
+  .ows-menu button:hover{background:var(--sunk)}
+  .ows-menu svg{width:22px;height:22px;flex:none;color:var(--muted)}
+  .ows-add.empty{margin-left:0;width:auto;z-index:3}
+  .ows-add.empty>summary{position:absolute;inset:4px;width:auto;height:auto;border-radius:8px;border:1.5px dashed rgba(28,33,30,.45);background:rgba(255,255,255,.72);box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 12.5px/1.2 var(--sans);text-align:center;padding:4px}
+  .ows-add.empty>summary b{font:500 24px/1 var(--sans)}
+  .ows-add.empty>summary:hover,.ows-add.empty[open]>summary{background:var(--panel);border-color:var(--ink);border-style:solid;color:var(--ink)}
+  .ows-add.empty .ows-menu{top:50%;transform:translate(-50%,-50%)}
+  /* the outer sizes: a thin dimension line with the number on it; the number is the button */
+  .ows-dim{position:absolute;margin:0;padding:0;border:0;background:none;cursor:pointer;font:inherit;color:var(--ink)}
+  .ows-dim i{position:absolute;background:#b9b4a6}
+  .ows-dim b{position:absolute;padding:2px 10px;border-radius:999px;border:1px solid var(--line2);background:var(--panel);font:600 13px/1.45 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 2px rgba(28,33,30,.06)}
+  .ows-dim b small{font-weight:500;font-size:11.5px;color:var(--muted)}
+  .ows-dim:hover b,.ows-dim:focus-visible b{border-color:var(--ink);background:var(--ink);color:#fff}
+  .ows-dim:hover b small{color:rgba(255,255,255,.75)}
+  .ows-dim-w{top:calc(100% + 12px);height:26px}
+  .ows-dim-w i{left:0;right:0;top:12px;height:1px}
+  .ows-dim-w::before,.ows-dim-w::after{content:'';position:absolute;top:7px;width:1px;height:11px;background:#b9b4a6}
+  .ows-dim-w::before{left:0}.ows-dim-w::after{right:0}
+  .ows-dim-w b{left:50%;top:0;transform:translateX(-50%)}
+  .ows-dim-h{right:calc(100% + 14px);width:26px}
+  .ows-dim-h i{top:0;bottom:0;left:12px;width:1px}
+  .ows-dim-h::before,.ows-dim-h::after{content:'';position:absolute;left:7px;height:1px;width:11px;background:#b9b4a6}
+  .ows-dim-h::before{top:0}.ows-dim-h::after{bottom:0}
+  .ows-dim-h b{top:50%;left:50%;transform:translate(-50%,-50%)}
+  .ows-dim-d{width:0;height:0}
+  .ows-dim-d i{left:5px;top:-4px;width:26px;height:1px;transform-origin:0 50%;transform:rotate(-38deg)}
+  .ows-dim-d b{left:24px;bottom:16px}
+  /* inspector: the selected cabinet's card (the others are kept on the page, hidden, for the add-on modules) */
+  .ows-insp{min-height:0;display:flex;flex-direction:column}
+  .ows-insp>#bldBar{flex:none}
+  #cabList{flex:1;min-height:0;display:flex;flex-direction:column}
+  #cabList>.card.cab{display:none;margin:0;flex:1;min-height:0;flex-direction:column;overflow:hidden}
+  #cabList>.card.cab.sel{display:flex}
+  .card.cab>.head{flex:none;padding:12px 14px 10px 16px;gap:8px;flex-wrap:nowrap}
+  .card.cab>.head .pill{flex:none}
+  .card.cab>.head .cname{flex:1;font:700 17px var(--sans);letter-spacing:-.2px;border-color:transparent;background:transparent;padding:5px 8px;min-height:34px}
+  .card.cab>.head .cname:hover{border-color:var(--line2);background:var(--panel)}
+  .card.cab>.head .cname:focus{background:var(--panel)}
+  .card.cab>.body{flex:1;min-height:0;overflow:auto;padding:14px 18px 18px;overscroll-behavior:contain;scrollbar-width:thin}
+  .card.cab .cabgrid{display:flex;flex-direction:column;gap:0}
+  .card.cab .side{position:static}
+  .card.cab>.foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel)}
+  .impflag{font-size:11.5px;font-weight:600;color:var(--bad);background:var(--bad-bg);border:1px solid var(--bad-line);border-radius:999px;padding:1px 8px;white-space:nowrap}
+  /* inspector groups */
+  .og{padding:14px 0;border-top:1px solid var(--line)}
+  .og:first-child{border-top:0;padding-top:0}
+  .og>h4{font:700 14px/1.2 var(--sans);letter-spacing:-.1px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+  .og>h4 small{font-weight:500;color:var(--muted);font-size:12px}
+  .og>h4 .hspace{flex:1}
+  .og-hint{color:var(--muted);font-size:12.5px;line-height:1.45;margin:8px 0 0}
+  .opick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .opick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;font:600 12.5px var(--sans);color:var(--ink);text-align:center;line-height:1.2}
+  .opick button:hover{border-color:var(--line2);background:var(--sunk)}
+  .opick button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+  .opick button svg{width:30px;height:30px}
+  .odims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+  .odims label.f span.l{display:flex;align-items:center;gap:5px;font-size:12.5px}
+  .odims label.f span.l svg{width:18px;height:18px;flex:none;color:var(--ink)}
+  .odims input{width:100%;min-height:56px;text-align:center!important;font:700 24px/1 var(--sans)!important;font-variant-numeric:tabular-nums;letter-spacing:-.4px;border-radius:12px;padding:6px 4px}
+  .odims .seg{width:100%;justify-content:stretch}
+  .odims .seg button{flex:1;justify-content:center;min-height:48px;font-size:17px}
+  .omats{display:flex;flex-direction:column;gap:10px}
+  .ocols{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .ocolw{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-top:10px}
+  .ozone{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--sunk);border:1px solid var(--line)}
+  .ozone+.ozone{margin-top:8px}
+  .ozone.over{border-color:var(--bad-line);background:var(--bad-bg)}
+  .ozone .ozt{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .ozone .ozt b{color:var(--ink);font-weight:600}
+  .ozone.over .ozt b,.ozone .ozt .bad{color:var(--bad)}
+  .ozone .meter{margin:7px 0 0}
+  .olist{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+  .orow{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px 7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;text-align:left;font:inherit;color:var(--ink);min-height:46px}
+  .orow:hover{border-color:var(--line2);box-shadow:var(--shadow)}
+  .orow svg{width:24px;height:24px;flex:none;color:var(--muted)}
+  .orow .ort{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+  .orow .ort b{font-weight:600;font-size:13.5px}
+  .orow .ort small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .orow .orh{font-weight:600;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+  .orow .orh.fill{color:var(--muted);font-weight:500}
+  .oadd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+  .oadd>span{font-size:12px;font-weight:600;color:var(--muted);margin-right:2px}
+  .oadd button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px 10px 3px 7px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);cursor:pointer;font:600 12.5px var(--sans);color:var(--ink)}
+  .oadd button:hover{border-color:var(--ink)}
+  .oadd button svg{width:18px;height:18px;color:var(--muted)}
+  .ocolh{font:700 12px var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:14px 0 0;display:flex;justify-content:space-between}
+  .ocolh:first-child{margin-top:4px}
+  .ocolh small{text-transform:none;letter-spacing:0}
+  /* the selected section */
+  .osec{border:1.5px solid var(--accent);border-radius:14px;padding:12px 12px 14px;background:var(--panel);box-shadow:0 0 0 3px rgba(42,85,217,.10)}
+  .osec-top{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+  .osec-top .back{border:0;background:none;padding:4px 2px;font:600 13px var(--sans);color:var(--muted);cursor:pointer}
+  .osec-top .back:hover{color:var(--ink)}
+  .osec-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .osec-h svg{width:34px;height:34px;color:var(--accent);flex:none}
+  .osec-h b{font:700 17px/1.2 var(--sans)}
+  .osec-h small{display:block;color:var(--muted);font-size:12.5px;font-weight:500}
+  .osec .opick{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .osec .opick button{flex-direction:row;justify-content:center;gap:6px;padding:7px 4px;font-size:12.5px}
+  .osec .opick button svg{width:20px;height:20px}
+  .ohgt{display:flex;align-items:center;gap:12px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--sunk);border:1px solid var(--line)}
+  .ohgt .tg{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;font-size:13.5px;flex:1;min-width:0}
+  .ohgt .tg input{position:absolute;opacity:0;pointer-events:none}
+  .ohgt .tg i{flex:none;width:38px;height:22px;border-radius:999px;background:var(--line2);position:relative;transition:background .15s}
+  .ohgt .tg i::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .ohgt .tg input:checked+i{background:var(--ink)}
+  .ohgt .tg input:checked+i::after{transform:translateX(16px)}
+  .ohgt .tg input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}
+  .ohgt input.numin{width:104px;flex:none;font-size:17px;min-height:42px}
+  .ohgt .ohv{font:700 18px var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .orow2{display:flex;flex-wrap:wrap;gap:12px 14px;margin-top:12px;align-items:flex-end}
+  .ofld{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
+  .ofld.grow{flex:1 1 170px}
+  .ostep{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:10px;background:var(--panel);overflow:hidden}
+  .ostep button{width:36px;height:38px;border:0;background:none;cursor:pointer;font:600 18px var(--sans);color:var(--ink)}
+  .ostep button:hover:not(:disabled){background:var(--sunk)}
+  .ostep button:disabled{opacity:.3;cursor:default}
+  .ostep b{min-width:34px;text-align:center;font:700 16px var(--sans);font-variant-numeric:tabular-nums}
+  .osec-acts{display:flex;align-items:center;gap:4px;margin-left:auto}
+  .card.cab .side .brk{margin-top:6px}
+  .oprice{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .oprice b{font-size:22px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+  .oprice span{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+  /* the cabinet chooser */
+  .ows-pick{position:absolute;inset:0 0 0 248px;z-index:12;overflow:auto;padding:22px 26px 30px;margin:0}
+  .ows-pick[hidden]{display:none}
+  .opk-h{display:flex;align-items:flex-start;gap:12px;margin-bottom:4px}
+  .opk-h h2{font:700 24px/1.2 var(--sans);letter-spacing:-.5px}
+  .opk-lead{color:var(--muted);margin:4px 0 14px}
+  .opk-g{margin:18px 0 8px;display:flex;align-items:baseline;gap:8px}
+  .opk-g b{font:700 15px var(--sans)}
+  .opk-g span{color:var(--muted);font-size:12.5px}
+  .opk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px}
+  .opk{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);cursor:pointer;text-align:left;font:inherit;color:var(--ink);box-shadow:var(--shadow)}
+  .opk:hover{border-color:var(--ink)}
+  .opk .opk-art{height:128px;border-radius:10px;background:var(--sunk);display:grid;place-items:center;padding:8px;overflow:hidden}
+  .opk .opk-art svg{max-width:100%;max-height:112px;width:auto;height:112px;display:block}
+  .opk b{font-weight:600;font-size:14px}
+  .opk small{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:-6px}
+  #cabEmpty{max-width:1100px;margin:10px auto 0;text-align:left;border:0;padding:6px 0}
+  #cabEmpty .eqb{justify-content:flex-start;margin:6px 0 4px}
+  @media(max-width:1100px){
+    .ows{grid-template-columns:1fr;height:auto;min-height:0}
+    .ows-strip .ows-cards{flex-direction:row;overflow-x:auto;padding-bottom:4px}
+    .ows-cardb{width:auto;min-width:210px}
+    .ows-new{min-height:40px}
+    .ows-canvas{min-height:min(560px,75vh)}
+    .ows-stage{padding:48px 64px}
+    #cabList>.card.cab{overflow:visible}
+    .card.cab>.body{overflow:visible}
+    .ows-pick{position:fixed;inset:var(--hh,58px) 0 0 0;border-radius:0;z-index:40}
+  }
+  @media(max-width:560px){
+    .ows-stage{padding:44px 70px 52px 52px}
+    .odims input{font-size:20px!important;min-height:50px}
+    .opick{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .ows-pick{padding:16px 14px 24px}
+    .opk-grid{grid-template-columns:1fr 1fr;gap:8px}
+    .opk .opk-art{height:96px}.opk .opk-art svg{height:84px;max-height:84px}
+    .opk-h h2{font-size:20px}
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="hwrap">
-    <div class="brand">
-      <img id="brandLogo" alt="Dėdės Baldai" class="brandlogo">
-      <h1 data-i="appTitle">Savikainos / pasiūlymo skaičiuoklė</h1>
-    </div>
-    <div class="hspace"></div>
-    <input id="projName" placeholder="" oninput="S.projectName=this.value;saveNow()" style="max-width:230px;background:#232a36;border:1px solid #2c3340;color:#e8ebf0;border-radius:7px;padding:6px 10px;font-weight:550">
-    <div class="hbtns">
-      <button onclick="openProjects()" data-i="projects">Projektai</button>
-      <span class="lang"><button id="lt" class="on" onclick="setLang('lt')">LT</button><button id="en" onclick="setLang('en')">EN</button></span>
+<header class="ot">
+  <div class="ot-in">
+    <span class="ot-brand"><span class="logo"><img id="brandLogo" alt="Dėdės Baldai"></span><span class="ot-brand-t" data-i="appShort">Pasiūlymai</span></span>
+    <div class="ot-proj"><input id="projName" placeholder="" autocomplete="off" oninput="S.projectName=this.value;saveNow()"></div>
+    <nav class="ot-stages" id="tabbar"></nav>
+    <div class="ot-sum" id="summaryBar"></div>
+    <div class="ot-tools">
+      <button type="button" onclick="openProjects()" data-i="projects">Projektai</button>
+      <span class="lang"><button type="button" id="lt" class="on" onclick="setLang('lt')">LT</button><button type="button" id="en" onclick="setLang('en')">EN</button></span>
     </div>
   </div>
 </header>
-<nav class="tabs"><div class="twrap"><div class="tabscroll" id="tabbar"></div><div class="tabsummary" id="summaryBar"></div></div></nav>
 <main>
   <section class="panel on" id="p-cabinets">
-    <div class="card">
-      <div class="head">
-        <span class="eyebrow" data-i="cabEy">Spintelės</span><h2 data-i="cabTitle">Spintelės</h2>
-        <div class="hspace"></div>
-        <button class="btn sm" onclick="addOvenCabinet()" data-i="cabOven">＋ Orkaitės korpusas</button>
-        <button class="btn sm" onclick="addFridgeCabinet()" data-i="cabFridge">＋ Šaldytuvas</button>
-        <button class="btn sm primary" onclick="addCabinet()" data-i="addCab">＋ Spintelė</button>
+    <div class="ows" id="ows">
+      <div class="card ows-strip">
+        <div class="head"><span class="ows-sh" data-i="cabTitle">Spintelės</span><span class="ows-n" id="owsN">0</span><div class="hspace"></div></div>
+        <div class="ows-cards" id="owsCards"></div>
+        <button type="button" class="ows-new" onclick="wsPick(true)" data-i="wsNew">＋ Nauja spintelė</button>
       </div>
-      <div class="body">
-        <div id="cabList"></div>
-        <div class="emptyq" id="cabEmpty" style="display:none">
-          <div class="eqi">🗄️</div>
-          <div class="eqt" data-i="eqCabT">Pradėkite nuo pirmos spintelės</div>
-          <div class="eqd" data-i="eqCabD">Spintelė sudaroma iš sekcijų — stalčių, durų, orkaitės ar lentynų.</div>
-          <div class="eqb">
-            <button class="btn sm" onclick="addOvenCabinet()" data-i="cabOven">＋ Orkaitės korpusas</button>
-            <button class="btn sm" onclick="addFridgeCabinet()" data-i="cabFridge">＋ Šaldytuvas</button>
-            <button class="btn primary" onclick="addCabinet()" data-i="addCab">＋ Spintelė</button>
-          </div>
-        </div>
-      </div>
+      <div class="card ows-canvas" id="owsCanvas"></div>
+      <div class="ows-insp" id="owsInsp"><div id="cabList"></div></div>
+      <div class="card ows-pick" id="owsPick" hidden></div>
     </div>
+    <div class="emptyq" id="cabEmpty" style="display:none">
+      <div class="opk-h"><h2 data-i="wsFirstT">Pirmoji spintelė — kokią kuriame?</h2></div>
+      <p class="opk-lead" data-i="wsFirstD">Pasirinkite panašiausią — dydžius, sekcijas ir medžiagas galėsite pakeisti. Arba įkelkite spinteles iš kūrėjo ar brėžinio.</p>
+      <div class="eqb"></div>
+      <div id="owsPick0"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-room">
+    <div class="orm-head"><div><h2 data-i="roomT">Baldai</h2><p data-i="roomD">Sustatykite spinteles prie sienų kaip kliento eskize: tempkite jas iš kairės, keiskite dydį tempdami kraštus. Kaina — viršuje, iš spintelių.</p></div></div>
+    <div id="room" class="orm"></div>
   </section>
 
   <section class="panel" id="p-boards">
@@ -562,7 +795,7 @@
 <script>
 /* ===================== i18n ===================== */
 const I18N={
- lt:{appTitle:"Savikainos / pasiūlymo skaičiuoklė",appSub:"cabinet cost & quote maker · 2026",
+ lt:{appTitle:"Savikainos / pasiūlymo skaičiuoklė",appShort:"Pasiūlymai",tabRoom:"Baldai",roomT:"Baldai",roomD:"Sustatykite spinteles prie sienų kaip kliento eskize: tempkite jas iš kairės, keiskite dydį tempdami kraštus. Kaina — viršuje, iš spintelių.",wsNew:"＋ Nauja spintelė",wsFirstT:"Pirmoji spintelė — kokią kuriame?",wsFirstD:"Pasirinkite panašiausią — dydžius, sekcijas ir medžiagas galėsite pakeisti. Arba įkelkite spinteles iš kūrėjo ar brėžinio.",appSub:"cabinet cost & quote maker · 2026",
   save:"Išsaugoti",export:"Eksportuoti",import:"Importuoti",reset:"Iš naujo",projects:"Projektai",
   projTitle:"Projektai",projSave:"⤓ Išsaugoti projektą",projNew:"＋ Naujas",projHint:"Išsaugoti projektai laikomi šioje naršyklėje. Eksportuokite JSON atsarginei kopijai.",projName:"Projekto pavadinimas",projLoad:"Atverti",projNone:"Išsaugotų projektų nėra.",projConfirm:"Ar tikrai ištrinti šį projektą?",projNewConfirm:"Pradėti naują projektą? Neišsaugoti pakeitimai bus prarasti.",
   tabMaterials:"Medžiagos",tabRates:"Operaciniai kaštai",tabCabinets:"Spintelės",tabBoards:"Papild. plokštės",tabQuote:"Pasiūlymas",tabPrelim:"Greitas",
@@ -603,7 +836,7 @@ const I18N={
   oNet:"Savikaina (be PVM)",oLam:"Su laminavimu",oHw:"Su furnitūra",preview:"Eskizas",reqInfo:"Įveskite matmenis",del:"Trinti",manual:"— rankinė kaina —",cheapest:"⚡ Pigiausia",
   partLabel:"part.",doorsW:"durys po",drawerH:"stalčiai po",
  },
- en:{appTitle:"Cost / quote calculator",appSub:"cabinet cost & quote maker · 2026",
+ en:{appTitle:"Cost / quote calculator",appShort:"Offers",tabRoom:"Layout",roomT:"Layout",roomD:"Place the cabinets at the walls as in the customer’s sketch: drag them in from the left, drag their edges to resize. The price is at the top, from the cabinets.",wsNew:"＋ New cabinet",wsFirstT:"First cabinet — which kind?",wsFirstD:"Pick the closest one — sizes, sections and materials can all be changed. Or bring cabinets in from the builder or a drawing.",appSub:"cabinet cost & quote maker · 2026",
   save:"Save",export:"Export",import:"Import",reset:"Reset",projects:"Projects",
   projTitle:"Projects",projSave:"⤓ Save project",projNew:"＋ New",projHint:"Saved projects are stored in this browser. Export JSON for a backup.",projName:"Project name",projLoad:"Open",projNone:"No saved projects.",projConfirm:"Delete this project?",projNewConfirm:"Start a new project? Unsaved changes will be lost.",
   tabMaterials:"Materials",tabRates:"Operational costs",tabCabinets:"Cabinets",tabBoards:"Extra boards",tabQuote:"Quote",tabPrelim:"Quick",
@@ -1028,9 +1261,15 @@ function calcBoard(b){
 }
 
 /* ===================== TABS ===================== */
-const TABS=[{id:"cabinets",ic:"01",k:"tabCabinets"},{id:"boards",ic:"02",k:"tabBoards"},{id:"materials",ic:"03",k:"tabMaterials"},{id:"rates",ic:"04",k:"tabRates"},{id:"quote",ic:"05",k:"tabQuote"},{id:"prelim",ic:"⚡",k:"tabPrelim"}];
+const TABS=[{id:"cabinets",ic:"01",k:"tabCabinets"},{id:"room",ic:"02",k:"tabRoom"},{id:"boards",ic:"02",k:"tabBoards"},{id:"materials",ic:"03",k:"tabMaterials"},{id:"rates",ic:"04",k:"tabRates"},{id:"quote",ic:"05",k:"tabQuote"},{id:"prelim",ic:"⚡",k:"tabPrelim"}];
 let activeTab="cabinets";
-function renderTabs(){const bar=document.getElementById('tabbar');bar.innerHTML="";TABS.forEach(tb=>{const b=document.createElement('button');b.className=tb.id===activeTab?"on":"";b.setAttribute('data-tab',tb.id);b.innerHTML=`<span class="ic">${tb.ic}</span>${t(tb.k)}`;b.onclick=()=>{activeTab=tb.id;document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));document.getElementById('p-'+tb.id).classList.add('on');renderTabs();};bar.appendChild(b);});}
+const STAGE_L={cabinets:['Spintelės','Cabinets'],room:['Baldai','Layout'],boards:['Plokštės','Boards'],materials:['Medžiagos','Materials'],rates:['Kaštai','Costs'],quote:['Pasiūlymas','Quote'],prelim:['Greitas','Quick']};
+function renderTabs(){const bar=document.getElementById('tabbar');if(!bar)return;let h='';
+  TABS.forEach((tb,k)=>{const on=tb.id===activeTab,L=STAGE_L[tb.id]||[t(tb.k),t(tb.k)];
+    const cnt=tb.id==='cabinets'?`<i class="sb" id="wsTabN">${S.cabinets.length}</i>`:tb.id==='boards'&&S.boards.length?`<i class="sb">${S.boards.length}</i>`:'';
+    if(k)h+='<span class="ot-sep"></span>';
+    h+=`<button type="button" class="ot-stage${on?' on':''}${tb.id==='prelim'?' quick':''}" data-tab="${tb.id}" title="${escapeHtml(t(tb.k))}"${on?' aria-current="page"':''}><span class="n">${tb.id==='prelim'?'⚡':k+1}</span><span class="l">${LANG==='lt'?L[0]:L[1]}</span>${cnt}</button>`;});
+  bar.innerHTML=h;bar.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>goTab(b.dataset.tab));}
 
 /* ===================== ELEVATION SVG ===================== */
 const FAC="#2f54eb"; // facade wireframe (accent)
@@ -1320,22 +1559,8 @@ function delHardware(i){const h=(S.rates.hwCustom||[])[i];if(!h)return;S.rates.h
 /* ===================== CABINETS ===================== */
 function inheritSettings(c,src){if(!src)return;['type','use','thick','lam','D','carcMat','carcPrice','defFacadeMat','defFacadePrice','hasBack','backType','backPrice'].forEach(k=>c[k]=src[k]);
   if(c.sections&&c.sections[0]){c.sections[0].facadeMat=src.defFacadeMat||'';c.sections[0].facadePrice=num(src.defFacadePrice);}}
-function addCabinet(after){const c=newCabinet();
-  const src=(typeof after==='number')?S.cabinets[after]:S.cabinets[S.cabinets.length-1];
-  inheritSettings(c,src);
-  let pos;if(typeof after==='number'){pos=after+1;S.cabinets.splice(pos,0,c);}else{S.cabinets.push(c);pos=S.cabinets.length-1;}
-  renderCabinets();recalc();saveNow();focusByHandler(`upCabSoft(${pos},'W',this.value)`,true);scrollToCabinet(pos);}
-function scrollToCabinet(pos){setTimeout(()=>{const list=document.getElementById('cabList');if(!list)return;const cards=list.querySelectorAll(':scope > .card');if(cards[pos])cards[pos].scrollIntoView({behavior:'smooth',block:'center'});},60);}
-function addOvenCabinet(){const c=newCabinet();inheritSettings(c,S.cabinets[S.cabinets.length-1]);c.name=LANG==='lt'?"Orkaitė":"Oven";c.type="ŪKINĖ";c.W=600;c.D=580;c.H=2200;c.cols=1;c.colW=[];
-  c.sections=ovenLayout();S.cabinets.push(c);renderCabinets();recalc();saveNow();scrollToCabinet(S.cabinets.length-1);}
-function addFridgeCabinet(){const c=newCabinet();c.name=LANG==='lt'?"Šaldytuvas":"Fridge";c.type="ŪKINĖ";c.W=600;c.D=580;c.H=2100;c.hasBack=true;c.backType='hdf';c.cols=1;c.colW=[];
-  c.sections=[
-    Object.assign(newSection('doors'),{fill:false,height:246,nDoors:1,doorSplit:'v',hinge:'BLUM LANKSTAI',shelves:1}),
-    Object.assign(newSection('doors'),{fill:true,nDoors:2,doorSplit:'h',hinge:'BLUM LANKSTAI',shelves:0})];
-  S.cabinets.push(c);renderCabinets();recalc();saveNow();scrollToCabinet(S.cabinets.length-1);
-  toast(LANG==='lt'?"Pridėtas šaldytuvo korpusas":"Added fridge cabinet");}
 function delCabinet(i){const c=S.cabinets[i];const nm=(c&&c.name)?` „${c.name}"`:'';if(!confirm((LANG==='lt'?'Ištrinti spintelę':'Delete cabinet')+nm+'?'))return;S.cabinets.splice(i,1);renderCabinets();recalc();saveNow();}
-function dupCabinet(i){const c=JSON.parse(JSON.stringify(S.cabinets[i]));c.id=uid();c.sections.forEach(s=>s.id=uid());S.cabinets.splice(i+1,0,c);renderCabinets();recalc();saveNow();}
+function dupCabinet(i){const c=JSON.parse(JSON.stringify(S.cabinets[i]));c.id=uid();c.sections.forEach(s=>s.id=uid());S.cabinets.splice(i+1,0,c);WS.sel=c.id;WS.sec=null;WS.at=i+1;WS.pick=false;renderCabinets();recalc();saveNow();}
 function upCab(i,k,v){
   if(k==='type'){const c=S.cabinets[i];if(v==='__dish'){c.dishwasher=true;renderCabinets();recalc();saveNow();return;}c.dishwasher=false;}
   const n=['W','D','H','thick','vPartitions','carcPrice','defFacadePrice','backPrice','dishWidth'];S.cabinets[i][k]=n.includes(k)?num(v):v;
@@ -1348,8 +1573,6 @@ function ovenLayout(){return [
   Object.assign(newSection('drawers'),{fill:false,height:775,nDrawers:2,hw:'BLUM TANDEMBOX',rail:500}),
   Object.assign(newSection('oven'),{fill:false,height:595,shelves:1,shelfAdj:false}),
   Object.assign(newSection('doors'),{fill:true,nDoors:2,hinge:'BLUM TIP-ON',shelves:2})];}
-function addSection(ci,kind,col){const c=S.cabinets[ci];const s=newSection(kind);s.col=Math.max(0,Math.min((num(c.cols)||1)-1,num(col)||0));s.facadePrice=c.defFacadePrice;s.facadeMat=c.defFacadeMat;c.sections.push(s);renderCabinets();recalc();saveNow();
-  const si=c.sections.length-1;focusByHandler(s.fill?(kind==='doors'?`upSecSoft(${ci},${si},'nDoors',this.value)`:`upSecSoft(${ci},${si},'shelves',this.value)`):`upSecSoft(${ci},${si},'height',this.value)`);}
 function delSection(ci,si){S.cabinets[ci].sections.splice(si,1);renderCabinets();recalc();saveNow();}
 function moveSection(ci,si,dir){const a=S.cabinets[ci].sections;const col=num(a[si].col)||0;
   let j=si+dir; while(j>=0&&j<a.length&&(num(a[j].col)||0)!==col)j+=dir;   // skip sections in other columns
@@ -1379,76 +1602,6 @@ function numField(label,val,oninput,extra){return `<label class="f"><span class=
 function selField(label,opts,cur,onchange){return `<label class="f"><span class="l">${label}</span><select onchange="${onchange}">${opts.map(o=>{const v=Array.isArray(o)?o[0]:o,l=Array.isArray(o)?o[1]:o;return `<option ${eq(cur,v)?'selected':''} value="${v}">${l}</option>`;}).join('')}</select></label>`;}
 function meterText(c,cu){return `${Math.round(cu.sumExplicit)} / ${Math.round(num(c.H))} mm${cu.nFill>0?` · ${t('fFill').toLowerCase()} ${Math.round(cu.fillH)}`:''}${cu.over?' · '+t('overH'):''}`;}
 
-function sectionsHTML(i,c,r){
-  const cols=Math.max(1,Math.floor(num(c.cols)||1));
-  const colName=k=>cols===1?t('secTitle'):(cols===2?(k===0?t('colLeft'):t('colRight')):`${t('colName')} ${k+1}`);
-  let out="";
-  for(let k=0;k<cols;k++){
-    const cu=(r.colUsed&&r.colUsed[k])||{sumExplicit:0,fillH:0,nFill:0,over:false};
-    const idxs=[]; c.sections.forEach((s,si)=>{ if((Math.min(cols-1,Math.max(0,Math.floor(num(s.col)||0))))===k)idxs.push(si); });
-    const usedPct=num(c.H)>0?Math.min(100,cu.sumExplicit/num(c.H)*100):0;
-    out+=`<div class="secs${cols>1?' multi':''}">
-      <div class="secshead">
-        <span class="sect">${colName(k)}${cols>1?` · ${Math.round((r.colW&&r.colW[k])||0)} mm`:''}</span>
-        <span class="mono metertxt${cu.over?' bad':''}" id="metertxt_${c.id}_${k}">${meterText(c,cu)}</span>
-      </div>
-      <div class="meter ${cu.over?'over':''}" id="meter_${c.id}_${k}"><i style="width:${usedPct}%"></i></div>
-      <div class="addsec"><span>＋</span>
-        <button onclick="addSection(${i},'drawers',${k})">${t('kDrawers')}</button><button onclick="addSection(${i},'doors',${k})">${t('kDoors')}</button><button onclick="addSection(${i},'oven',${k})">${t('kOven')}</button><button onclick="addSection(${i},'open',${k})">${t('kOpen')}</button>
-      </div>
-      ${idxs.slice().reverse().map(si=>sectionCard(i,si)).join('')}
-    </div>`;
-  }
-  return out;
-}
-
-function sectionCard(ci,si){
-  const c=S.cabinets[ci],s=c.sections[si];
-  const DHW=DRAWER_HW.concat((S.rates.hwCustom||[]).filter(h=>h.cat==='drawer').map(h=>h.name));
-  const DOHW=DOOR_HW.concat((S.rates.hwCustom||[]).filter(h=>h.cat==='door').map(h=>h.name));
-  const seg=(kind,label)=>`<button class="${s.kind===kind?'on':''}" onclick="setKind(${ci},${si},'${kind}')">${label}</button>`;
-  const U=(k)=>`upSecSoft(${ci},${si},'${k}',this.value)`, UH=(k)=>`upSec(${ci},${si},'${k}',this.value)`;
-  const r=calcCabinet(c); const so=r.secOut[si]||{info:"",secH:0};
-  const hCtl=`<label class="f"><span class="l">${t('fSecH')}</span>
-      <div class="inrow"><input type="number" value="${s.fill?'':Math.round(num(s.height))}" ${s.fill?`readonly class="fillh" placeholder="${Math.round(so.secH||0)}" title="${LL('Spustelėkite, kad nustatytumėte aukštį','Click to set a height')}" onmousedown="event.preventDefault();unfill(${ci},${si})" onkeydown="if(/^[0-9]$/.test(event.key)){event.preventDefault();unfill(${ci},${si},event.key)}"`:''} oninput="${U('height')}">
-      <label class="ck" title="${LL('Užpildyti likusį aukštį','Fill remaining height')}"><input type="checkbox" ${s.fill?'checked':''} onchange="toggleFill(${ci},${si},this.checked)">${t('fFill')}</label></div></label>`;
-  const facF=matField(LL('Fasadas','Facade'),'FASADAS',s.facadeMat,s.facadePrice,`setSecMat(${ci},${si},this.value)`,U('facadePrice'));
-  const shelfCtl=`<label class="f"><span class="l">${t('fShelves')}</span>
-      <div class="inrow"><input type="number" value="${s.shelves}" min="0" oninput="${U('shelves')}">
-      <label class="ck" title="${LL('Reguliuojamos lentynos briaunuojamos iš visų pusių','Adjustable shelves are edgebanded all around')}"><input type="checkbox" ${s.shelfAdj!==false?'checked':''} onchange="upSec(${ci},${si},'shelfAdj',this.checked)">${t('fShelfAdj')}</label></div></label>`;
-  let fields="",after="";
-  if(s.kind==='drawers'){
-    fields=hCtl+numField(t('fNDrawers'),s.nDrawers,U('nDrawers'),'min="1"')+selField(t('fHw'),DHW,s.hw,UH('hw'))+numField(t('fRail'),s.rail,U('rail'))+facF;
-  } else if(s.kind==='doors'){
-    const idn=num(s.innerDrawers);
-    fields=hCtl
-      +`<label class="f wide"><span class="l">${t('fNDoors')}</span><div class="inrow"><input type="number" value="${s.nDoors}" min="1" oninput="${U('nDoors')}" style="width:52px;flex:none">
-        <select onchange="${UH('doorSplit')}" title="${t('fDoorSplit')}">${[['v',t('dsSide')],['h',t('dsStack')]].map(o=>`<option ${(s.doorSplit||'v')===o[0]?'selected':''} value="${o[0]}">${o[1]}</option>`).join('')}</select></div></label>`
-      +selField(t('fHinge'),DOHW,s.hinge,UH('hinge'))
-      +selField(t('fHingeSide'),[['auto',t('hsAuto')],['left',t('hsLeft')],['right',t('hsRight')]],s.hingeSide||'auto',UH('hingeSide'))
-      +shelfCtl+numField(t('fInnerDr'),idn,U('innerDrawers'),'min="0"')+facF;
-    if(idn>0) after=`<div class="fgrid sub">
-      ${selField(t('fInnerHw'),DHW,s.innerHw,UH('innerHw'))}
-      ${numField(t('fInnerH'),num(s.innerH)>0?s.innerH:'',U('innerH'),`placeholder="${LL('visa','full')}"`)}
-      ${numField(t('fInnerRail'),s.innerRail,U('innerRail'))}
-      ${selField(t('fInnerPos'),[['bottom',t('posBottom')],['top',t('posTop')]],s.innerPos||'bottom',UH('innerPos'))}</div>`;
-  } else if(s.kind==='oven'){
-    fields=hCtl+numField(t('fOvenSupport'),s.shelves,U('shelves'),'min="0" title="'+LL('1 = po orkaite, 2 = ir virš jos','1 = under the oven, 2 = also above it')+'"');
-  } else {
-    fields=hCtl+shelfCtl; after=shelfPosBlock(ci,si,s);
-  }
-  return `<div class="sec">
-    <div class="sh">
-      <div class="seg">${seg('drawers',t('kDrawers'))}${seg('doors',t('kDoors'))}${seg('oven',t('kOven'))}${seg('open',t('kOpen'))}</div>
-      <span class="sechint" id="hint_${c.id}_${si}">${so.info||''}</span>
-      <div style="flex:1"></div>
-      <button class="icon-btn mv" title="${LL('Aukštyn','Up')}" onclick="moveSection(${ci},${si},1)">↑</button>
-      <button class="icon-btn mv" title="${LL('Žemyn','Down')}" onclick="moveSection(${ci},${si},-1)">↓</button>
-      <button class="icon-btn" title="${t('del')}" onclick="delSection(${ci},${si})">✕</button>
-    </div>
-    <div class="sb"><div class="fgrid">${fields}</div>${after}</div>
-  </div>`;
-}
 function shelfPosBlock(ci,si,s){
   const sh=Math.max(0,Math.round(num(s.shelves)));
   if(sh<=0)return '';
@@ -1498,79 +1651,516 @@ function softCab(){let kFc=0,kCc=0,kCost=0;
     });
     (r.secOut||[]).forEach((so,si)=>{const h=document.getElementById('hint_'+c.id+'_'+si);if(h)h.textContent=so.info||'';});
   });
+  wsSoft();
   recalc();
 }
 function upCabSoft(i,k,v){const n=['W','D','H','thick','vPartitions','carcPrice','defFacadePrice','backPrice'];S.cabinets[i][k]=n.includes(k)?num(v):v;softCab();saveNow();}
 function upSecSoft(ci,si,k,v){const n=['height','nDrawers','rail','nDoors','shelves','facadePrice','innerDrawers','innerRail','innerH'];S.cabinets[ci].sections[si][k]=n.includes(k)?num(v):v;const s=S.cabinets[ci].sections[si];if(k==='shelves'&&s.shelfMode==='manual'){renderCabinets();recalc();saveNow();return;}softCab();saveNow();}
 
 function setBack(i,v){const c=S.cabinets[i];if(v==='none'){c.hasBack=false;}else{c.hasBack=true;c.backType=v;}renderCabinets();recalc();saveNow();}
+/* ===================== CABINET WORKSPACE (the cabinet builder's look) =====================
+   strip       one card per cabinet: its front picture, number, name, size, price
+   picture     the front view drawn by the builder's own code (DBFront, from render-module.js) from the cabinet's real
+               parts, with a layer of buttons over it: every section is clickable, "+" above each column adds one, the
+               line between two sections can be dragged, the three outer sizes jump to their fields
+   inspector   the selected cabinet's card: Dydis · Medžiagos · Vidus (the selected section, or the list) · more
+   All the cards stay on the page (only the selected one is shown) — the drawing import and the builder sync
+   fill in their own cabinets' cards. WS is what is selected; it is not part of the saved project. */
+const WS={sel:null,sec:null,view:'front',pick:false,at:0};
+const isPartsCab=c=>!!(c&&Array.isArray(c.parts));
+const isBldCab=c=>!!(c&&c.bld&&c.bldId);
+const plainCab=c=>!!c&&!isPartsCab(c)&&!isBldCab(c);
+const wsIco=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const WS_BOX='<rect x="4" y="3.5" width="16" height="17" rx="1.5"/>';
+const WS_ICON={
+  drawers:wsIco(WS_BOX+'<path d="M4 9.2h16M4 14.8h16M10.5 6.4h3M10.5 12h3M10.5 17.6h3"/>'),
+  doors:wsIco(WS_BOX+'<path d="M12 3.5v17M9.8 10.5v3M14.2 10.5v3"/>'),
+  open:wsIco('<path d="M5 3.5v17M19 3.5v17M5 3.5h14M5 20.5h14"/><path d="M5 9.4h14M5 15h14" stroke-width="2.2"/>'),
+  oven:wsIco(WS_BOX+'<rect x="7" y="10" width="10" height="7.5" rx="1"/><path d="M7.6 6.8h.01M11 6.8h.01M16.4 6.8h.01" stroke-width="2.2"/>'),
+  PASTATOMOS:wsIco('<rect x="4" y="4" width="16" height="13" rx="1.3"/><path d="M4 8.6h16M10.5 6.3h3M7 17v3M17 17v3"/>'),
+  PAKABINAMOS:wsIco('<path d="M3 3h18"/><rect x="4" y="5.5" width="16" height="11" rx="1.3"/><path d="M12 5.5v11M10 10v2.5M14 10v2.5"/>'),
+  'ŪKINĖ':wsIco('<rect x="7" y="2" width="10" height="18" rx="1.3"/><path d="M7 8.5h10M7 13.5h10M9 20v2M15 20v2"/>'),
+  __dish:wsIco('<rect x="4" y="3.5" width="16" height="16" rx="1.3"/><path d="M4 7.5h16M7.5 5.5h.01M10.5 5.5h.01M9 12.5h6"/>'),
+  W:wsIco('<rect x="4" y="5" width="16" height="10" rx="1" stroke-opacity=".4"/><path d="M4 19.5h16M4 17.8v3.4M20 17.8v3.4"/>'),
+  H:wsIco('<rect x="9" y="4" width="11" height="16" rx="1" stroke-opacity=".4"/><path d="M4.5 4v16M2.8 4h3.4M2.8 20h3.4"/>'),
+  D:wsIco('<rect x="4" y="8" width="11" height="12" rx="1" stroke-opacity=".4"/><path d="M15 8l5-4.5M4 8l5-4.5h11M20 3.5v11.5l-5 5"/>')
+};
+const WS_KINDS=['drawers','doors','open','oven'];
+const wsKindName=k=>t({drawers:'kDrawers',doors:'kDoors',open:'kOpen',oven:'kOven'}[k]||'kDoors');
+const WS_TYPES=[['PASTATOMOS','Pastatoma','Base'],['PAKABINAMOS','Pakabinama','Wall'],['ŪKINĖ','Aukšta','Tall'],['__dish','Indaplovė','Dishwasher']];
+function wsTypeName(c){const k=c.dishwasher?'__dish':c.type;const x=WS_TYPES.find(q=>q[0]===k);return x?LL(x[1],x[2]):(c.type||'');}
+const wsName=c=>c.name||wsTypeName(c);
+const wsSize=c=>`${Math.round(num(c.dishwasher?(c.dishWidth||600):c.W))} × ${Math.round(num(c.H))} × ${Math.round(num(c.D))}`;
+const wsColOf=(c,s)=>Math.min(Math.max(1,Math.floor(num(c.cols)||1))-1,Math.max(0,Math.floor(num(s.col)||0)));
+/* "3 stalčiai": lt = [1, 2–9, 10+], en = [1, many] */
+function wsPl(n,lt,en){n=Math.abs(Math.round(num(n)));if(LANG==='en')return n+' '+en[n===1?0:1];const d=n%10,h=n%100;return n+' '+lt[d===1&&h!==11?0:d>=2&&(h<10||h>=20)?1:2];}
+function wsSecSum(s){
+  if(s.kind==='drawers')return wsPl(s.nDrawers,['stalčius','stalčiai','stalčių'],['drawer','drawers']);
+  if(s.kind==='oven')return LL('niša orkaitei','oven niche');
+  const sh=num(s.shelves)>0?wsPl(s.shelves,['lentyna','lentynos','lentynų'],['shelf','shelves']):'';
+  if(s.kind==='open')return sh||LL('be lentynų','no shelves');
+  return wsPl(s.nDoors,['durys','durys','durų'],['door','doors'])+(sh?' · '+sh:'')+(num(s.innerDrawers)>0?' · '+wsPl(s.innerDrawers,['vid. stalčius','vid. stalčiai','vid. stalčių'],['inner drawer','inner drawers']):'');
+}
+
+/* ---- which cabinet is open */
+function wsIdx(){
+  if(!S.cabinets.length)return -1;
+  let i=S.cabinets.findIndex(c=>c.id===WS.sel);
+  if(i<0){i=Math.max(0,Math.min(WS.at,S.cabinets.length-1));WS.sel=S.cabinets[i].id;WS.sec=null;}
+  WS.at=i;return i;
+}
+function wsSelect(i){const c=S.cabinets[i];if(!c)return;if(WS.sel!==c.id){WS.sel=c.id;WS.sec=null;}WS.pick=false;renderCabinets();
+  const el=document.querySelector('#owsCards .ows-cardb.on');if(el)el.scrollIntoView({block:'nearest'});}
+const wsGo=i=>wsSelect(Math.max(0,Math.min(S.cabinets.length-1,i)));
+function wsSecIdx(c){if(!WS.sec||!c)return -1;return (c.sections||[]).findIndex(s=>s.id===WS.sec);}
+function wsSec(i,si){const c=S.cabinets[i];if(!c)return;WS.sel=c.id;WS.sec=(si>=0&&c.sections[si])?c.sections[si].id:null;WS.pick=false;renderCabinets();
+  if(WS.sec){const e=document.querySelector('#cabList .card.cab.sel .osec');if(e)e.scrollIntoView({block:'nearest',behavior:'smooth'});}}
+function wsView(v){WS.view=v;const i=wsIdx();if(i>=0)wsCanvas(i,calcCabinet(S.cabinets[i]));}
+function wsGoField(i,k){const h=`upCabSoft(${i},'${k}',this.value)`;const el=focusByHandler(h);if(el){el.scrollIntoView({block:'nearest'});}}
+
+/* ---- the front picture: the builder's own drawing (DBFront) of the builder cabinet the 3D view uses */
+function wsMatName(id,cat){if(!id)return '';if(id==='__cheap__'){const m=cheapestNet(cat);return m?m.name:'';}const m=(S.materials||[]).find(x=>x.id===id);return m?m.name:'';}
+const wsPrep=c=>Object.assign({},c,{defFacadeMat:c.defFacadeMat||((c.sections||[]).find(s=>s.facadeMat)||{}).facadeMat||''});
+const WS_FR=new Map();
+/* the builder cabinet the pictures are drawn from (and the Baldai view places): the offer's cabinet through the 3D view's
+   adapter, plus what Baldai sets on it — hung on the wall (no legs) and the visible sides */
+function wsDef(c){
+  let d;try{d=DBOfferBuild.toBuilder(wsPrep(c),wsMatName);}catch(e){return null;}
+  d.id=c.id;d.name=c.name||'';d.vis={L:!!c.visLeft,R:!!c.visRight,B:false};d.leds=[];d.extras=d.extras||[];
+  if(c.hang!=null)d.hang=!!c.hang;
+  if(d.cnc&&(d.hang!=null?d.hang:d.type==='PAKABINAMOS'))d.cnc.legs=false;
+  return d;}
+/* the front picture of a builder cabinet from its engine result: the SVG, its viewBox, the column bounds and every section
+   as a rectangle (x across, z up from the carcass bottom, as the engine stacks them) */
+function wsArt(def,r,label){
+  const dm=r.dims||{},W=+dm.W,H=+dm.H,t_=+dm.t||18;
+  const n=Math.max(1,Math.floor(num(def.cols)||1)),cw=(n>1&&Array.isArray(def.colW)&&def.colW.length===n)?def.colW.map(Number):[W];
+  const bnd=[0];cw.forEach((w,k)=>bnd.push(bnd[k]+w));bnd[n]=W;
+  const R=DBEngine.R||{},top=def.cnc&&def.cnc.top==='full';
+  const Hz=H-(top&&def.cnc.topOverFacade?t_:(top?0:((R.facade&&R.facade.zoneGapRails)||0)));
+  const secs=[],zc=[],fillH=[],sum=[],nf=[];
+  for(let k=0;k<n;k++){sum[k]=0;nf[k]=0;zc[k]=0;}
+  (def.sections||[]).forEach(s=>{const k=Math.min(n-1,Math.max(0,Math.floor(num(s.col)||0)));if(s.fill)nf[k]++;else sum[k]+=Math.max(0,num(s.height));});
+  for(let k=0;k<n;k++)fillH[k]=nf[k]>0?Math.max(0,Hz-sum[k])/nf[k]:0;
+  (def.sections||[]).forEach((s,i)=>{const k=Math.min(n-1,Math.max(0,Math.floor(num(s.col)||0))),h=s.fill?fillH[k]:Math.max(0,num(s.height));
+    secs.push({i,col:k,kind:s.kind,x0:bnd[k],x1:bnd[k+1],z0:zc[k],z1:zc[k]+h,h});zc[k]+=h;});
+  const ovens=secs.filter(q=>q.kind==='oven').map(q=>({x0:q.col===0?t_:q.x0+t_/2,x1:q.col===n-1?W-t_:q.x1-t_/2,z0:q.z0,z1:Math.min(q.z1,H-t_)}));
+  const legs=!!(def.cnc&&def.cnc.legs);
+  const svg=DBFront.svg(def,r,{bnd,legs,legH:num(def.legH)||100,type:def.type,ovens,noHit:true,label:escapeHtml(label||'')});
+  const m=/viewBox="([-\d.e ]+)"/.exec(svg),vb=m?m[1].trim().split(/\s+/).map(Number):null;
+  return vb&&vb.length===4&&vb[2]>0&&vb[3]>0&&svg.indexOf('>?</text>')<0?{svg,vb,W,H,t:t_,bnd,secs,n,Hz}:null;}
+function wsFront(c){
+  if(!window.DBOfferBuild||!window.DBFront||!window.DBEngine)return null;
+  const def=wsDef(c);if(!def)return null;
+  const key=JSON.stringify(def,(k,v)=>(k==='id'||k==='name')?undefined:v);
+  if(WS_FR.has(key)){const v=WS_FR.get(key);WS_FR.delete(key);WS_FR.set(key,v);return v;}
+  let out=null;
+  try{out=wsArt(def,DBEngine.buildCabinet(def,0,'OFFER'),c.name);}catch(e){if(window.console)console.warn('front view',e);}
+  WS_FR.set(key,out);while(WS_FR.size>80)WS_FR.delete(WS_FR.keys().next().value);
+  return out;
+}
+function wsMini(c,r){if(isBldCab(c))return cabinetSVG(c,r);const F=wsFront(c);return F?F.svg:'';}
+
+/* the picture with its button layer; the box holding both gets the viewBox's proportions, so a button always lies over
+   what it stands for */
+function wsPicture(c,i,r){
+  const F=wsFront(c);
+  if(!F)return {a:1.2,html:`<div class="ows-nopic"><b>${LL('Paveikslo dar nėra','No picture yet')}</b><span>${LL('Įrašykite spintelės plotį, aukštį ir gylį.','Enter the cabinet width, height and depth.')}</span></div>`};
+  const vb=F.vb,W=F.W,H=F.H,pc=v=>(Math.round(v*1e4)/100)+'%';
+  const X=x=>pc((x-vb[0])/vb[2]),Y=z=>pc((H-z-vb[1])/vb[3]),Wd=w=>pc(w/vb[2]),Hd=h=>pc(h/vb[3]);
+  const box=(x0,x1,z0,z1)=>`left:${X(x0)};top:${Y(z1)};width:${Wd(x1-x0)};height:${Hd(z1-z0)}`;
+  let lay='';
+  if(plainCab(c)&&!c.dishwasher){
+    const cu=r.colUsed||[],nC=F.n;
+    for(let k=0;k<nC;k++){const ov=cu[k]&&cu[k].over;
+      lay+=`<button type="button" class="ows-colhit${ov?' over':''}" tabindex="-1" onclick="wsSec(${i},-1)" style="${box(F.bnd[k],F.bnd[k+1],0,H)}" title="${ov?escapeHtml(t('overH')):''}"></button>`;}
+    F.secs.forEach(q=>{const s=c.sections[q.i];if(!s)return;const so=(r.secOut||[])[q.i]||{},on=s.id===WS.sec,ov=cu[q.col]&&cu[q.col].over;
+      const z0=Math.max(0,Math.min(q.z0,H)),z1=Math.max(z0,Math.min(q.z1,H)),txt=`${wsKindName(s.kind)} · ${Math.round(so.secH!=null?so.secH:q.h)} mm`;
+      lay+=`<button type="button" class="ows-hit${on?' on':''}${ov?' bad':''}" onclick="wsSec(${i},${q.i})" style="${box(q.x0,q.x1,z0,z1)}" aria-pressed="${on}" title="${escapeHtml(txt+' — '+wsSecSum(s))}"><span class="ows-chip">${escapeHtml(txt)}</span></button>`;});
+    /* the line between two sections of a column: drag it */
+    for(let k=0;k<nC;k++){const col=F.secs.filter(q=>q.col===k);
+      for(let j=0;j+1<col.length;j++){const lo=col[j],hi=col[j+1];if(lo.z1>=H-1||lo.h<1||hi.h<1)continue;
+        lay+=`<span class="ows-div" data-ci="${i}" data-lo="${lo.i}" data-hi="${hi.i}" style="left:${X(lo.x0+12)};width:${Wd(lo.x1-lo.x0-24)};top:${Y(lo.z1)}" title="${escapeHtml(LL('Tempkite — keičia abiejų sekcijų aukštį','Drag — changes both sections’ heights'))}"></span>`;}}
+    const menu=k=>`<div class="ows-menu" role="menu"><span class="ows-menu-t">${nC>1?escapeHtml(wsColName(nC,k))+' · ':''}${LL('Pridėti viršuje','Add on top')}</span>${WS_KINDS.map(kd=>`<button type="button" role="menuitem" onclick="wsAdd(${i},'${kd}',${k})">${WS_ICON[kd]}<span>${wsKindName(kd)}</span></button>`).join('')}</div>`;
+    for(let k=0;k<nC;k++){const has=F.secs.some(q=>q.col===k),cx=(F.bnd[k]+F.bnd[k+1])/2,edge=nC>1&&cx<W*.3?' l':nC>1&&cx>W*.7?' r':'',t_=F.t;
+      if(has)lay+=`<details class="ows-add${edge}" style="left:${X(cx)}"><summary title="${escapeHtml(LL('Pridėti sekciją viršuje','Add a section on top'))}" aria-label="${escapeHtml(LL('Pridėti sekciją','Add a section'))}">+</summary>${menu(k)}</details>`;
+      else lay+=`<details class="ows-add empty${edge}" style="${box(F.bnd[k]+(k?t_/2:t_),F.bnd[k+1]-(k===nC-1?t_:t_/2),t_,H-t_)}"><summary><b>+</b><span>${LL('Kas čia bus?','What goes here?')}</span></summary>${menu(k)}</details>`;}
+  }
+  /* the three outer sizes: labels that are buttons */
+  if(!isBldCab(c)){
+    const dish=!!c.dishwasher,go=(cls,style,k,title,txt)=>`<button type="button" class="ows-dim ${cls}" style="${style}" onclick="wsGoField(${i},'${k}')" title="${escapeHtml(title+' — '+LL('keisti','change'))}"><i></i><b>${txt}</b></button>`;
+    lay+=(dish?'':go('ows-dim-w',`left:${X(0)};width:${Wd(W)}`,'W',t('fW'),Math.round(num(c.W))))
+      +go('ows-dim-h',`top:${Y(H)};height:${Hd(H)}`,'H',t('fH'),Math.round(num(c.H)))
+      +go('ows-dim-d',`left:${X(W)};top:${Y(H)}`,'D',t('fD'),`<small>${LL('Gylis','Depth')}</small> ${Math.round(num(c.D))}`);
+  }
+  return {a:vb[2]/vb[3],html:F.svg+lay};
+}
+function wsColName(n,k){return n===2?(k===0?t('colLeft'):t('colRight')):`${t('colName')} ${k+1}`;}
+
+/* ---- the canvas: header, the picture (or 3D), the cabinet's sums */
+function wsCanvas(i,r){
+  const el=document.getElementById('owsCanvas');if(!el)return;
+  const c=S.cabinets[i];if(!c){el.innerHTML='';return;}
+  r=r||calcCabinet(c);
+  const bld=isBldCab(c),parts=isPartsCab(c),v=WS.view==='3d'?'3d':'front';
+  let stage;
+  if(v==='3d')stage=`<div class="ows-3d"><div class="preview" id="prev_${c.id}">${cabinetSVG(c,r)}</div></div>`;
+  else if(bld)stage=`<div class="ows-3d"><div class="ows-simple">${cabinetSVG(c,r)}</div></div>`;
+  else{const p=wsPicture(c,i,r);stage=`<div class="ows-stage" id="owsStage"><div class="ows-pic" id="owsPic" style="--a:${p.a.toFixed(4)}">${p.html}</div></div>`;}
+  const tip=v==='3d'?LL('Spustelėkite paveikslą — atsidarys 3D peržiūra','Click the picture for the 3D viewer')
+    :bld?LL('Spintelė iš Spintelių kūrėjo — dydžiai ir detalės keičiami ten','A cabinet from the builder — sizes and parts change there')
+    :parts?LL('Spintelė iš brėžinio — detalės ir kainos dešinėje','A cabinet from a drawing — parts and prices on the right')
+    :c.dishwasher?LL('Indaplovės fasadas ir lentyna viršuje','The dishwasher front and a shelf on top')
+    :LL('Spustelėkite sekciją, kad ją keistumėte · „+“ prideda naują viršuje · tempkite liniją tarp sekcijų','Click a section to change it · “+” adds one on top · drag the line between two sections');
+  const over=(r.colUsed||[]).some(u=>u.over);
+  el.innerHTML=`<div class="ows-chead"><div class="ows-ctitle"><b><i>${bld?'SP-'+escapeHtml(String(c.bld.no)):i+1}</i><span id="owsCName">${escapeHtml(wsName(c))}</span></b><span id="owsCSize">${wsSize(c)} mm</span></div>
+      <div class="seg ows-view"><button type="button" class="${v==='front'?'on':''}" onclick="wsView('front')">${LL('Priekis','Front')}</button><button type="button" class="${v==='3d'?'on':''}" onclick="wsView('3d')">3D</button></div></div>
+    ${stage}<p class="ows-tip">${tip}</p>
+    <div id="owsCFoot">${wsCFoot(c,r)}</div>`;
+}
+function wsCFoot(c,r){
+  const over=(r.colUsed||[]).some(u=>u.over);
+  return `${over?`<div class="ows-issue">⚠ ${escapeHtml(t('overH'))} ${LL('Sumažinkite sekcijų aukščius arba įjunkite „Užima likusį aukštį“.','Lower the section heights or switch on “Takes the rest”.')}</div>`:''}
+    <div class="ows-cfoot"><span>${LL('Fasadai','Fronts')} <b>${fx(r.facadeM2,2)} m²</b></span><span>${LL('Karkasas','Carcass')} <b>${fx(r.carcM2,2)} m²</b></span>${r.drawerM2>0?`<span>${LL('Stalčių dėžės','Drawer boxes')} <b>${fx(r.drawerM2,2)} m²</b></span>`:''}<span>${LL('Furnitūra','Fittings')} <b>€ ${eur(r.hwCost)}</b></span>
+    <span class="ows-big">${LL('Spintelės kaina','Cabinet price')} <b>€ ${eur(r.withHw)}</b></span></div>`;
+}
+
+/* ---- strip */
+function wsStripCard(c,k,r,on){
+  return `<button type="button" class="ows-cardb${on?' on':''}" onclick="wsSelect(${k})" data-ci="${k}" title="${escapeHtml(wsName(c))}"><span class="ows-mini">${wsMini(c,r)}</span>
+    <span class="ows-ci"><span class="ows-cn"><i>${isBldCab(c)?'SP-'+escapeHtml(String(c.bld.no)):k+1}</i><b>${escapeHtml(wsName(c))}</b></span><small>${wsSize(c)}</small><span class="ows-cp" id="wsCP_${c.id}">€ ${eur(r.withHw)}</span></span>${(r.colUsed||[]).some(u=>u.over)?`<span class="ows-mark" title="${escapeHtml(t('overH'))}">!</span>`:''}</button>`;
+}
+/* the drawing import marks a doubtful price on its card: show it on the strip too */
+function wsMarks(){const cards=document.querySelectorAll('#cabList > .card.cab');
+  cards.forEach((card,k)=>{const f=card.querySelector('.head .impflag'),b=document.querySelector(`#owsCards .ows-cardb[data-ci="${k}"]`);if(!b||!f||b.querySelector('.ows-mark'))return;
+    const m=document.createElement('span');m.className='ows-mark';m.textContent='!';m.title=f.title||f.textContent;b.appendChild(m);});}
+
+/* ---- inspector: one card per cabinet */
+function wsStep(val,min,max,fn){val=Math.round(num(val));return `<span class="ostep"><button type="button" ${val<=min?'disabled':''} onclick="${fn}(${val-1})" aria-label="−">−</button><b>${val}</b><button type="button" ${val>=max?'disabled':''} onclick="${fn}(${val+1})" aria-label="+">+</button></span>`;}
+const wsSeg=(opts,cur,fn)=>`<div class="seg">${opts.map(o=>`<button type="button" class="${String(cur)===String(o[0])?'on':''}" onclick="${fn}(${JSON.stringify(o[0]).replace(/"/g,'&quot;')})">${o[1]}</button>`).join('')}</div>`;
+function wsSizeGrp(c,i){
+  const dish=!!c.dishwasher,curT=dish?'__dish':c.type;
+  const fld=(k,label)=>`<label class="f"><span class="l">${WS_ICON[k]}${label}</span><input type="number" value="${c[k]}" oninput="upCabSoft(${i},'${k}',this.value)" data-req="1"></label>`;
+  return `<section class="og"><h4>${LL('Dydis','Size')} <small>mm</small></h4>
+    <div class="opick">${WS_TYPES.map(x=>`<button type="button" class="${curT===x[0]?'on':''}" onclick="upCab(${i},'type','${x[0]}')">${WS_ICON[x[0]]}${LL(x[1],x[2])}</button>`).join('')}</div>
+    <div class="odims">${dish?`<label class="f"><span class="l">${WS_ICON.W}${t('fW')}</span>${wsSeg([[600,'600'],[450,'450']],num(c.dishWidth)||600,`upCab.bind(null,${i},'dishWidth')`)}</label>`:fld('W',LL('Plotis','Width'))}${fld('H',LL('Aukštis','Height'))}${fld('D',LL('Gylis','Depth'))}</div>
+    <p class="og-hint">${LL('Galima rašyti 600-18 · Enter — kitas laukas · ↑/↓ — po 1 mm','You can type 600-18 · Enter — next field · ↑/↓ — 1 mm steps')}</p></section>`;
+}
+function wsMatsGrp(c,i){
+  const dish=!!c.dishwasher,UC=k=>`upCabSoft(${i},'${k}',this.value)`;
+  const facF=matField(LL('Fasadai','Fronts'),'FASADAS',c.defFacadeMat,c.defFacadePrice,`upCab(${i},'defFacadeMat',this.value)`,UC('defFacadePrice'));
+  const carcF=matField(dish?LL('Lentyna','Shelf'):LL('Karkasas','Carcass'),'KARKASAS',c.carcMat,c.carcPrice,`upCab(${i},'carcMat',this.value)`,UC('carcPrice'));
+  /* sections that keep a front price of their own (an older project, or set on purpose) */
+  const own=dish?[]:(c.sections||[]).filter(s=>s.kind!=='open'&&s.kind!=='oven'&&(s.facadeMat||num(s.facadePrice)>0)&&!(s.facadeMat===c.defFacadeMat&&(s.facadeMat||Math.abs(num(s.facadePrice)-num(c.defFacadePrice))<0.005)));
+  return `<section class="og"><h4>${LL('Medžiagos ir kainos','Materials and prices')} <small>€/m²</small></h4><div class="omats">${facF}${carcF}</div>
+    ${own.length?`<p class="og-hint">${LL(`${wsPl(own.length,['sekcija turi','sekcijos turi','sekcijų turi'],['',''])} savo fasadą.`,`${own.length} section${own.length===1?' has':'s have'} a front of its own.`)} <button type="button" class="btn sm" onclick="wsFacAll(${i})">${LL('Visoms kaip spintelės','All as the cabinet')}</button></p>`:''}</section>`;
+}
+function wsFacAll(i){const c=S.cabinets[i];(c.sections||[]).forEach(s=>{s.facadeMat='';s.facadePrice=0;});renderCabinets();recalc();saveNow();}
+function wsInsideGrp(c,i,r){
+  const n=Math.max(1,Math.floor(num(c.cols)||1)),si=wsSecIdx(c);
+  let h=`<section class="og" id="wsInside_${c.id}"><h4>${LL('Vidus','Inside')}<span class="hspace"></span><span class="ocols"><small>${LL('Stulpeliai','Columns')}</small>${wsSeg([[1,'1'],[2,'2'],[3,'3']],n,`setCols.bind(null,${i})`)}</span></h4>`;
+  if(n>1)h+=`<div class="ocolw">${Array.from({length:n},(_,k)=>numField(`${wsColName(n,k)} mm`,Math.round((Array.isArray(c.colW)&&c.colW[k]!=null)?num(c.colW[k]):((r.colW&&r.colW[k])||0)),`setColW(${i},${k},this.value)`)).join('')}</div>`;
+  if(si>=0)h+=wsSecEditor(c,i,si,r);
+  else{
+    for(let k=0;k<n;k++){
+      const cu=(r.colUsed&&r.colUsed[k])||{sumExplicit:0,fillH:0,nFill:0,over:false},pct=num(c.H)>0?Math.min(100,cu.sumExplicit/num(c.H)*100):0;
+      const idx=[];c.sections.forEach((s,q)=>{if(wsColOf(c,s)===k)idx.push(q);});
+      if(n>1)h+=`<div class="ocolh"><span>${escapeHtml(wsColName(n,k))}</span><span class="mono">${Math.round((r.colW&&r.colW[k])||0)}<small> mm</small></span></div>`;
+      h+=`<div class="ozone${cu.over?' over':''}"><div class="ozt"><span>${LL('Sekcijos','Sections')} <b>${idx.length}</b></span><span class="mono metertxt${cu.over?' bad':''}" id="metertxt_${c.id}_${k}">${meterText(c,cu)}</span></div><div class="meter ${cu.over?'over':''}" id="meter_${c.id}_${k}"><i style="width:${pct}%"></i></div></div>`;
+      h+=`<div class="olist">${idx.slice().reverse().map(q=>{const s=c.sections[q],so=r.secOut[q]||{info:'',secH:0};
+        return `<button type="button" class="orow" onclick="wsSec(${i},${q})">${WS_ICON[s.kind]||WS_ICON.doors}<span class="ort"><b>${wsKindName(s.kind)} · ${escapeHtml(wsSecSum(s))}</b><small id="hint_${c.id}_${q}">${escapeHtml(so.info||'')}</small></span><span class="orh${s.fill?' fill':''}" id="wsrh_${s.id}">${s.fill?LL('likęs ','rest '):''}${Math.round(so.secH||0)} mm</span></button>`;}).join('')||`<p class="og-hint">${t('secEmpty')}</p>`}</div>`;
+      h+=`<div class="oadd"><span>${LL('Pridėti viršuje:','Add on top:')}</span>${WS_KINDS.map(kd=>`<button type="button" onclick="wsAdd(${i},'${kd}',${k})">${WS_ICON[kd]}${wsKindName(kd)}</button>`).join('')}</div>`;
+    }
+    h+=`<p class="og-hint">${LL('Arba spustelėkite sekciją paveiksle.','Or click a section on the picture.')}</p>`;
+  }
+  return h+'</section>';
+}
+const WS_RAILS=[300,350,400,450,500,550];
+function wsSecEditor(c,i,si,r){
+  const s=c.sections[si],so=r.secOut[si]||{info:'',secH:0},k=wsColOf(c,s),n=Math.max(1,Math.floor(num(c.cols)||1));
+  const inCol=c.sections.map((x,q)=>q).filter(q=>wsColOf(c,c.sections[q])===k),pos=inCol.indexOf(si);
+  const where=(n>1?wsColName(n,k)+' · ':'')+(inCol.length===1?LL('vienintelė','the only one'):pos===0?LL('apačioje','at the bottom'):pos===inCol.length-1?LL('viršuje','at the top'):LL('per vidurį','in the middle'))+(inCol.length>1?` · ${pos+1} ${LL('iš','of')} ${inCol.length}`:'');
+  const DHW=DRAWER_HW.concat((S.rates.hwCustom||[]).filter(h=>h.cat==='drawer').map(h=>h.name));
+  const DOHW=DOOR_HW.concat((S.rates.hwCustom||[]).filter(h=>h.cat==='door').map(h=>h.name));
+  const sel=(opts,cur,on)=>`<select onchange="${on}">${opts.map(o=>`<option ${eq(cur,o)?'selected':''} value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('')}</select>`;
+  const fn=key=>`wsSetN.bind(null,${i},${si},'${key}')`,sg=key=>`wsSetV.bind(null,${i},${si},'${key}')`;
+  let h=`<div class="osec"><div class="osec-top"><button type="button" class="back" onclick="wsSec(${i},-1)">← ${LL('Visos sekcijos','All sections')}</button>
+      <span class="osec-acts"><button type="button" class="icon-btn mv" title="${LL('Aukštyn','Up')}" ${pos===inCol.length-1?'disabled':''} onclick="moveSection(${i},${si},1)">▲</button><button type="button" class="icon-btn mv" title="${LL('Žemyn','Down')}" ${pos===0?'disabled':''} onclick="moveSection(${i},${si},-1)">▼</button><button type="button" class="btn sm danger" onclick="wsDel(${i},${si})">✕ ${LL('Pašalinti','Remove')}</button></span></div>
+    <div class="osec-h">${WS_ICON[s.kind]||WS_ICON.doors}<div><b>${wsKindName(s.kind)}</b><small>${escapeHtml(where)}</small></div></div>
+    <div class="opick">${WS_KINDS.map(kd=>`<button type="button" class="${s.kind===kd?'on':''}" onclick="setKind(${i},${si},'${kd}')">${WS_ICON[kd]}${wsKindName(kd)}</button>`).join('')}</div>
+    <div class="ohgt"><label class="tg"><input type="checkbox" ${s.fill?'checked':''} onchange="this.checked?toggleFill(${i},${si},true):unfill(${i},${si})"><i></i><span>${LL('Užima likusį aukštį','Takes the rest of the height')}</span></label>
+      ${s.fill?`<span class="ohv" id="wsfh_${s.id}">${Math.round(so.secH||0)} mm</span>`:`<input type="number" value="${Math.round(num(s.height))}" oninput="upSecSoft(${i},${si},'height',this.value)" title="${LL('Sekcijos aukštis, mm','Section height, mm')}"><span class="muted">mm</span>`}</div>`;
+  if(s.kind==='drawers'){
+    const rl=num(s.rail)||500,rails=WS_RAILS.includes(rl)?WS_RAILS:WS_RAILS.concat([rl]).sort((a,b)=>a-b);
+    h+=`<div class="orow2"><label class="ofld">${t('fNDrawers')}${wsStep(s.nDrawers,1,8,fn('nDrawers'))}</label><label class="ofld grow">${t('fHw')}${sel(DHW,s.hw,`upSec(${i},${si},'hw',this.value)`)}</label></div>
+      <div class="orow2"><label class="ofld">${t('fRail')}, mm${wsSeg(rails.map(x=>[x,String(x)]),rl,fn('rail'))}</label></div>`;
+  }else if(s.kind==='doors'){
+    const idn=Math.max(0,Math.round(num(s.innerDrawers)));
+    h+=`<div class="orow2"><label class="ofld">${t('fNDoors')}${wsStep(s.nDoors,1,4,fn('nDoors'))}</label><label class="ofld">${t('fDoorSplit')}${wsSeg([['v',LL('Šalia','Side by side')],['h',LL('Viena virš kitos','Stacked')]],s.doorSplit||'v',sg('doorSplit'))}</label></div>
+      <div class="orow2"><label class="ofld grow">${t('fHinge')}${sel(DOHW,s.hinge,`upSec(${i},${si},'hinge',this.value)`)}</label><label class="ofld">${t('fHingeSide')}${wsSeg([['auto',t('hsAuto')],['left',t('hsLeft')],['right',t('hsRight')]],s.hingeSide||'auto',sg('hingeSide'))}</label></div>
+      <div class="orow2"><label class="ofld">${t('fShelves')}${wsStep(s.shelves,0,12,fn('shelves'))}</label><label class="ofld">${LL('Lentynos','Shelves')}${wsSeg([[1,LL('Kilnojamos','Adjustable')],[0,LL('Fiksuotos','Fixed')]],s.shelfAdj!==false?1:0,`wsAdj.bind(null,${i},${si})`)}</label></div>
+      <div class="orow2"><label class="ofld">${t('fInnerDr')}${wsStep(idn,0,6,fn('innerDrawers'))}</label>${idn>0?`<label class="ofld grow">${t('fInnerHw')}${sel(DHW,s.innerHw,`upSec(${i},${si},'innerHw',this.value)`)}</label>`:''}</div>
+      ${idn>0?`<div class="orow2"><label class="ofld">${t('fInnerH')}<input type="number" value="${num(s.innerH)>0?s.innerH:''}" placeholder="${LL('visa','full')}" oninput="upSecSoft(${i},${si},'innerH',this.value)" style="width:110px"></label><label class="ofld">${t('fInnerRail')}<input type="number" value="${s.innerRail}" oninput="upSecSoft(${i},${si},'innerRail',this.value)" style="width:96px"></label><label class="ofld">${t('fInnerPos')}${wsSeg([['bottom',t('posBottom')],['top',t('posTop')]],s.innerPos||'bottom',sg('innerPos'))}</label></div>`:''}`;
+  }else if(s.kind==='oven'){
+    h+=`<div class="orow2"><label class="ofld">${t('fOvenSupport')}${wsStep(s.shelves,0,2,fn('shelves'))}</label></div><p class="og-hint">${t('ovenNote')}</p>`;
+  }else{
+    h+=`<div class="orow2"><label class="ofld">${t('fShelves')}${wsStep(s.shelves,0,12,fn('shelves'))}</label><label class="ofld">${LL('Lentynos','Shelves')}${wsSeg([[1,LL('Kilnojamos','Adjustable')],[0,LL('Fiksuotos','Fixed')]],s.shelfAdj!==false?1:0,`wsAdj.bind(null,${i},${si})`)}</label></div>${shelfPosBlock(i,si,s)}`;
+  }
+  h+=`<p class="og-hint" id="hint_${c.id}_${si}">${escapeHtml(so.info||'')}</p>`;
+  if(s.kind==='drawers'||s.kind==='doors'){const key='secfac_'+s.id;
+    h+=`<details class="more" ${OPEN.has(key)||s.facadeMat||num(s.facadePrice)>0?'open':''} ontoggle="tglOpen('${key}',this.open)"><summary>${LL('Šios sekcijos fasadas','This section’s front')}</summary>
+      ${matField(LL('Fasadas','Front'),'FASADAS',s.facadeMat,s.facadePrice,`setSecMat(${i},${si},this.value)`,`upSecSoft(${i},${si},'facadePrice',this.value)`)}
+      <p class="og-hint">${LL('Tuščia — kaip spintelės fasadai.','Empty — as the cabinet’s fronts.')}</p></details>`;}
+  return h+'</div>';
+}
+function wsAdvGrp(c,i){
+  const dish=!!c.dishwasher,UC=k=>`upCabSoft(${i},'${k}',this.value)`,key='adv_'+c.id,backCur=c.hasBack===false?'none':(c.backType||'hdf');
+  return `<details class="more" ${OPEN.has(key)?'open':''} ontoggle="tglOpen('${key}',this.open)"><summary>${LL('Daugiau nustatymų','More settings')}</summary>
+    <div class="fgrid">${numField(t('fThick'),c.thick,UC('thick'))}
+      ${dish?'':selField(t('fUse'),[['VIRTUVĖ',t('useKitchen')],['SPINTA',t('useWardrobe')]],c.use,`upCab(${i},'use',this.value)`)}
+      ${dish?'':selField(t('fLam'),LAM,c.lam,`upCab(${i},'lam',this.value)`)}
+      ${dish?'':selField(t('fBack'),[['none',LL('Be nugarėlės','No back')],['hdf',t('btHdf')],['carcass',t('btCarc')],['facade',t('btFac')]],backCur,`setBack(${i},this.value)`)}
+      ${(!dish&&backCur==='hdf')?numField(t('fBackPrice'),fx(num(c.backPrice),2),UC('backPrice'),'step="0.01"'):''}</div>
+    ${dish?'':`<div class="checks"><label class="ck"><input type="checkbox" ${c.visLeft?'checked':''} onchange="upCab(${i},'visLeft',this.checked)">${t('fVisL')}</label><label class="ck"><input type="checkbox" ${c.visRight?'checked':''} onchange="upCab(${i},'visRight',this.checked)">${t('fVisR')}</label></div>`}
+  </details>`;
+}
+function wsCardHTML(c,i,r,on){
+  const last=i===S.cabinets.length-1,brkKey='brk_'+c.id;
+  const main=on&&plainCab(c)?wsSizeGrp(c,i)+wsMatsGrp(c,i)+(c.dishwasher?'':wsInsideGrp(c,i,r))+wsAdvGrp(c,i):'';
+  const side=on?`<details class="more" ${OPEN.has(brkKey)?'open':''} ontoggle="tglOpen('${brkKey}',this.open)"><summary>${LL('Kainos detalės','Cost breakdown')}</summary>
+      <div class="brk" id="brk_${c.id}">${cabBreakdown(c,r)}</div><div class="brk" id="hwsplit_${c.id}" style="margin-top:12px">${hwSplitHTML(r)}</div></details>`:'';
+  return `<div class="card cab${on?' sel':''}" data-id="${c.id}">
+    <div class="head"><span class="pill">${i+1}</span>
+      <input class="cname" value="${escapeHtml(c.name||'')}" placeholder="${escapeHtml(wsTypeName(c))} — ${LL('pavadinimas','name')}" oninput="upCabSoft(${i},'name',this.value)">
+      <span class="cprice mono" id="hwp_${c.id}">€ ${eur(r.withHw)}</span>
+      <button type="button" class="icon-btn mv" onclick="dupCabinet(${i})" title="${LL('Kopijuoti','Duplicate')}">⧉</button>
+      <button type="button" class="icon-btn" onclick="delCabinet(${i})" title="${t('del')}">✕</button></div>
+    <div class="body"><div class="cabgrid"><div>${main}</div><div class="side">${side}</div></div></div>
+    ${on?`<div class="foot"><button type="button" class="btn ghost" ${i===0?'disabled':''} onclick="wsGo(${i-1})">← ${LL('Ankstesnė','Previous')}</button>
+      <button type="button" class="btn" onclick="dupCabinet(${i})">⧉ ${LL('Kopija','Copy')}</button>
+      ${last?`<button type="button" class="btn primary" onclick="wsPick(true)">＋ ${LL('Nauja spintelė','New cabinet')}</button>`:`<button type="button" class="btn primary" onclick="wsGo(${i+1})">${LL('Kita spintelė','Next cabinet')} →</button>`}</div>`:''}
+  </div>`;
+}
+
+/* ---- section actions */
+function wsSetN(i,si,k,v){const s=S.cabinets[i]&&S.cabinets[i].sections[si];if(!s)return;
+  const lim={nDrawers:[1,8],nDoors:[1,4],shelves:[0,12],innerDrawers:[0,6],rail:[150,800]}[k]||[0,1e6];
+  s[k]=Math.max(lim[0],Math.min(lim[1],Math.round(num(v))));
+  if(k==='shelves'&&s.shelfMode==='manual'&&Array.isArray(s.shelfPos))s.shelfPos=s.shelfPos.slice(0,s[k]);
+  renderCabinets();recalc();saveNow();}
+function wsSetV(i,si,k,v){const s=S.cabinets[i]&&S.cabinets[i].sections[si];if(!s)return;s[k]=v;renderCabinets();recalc();saveNow();}
+function wsAdj(i,si,v){const s=S.cabinets[i]&&S.cabinets[i].sections[si];if(!s)return;s.shelfAdj=!!num(v);renderCabinets();recalc();saveNow();}
+function wsDel(i,si){const c=S.cabinets[i];if(!c||!c.sections[si])return;if(WS.sec===c.sections[si].id)WS.sec=null;delSection(i,si);}
+/* the newest section of a kind in the project: its runners / hinges are the likely choice again */
+function wsLastOf(kind){for(let a=S.cabinets.length-1;a>=0;a--){const ss=S.cabinets[a].sections||[];for(let b=ss.length-1;b>=0;b--)if(ss[b].kind===kind)return ss[b];}return null;}
+function wsNewSection(kind,o){const s=Object.assign(newSection(kind),o||{});s.facadeMat='';s.facadePrice=0;   // the front follows the cabinet's
+  const L=wsLastOf(kind);
+  if(L&&kind==='drawers'){s.hw=L.hw;s.rail=L.rail;}
+  if(L&&kind==='doors'){s.hinge=L.hinge;}
+  return s;}
+/* "+" of a column: an empty column gets a section that takes its whole height; on top of others a usual height */
+function wsAdd(i,kind,col){const c=S.cabinets[i];if(!c)return;
+  const k=Math.max(0,Math.min(Math.max(1,Math.floor(num(c.cols)||1))-1,num(col)||0));
+  const inCol=c.sections.filter(s=>wsColOf(c,s)===k),hasFill=inCol.some(s=>s.fill);
+  const o=!inCol.length?{fill:true,nDrawers:3,nDoors:num(c.W)/((num(c.cols)||1))>500?2:1,shelves:kind==='open'?2:kind==='oven'?1:1}
+    :kind==='drawers'?{fill:!hasFill,height:180,nDrawers:1}:kind==='oven'?{fill:false,height:595,shelves:1,shelfAdj:false}
+    :{fill:!hasFill,height:kind==='open'?300:400,nDoors:1,shelves:kind==='open'?1:0};
+  if(kind==='oven')o.shelfAdj=false;
+  const s=wsNewSection(kind,o);s.col=k;c.sections.push(s);WS.sel=c.id;WS.sec=s.id;
+  document.querySelectorAll('details.ows-add[open]').forEach(d=>d.removeAttribute('open'));
+  renderCabinets();recalc();saveNow();
+  if(!s.fill){const si=c.sections.length-1;focusByHandler(`upSecSoft(${i},${si},'height',this.value)`,true);}}
+
+/* ---- dragging the line between two sections */
+let WS_DRAG=null;
+document.addEventListener('pointerdown',e=>{const d=e.target.closest&&e.target.closest('.ows-div');if(!d||e.button!==0)return;
+  const i=+d.dataset.ci,c=S.cabinets[i],F=c&&wsFront(c),pic=document.getElementById('owsPic');if(!F||!pic)return;
+  const lo=F.secs.find(q=>q.i===+d.dataset.lo),hi=F.secs.find(q=>q.i===+d.dataset.hi);if(!lo||!hi)return;
+  e.preventDefault();d.classList.add('drag');try{d.setPointerCapture(e.pointerId);}catch(_){}
+  const tip=document.createElement('div');tip.className='ows-dtip';pic.appendChild(tip);
+  WS_DRAG={i,c,F,lo,hi,d,tip,pic,z:lo.z1};wsDragMove(e);});
+document.addEventListener('pointermove',e=>{if(WS_DRAG)wsDragMove(e);});
+function wsDragMove(e){const g=WS_DRAG,rc=g.pic.getBoundingClientRect(),vb=g.F.vb;
+  let z=g.F.H-(vb[1]+(e.clientY-rc.top)/rc.height*vb[3]);
+  const step=e.altKey?1:5;z=Math.round((z-g.lo.z0)/step)*step+g.lo.z0;
+  z=Math.max(g.lo.z0+40,Math.min(g.hi.z1-40,z));g.z=z;
+  g.d.style.top=(Math.round(((g.F.H-z-vb[1])/vb[3])*1e4)/100)+'%';
+  const sl=g.c.sections[g.lo.i],sh=g.c.sections[g.hi.i];
+  g.tip.style.left=g.d.style.left.replace('%','')*1+g.d.style.width.replace('%','')/2+'%';g.tip.style.top=g.d.style.top;
+  g.tip.textContent=`${wsKindName(sl.kind)} ${Math.round(z-g.lo.z0)} · ${wsKindName(sh.kind)} ${Math.round(g.hi.z1-z)} mm`;}
+document.addEventListener('pointerup',e=>{const g=WS_DRAG;if(!g)return;WS_DRAG=null;g.tip.remove();g.d.classList.remove('drag');
+  const sl=g.c.sections[g.lo.i],sh=g.c.sections[g.hi.i];if(!sl||!sh)return;
+  const a=Math.round(g.z-g.lo.z0),b=Math.round(g.hi.z1-g.z);
+  if(Math.abs(g.z-g.lo.z1)<0.5){renderCabinets();return;}
+  if(sl.fill&&!sh.fill)sh.height=b;
+  else if(!sl.fill&&sh.fill)sl.height=a;
+  else if(!sl.fill&&!sh.fill){sl.height=a;sh.height=b;}
+  else{sl.fill=false;sl.height=a;}
+  WS.sel=g.c.id;WS.sec=sl.id;renderCabinets();recalc();saveNow();});
+/* one "+" menu at a time; a click outside or Esc closes it (Esc also closes the chooser) */
+document.addEventListener('click',e=>{document.querySelectorAll('details.ows-add[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open');});});
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.classList&&d.classList.contains('ows-add')&&d.open)document.querySelectorAll('details.ows-add[open]').forEach(o=>{if(o!==d)o.removeAttribute('open');});},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const o=document.querySelector('details.ows-add[open]');if(o){o.removeAttribute('open');e.stopPropagation();return;}
+  if(WS.pick&&S.cabinets.length){wsPick(false);e.stopPropagation();}},true);
+
+/* ---- the cabinet chooser: the usual cabinets as pictures; one click makes it and lands in the width */
+const WS_PRE=[
+  {g:'base',id:'drw',n:['Stalčių spintelė','Drawer cabinet'],secs:()=>[wsNewSection('drawers',{fill:true,nDrawers:3})]},
+  {g:'base',id:'door',n:['Durų spintelė','Door cabinet'],secs:c=>[wsNewSection('doors',{fill:true,nDoors:num(c.W)>500?2:1,shelves:1})]},
+  {g:'base',id:'drdoor',n:['Stalčius + durys','Drawer + doors'],secs:c=>[wsNewSection('doors',{fill:true,nDoors:num(c.W)>500?2:1,shelves:1}),wsNewSection('drawers',{fill:false,height:180,nDrawers:1})]},
+  {g:'base',id:'open',n:['Atvira (lentynos)','Open (shelves)'],secs:()=>[wsNewSection('open',{fill:true,shelves:2})]},
+  {g:'base',id:'dish',n:['Indaplovė','Dishwasher'],dish:true},
+  {g:'wall',id:'wall',type:'PAKABINAMOS',W:600,H:720,D:330,n:['Pakabinama','Wall cabinet'],secs:c=>[wsNewSection('doors',{fill:true,nDoors:num(c.W)>500?2:1,shelves:2})]},
+  {g:'wall',id:'wopen',type:'PAKABINAMOS',W:600,H:720,D:330,n:['Pakabinama atvira','Open wall cabinet'],secs:()=>[wsNewSection('open',{fill:true,shelves:2})]},
+  {g:'tall',id:'oven',type:'ŪKINĖ',W:600,H:2200,D:580,n:['Aukšta su orkaite','Tall with oven'],secs:()=>ovenLayout()},
+  {g:'tall',id:'fridge',type:'ŪKINĖ',W:600,H:2100,D:580,n:['Šaldytuvo spinta','Fridge cabinet'],secs:()=>[
+    Object.assign(newSection('doors'),{fill:false,height:246,nDoors:1,doorSplit:'v',hinge:'BLUM LANKSTAI',shelves:1}),
+    Object.assign(newSection('doors'),{fill:true,nDoors:2,doorSplit:'h',hinge:'BLUM LANKSTAI',shelves:0})]},
+  {g:'tall',id:'tdoor',type:'ŪKINĖ',W:600,H:2100,D:580,n:['Aukšta su durimis','Tall with doors'],secs:()=>[wsNewSection('doors',{fill:true,nDoors:2,doorSplit:'h',shelves:4})]}
+];
+const WS_GRP={base:['Apatinės','Base','stovi ant grindų, po stalviršiu','stand on the floor, under the worktop'],wall:['Viršutinės','Wall','kabo ant sienos','hang on the wall'],tall:['Aukštos','Tall','nuo grindų iki viršaus','floor to top']};
+/* a preset as a cabinet: the project's materials and the size of the newest cabinet of the same kind */
+function wsMake(p,src){
+  const c=newCabinet();if(src)inheritSettings(c,src);
+  c.type=p.type||'PASTATOMOS';c.dishwasher=!!p.dish;c.name='';c.cols=1;c.colW=[];c.vPartitions=0;c.visLeft=false;c.visRight=false;
+  const same=S.cabinets.slice().reverse().find(x=>plainCab(x)&&!x.dishwasher&&eq(x.type,c.type));
+  const defH={PASTATOMOS:760,PAKABINAMOS:720,'ŪKINĖ':2100}[c.type]||760,defD={PASTATOMOS:560,PAKABINAMOS:330,'ŪKINĖ':580}[c.type]||560;
+  c.W=p.W||600;c.H=same?num(same.H):(p.H||defH);c.D=same?num(same.D):(p.D||defD);
+  if(p.dish){c.dishWidth=600;c.sections=[];}else c.sections=p.secs(c);
+  return c;}
+function wsPickCards(){
+  const src=S.cabinets[wsIdx()]||S.cabinets[S.cabinets.length-1]||null;
+  const card=(p,k)=>{const c=wsMake(p,src);return `<button type="button" class="opk" onclick="wsCreate(${k})"><span class="opk-art">${wsMini(c,calcCabinet(c))}</span><b>${LL(p.n[0],p.n[1])}</b><small>${wsSize(c)} mm</small></button>`;};
+  let h='';
+  const cur=S.cabinets[wsIdx()];
+  if(cur)h+=`<div class="opk-g"><b>${LL('Tokia pati','The same')}</b><span>${LL('kopija su visais nustatymais','a copy with every setting')}</span></div><div class="opk-grid"><button type="button" class="opk" onclick="dupCabinet(${wsIdx()})"><span class="opk-art">${wsMini(cur,calcCabinet(cur))}</span><b>${escapeHtml(wsName(cur))} — ${LL('kopija','copy')}</b><small>${wsSize(cur)} mm</small></button></div>`;
+  ['base','wall','tall'].forEach(g=>{const G=WS_GRP[g];
+    h+=`<div class="opk-g"><b>${LL(G[0],G[1])}</b><span>${LL(G[2],G[3])}</span></div><div class="opk-grid">${WS_PRE.map((p,k)=>p.g===g?card(p,k):'').join('')}</div>`;});
+  return h;}
+function wsPick(on){WS.pick=!!on;const el=document.getElementById('owsPick');if(!el)return;
+  if(!WS.pick){el.hidden=true;el.innerHTML='';return;}
+  const i=wsIdx(),after=i>=0&&i<S.cabinets.length-1;
+  el.innerHTML=`<div class="opk-h"><h2>${LL('Kokią spintelę pridedame?','Which cabinet do we add?')}</h2><span class="hspace"></span><button type="button" class="btn ghost" onclick="wsPick(false)">✕ ${LL('Uždaryti','Close')}</button></div>
+    <p class="opk-lead">${LL('Pasirinkite panašiausią — viską galėsite pakeisti. Medžiagos ir gylis — kaip ankstesnės tokios spintelės.','Pick the closest one — everything can be changed. Materials and depth follow the previous cabinet of that kind.')}${after?' '+LL(`Bus įterpta po spintelės Nr. ${i+1}.`,`It goes in after cabinet no. ${i+1}.`):''}</p>${wsPickCards()}`;
+  el.hidden=false;el.scrollTop=0;}
+function wsCreate(k){const p=WS_PRE[k];if(!p)return;
+  const i=wsIdx(),src=S.cabinets[i]||null,c=wsMake(p,src),pos=i>=0?i+1:S.cabinets.length;
+  S.cabinets.splice(pos,0,c);WS.sel=c.id;WS.sec=null;WS.at=pos;wsPick(false);
+  renderCabinets();recalc();saveNow();
+  const el=document.querySelector('#owsCards .ows-cardb.on');if(el)el.scrollIntoView({block:'nearest'});
+  focusByHandler(p.dish?`upCabSoft(${pos},'H',this.value)`:`upCabSoft(${pos},'W',this.value)`,true);}
+function wsTabCount(){const b=document.getElementById('wsTabN');if(b)b.textContent=S.cabinets.length;}
+
+/* ---- the whole cabinet tab */
 function renderCabinets(){
-  const list=document.getElementById('cabList');list.innerHTML="";
-  document.getElementById('cabEmpty').style.display=S.cabinets.length?"none":"block";
-  S.cabinets.forEach((c,i)=>{
+  const list=document.getElementById('cabList');if(!list)return;
+  S.cabinets.forEach(c=>{
     if(c.carcMat){const p=resolvePrice(c.carcMat,'KARKASAS');if(p!==null)c.carcPrice=p;}
     if(c.defFacadeMat){const p=resolvePrice(c.defFacadeMat,'FASADAS');if(p!==null)c.defFacadePrice=p;}
-    const r=calcCabinet(c), dish=!!c.dishwasher;
-    const UC=k=>`upCabSoft(${i},'${k}',this.value)`;
-    const carcF=matField(dish?LL('Lentyna','Shelf'):LL('Karkasas','Carcass'),'KARKASAS',c.carcMat,c.carcPrice,`upCab(${i},'carcMat',this.value)`,UC('carcPrice'));
-    const facF=matField(LL('Fasadas','Facade'),'FASADAS',c.defFacadeMat,c.defFacadePrice,`upCab(${i},'defFacadeMat',this.value)`,UC('defFacadePrice'));
-    const backCur=c.hasBack===false?'none':(c.backType||'hdf');
-    const advKey='adv_'+c.id, brkKey='brk_'+c.id;
-    const main=`
-      <div class="fgrid dims">
-        <label class="f"><span class="l">${t('fType')}</span><select onchange="upCab(${i},'type',this.value)">${typeOptions(c)}</select></label>
-        ${dish?selField(t('fW'),[600,450].map(x=>[x,x+' mm']),num(c.dishWidth)||600,`upCab(${i},'dishWidth',this.value)`)
-              :numField(t('fW'),c.W,UC('W'),'data-req="1"')}
-        ${numField(t('fD'),c.D,UC('D'),'data-req="1"')}
-        ${numField(t('fH'),c.H,UC('H'),'data-req="1"')}
-      </div>
-      <div class="fgrid" style="margin-top:10px">
-        ${facF}${carcF}
-        ${dish?'':selField(t('fCols'),[1,2,3],num(c.cols)||1,`setCols(${i},this.value)`)}
-      </div>
-      ${(!dish&&(num(c.cols)||1)>1)?`<div class="fgrid" style="margin-top:10px">${Array.from({length:num(c.cols)||1},(_,k)=>numField(`${t('fColW')} ${k+1}`,Math.round((Array.isArray(c.colW)&&c.colW[k]!=null)?num(c.colW[k]):((r.colW&&r.colW[k])||0)),`setColW(${i},${k},this.value)`)).join('')}</div>`:''}
-      <details class="more" ${OPEN.has(advKey)?'open':''} ontoggle="tglOpen('${advKey}',this.open)">
-        <summary>${LL('Daugiau nustatymų','More settings')}</summary>
-        <div class="fgrid">
-          ${numField(t('fThick'),c.thick,UC('thick'))}
-          ${dish?'':selField(t('fUse'),[['VIRTUVĖ',t('useKitchen')],['SPINTA',t('useWardrobe')]],c.use,`upCab(${i},'use',this.value)`)}
-          ${dish?'':selField(t('fLam'),LAM,c.lam,`upCab(${i},'lam',this.value)`)}
-          ${dish?'':selField(t('fBack'),[['none',LL('Be nugarėlės','No back')],['hdf',t('btHdf')],['carcass',t('btCarc')],['facade',t('btFac')]],backCur,`setBack(${i},this.value)`)}
-          ${(!dish&&backCur==='hdf')?numField(t('fBackPrice'),fx(num(c.backPrice),2),UC('backPrice'),'step="0.01"'):''}
-        </div>
-        ${dish?'':`<div class="checks">
-          <label class="ck"><input type="checkbox" ${c.visLeft?'checked':''} onchange="upCab(${i},'visLeft',this.checked)">${t('fVisL')}</label>
-          <label class="ck"><input type="checkbox" ${c.visRight?'checked':''} onchange="upCab(${i},'visRight',this.checked)">${t('fVisR')}</label>
-        </div>`}
-      </details>
-      ${dish?'':sectionsHTML(i,c,r)}`;
-    const card=document.createElement('div');card.className="card cab";
-    card.innerHTML=`
-      <div class="head">
-        <span class="pill">${i+1}</span>
-        <input class="cname" value="${escapeHtml(c.name||'')}" placeholder="${t('fName')}" oninput="upCabSoft(${i},'name',this.value)">
-        <div style="flex:1"></div>
-        <span class="cprice mono" id="hwp_${c.id}">€ ${eur(r.withHw)}</span>
-        <button class="icon-btn mv" onclick="dupCabinet(${i})" title="${LL('Kopijuoti','Duplicate')}">⧉</button>
-        <button class="icon-btn" onclick="delCabinet(${i})" title="${t('del')}">✕</button>
-      </div>
-      <div class="body"><div class="cabgrid">
-        <div>${main}</div>
-        <div class="side">
-          <div class="preview" id="prev_${c.id}">${cabinetSVG(c,r)}</div>
-          <details class="more" ${OPEN.has(brkKey)?'open':''} ontoggle="tglOpen('${brkKey}',this.open)">
-            <summary>${LL('Kainos detalės','Cost breakdown')}</summary>
-            <div class="brk" id="brk_${c.id}">${cabBreakdown(c,r)}</div>
-            <div class="brk" id="hwsplit_${c.id}" style="margin-top:12px">${hwSplitHTML(r)}</div>
-          </details>
-        </div>
-      </div></div>`;
-    list.appendChild(card);
-    const bar=document.createElement('div');bar.className="insbar";
-    bar.innerHTML=`<button onclick="addCabinet(${i})" title="${t('addCabHere')}">＋ ${t('addCabHere')}</button>`;
-    list.appendChild(bar);
   });
+  const n=S.cabinets.length,i=wsIdx(),R=S.cabinets.map(c=>calcCabinet(c));
+  if(i>=0&&wsSecIdx(S.cabinets[i])<0)WS.sec=null;
+  const body=list.querySelector(':scope > .card.cab.sel > .body'),keepSel=body&&body.parentNode.dataset.id===WS.sel?body.scrollTop:null;
+  const strip=document.getElementById('owsCards'),keepStrip=strip?strip.scrollTop:0;
+  document.getElementById('cabEmpty').style.display=n?'none':'block';
+  document.getElementById('ows').style.display=n?'':'none';
+  document.getElementById('owsN').textContent=n;
+  list.innerHTML=S.cabinets.map((c,k)=>wsCardHTML(c,k,R[k],k===i)).join('');
+  if(strip){strip.innerHTML=S.cabinets.map((c,k)=>wsStripCard(c,k,R[k],k===i)).join('');strip.scrollTop=keepStrip;}
+  if(i>=0)wsCanvas(i,R[i]);else{const cv=document.getElementById('owsCanvas');if(cv)cv.innerHTML='';}
+  if(keepSel!=null){const b2=list.querySelector(':scope > .card.cab.sel > .body');if(b2)b2.scrollTop=keepSel;}
+  if(n){if(WS.pick)wsPick(true);}else{WS.pick=false;const p0=document.getElementById('owsPick0');if(p0)p0.innerHTML=wsPickCards();}
+  wsTabCount();
+  Promise.resolve().then(wsMarks);
 }
+/* while typing: the picture, the strip card and the computed heights follow, the fields stay */
+function wsSoft(){
+  const i=wsIdx();
+  S.cabinets.forEach(c=>{const el=document.getElementById('wsCP_'+c.id);if(el)el.textContent='€ '+eur(calcCabinet(c).withHw);});
+  if(i<0)return;const c=S.cabinets[i],r=calcCabinet(c);
+  const st=document.getElementById('owsPic');
+  if(st&&WS.view!=='3d'&&!WS_DRAG){const p=wsPicture(c,i,r);st.style.setProperty('--a',p.a.toFixed(4));st.innerHTML=p.html;}
+  const nm=document.getElementById('owsCName');if(nm)nm.textContent=wsName(c);
+  const sz=document.getElementById('owsCSize');if(sz)sz.textContent=wsSize(c)+' mm';
+  const ft=document.getElementById('owsCFoot');if(ft)ft.innerHTML=wsCFoot(c,r);
+  const card=document.querySelector(`#owsCards .ows-cardb[data-ci="${i}"]`);
+  if(card){const m=card.querySelector('.ows-mini');if(m)m.innerHTML=wsMini(c,r);const b=card.querySelector('.ows-cn b');if(b)b.textContent=wsName(c);const s=card.querySelector('.ows-ci small');if(s)s.textContent=wsSize(c);}
+  (c.sections||[]).forEach((s,si)=>{const so=(r.secOut||[])[si];if(!so)return;
+    const a=document.getElementById('wsfh_'+s.id);if(a)a.textContent=Math.round(so.secH)+' mm';
+    const b=document.getElementById('wsrh_'+s.id);if(b)b.textContent=(s.fill?LL('likęs ','rest '):'')+Math.round(so.secH)+' mm';});
+}
+
+/* ===================== BALDAI: every cabinet at its wall — the cabinet builder's own view (room-module.js) =====================
+   The view places builder cabinets; they are made here from the offer's cabinets each time it is drawn (wsDef, same ids),
+   and what it changes comes back to the offer's cabinets: width, height, depth, hung on the wall, visible sides
+   (those are priced as before). Where they stand — walls, places, doors, windows, sockets — is S.layout, saved with the
+   project. A base cabinet shows a worktop on it (a drawing only; the worktop's price is in Pasiūlymas, as before).
+   Not in this app: side panels and LED grooves (the builder's), the realistic render. */
+const RMS={P:null,infos:[],sel:null,selId:null,undo:[],confirm:null};
+function rmT(k){const D=window.DBRoomT||{};return (D[LANG]&&D[LANG][k]!==undefined)?D[LANG][k]:(D.lt&&D.lt[k]!==undefined?D.lt[k]:k);}
+function rmProxy(){
+  const cabs=S.cabinets.map(c=>{const d=wsDef(c)||{id:c.id,name:c.name||'',type:c.type||'PASTATOMOS',W:num(c.W)||600,H:num(c.H)||720,D:num(c.D)||560,sections:[],cnc:{legs:true},mat:{},extras:[],leds:[],vis:{}};
+    const hung=d.hang!=null?!!d.hang:d.type==='PAKABINAMOS';
+    if(d.worktop)d.worktop.on=!hung&&(!!d.dishwasher||d.type==='PASTATOMOS');
+    return d;});
+  return {cabinets:cabs,layout:S.layout||null};
+}
+function rmArt(i){
+  const d=RMS.P&&RMS.P.cabinets[i],inf=RMS.infos[i];if(!d||!inf||!inf.r||!inf.r.panels||!inf.r.panels.length||!window.DBFront)return null;
+  let a=null;try{a=wsArt(d,Object.assign({},inf.r,{worktop:null}),d.name);}catch(e){return null;}   // the worktop is the view's own
+  return a?{svg:a.svg,vbH:a.vb[3],legH:d.cnc&&d.cnc.legs?num(d.legH)||100:0}:null;}
+const WS_PRE_IC={drw:'drawers',door:'doors',drdoor:'PASTATOMOS',open:'open',dish:'__dish',wall:'PAKABINAMOS',wopen:'open',oven:'oven',fridge:'ŪKINĖ',tdoor:'ŪKINĖ'};
+function rmPresets(){const src=S.cabinets[S.cabinets.length-1]||null;
+  return WS_PRE.map((p,k)=>{const c=wsMake(p,src);return {i:k,name:LL(p.n[0],p.n[1]),icon:WS_ICON[WS_PRE_IC[p.id]]||WS_ICON.doors,W:Math.round(num(c.dishwasher?c.dishWidth:c.W)),H:Math.round(num(c.H)),D:Math.round(num(c.D)),type:c.type,dish:!!c.dishwasher,legs:c.type!=='PAKABINAMOS',legH:100,panel:false};});}
+function rmUndoPush(){RMS.undo.push(JSON.stringify({cabinets:S.cabinets,layout:S.layout}));if(RMS.undo.length>40)RMS.undo.shift();}
+function rmSetSel(i){RMS.sel=i!=null&&S.cabinets[i]?i:null;RMS.selId=RMS.sel!=null?S.cabinets[RMS.sel].id:null;if(RMS.selId){WS.sel=RMS.selId;WS.sec=null;}}
+/* what the view changed on its cabinets → the offer's cabinets */
+function rmSyncBack(P){
+  P.cabinets.forEach((d,i)=>{const c=S.cabinets[i];if(!c||c.id!==d.id)return;
+    if(c.dishwasher){if(num(d.dishWidth)>0&&num(d.dishWidth)!==num(c.dishWidth))c.dishWidth=num(d.dishWidth);}
+    else if(num(d.W)>0&&num(d.W)!==num(c.W)){const oldW=num(c.W);
+      if((num(c.cols)||1)>1&&Array.isArray(c.colW)&&c.colW.length&&oldW>0)c.colW=c.colW.map(w=>Math.round(num(w)*num(d.W)/oldW));   // columns keep their proportions
+      c.W=num(d.W);}
+    ['H','D'].forEach(k=>{if(num(d[k])>0&&num(d[k])!==num(c[k]))c[k]=num(d[k]);});
+    if('hang' in d&&d.hang!=null&&d.hang!==c.hang)c.hang=!!d.hang;
+    if(!c.dishwasher&&d.vis){if(!!d.vis.L!==!!c.visLeft)c.visLeft=!!d.vis.L;if(!!d.vis.R!==!!c.visRight)c.visRight=!!d.vis.R;}});
+  S.layout=P.layout;
+}
+function rmAfter(focus){renderCabinets();renderTabs();recalc();saveNow();roomMount(focus);}
+function roomMount(focus){
+  const el=document.getElementById('room');if(!el||!window.DBRoom||!window.DBEngine)return;
+  if(activeTab!=='room'&&!focus)return;
+  const P=rmProxy();if(DBRoom.ensure(P)){S.layout=P.layout;saveNow();}else S.layout=P.layout;
+  RMS.P=P;RMS.infos=P.cabinets.map((d,i)=>{try{return {r:DBEngine.buildCabinet(d,i,'OFFER')};}catch(e){return {r:null};}});
+  if(RMS.selId!=null){const k=S.cabinets.findIndex(c=>c.id===RMS.selId);RMS.sel=k>=0?k:null;if(k<0)RMS.selId=null;}
+  DBRoom.attach(el,{proj:P,infos:RMS.infos,sel:RMS.sel,t:rmT,toast:m=>toast(m),presets:rmPresets(),canUndo:RMS.undo.length>0,focusStage:!!focus,confirmDel:RMS.confirm==='rmdel'+RMS.sel,
+    frontArt:rmArt,
+    onSelect:i=>{rmSetSel(i);RMS.confirm=null;roomMount(true);},
+    onLayout:(fn,o)=>{o=o||{};rmUndoPush();fn(RMS.P);rmSyncBack(RMS.P);if(o.sel!==undefined)rmSetSel(o.sel);rmAfter(!!o.focus);if(o.msg)toast(o.msg);},
+    onCab:(i,patch,after)=>{const d=RMS.P.cabinets[i];if(!d)return;rmUndoPush();Object.assign(d,patch);if(patch.W&&d.dishwasher)d.dishWidth=patch.W;if(after)after(RMS.P);rmSyncBack(RMS.P);rmAfter();},
+    onFlip:(i,sec,box,left)=>{const c=S.cabinets[i],sx=c&&(c.sections||[])[sec];if(!sx)return;
+      if(Math.round(num(sx.nDoors)||1)>=2&&sx.doorSplit!=='h'){toast(LL('Dvejos durys atsidaro į abi puses — nėra ką apversti','A pair of doors opens both ways — nothing to flip'));return;}
+      rmUndoPush();sx.hingeSide=left?'right':'left';rmAfter();toast(LL('Durys atsidaro ','The door opens on the ')+(left?LL('į dešinę','right'):LL('į kairę','left')));},
+    onAdd:(k,wall,x,fitW)=>{const p=WS_PRE[k];if(!p)return;rmUndoPush();
+      const c=wsMake(p,S.cabinets[S.cabinets.length-1]||null);if(fitW){if(c.dishwasher)c.dishWidth=fitW;else c.W=fitW;}
+      S.cabinets.push(c);S.layout=S.layout||RMS.P.layout;if(wall!=null)S.layout.items[c.id]={wall,x};
+      rmSetSel(S.cabinets.length-1);rmAfter(true);toast(LL(`Pridėta spintelė Nr. ${S.cabinets.length}`,`Cabinet no. ${S.cabinets.length} added`));},
+    onDup:i=>{const src=S.cabinets[i];if(!src)return;rmUndoPush();
+      const cp=JSON.parse(JSON.stringify(src));cp.id=uid();(cp.sections||[]).forEach(s=>s.id=uid());S.cabinets.splice(i+1,0,cp);
+      const it=S.layout&&S.layout.items[src.id];
+      if(it&&it.wall>=0){S.layout.items[cp.id]={wall:it.wall,x:it.x+num(src.dishwasher?src.dishWidth:src.W),z:it.z};
+        const P2=rmProxy(),pb=DBRoom.problems(P2);if(pb.bad&&pb.bad[cp.id]){delete S.layout.items[cp.id];const sp=DBRoom.autoSpot(P2,P2.cabinets[i+1]);S.layout.items[cp.id]={wall:sp.wall,x:sp.x,z:it.z};}}
+      rmSetSel(i+1);rmAfter(true);},
+    onDelete:i=>{if(RMS.confirm!=='rmdel'+i){RMS.confirm='rmdel'+i;roomMount(true);return;}
+      RMS.confirm=null;rmUndoPush();const c=S.cabinets[i];S.cabinets.splice(i,1);if(S.layout&&c)delete S.layout.items[c.id];
+      rmSetSel(null);rmAfter(true);toast(LL('Spintelė ištrinta','Cabinet deleted'));},
+    onEdit:i=>{const c=S.cabinets[i];if(!c)return;WS.sel=c.id;WS.sec=null;WS.pick=false;goTab('cabinets');renderCabinets();},
+    onUndo:()=>{const u=RMS.undo.pop();if(!u)return;const o=JSON.parse(u);S.cabinets=o.cabinets;S.layout=o.layout;RMS.confirm=null;rmAfter(true);toast(LL('Atšaukta','Undone'));}});
+}
+function goTab(id){activeTab=id;document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));const p=document.getElementById('p-'+id);if(p)p.classList.add('on');renderTabs();window.scrollTo({top:0});if(id==='room')roomMount(true);}
+/* Ctrl+Z in Baldai takes back the last change there */
+document.addEventListener('keydown',e=>{if(activeTab!=='room'||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||e.shiftKey)return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
+  if(RMS.undo.length){e.preventDefault();const u=RMS.undo.pop(),o=JSON.parse(u);S.cabinets=o.cabinets;S.layout=o.layout;RMS.confirm=null;rmAfter(true);toast(LL('Atšaukta','Undone'));}});
 
 /* ===================== BOARDS ===================== */
 function addBoard(){S.boards.push({id:uid(),note:"",L:600,W:400,qty:1,mat:"",m2price:29,lamL:0,lamW:0,waste:20,markup:5});renderBoards();recalc();saveNow();}
@@ -1737,7 +2327,7 @@ async function pasteImage(which){
 }
 function delImage(i,which){docOf(which).pdfImages.splice(i,1);renderImages(which);saveNow();}
 function renderImages(which){const box=document.getElementById(docIds(which).img);if(!box)return;
-  box.innerHTML=(docOf(which).pdfImages||[]).map((u,i)=>`<div style="position:relative;width:96px;height:72px;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:#f4f6fa">
+  box.innerHTML=(docOf(which).pdfImages||[]).map((u,i)=>`<div style="position:relative;width:96px;height:72px;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:var(--sunk)">
     <img src="${u}" style="width:100%;height:100%;object-fit:contain">
     <button class="icon-btn" onclick="delImage(${i},'${which}')" style="position:absolute;top:2px;right:2px;background:rgba(255,255,255,.85);border-radius:5px" title="✕">✕</button></div>`).join('');
 }
@@ -1856,7 +2446,7 @@ function plRunUp(i,k,v){const r=S.prelim.runs[i];if(!r)return;r[k]=(k==='type')?
   plRecalc();saveNow();}
 function plRenderRuns(){const box=document.getElementById('plRunsBox');if(!box)return;const lt=LANG==='lt';
   box.innerHTML=(S.prelim.runs||[]).map((r,i)=>{const isW=r.type==='wall',isT=r.type==='tall';
-    const tint=isT?'#f3fbf8':(isW?'#f6fbfa':'#fbfdfc');
+    const tint='var(--sunk)';
     const head=`<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
         <select onchange="plRunUp(${i},'type',this.value)" style="max-width:165px;font-weight:600">
           <option value="base" ${(!isW&&!isT)?'selected':''}>${lt?'⬓ Pastatoma (apačia)':'⬓ Base (standing)'}</option>
@@ -1893,7 +2483,7 @@ function plRenderRuns(){const box=document.getElementById('plRunsBox');if(!box)r
       </div>`;
     }
     const vis=`<label class="f" style="margin-top:8px;max-width:200px"><span class="l">${t('plVis')}</span><select onchange="plRunUp(${i},'vis',this.value)">${[0,1,2].map(v=>`<option value="${v}" ${num(r.vis)===v?'selected':''}>${v===0?(lt?'nėra':'none'):v}</option>`).join('')}</select></label>`;
-    return `<div style="border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:10px;background:${tint}">${head}${body}${vis}</div>`;
+    return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:${tint}">${head}${body}${vis}</div>`;
   }).join('');
 }
 function plRecalc(){
@@ -2159,7 +2749,7 @@ function renderSummary(){const el=document.getElementById('summaryBar');if(!el)r
   el.innerHTML=`
     <div class="sx"><span class="sk">${LANG==='lt'?'Savikaina':'Cost'}</span><span class="sv">€ ${eur(Q.fullCost)}</span></div>
     <div class="sx offer" onclick="${goQuote}" title="${LANG==='lt'?'Eiti į pasiūlymą':'Go to quote'}"><span class="sk">${LANG==='lt'?'Pasiūlymas'+(Q.pvmRate?' su PVM':''):'Quote'+(Q.pvmRate?' incl. VAT':'')}</span><span class="sv">€ ${eur(Q.withVat)}</span></div>`;}
-function renderAll(){applyI18n();renderTabs();renderMaterials();renderRates();renderCabinets();renderBoards();renderQuoteControls();renderExtras();renderLineItems('quote');renderImages('quote');renderLineItems('prelim');renderImages('prelim');const pr=document.getElementById('pl_remarks');if(pr)pr.value=S.prelim.remarks||"";plFillInputs();plRenderAcc();plRecalc();recalc();
+function renderAll(){applyI18n();renderTabs();renderMaterials();renderRates();renderCabinets();renderBoards();renderQuoteControls();renderExtras();renderLineItems('quote');renderImages('quote');renderLineItems('prelim');renderImages('prelim');const pr=document.getElementById('pl_remarks');if(pr)pr.value=S.prelim.remarks||"";plFillInputs();plRenderAcc();plRecalc();recalc();if(activeTab==='room')roomMount();
   const pn=document.getElementById('projName');if(pn){pn.value=S.projectName||"";pn.placeholder=t('projName');}
   const ps=document.getElementById('projSaveName');if(ps)ps.placeholder=t('projName');}
 function applyI18n(){document.documentElement.lang=LANG;document.querySelectorAll('[data-i]').forEach(el=>{const v=I18N[LANG][el.getAttribute('data-i')];if(v!==undefined){if(/<|&/.test(v))el.innerHTML=v;else el.textContent=v;}});
@@ -2173,6 +2763,7 @@ window.addEventListener('beforeunload',()=>saveNow());
 </script>
 <script src="import-module.js"></script>
 <script src="render-module.js"></script>
+<script src="room-module.js"></script>
 <script src="builder-sync.js"></script>
 <script src="/hub/shared/matpick.js"></script>
 <script src="/hub/shared/kainynas.js"></script>

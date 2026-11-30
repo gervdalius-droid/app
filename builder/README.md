@@ -20,3 +20,4 @@ The previous builder — the single-file page that was edited by hand, with its 
 is kept unchanged in `/builder-old/` and still opens at app.dedesbaldai.lt/builder-old/. Both use the same saved
 projects (same browser storage, same cloud); the old one does not know a project marked as produced is locked.
 `offer/render-src/build.py` bundles the 3D viewer from a builder page: give it `builder-old/index.html`.
+`offer/render-src/build_room.py` bundles the Baldai view (room.js, its styles and texts) from this page into `offer/room-module.js`: run it again when Baldai changes here.
