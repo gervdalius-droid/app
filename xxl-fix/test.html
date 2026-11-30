@@ -892,9 +892,13 @@ async function run(){
   ck("Dešinys galas (X=DX) -> F=2, X=aukštis", t1.indexOf(' XBO X=9 Y=460 Z=-27 D=8 N="P" F=2 R=1#') >= 0, lines(t1, /XBO/).join("\n"));
   ck("Ilgoji briauna Ø8 vietoje -> F=5, X išilgai, Y=aukštis", t1.indexOf(' XBO X=620 Y=9 Z=-27 D=8 N="P" F=5 R=1#') >= 0);
   ck("Žymė ≤ 2 mm -> N=\"L\"", t1.indexOf(' XBO X=360 Y=280 Z=-2 D=5 N="L" F=1 R=1#') >= 0);
-  ck("Apačios skylės -> 2OP, Y atspindėtas (560-22.5)", lines(t2, /XBO/).join("|") ===
-     ' XBO X=100 Y=537.5 Z=-13 D=35 N="P" F=1 R=1#| XBO X=620 Y=537.5 Z=-13 D=35 N="P" F=1 R=1#', lines(t2, /XBO/).join("\n"));
-  ck("2OP komentaras operatoriui", /; 2OP: panel turned over about the X axis/.test(t2));
+  ck("Apačios skylės -> 2OP apversta galu į galą: priekis lieka prie bazės (Y=22.5), X atspindėtas", lines(t2, /XBO/).join("|") ===
+     ' XBO X=100 Y=22.5 Z=-13 D=35 N="P" F=1 R=1#| XBO X=620 Y=22.5 Z=-13 D=35 N="P" F=1 R=1#', lines(t2, /XBO/).join("\n"));
+  var sp1 = { name: "A", DX: 720, DY: 560, DZ: 18, ops: [] };
+  mk(sp1, "hole", { face: "B", d: 35, depth: 13, x: 100, xr: "L", y: 22.5, yr: "F" });
+  var sp1t = PART.build(sp1).programs[0].text;
+  ck("Viena apačios skylė X=100 nuo kairės -> 2OP X=620 (galu į galą), Y nepakitęs", / XBO X=620 Y=22\.5 Z=-13 D=35 N="P" F=1 R=1#/.test(sp1t), lines(sp1t, /XBO/).join("\n"));
+  ck("2OP komentaras operatoriui", /; 2OP: panel turned over end for end after 1OP \(front edge stays at the base/.test(t2));
   ck("Pasukta programa: DX=560 DY=720", /^H DX=560 DY=720 DZ=18 /.test(t3), t3.split("\r\n")[0]);
   ck("Priekis -> kairysis galas F=3, Y = 720 - x", lines(t3, /XBO/).join("|") ===
      ' XBO X=9 Y=370 Z=-31.906 D=5 N="P" F=3 R=1#| XBO X=9 Y=670 Z=-31.906 D=5 N="P" F=3 R=1#', lines(t3, /XBO/).join("\n"));
@@ -1008,13 +1012,13 @@ async function run(){
   ck("Uždaras pjūklo griovelis: pjūklas sustoja 28.125 nuo galų, frezavimas prieš pjūklą",
      bs2.ok && st2[0].indexOf("; ------ DEIMANTAS") < st2[0].indexOf("; ------ RA_SCM_SAVKLINGE") &&
      / XG0 X=1071\.875278 Y=451\.6 Z=-7 T=82 /.test(st2[0]) && / XL2P X=528\.124722 Y=453\.4 Z=-7 V=8000/.test(st2[0]), st2[0]);
-  ck("Pjūklo griovelis apačioje -> 2OP, Y veidrodinis", bs2.programs.length === 2 && / XG0 X=1952\.153394 Y=464\.6 Z=-7 T=82 /.test(st2[1] || ""), st2[1]);
+  ck("Pjūklo griovelis apačioje -> 2OP, apversta galu į galą (Y tas pats)", bs2.programs.length === 2 && / XG0 X=1952\.153394 Y=101\.6 Z=-7 T=82 /.test(st2[1] || ""), st2[1]);
   ck("3D: kiekvienas praėjimas atskiras kelias, propjova 3.2", bs1.programs[0].view.paths.length === 2 &&
      bs1.programs[0].view.paths.every(function (q) { return q.tool === "82" && q.d === 3.2 && q.pts.length === 2; }));
 
   /* ---------------- part builder UI ---------------- */
   /* ---------------- STEP import: step2xxl in the browser ----------------
-     Every program must be byte-identical to what step2xxl.py v2.14 writes
+     Every program must be byte-identical to what step2xxl.py v2.15 writes
      for the same STEP file (reference programs in fixtures/step2xxl-ref). */
   section("STEP → programos (step2xxl naršyklėje)");
   var sc = /<script id="s2x-core">([\s\S]*?)<\/script>/.exec(html);
