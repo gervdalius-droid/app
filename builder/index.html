@@ -5039,7 +5039,7 @@ function programs(p) {
   var cnt = function (f) { return p.holes.filter(function (h) { return h.face === f && !h.through; }).length + GR.filter(function (g) { return g.face === f; }).length + PA.filter(function (g) { return g.face === f; }).length; };
   var up1 = cnt('B') > cnt('A') ? 'B' : 'A', up2 = up1 === 'A' ? 'B' : 'A';
   var need2 = cnt(up2) > 0;
-  var mach = function (h, up) { return { x:h.x, y:(up === 'A') ? h.y : DY - h.y }; };   // all holes are given as seen from face A; B up mirrors Y
+  var mach = function (h, up) { return { x:(up === 'A') ? h.x : DX - h.x, y:h.y }; };   // all holes are given as seen from face A; B up: the panel is turned over END FOR END (step2xxl 2.15) — the front (edgebanded) edge stays at the base, X is mirrored
   var isLong = function (e) { return e.edge === 'y0' || e.edge === 'y1'; };
   var rotE = p.edges.filter(function (e) { return isLong(e) && R.drills.yEdges.indexOf(e.d) < 0; });   // long-edge bores the front/back spindles cannot drill
   var bores = function (up) {
@@ -5058,10 +5058,9 @@ function programs(p) {
       if (rotE.indexOf(e) >= 0) return;                     // → turned program
       if (!(e.pos >= -0.01 && e.pos <= (e.edge[0] === 'x' ? DY : DX) + 0.01)) { w.push(p.name + ': ø' + e.d + ' krašto skylė už detalės ribų (' + e.edge + ', ' + num(e.pos) + ') — praleista'); return; }
       var F, Xp, Yp, sx;
-      var yUp = function (y) { return (up === 'A') ? y : DY - y; };
-      if (e.edge === 'x0') { F = 3; Xp = DZ/2; Yp = yUp(e.pos); sx = e.depth; }
-      else if (e.edge === 'x1') { F = 2; Xp = DZ/2; Yp = yUp(e.pos); sx = DX - e.depth; }
-      else { F = ((e.edge === 'y0') === (up === 'A')) ? 4 : 5; Xp = e.pos; Yp = DZ/2; sx = e.pos; }
+      var lft = (e.edge === 'x0') === (up === 'A');   // turned end for end (B up) the ends swap: x0 goes to the right
+      if (e.edge === 'x0' || e.edge === 'x1') { F = lft ? 3 : 2; Xp = DZ/2; Yp = e.pos; sx = lft ? e.depth : DX - e.depth; }
+      else { F = e.edge === 'y0' ? 4 : 5; Xp = up === 'A' ? e.pos : DX - e.pos; Yp = DZ/2; sx = Xp; }   // the long edges keep their sides
       var ok = (F === 2 || F === 3) ? R.drills.xEnds.indexOf(e.d) >= 0 : R.drills.yEdges.indexOf(e.d) >= 0;
       if (!ok) { w.push(p.name + ': ø' + e.d + ' krašto skylė (' + e.edge + ', ' + num(e.pos) + ') — šiam kraštui grąžto nėra, NEPROGRAMUOTA'); return; }
       out.push({ F:F, X:Xp, Y:Yp, Z:-Math.min(e.depth, R.post.edgeMaxZ), D:e.d, N:'P', sx:sx });   // horizontal bores stop at the post's maximum
@@ -5075,28 +5074,28 @@ function programs(p) {
   var rotBores = function () {
     var out = [];
     rotE.forEach(function (e) {
-      var front = (e.edge === 'y0') === (up1 === 'A');
+      var front = e.edge === 'y0', x1op = up1 === 'A' ? e.pos : DX - e.pos;   // end for end keeps the front edge at Y=0
       if (R.drills.xEnds.indexOf(e.d) < 0) { w.push(p.name + ': ø' + e.d + ' krašto skylė — grąžto nėra, NEPROGRAMUOTA'); return; }
-      out.push({ F:front ? 3 : 2, X:DZ/2, Y:DX - e.pos, Z:-Math.min(e.depth, R.post.edgeMaxZ), D:e.d, N:'P', sx:front ? e.depth : DY - e.depth });
+      out.push({ F:front ? 3 : 2, X:DZ/2, Y:DX - x1op, Z:-Math.min(e.depth, R.post.edgeMaxZ), D:e.d, N:'P', sx:front ? e.depth : DY - e.depth });
     });
     out.sort(function (a, b) { return (a.sx - b.sx) || (a.Y - b.Y); });
     return out;
   };
-  var routes = function (up) {   // grooves on the face that is up, in this program's coordinates (B up: Y mirrored)
+  var routes = function (up) {   // grooves on the face that is up, in this program's coordinates (B up: turned end for end, X mirrored)
     return GR.filter(function (g) { return g.face === up; }).map(function (g) {
-      var y0 = up === 'A' ? g.y0 : DY - g.y1, y1 = up === 'A' ? g.y1 : DY - g.y0, dep = Math.min(g.depth, DZ - R.rout.skin);
-      return groovePath({ x0:g.x0, x1:g.x1, y0:y0, y1:y1 }, DX, DY, dep, g.name || 'GROOVE');
+      var x0 = up === 'A' ? g.x0 : DX - g.x1, x1 = up === 'A' ? g.x1 : DX - g.x0, dep = Math.min(g.depth, DZ - R.rout.skin);
+      return groovePath({ x0:x0, x1:x1, y0:g.y0, y1:g.y1 }, DX, DY, dep, g.name || 'GROOVE');
     }).concat(PA.filter(function (g) { return g.face === up; }).map(function (g) {   // drawn by hand: the tool centre's path as worked out with the part (B up: Y mirrored)
-      var P = g.pts.map(function (q) { return [q[0], up === 'A' ? q[1] : DY - q[1]]; }); if (up === 'B') P.reverse();   // mirrored: turn the path round so the panel stays on the same side of the tool
+      var P = g.pts.map(function (q) { return [up === 'A' ? q[0] : DX - q[0], q[1]]; }); if (up === 'B') P.reverse();   // mirrored: turn the path round so the panel stays on the same side of the tool
       var nvD = Math.min(g.depth, DZ - R.rout.skin), nvM = api.nvRoute ? api.nvRoute(P, nvD, g, R.rout, { DX:DX, DY:DY }) : null; return nvM ? { name:g.name, moves:nvM } : routeMoves(P[0], P.slice(1).map(function (q) { return { x:q[0], y:q[1] }; }), nvD, g.name);
     }));
   };
-  var faceTxt = function (up) { return up === 'A' ? '' : ' -- THIS PROGRAM DRILLS THE OTHER FACE: panel turned over about X (long edge stays, Y mirrored)'; };
+  var faceTxt = function (up) { return up === 'A' ? '' : ' -- THIS PROGRAM DRILLS THE OTHER FACE: panel turned over end for end (front edge stays at the base, left and right ends swap, X mirrored)'; };
   var text = function (bl, op, kind, up, rts) {
     var dx = kind === 'rot' ? DY : DX, dy = kind === 'rot' ? DX : DY;
     var L = ['H DX=' + num(dx) + ' DY=' + num(dy) + ' DZ=' + num(DZ) + ' BX=0 BY=0 BZ=21 -EH T=0 *MM /"DEF" R=1 V=0',
       '; Machine Type:  ZapPZmN', ';Ensemble : ', ';Piece : ', ';Ref : ', ';Fichier : ' + p.name + '_' + op + 'OP', ';** Date codage : db-kurejas'];
-    if (kind === 'flip' && op === 2) L.push('; 2OP: panel turned over about the X axis after 1OP (long edge stays in place, Y is mirrored)');
+    if (kind === 'flip' && op === 2) L.push('; 2OP: panel turned over end for end after 1OP (front edge stays at the base, left and right ends swap, X is mirrored)');
     if (kind === 'rot') L.push('; ' + op + 'OP: ' + (op > 1 ? 'same face up as 1OP, ' : '') + 'panel ROTATED 90 deg counter-clockwise - the front edge (Y=0 of the POSITION below) becomes the left end (X=0), long side along Y');
     if (p.note) L.push('; POSITION (1OP): ' + p.note + (kind === 'rot' ? '' : faceTxt(up)));
     if (bl.length) { L.push('; ------ BP_SCM_DRILLING_BLOCK'); bl.forEach(function (b) { L.push(' XBO X=' + num(b.X) + ' Y=' + num(b.Y) + ' Z=' + num(b.Z) + ' D=' + num(b.D) + ' N="' + b.N + '" F=' + b.F + ' R=1#'); }); }
@@ -13075,7 +13074,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="152bb70a22"</script>
+<script>window.NV_BUILD="1b62d7b210"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15911,7 +15910,7 @@ function ebEditor(p, up) {   // laid out as the picture under it (a part drilled
   var r = Math.min(1, 2.2 * p.W / p.L), ph = Math.round(Math.max(26, Math.min(70, 120 * r)));
   return '<div class="ebedit noprint"><div class="ebh"><b>' + t('ebTitle') + '</b><span class="unit">' + t('ebLead') + '</span>' + (p.ebManual ? '<button type="button" class="btn ghost ebreset" data-act="ebreset">↺ ' + t('ebStd') + '</button>' : '') + '</div>' +
     '<label class="ebfac"><input type="checkbox" data-act="ebfac"' + (p.ebFac ? ' checked' : '') + '> ' + t('ebFac') + '</label>' +
-    '<div class="ebgrid">' + b(up === 'B' ? 'y0' : 'y1', 'top', p.L) + b('x0', 'left', p.W) + '<span class="ebpart" style="height:' + ph + 'px"></span>' + b('x1', 'right', p.W) + b(up === 'B' ? 'y1' : 'y0', 'bot', p.L) + '</div></div>';
+    '<div class="ebgrid">' + b('y1', 'top', p.L) + b(up === 'B' ? 'x1' : 'x0', 'left', p.W) + '<span class="ebpart" style="height:' + ph + 'px"></span>' + b(up === 'B' ? 'x0' : 'x1', 'right', p.W) + b('y0', 'bot', p.L) + '</div></div>';
 }
 function viewPart() {
   var p = S.part && findPanel(S.part);
@@ -15934,22 +15933,23 @@ function viewPart() {
 function panelSVG(p, up) {
   var L = p.L, W = p.W, maxW = 420, maxH = 300, k = Math.min(maxW / L, maxH / W), pad = 26;
   var sw = L * k + 2 * pad, sh = W * k + 2 * pad;
-  var X = function (x) { return pad + x * k; }, Y = function (y) { return pad + (W - y) * k; };
-  var my = function (y) { return up === 'A' ? y : W - y; };
+  var my = function (y) { return y; }, mx = function (x) { return up === 'A' ? x : L - x; };
+  var X = function (x) { return pad + mx(x) * k; }, Y = function (y) { return pad + (W - y) * k; };   // face B up: turned end for end (step2xxl 2.15) — the front stays at the bottom, the ends swap
   var s = '<svg viewBox="0 0 ' + sw.toFixed(0) + ' ' + sh.toFixed(0) + '" width="100%" style="max-width:' + sw.toFixed(0) + 'px" xmlns="http://www.w3.org/2000/svg" font-family="IBM Plex Mono,monospace">';
   s += '<rect x="' + pad + '" y="' + pad + '" width="' + (L * k).toFixed(1) + '" height="' + (W * k).toFixed(1) + '" fill="#ffffff" stroke="#1b211e" stroke-width="1.4"/>';
   var ebMap = { y0:[0, 0, L, 0], y1:[0, W, L, W], x0:[0, 0, 0, W], x1:[L, 0, L, W] };
   Object.keys(p.eb || {}).forEach(function (e) { if (!p.eb[e]) return; var a = ebMap[e]; var ya = my(a[1]), yb = my(a[3]); s += '<line x1="' + X(a[0]).toFixed(1) + '" y1="' + Y(ya).toFixed(1) + '" x2="' + X(a[2]).toFixed(1) + '" y2="' + Y(yb).toFixed(1) + '" stroke="#f2b705" stroke-width="4"/>'; });
   p.edges.forEach(function (e) {
     var dpx = Math.max(6, e.depth * k), r = Math.max(1.6, e.d * k / 2), x1, y1, x2, y2;
-    if (e.edge === 'x0') { x1 = X(0); x2 = X(0) + dpx; y1 = y2 = Y(my(e.pos)); }
-    else if (e.edge === 'x1') { x1 = X(L); x2 = X(L) - dpx; y1 = y2 = Y(my(e.pos)); }
+    var inw = X(L) > X(0) ? 1 : -1;   // inwards from the x0 end (B up: x0 is on the right)
+    if (e.edge === 'x0') { x1 = X(0); x2 = X(0) + inw * dpx; y1 = y2 = Y(my(e.pos)); }
+    else if (e.edge === 'x1') { x1 = X(L); x2 = X(L) - inw * dpx; y1 = y2 = Y(my(e.pos)); }
     else { var yy = my(e.edge === 'y0' ? 0 : W); x1 = x2 = X(e.pos); y1 = Y(yy); y2 = yy === 0 ? y1 - dpx : y1 + dpx; }
     s += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="#2f7d55" stroke-width="' + (2 * r).toFixed(1) + '" stroke-opacity="0.8"/>';
   });
   (p.grooves || []).forEach(function (g) {   // routed grooves (LED profile): filled on the face up, dashed on the other
     var ya = my(g.y0), yb = my(g.y1), on = g.face === up;
-    s += '<rect x="' + X(g.x0).toFixed(1) + '" y="' + Y(Math.max(ya, yb)).toFixed(1) + '" width="' + ((g.x1 - g.x0) * k).toFixed(1) + '" height="' + Math.max(2, Math.abs(yb - ya) * k).toFixed(1) + '" fill="' + (on ? '#ffd860' : 'none') + '" fill-opacity=".8" stroke="#c99a00" stroke-width="1.2"' + (on ? '' : ' stroke-dasharray="4 3"') + '/>'; });
+    s += '<rect x="' + Math.min(X(g.x0), X(g.x1)).toFixed(1) + '" y="' + Y(Math.max(ya, yb)).toFixed(1) + '" width="' + ((g.x1 - g.x0) * k).toFixed(1) + '" height="' + Math.max(2, Math.abs(yb - ya) * k).toFixed(1) + '" fill="' + (on ? '#ffd860' : 'none') + '" fill-opacity=".8" stroke="#c99a00" stroke-width="1.2"' + (on ? '' : ' stroke-dasharray="4 3"') + '/>'; });
   (p.sketch || []).forEach(function (sh) {   // operations drawn by hand: routed ones violet (dashed on the other face), sketches grey dashed
     if (sh.pts.length < 2 || sh.op === 'drill') return; var on = sh.face === up, pts = sh.pts.map(function (q) { return X(q[0]).toFixed(1) + ',' + Y(my(q[1])).toFixed(1); }).join(' ');
     s += '<' + (sh.closed ? 'polygon' : 'polyline') + ' points="' + pts + '" fill="' + (sh.op === 'pocket' && on ? 'rgba(122,63,196,.2)' : 'none') + '" stroke="' + (sh.op === 'none' ? '#8b918b' : '#7a3fc4') + '" stroke-width="1.4"' + (sh.op === 'none' || !on ? ' stroke-dasharray="4 3"' : '') + '/>'; });
