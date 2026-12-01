@@ -1238,12 +1238,12 @@ body.print-mode{background:#fff}
        Tells the operator that clicking Print will produce N labels (one per piece). -->
   <div id="mmerged" style="display:none;background:#FCE6CE;color:#5C3A1A;border:1px solid #C28F5E;border-radius:6px;padding:7px 10px;margin-bottom:7px;font-size:12px;font-weight:600">🔗 <span id="mmerged-txt"></span></div>
   <div class="lw">
-    <div style="font-size:9px;color:#888;margin-bottom:5px">99×50mm label · printed via Excel</div>
+    <div style="font-size:9px;color:#888;margin-bottom:5px">99×50mm label</div>
     <div class="lbl-outer" id="lprev"></div>
   </div>
   <div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
     <button class="btn bp" onclick="doPrint()" style="flex:1">🖨 Print</button>
-    <button class="btn bs" onclick="pickXlsmFile()" title="Choose the SWOOD .xlsm to print labels from">📂 Choose .xlsm…</button>
+    <button class="btn bs" id="xlsmPickBtn" onclick="pickXlsmFile()" title="Choose the SWOOD .xlsm to print labels from">📂 Choose .xlsm…</button>
     <button class="btn bs" onclick="saveZPL()" title="Save ZPL for advanced users">💾 .zpl</button>
     <button class="btn bs" onclick="closeModal()">✕</button>
   </div>
@@ -3831,6 +3831,8 @@ var XLSX = (function(){
       });
       return{SheetNames:SheetNames,Sheets:Sheets};
     },
+    // every file in the package, inflated (used by xl-label.js)
+    files:async function(ab){var raw=unzip(ab),files={};for(var k in raw)files[k]=await inflate(raw[k]);return files;},
     utils:{sheet_to_json:function(ws){return(ws&&ws._r)||[];}}
   };
 })();
@@ -4054,6 +4056,13 @@ var I18N={
     lqNoFile:'Reportlist file not found in the cloud',
     lqNoStation:'The label PC did not answer — open Nesting on the label PC (localhost:8000) and keep it signed in.',
     lqSending:'Sending to the label PC…',
+    lblDialog:'Sent to the print window — choose the Zebra printer there',
+    lblDrawing:'Drawing the label…',
+    lblNoPrinter:'No printer here — install Zebra Browser Print on this PC',
+    lblModeBrowser:'Labels: drawn in the browser',
+    lblModeExcel:'Labels: Excel (start-fabflow)',
+    lblZebraOk:'Zebra found: ',
+    lblZebraNo:'Zebra Browser Print not found — the print window will open',
     lqUploaded:'labels printable from any computer',
     lqUploadFail:'could not store the file for web printing',
     lqStation:'Label station',
@@ -4389,6 +4398,13 @@ var I18N={
     lqNoFile:'Reportlist failas debesyje nerastas',
     lqNoStation:'Lipdukų kompiuteris neatsakė — atidarykite Nesting lipdukų kompiuteryje (localhost:8000) ir būkite prisijungę.',
     lqSending:'Siunčiama į lipdukų kompiuterį…',
+    lblDialog:'Išsiųsta į spausdinimo langą — pasirinkite Zebra spausdintuvą',
+    lblDrawing:'Piešiamas lipdukas…',
+    lblNoPrinter:'Čia nėra spausdintuvo — įdiekite Zebra Browser Print šiame kompiuteryje',
+    lblModeBrowser:'Lipdukai: piešiami naršyklėje',
+    lblModeExcel:'Lipdukai: per Excel (start-fabflow)',
+    lblZebraOk:'Rastas Zebra: ',
+    lblZebraNo:'Zebra Browser Print nerastas — atsidarys spausdinimo langas',
     lqUploaded:'lipdukus galima spausdinti iš bet kurio kompiuterio',
     lqUploadFail:'nepavyko išsaugoti failo spausdinimui per internetą',
     lqStation:'Lipdukų stotis',
@@ -6170,6 +6186,12 @@ async function processFile(f){
   var before={}; parts.forEach(function(pt){ before[pt.id]=1; });
   var buf=null; try{ buf=await f.arrayBuffer(); }catch(e){}
   await _processFileInner(f);
+  // keep the workbook in this tab so its labels can be drawn here right away
+  if (buf && /\.xls[xm]$/i.test(f.name)){
+    var memKey='mem:'+f.name+':'+f.size+':'+(f.lastModified||0);
+    _lblBuf[memKey]=buf;
+    parts.forEach(function(pt){ if(!before[pt.id] && pt.labelRange) pt._labelMem=memKey; });
+  }
   // reportlist labels: keep the workbook in the cloud so any computer can print
   if (buf && /\.xls[xm]$/i.test(f.name)){
     var fresh=parts.filter(function(pt){ return !before[pt.id] && pt.labelRange; });
@@ -6178,6 +6200,7 @@ async function processFile(f){
       try{
         var key=await labelFileUpload(buf, f.name);
         fresh.forEach(function(pt){ pt.labelFile=key; pt.labelFileName=f.name; });
+        _lblBuf[key]=buf;
         try{ scheduleSave(); }catch(e){}
         if(st && !/✗|klaida|error/i.test(st.textContent)) st.textContent+=' · '+t_lq('lqUploaded');
       }catch(e){ console.warn('label file upload',e); window.__lqUploadErr=String(e&&e.message||e); if(st) st.textContent+=' · '+t_lq('lqUploadFail'); }
@@ -17008,6 +17031,7 @@ function buildLabel(p,lay){
   var lp = document.getElementById('lprev');
   lp.classList.remove('simple');
   lp.innerHTML = h;
+  lblPreviewAsync(part);
 }
 
 // ── Simple preview for parts without xlsm data ──
@@ -17306,6 +17330,17 @@ function getXlsmPath(){
 function refreshXlsmInfo(){
   var el = document.getElementById('xlsmInfo');
   if (!el) return;
+  var pickBtn = document.getElementById('xlsmPickBtn');
+  if (pickBtn) pickBtn.style.display = (lblMode()==='excel') ? '' : 'none';
+  if (lblMode()!=='excel'){
+    var sel='<select onchange="lblSetMode(this.value)" style="font-size:10px;padding:1px 3px;border:1px solid #d0d5dd;border-radius:4px;font-family:inherit">'+
+      '<option value="browser" selected>'+esc(t_lq('lblModeBrowser'))+'</option><option value="excel">'+esc(t_lq('lblModeExcel'))+'</option></select>';
+    el.style.fontFamily='inherit';
+    el.innerHTML = sel+' <span id="lblZebraInfo" style="color:#888"></span>';
+    lblZebraDevice().then(function(d){ var z=document.getElementById('lblZebraInfo'); if(z) z.textContent = d ? t_lq('lblZebraOk')+(d.name||'') : t_lq('lblZebraNo'); });
+    return;
+  }
+  el.style.fontFamily='monospace';
   var p = getXlsmPath();
   if (!p){
     el.innerHTML = '<span style="color:#B84040">No .xlsm chosen yet \u2014 click <b>📂 Choose .xlsm…</b></span>';
@@ -17318,6 +17353,7 @@ function refreshXlsmInfo(){
     }
     el.innerHTML = '<b>File:</b> ' + esc(disp);
   }
+  el.innerHTML += ' <a href="#" onclick="lblSetMode(\'browser\');return false" style="font-family:inherit">'+esc(t_lq('lblModeBrowser'))+'</a>';
 }
 
 // ── Open the OS file picker via the local server, store the chosen path ──
@@ -17401,9 +17437,11 @@ function doPrintMergedBatch(p, pst){
   var ok = 0, failed = [];
 
   pst.innerHTML = '<span style="color:#667085">Printing 1 of '+total+'\u2026</span>';
+  _lblDlg.hold++;
 
   function nextLabel(i){
     if (i >= total){
+      _lblDlg.hold=Math.max(0,_lblDlg.hold-1); lblDialogFlush();
       if (failed.length){
         pst.innerHTML = '<b style="color:#B84040">'+ok+' of '+total+' printed</b><br>' +
                        '<span style="font-size:11px;color:#667085">Failed: '+esc(failed.join(', '))+'</span>';
@@ -17595,7 +17633,7 @@ async function lqStationTick(){
   if(!WorkshopAuth.signedIn || !WorkshopAuth.signedIn()) return;
   _lqSt.busy=true;
   try{
-    var tok=await _lqToken(), sid=lqStationId(), prn=((document.getElementById('prn')||{}).value||'ZDesigner GK420d').trim();
+    var tok=await _lqToken(), sid=lqStationId(), prn=((_lblZebra&&_lblZebra.name)||(document.getElementById('prn')||{}).value||'ZDesigner GK420d').trim();
     if(Date.now()-_lqSt.beat>30000){
       _lqSt.beat=Date.now();
       fetch(SUPABASE_URL+'/rest/v1/label_stations',{method:'POST',headers:_lqHdr(tok,{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'}),body:JSON.stringify({id:sid,printer:prn,last_seen:new Date().toISOString()})}).catch(function(){});
@@ -17605,7 +17643,15 @@ async function lqStationTick(){
       var jobs=r.ok?await r.json():[]; var job=jobs&&jobs[0]; if(!job) break;
       var patch;
       try{
-        await lqPrintLocal(job.file_key, job.sheet||'LABEL', job.cell_range, job.printer||prn, job.copies||1);
+        var zdev=(lblMode()!=='excel' && window.XlLabel) ? await lblZebraDevice() : null;
+        if(zdev){
+          var jp={labelFile:job.file_key, labelRange:(job.sheet||'LABEL')+'!'+job.cell_range};
+          var zpl=XlLabel.canvasToZPL(await lblRender(jp, 8), true);
+          for(var cp=0;cp<Math.max(1,job.copies||1);cp++) await lblZebraSend(zdev, zpl);
+        } else {
+          if(!(await lqLocalServer())) throw new Error(t_lq('lblNoPrinter'));
+          await lqPrintLocal(job.file_key, job.sheet||'LABEL', job.cell_range, job.printer||prn, job.copies||1);
+        }
         patch={status:'printed', done_at:new Date().toISOString()}; _lqSt.printed++; _lqSt.last='✓ '+(job.part_name||job.cell_range)+(job.requested_by?' · '+job.requested_by:'');
       }catch(e){
         patch={status:'failed', error:String(e.message||e).slice(0,300), done_at:new Date().toISOString()}; _lqSt.failed++; _lqSt.last='✗ '+(job.part_name||job.cell_range)+': '+patch.error;
@@ -17624,7 +17670,8 @@ function lqStationBadge(){
   b.title=t_lq('lqStationTip');
 }
 function lqStationStart(){
-  lqLocalServer().then(function(srv){
+  Promise.all([lqLocalServer(), (lblMode()!=='excel' && window.XlLabel) ? lblZebraDevice() : null]).then(function(rs){
+    var srv=rs[0]||rs[1];   // Excel print server or a Zebra through Browser Print
     var want=!!srv && lqStationWanted();
     _lqSt.on=want;
     if(want && !_lqSt.timer){ _lqSt.timer=setInterval(lqStationTick, 3000); setTimeout(lqStationTick, 1500); }
@@ -17643,8 +17690,103 @@ async function lqStationOnline(){
   }catch(e){ return null; }
 }
 
+// ═══════════════════════════════════════════════════════════════
+// REPORTLIST LABELS DRAWN IN THE BROWSER — no Excel, no start-fabflow.cmd
+// ═══════════════════════════════════════════════════════════════
+// xl-label.js draws the LABEL cell range of the imported workbook exactly the
+// way Excel prints it (cells, borders, drill drawing, QR). The label then goes:
+//   1. to a Zebra through Zebra Browser Print, if it runs on this computer (silent);
+//   2. else to the label PC's station, if one is online (other computers);
+//   3. else to the system print dialog (choose the Zebra there).
+var _lblBuf = {};                 // workbook bytes by cloud key / session key
+var LBL_W = 99, LBL_H = 50;       // label size, mm
+function lblMode(){ try{ return localStorage.getItem('nest.lblMode')||'browser'; }catch(e){ return 'browser'; } }
+function lblSetMode(m){ try{ localStorage.setItem('nest.lblMode', m); }catch(e){} try{ refreshXlsmInfo(); }catch(e){} try{ lqStationStart(); }catch(e){} }
+async function lblWorkbook(part){
+  var k=part && part.labelFile;
+  if(k && _lblBuf[k]) return {buf:_lblBuf[k], key:k};
+  if(part && part._labelMem && _lblBuf[part._labelMem]) return {buf:_lblBuf[part._labelMem], key:part._labelMem};
+  if(k){
+    var tok=await _lqToken();
+    var r=await fetch(SUPABASE_URL+'/storage/v1/object/authenticated/'+LQ_BUCKET+'/'+k,{headers:_lqHdr(tok)});
+    if(!r.ok) throw new Error(t_lq('lqNoFile')+' ('+r.status+')');
+    _lblBuf[k]=await r.arrayBuffer();
+    return {buf:_lblBuf[k], key:k};
+  }
+  return null;
+}
+function _lblSplit(rng){ var sh='LABEL', bg=(rng||'').indexOf('!'); if(bg>0){ sh=rng.substring(0,bg); rng=rng.substring(bg+1); } return {sheet:sh, range:rng}; }
+async function lblRender(part, dpmm){
+  var wb=await lblWorkbook(part); if(!wb) return null;
+  var sp=_lblSplit(part.labelRange);
+  return XlLabel.render(wb.buf, sp.sheet, sp.range, {widthMm:LBL_W, heightMm:LBL_H, dpmm:dpmm||8}, wb.key);
+}
+// Zebra Browser Print on this computer → default printer, or null
+var _lblZebra, _lblZebraAt=0;   // undefined = not asked yet; "none" is re-checked after 20 s
+function lblZebraDevice(force){
+  if(_lblZebra!==undefined && !force && (_lblZebra || Date.now()-_lblZebraAt<20000)) return Promise.resolve(_lblZebra);
+  _lblZebraAt=Date.now();
+  return new Promise(function(res){
+    if(typeof BrowserPrint==='undefined'){ _lblZebra=null; res(null); return; }
+    var done=false;
+    function fin(d){ if(done) return; done=true; clearTimeout(to); _lblZebra=d||null; res(_lblZebra); }
+    var to=setTimeout(function(){ fin(null); }, 3000);
+    try{ BrowserPrint.getDefaultDevice('printer', function(d){ fin(d); }, function(){ fin(null); }); }catch(e){ fin(null); }
+  });
+}
+function lblZebraSend(dev, zpl){ return new Promise(function(res, rej){ dev.send(zpl, function(){ res(); }, function(e){ _lblZebra=undefined; rej(new Error(String(e||'Zebra'))); }); }); }
+// System print dialog — labels printed in a row are collected into one window
+var _lblDlg={q:[], timer:null, hold:0};
+function lblDialogAdd(cv){
+  _lblDlg.q.push(cv);
+  clearTimeout(_lblDlg.timer);
+  _lblDlg.timer=setTimeout(lblDialogFlush, (_bpRunning||_lblDlg.hold)?1800:120);
+}
+function lblDialogFlush(){
+  clearTimeout(_lblDlg.timer);
+  if(_bpRunning||_lblDlg.hold){ _lblDlg.timer=setTimeout(lblDialogFlush, 800); return; }
+  var q=_lblDlg.q; _lblDlg.q=[];
+  if(q.length) XlLabel.printDialog(q, LBL_W, LBL_H);
+}
+// Draw + send one reportlist label (any computer)
+async function lblPrintReportlist(p){
+  var wb=await lblWorkbook(p.part);
+  if(!wb) return null;                                   // no workbook here or in the cloud
+  var dev=await lblZebraDevice();
+  if(dev){
+    var cv=await lblRender(p.part, 8);
+    await lblZebraSend(dev, XlLabel.canvasToZPL(cv, true));
+    return {ok:true, msg:p.part.labelRange+' → '+(dev.name||'Zebra')};
+  }
+  if(p.part.labelFile && !_lqSt.on){
+    var st=await lqStationOnline();
+    if(st && st.ageSec<90){ var sp=_lblSplit(p.part.labelRange); return lqSendAndWait(p, sp.sheet, sp.range); }
+  }
+  lblDialogAdd(await lblRender(p.part, 16));
+  return {ok:true, msg:t_lq('lblDialog')};
+}
+// Real label as the preview in the print window
+function lblPreviewAsync(part){
+  if(lblMode()==='excel' || !window.XlLabel) return;
+  lblRender(part, 8).then(function(cv){
+    if(!cv || _labelPart && _labelPart.part!==part && !(_labelPart.part && _labelPart.part.id===part.id)) return;
+    var lp=document.getElementById('lprev'); if(!lp) return;
+    lp.classList.add('simple');
+    lp.innerHTML='<img alt="" src="'+cv.toDataURL('image/png')+'" style="display:block;width:100%;height:auto;image-rendering:pixelated;border:1px solid #e3e6ea;border-radius:4px;background:#fff">';
+  }).catch(function(e){ console.warn('label preview', e); });
+}
+
 // Promise core — resolves {ok, msg}. Marks the part printed on success.
 function _printLabelExcelCore(p){
+  if (lblMode()!=='excel' && window.XlLabel){
+    return lblPrintReportlist(p).then(function(res){
+      if (res){ if (res.ok) markPartPrinted(p, true); return res; }
+      return _printLabelExcelOld(p);                    // nothing to draw from → old ways
+    }, function(e){ return {ok:false, msg:String(e.message||e)}; });
+  }
+  return _printLabelExcelOld(p);
+}
+function _printLabelExcelOld(p){
   // Reportlist stored in the cloud: label PC prints it directly, any other
   // computer sends it to the label PC's queue.
   if (p.part.labelFile){
@@ -17689,7 +17831,7 @@ function _printLabelExcelCore(p){
 }
 
 function doPrintViaExcel(p, pst){
-  if (!getXlsmPath() && !(p.part && p.part.labelFile)){
+  if (lblMode()==='excel' && !getXlsmPath() && !(p.part && p.part.labelFile)){
     pst.innerHTML =
       '<b style="color:#B84040">No .xlsm chosen</b><br>' +
       '<span style="font-size:11px;color:#667085">' +
@@ -17698,7 +17840,7 @@ function doPrintViaExcel(p, pst){
     return;
   }
   var printer = (document.getElementById('prn').value || 'ZDesigner GK420d').trim();
-  pst.innerHTML = '<span style="color:#667085">'+(p.part.labelFile && !_lqLocal ? esc(t_lq('lqSending')) : 'Excel \u2192 '+esc(printer)+'\u2026')+'</span>';
+  pst.innerHTML = '<span style="color:#667085">'+(lblMode()!=='excel' ? esc(t_lq('lblDrawing')) : p.part.labelFile && !_lqLocal ? esc(t_lq('lqSending')) : 'Excel \u2192 '+esc(printer)+'\u2026')+'</span>';
   _printLabelExcelCore(p).then(function(res){
     plogRecord(p, layouts[curSheet], res, 'single');
     if (res.ok){
@@ -17715,7 +17857,23 @@ function doPrintViaExcel(p, pst){
 
 // Promise core — resolves {ok, msg}. Marks the part printed on success.
 // `lay` is the layout the placement belongs to (needed to build the ZPL).
+function _lblSimpleCanvas(p, lay){
+  return new Promise(function(res, rej){
+    var svg=buildSimpleLabelSVG(p, lay), im=new Image();
+    var url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+    im.onload=function(){ var c=document.createElement('canvas'); c.width=1584; c.height=800; var g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c); };
+    im.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('SVG rasterize failed')); };
+    im.src=url;
+  });
+}
 function _printLabelBrowserCore(p, lay){
+  return lblZebraDevice().then(function(dev){
+    if (dev) return _printLabelBrowserZebra(p, lay);
+    return _lblSimpleCanvas(p, lay).then(function(cv){ lblDialogAdd(cv); markPartPrinted(p, true); return {ok:true, msg:t_lq('lblDialog')}; },
+      function(e){ return {ok:false, msg:String(e.message||e)}; });
+  });
+}
+function _printLabelBrowserZebra(p, lay){
   return new Promise(function(resolve){
     if (typeof BrowserPrint === 'undefined'){ resolve({ok:false, msg:'Zebra Browser Print not loaded'}); return; }
     var zplPromise;
@@ -17740,7 +17898,7 @@ function _printLabelBrowserCore(p, lay){
 // ── Print a simple part label via Zebra Browser Print (ZPL) ──
 // Used when the part has no SWOOD .xlsm label range (dropped DXF, manual add).
 function doPrintViaBrowserPrint(p, pst){
-  if (typeof BrowserPrint === 'undefined'){
+  if (false){
     pst.innerHTML =
       '<b style="color:#B84040">Zebra Browser Print not loaded</b><br>' +
       '<span style="font-size:11px;color:#667085">' +
@@ -20754,6 +20912,7 @@ root.SvgNest = {
 </script>
 <script src="/hub/shared/project-lock.js"></script>
 <script src="locks.js"></script>
+<script src="xl-label.js"></script>
 <script src="/hub/shared/back.js"></script>
 <script src="/hub/shared/kainynas.js"></script>
 <script src="kainynas-nesting.js"></script>
