@@ -330,7 +330,9 @@
   }
 
   // ── a small Canvas-2D look-alike that records SVG (vector print output) ──
+  var _svgSeq=0;
   function SvgCtx(w, h){
+    this.pfx='xl'+(++_svgSeq).toString(36)+Math.random().toString(36).slice(2,6)+'_';
     this.w=w; this.h=h; this.out=[]; this.defs=[]; this.nid=0;
     this.st={m:[1,0,0,1,0,0], fillStyle:'#000', strokeStyle:'#000', lineWidth:1, dash:[], font:'10px sans-serif', textBaseline:'alphabetic', clip:null};
     this.stack=[]; this.path=''; this._mc=document.createElement('canvas').getContext('2d');
@@ -361,7 +363,7 @@
     P._cl=function(){ return this.st.clip?' clip-path="url(#'+this.st.clip+')"':''; };
     P._emit=function(el){ this.out.push(this.st.clip?'<g'+this._cl()+'>'+el+'</g>':el); };
     P.clip=function(){
-      var id='c'+(++this.nid), inner=this.st.clip?' clip-path="url(#'+this.st.clip+')"':'';
+      var id=this.pfx+'c'+(++this.nid), inner=this.st.clip?' clip-path="url(#'+this.st.clip+')"':'';
       this.defs.push('<clipPath id="'+id+'" clipPathUnits="userSpaceOnUse"'+inner+'><path d="'+this.path+'"'+this._tf()+'/></clipPath>');
       this.st.clip=id;
     };
