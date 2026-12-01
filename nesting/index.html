@@ -17646,7 +17646,7 @@ async function lqStationTick(){
         var zdev=(lblMode()!=='excel' && window.XlLabel) ? await lblZebraDevice() : null;
         if(zdev){
           var jp={labelFile:job.file_key, labelRange:(job.sheet||'LABEL')+'!'+job.cell_range};
-          var zpl=XlLabel.canvasToZPL(await lblRender(jp, 8), true);
+          var zpl=XlLabel.canvasToZPL(await lblRender(jp, 24), true, 150, LBL_W*8, LBL_H*8);
           for(var cp=0;cp<Math.max(1,job.copies||1);cp++) await lblZebraSend(zdev, zpl);
         } else {
           if(!(await lqLocalServer())) throw new Error(t_lq('lblNoPrinter'));
@@ -17721,6 +17721,11 @@ async function lblRender(part, dpmm){
   var sp=_lblSplit(part.labelRange);
   return XlLabel.render(wb.buf, sp.sheet, sp.range, {widthMm:LBL_W, heightMm:LBL_H, dpmm:dpmm||8}, wb.key);
 }
+async function lblRenderSvg(part){
+  var wb=await lblWorkbook(part); if(!wb) return null;
+  var sp=_lblSplit(part.labelRange);
+  return XlLabel.render(wb.buf, sp.sheet, sp.range, {widthMm:LBL_W, heightMm:LBL_H, dpmm:8, svg:true}, wb.key);
+}
 // Zebra Browser Print on this computer → default printer, or null
 var _lblZebra, _lblZebraAt=0;   // undefined = not asked yet; "none" is re-checked after 20 s
 function lblZebraDevice(force){
@@ -17754,15 +17759,15 @@ async function lblPrintReportlist(p){
   if(!wb) return null;                                   // no workbook here or in the cloud
   var dev=await lblZebraDevice();
   if(dev){
-    var cv=await lblRender(p.part, 8);
-    await lblZebraSend(dev, XlLabel.canvasToZPL(cv, true));
+    var cv=await lblRender(p.part, 24);
+    await lblZebraSend(dev, XlLabel.canvasToZPL(cv, true, 150, LBL_W*8, LBL_H*8));
     return {ok:true, msg:p.part.labelRange+' → '+(dev.name||'Zebra')};
   }
   if(p.part.labelFile && !_lqSt.on){
     var st=await lqStationOnline();
     if(st && st.ageSec<90){ var sp=_lblSplit(p.part.labelRange); return lqSendAndWait(p, sp.sheet, sp.range); }
   }
-  lblDialogAdd(await lblRender(p.part, 16));
+  lblDialogAdd(await lblRenderSvg(p.part));
   return {ok:true, msg:t_lq('lblDialog')};
 }
 // Real label as the preview in the print window
@@ -17869,8 +17874,10 @@ function _lblSimpleCanvas(p, lay){
 function _printLabelBrowserCore(p, lay){
   return lblZebraDevice().then(function(dev){
     if (dev) return _printLabelBrowserZebra(p, lay);
-    return _lblSimpleCanvas(p, lay).then(function(cv){ lblDialogAdd(cv); markPartPrinted(p, true); return {ok:true, msg:t_lq('lblDialog')}; },
-      function(e){ return {ok:false, msg:String(e.message||e)}; });
+    try{
+      var svg=buildSimpleLabelSVG(p, lay).replace(/<svg\b([^>]*)>/, function(m0, at){ return '<svg'+at.replace(/\s(width|height)="[^"]*"/g,'')+' width="'+LBL_W+'mm" height="'+LBL_H+'mm">'; });
+      lblDialogAdd(svg); markPartPrinted(p, true); return {ok:true, msg:t_lq('lblDialog')};
+    }catch(e){ return {ok:false, msg:String(e.message||e)}; }
   });
 }
 function _printLabelBrowserZebra(p, lay){

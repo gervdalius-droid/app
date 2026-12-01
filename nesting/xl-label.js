@@ -244,6 +244,8 @@
     if(!mime) return Promise.resolve(null);
     wb.img[path]=new Promise(function(res){
       var url=URL.createObjectURL(new Blob([u8],{type:mime})), im=new Image();
+      var bin=''; for(var i=0;i<u8.length;i+=0x8000) bin+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000));
+      im.__dataUrl='data:'+mime+';base64,'+btoa(bin);
       im.onload=function(){ res(im); }; im.onerror=function(){ res(null); }; im.src=url;
     });
     return wb.img[path];
@@ -278,6 +280,59 @@
     try{ return decodeURIComponent(m[1].replace(/\+/g,' ')); }catch(e){ return m[1]; }
   }
 
+
+  // ── a small Canvas-2D look-alike that records SVG (vector print output) ──
+  function SvgCtx(w, h){
+    this.w=w; this.h=h; this.out=[]; this.defs=[]; this.nid=0;
+    this.st={m:[1,0,0,1,0,0], fillStyle:'#000', strokeStyle:'#000', lineWidth:1, dash:[], font:'10px sans-serif', textBaseline:'alphabetic', clip:null};
+    this.stack=[]; this.path=''; this._mc=document.createElement('canvas').getContext('2d');
+  }
+  (function(P){
+    function mul(a,b){ return [a[0]*b[0]+a[2]*b[1], a[1]*b[0]+a[3]*b[1], a[0]*b[2]+a[2]*b[3], a[1]*b[2]+a[3]*b[3], a[0]*b[4]+a[2]*b[5]+a[4], a[1]*b[4]+a[3]*b[5]+a[5]]; }
+    function n(v){ return Math.round(v*1000)/1000; }
+    function ex(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+    function def(o,k,get,set){ Object.defineProperty(o,k,{get:get,set:set}); }
+    ['fillStyle','strokeStyle','lineWidth','font','textBaseline'].forEach(function(k){ def(P,k,function(){ return this.st[k]; },function(v){ this.st[k]=v; }); });
+    def(P,'imageSmoothingEnabled',function(){ return true; },function(){});
+    def(P,'imageSmoothingQuality',function(){ return 'high'; },function(){});
+    P.save=function(){ this.stack.push(JSON.parse(JSON.stringify(this.st))); };
+    P.restore=function(){ if(this.stack.length) this.st=this.stack.pop(); };
+    P.translate=function(x,y){ this.st.m=mul(this.st.m,[1,0,0,1,x,y]); };
+    P.scale=function(x,y){ this.st.m=mul(this.st.m,[x,0,0,y,0,0]); };
+    P.rotate=function(a){ var c=Math.cos(a), s=Math.sin(a); this.st.m=mul(this.st.m,[c,s,-s,c,0,0]); };
+    P.setLineDash=function(d){ this.st.dash=(d||[]).slice(); };
+    P.measureText=function(t){ this._mc.font=this.st.font; return this._mc.measureText(t); };
+    P.beginPath=function(){ this.path=''; };
+    P.moveTo=function(x,y){ this.path+='M'+n(x)+' '+n(y); };
+    P.lineTo=function(x,y){ this.path+='L'+n(x)+' '+n(y); };
+    P.closePath=function(){ this.path+='Z'; };
+    P.rect=function(x,y,w,h){ this.path+='M'+n(x)+' '+n(y)+'h'+n(w)+'v'+n(h)+'h'+n(-w)+'Z'; };
+    P.roundRect=function(x,y,w,h,r){ r=Math.min(r||0,Math.abs(w)/2,Math.abs(h)/2); this.path+='M'+n(x+r)+' '+n(y)+'H'+n(x+w-r)+'A'+n(r)+' '+n(r)+' 0 0 1 '+n(x+w)+' '+n(y+r)+'V'+n(y+h-r)+'A'+n(r)+' '+n(r)+' 0 0 1 '+n(x+w-r)+' '+n(y+h)+'H'+n(x+r)+'A'+n(r)+' '+n(r)+' 0 0 1 '+n(x)+' '+n(y+h-r)+'V'+n(y+r)+'A'+n(r)+' '+n(r)+' 0 0 1 '+n(x+r)+' '+n(y)+'Z'; };
+    P.ellipse=function(cx,cy,rx,ry){ this.path+='M'+n(cx-rx)+' '+n(cy)+'A'+n(rx)+' '+n(ry)+' 0 1 0 '+n(cx+rx)+' '+n(cy)+'A'+n(rx)+' '+n(ry)+' 0 1 0 '+n(cx-rx)+' '+n(cy)+'Z'; };
+    P._tf=function(){ var m=this.st.m; return ' transform="matrix('+m.map(n).join(' ')+')"'; };
+    P._cl=function(){ return this.st.clip?' clip-path="url(#'+this.st.clip+')"':''; };
+    P._emit=function(el){ this.out.push(this.st.clip?'<g'+this._cl()+'>'+el+'</g>':el); };
+    P.clip=function(){
+      var id='c'+(++this.nid), inner=this.st.clip?' clip-path="url(#'+this.st.clip+')"':'';
+      this.defs.push('<clipPath id="'+id+'" clipPathUnits="userSpaceOnUse"'+inner+'><path d="'+this.path+'"'+this._tf()+'/></clipPath>');
+      this.st.clip=id;
+    };
+    P.fill=function(){ if(this.path) this._emit('<path d="'+this.path+'" fill="'+this.st.fillStyle+'"'+this._tf()+'/>'); };
+    P.stroke=function(){
+      if(!this.path) return;
+      var d=this.st.dash.length?' stroke-dasharray="'+this.st.dash.map(n).join(' ')+'"':'';
+      this._emit('<path d="'+this.path+'" fill="none" stroke="'+this.st.strokeStyle+'" stroke-width="'+n(this.st.lineWidth)+'"'+d+this._tf()+'/>');
+    };
+    P.fillRect=function(x,y,w,h){ this._emit('<rect x="'+n(x)+'" y="'+n(y)+'" width="'+n(w)+'" height="'+n(h)+'" fill="'+this.st.fillStyle+'"'+this._tf()+'/>'); };
+    P.fillText=function(t,x,y){
+      var f=this.st.font, m=/^(italic )?(\d+) ([\d.]+)px (.*)$/.exec(f)||[], fam=(m[4]||'sans-serif').replace(/"/g,"'");
+      var bl=this.st.textBaseline==='middle'?' dominant-baseline="central"':this.st.textBaseline==='top'?' dominant-baseline="text-before-edge"':'';
+      this._emit('<text x="'+n(x)+'" y="'+n(y)+'" font-family="'+ex(fam)+'" font-size="'+n(+m[3]||10)+'" font-weight="'+(m[2]||400)+'"'+(m[1]?' font-style="italic"':'')+' fill="'+this.st.fillStyle+'" xml:space="preserve"'+bl+this._tf()+'>'+ex(t)+'</text>');
+    };
+    P.drawImage=function(im,x,y,w,h){ if(!im||!im.__dataUrl) return; this._emit('<image href="'+im.__dataUrl+'" x="'+n(x)+'" y="'+n(y)+'" width="'+n(w)+'" height="'+n(h)+'" preserveAspectRatio="none"'+this._tf()+'/>'); };
+    P.toSVG=function(wMm,hMm){ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+wMm+'mm" height="'+hMm+'mm" viewBox="0 0 '+this.w+' '+this.h+'" text-rendering="geometricPrecision"><defs>'+this.defs.join('')+'</defs>'+this.out.join('')+'</svg>'; };
+  })(SvgCtx.prototype);
+
   // ── main: render one range ──────────────────────────────────
   // opts: {widthMm:99, heightMm:50, dpmm:8, rotate:false}
   async function render(buf, sheetName, range, opts, cacheKey){
@@ -293,8 +348,9 @@
     // page = label, Excel fits the range to one page and centres it
     var pw=opts.widthMm||99, ph=opts.heightMm||50, dpmm=opts.dpmm||8;
     var cw=Math.round(pw*dpmm), chh=Math.round(ph*dpmm);
-    var cv=document.createElement('canvas'); cv.width=cw; cv.height=chh;
-    var ctx=cv.getContext('2d');
+    var cv=null, ctx;
+    if(opts.svg) ctx=new SvgCtx(cw, chh);
+    else { cv=document.createElement('canvas'); cv.width=cw; cv.height=chh; ctx=cv.getContext('2d'); }
     ctx.fillStyle='#fff'; ctx.fillRect(0,0,cw,chh);
     var pxPerMm=96/25.4, rangeWmm=W/pxPerMm, rangeHmm=H/pxPerMm;
     var marg=(opts.marginMm!=null?opts.marginMm:0);
@@ -499,14 +555,26 @@
       }
     }
     ctx.restore();
-    return cv;
+    return opts.svg ? ctx.toSVG(pw, ph) : cv;
   }
 
   // ── output helpers ──────────────────────────────────────────
   // 1-bit ZPL ^GFA from a canvas; rotate=true turns a landscape label 90°
   // (the GK420d feeds 99 × 50 labels with the 50 mm side across the head).
-  function canvasToZPL(cv, rotate, threshold){
-    threshold=threshold||170;
+  function canvasToZPL(cv, rotate, threshold, outW, outH){
+    threshold=threshold||150;
+    if(outW && outH && (cv.width!==outW || cv.height!==outH)){
+      // area-average a high-resolution drawing down to the printer's dots:
+      // much cleaner letters than drawing at 203 dpi directly
+      var cur=cv;
+      while(cur.width/2>=outW*1.0001 && cur.height/2>=outH*1.0001 && cur.width%2===0 && cur.height%2===0){
+        var h2=document.createElement('canvas'); h2.width=cur.width/2; h2.height=cur.height/2;
+        var g2=h2.getContext('2d'); g2.imageSmoothingEnabled=true; g2.imageSmoothingQuality='high'; g2.drawImage(cur,0,0,h2.width,h2.height); cur=h2;
+      }
+      var dn=document.createElement('canvas'); dn.width=outW; dn.height=outH;
+      var gd=dn.getContext('2d'); gd.imageSmoothingEnabled=true; gd.imageSmoothingQuality='high'; gd.fillStyle='#fff'; gd.fillRect(0,0,outW,outH); gd.drawImage(cur,0,0,outW,outH);
+      cv=dn;
+    }
     var src=cv, W=cv.width, H=cv.height;
     if(rotate){
       var t=document.createElement('canvas'); t.width=H; t.height=W;
@@ -529,7 +597,7 @@
       hex.push(row);
     }
     var total=bpr*H;
-    return '^XA^PW'+W+'^LL'+H+'^LH0,0^FO0,0^GFA,'+total+','+total+','+bpr+','+hex.join('')+'^FS^XZ';
+    return '^XA^PR2^PW'+W+'^LL'+H+'^LH0,0^FO0,0^GFA,'+total+','+total+','+bpr+','+hex.join('')+'^FS^XZ';
   }
 
   // Open the system print dialog with one label per page (no extra software).
@@ -541,9 +609,12 @@
       var doc=fr.contentDocument;
       doc.open();
       doc.write('<!doctype html><html><head><meta charset="utf-8"><style>@page{size:'+widthMm+'mm '+heightMm+'mm;margin:0}html,body{margin:0;padding:0}'+
-        'img{display:block;width:'+widthMm+'mm;height:'+heightMm+'mm;page-break-after:always;break-after:page}img:last-child{page-break-after:auto;break-after:auto}</style></head><body></body></html>');
+        'img,.pg{display:block;width:'+widthMm+'mm;height:'+heightMm+'mm;overflow:hidden;page-break-after:always;break-after:page}img:last-child,.pg:last-child{page-break-after:auto;break-after:auto}.pg svg{display:block;width:100%;height:100%}'+
+        '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body></body></html>');
       doc.close();
-      var loads=canvases.map(function(cv){ return new Promise(function(res){ var im=doc.createElement('img'); im.onload=res; im.onerror=res; im.src=cv.toDataURL('image/png'); doc.body.appendChild(im); }); });
+      var loads=canvases.map(function(cv){ return new Promise(function(res){
+        if(typeof cv==='string'){ var d=doc.createElement('div'); d.className='pg'; d.innerHTML=cv; doc.body.appendChild(d); res(); return; }
+        var im=doc.createElement('img'); im.onload=res; im.onerror=res; im.src=cv.toDataURL('image/png'); doc.body.appendChild(im); }); });
       Promise.all(loads).then(function(){
         setTimeout(function(){
           var done=function(){ setTimeout(function(){ try{ fr.remove(); }catch(e){} }, 1000); resolve(true); };
