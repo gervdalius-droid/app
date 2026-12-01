@@ -122,9 +122,20 @@ var Kiosk = {
     try { if (this.stationId && Assembly.onScan(payload, this.stationId)) { this.paint(); return; } } catch (e) { console.warn("[kiosk]", e); }
     var parsed = D.scanParse(payload);
     if (!parsed || !parsed.order || parsed.unknownPart) {
-      this.msg = { cls: "err", text: L("Not found: ", "Nerasta: ") + String(payload).slice(0, 60) + L(" — has the project been sent to production?", " — ar projektas perduotas į gamybą?") };
+      /* a project made a moment ago may not have reached this tablet yet: fetch the newest from the cloud once */
+      if (!this._retried && typeof Sync !== "undefined" && Sync.authed && Sync.pull) {
+        this._retried = payload;
+        this.msg = { cls: "info", text: L("Looking for it in the cloud…", "Ieškoma debesyje…") }; this.paint();
+        var self2 = this;
+        Promise.resolve(Sync.pull()).catch(() => {}).then(() => { ScanStation._last = { payload: "", ts: 0 }; self2.scan(payload); self2._retried = null; });
+        return;
+      }
+      this._retried = null;
+      try { if (typeof ScanLog !== "undefined") ScanLog.add({ k: "kiosk-miss-" + Date.now(), src: "kiosk", code: String(payload).slice(0, 80), st: this.stationId || "", w: App.me && App.me.id, r: parsed && parsed.unknownPart ? "unknownPart" : "notfound" }); } catch (e) {}
+      this.msg = { cls: "err", text: L("Not found: ", "Nerasta: ") + String(payload).slice(0, 60) + (parsed && parsed.unknownPart ? L(" — the project " + parsed.order.num + " has no such part (an old label?)", " — projekte " + parsed.order.num + " tokios detalės nėra (senas lipdukas?)") : L(" — has the project been sent to production?", " — ar projektas perduotas į gamybą?")) };
       ScanStation.beep("err"); this.paint(); return;
     }
+    this._retried = null;
     /* a project without an assembly step: its drawing still opens, nothing is started */
     var o = parsed.order, part = parsed.part || D.orderPart(o, parsed.partCode);
     Store.state.scanLog = Store.state.scanLog || [];

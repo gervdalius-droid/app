@@ -630,6 +630,14 @@ var Assembly = {
     try {
       if (Assembly.onScan(String(payload).trim(), this.stationId)) { this._last = { payload: payload, ts: now }; return; }
     } catch (e) { console.warn("[assembly]", e); }
+    /* not known here: a project made a moment ago may not have reached this screen yet — fetch the newest once */
+    var pr = D.scanParse(String(payload).trim()), self = this;
+    if ((!pr || !pr.order) && typeof Sync !== "undefined" && Sync.authed && Sync.pull && this._asmRetry !== payload) {
+      this._asmRetry = payload;
+      Promise.resolve(Sync.pull()).catch(() => {}).then(() => { self._last = { payload: "", ts: 0 }; ScanStation.onScan.call(self, payload); self._asmRetry = null; });
+      return;
+    }
+    this._asmRetry = null;
     return orig.call(this, payload);
   };
   window.addEventListener("resize", () => { if (Assembly.isOpen() && Assembly.cur && Assembly.cur.pages) Assembly.draw(); });

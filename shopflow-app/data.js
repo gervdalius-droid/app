@@ -3154,6 +3154,23 @@ var D = {
      Labels (e.g. SWOOD) encode a part code like "SA_GA_VIRT_404"
      = {PROJECT}_{partNo}. We strip the part number to get the
      project code, match the order, and count the part at a station. */
+  scanVariants(raw) {
+    var out = [];
+    var add = v => { v = String(v || "").trim(); if (v && out.indexOf(v) < 0) out.push(v); };
+    var base = String(raw || "").replace(/[\u0000-\u001f\u200b-\u200f\ufeff]/g, "").trim();
+    var lt = { "ą": "1", "č": "2", "ę": "3", "ė": "4", "į": "5", "š": "6", "ų": "7", "ū": "8", "„": "9", "“": "0", "Ą": "1", "Č": "2", "Ę": "3", "Ė": "4", "Į": "5", "Š": "6", "Ų": "7", "Ū": "8" };
+    [base, base.replace(/[ąčęėįšųū„“ĄČĘĖĮŠŲŪ]/g, ch => lt[ch])].forEach(b0 => {
+      var b1 = b0.split(/[\\/]/).pop();                         // a program path → its file name
+      var b2 = b1.replace(/\.(xxl|pgmx|nc|mpr|cix)$/i, "");      // …_1OP.XXL → …_1OP
+      [b0, b1, b2].forEach(v => {
+        add(v);
+        add(v.replace(/_(?:\d+OP|OP\d+)$/i, ""));
+        add(v.replace(/\s+/g, ""));
+        add(v.replace(/\s+/g, "").replace(/_(?:\d+OP|OP\d+)$/i, ""));
+      });
+    });
+    return out.slice(1);
+  },
   scanParse(raw) {
     var _Store$state$scan;
     var body = String(raw || "").trim();
@@ -3183,9 +3200,11 @@ var D = {
     }
     // A label's QR often carries the CNC program name — the part code + "_1OP" / "_2OP" (cabinet builder,
     // Nesting labels). When the code itself is not a part but the name without that ending is, use that.
+    // Also tried: a program file with its folder and .XXL, spaces/odd characters a camera adds, and a USB
+    // scanner typing on a Lithuanian keyboard layout (1→ą, 2→č … 8→ū).
     if (!D.findByPart(body)) {
-      var bare = body.replace(/_(?:\d+OP|OP\d+)$/i, "");
-      if (bare !== body && D.findByPart(bare)) body = bare;
+      var hitCode = D.scanVariants(body).find(v => D.findByPart(v));
+      if (hitCode) body = hitCode;
     }
     var partCode = body;
     // An imported SWOOD part list is the most precise match we have: the code
