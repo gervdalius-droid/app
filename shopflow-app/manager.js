@@ -4249,7 +4249,7 @@ var Notif = {
       var by = D.member(n.by);
       return `<button class="notif-item ${n.read ? "" : "unread"}" data-nt="${n.id}" ${n.orderId ? `data-nt-order="${n.orderId}"` : ""} ${n.gprojectId ? `data-nt-gp="${n.gprojectId}" data-nt-gt="${n.gtaskId}"` : ""}>
             <span class="notif-ic ${n.type === "client_ok" ? "ok" : ""}">${icon(this.ICON[n.type] || "info", 15)}</span>
-            <span class="grow"><b>${activityHtml(n.text)}</b><span>${by ? esc(by.name) + " · " : ""}${fmtAgo(n.ts)}</span></span>
+            <span class="grow"><b>${activityHtml(M.notifText(n))}</b>${M.notifProject(n) ? `<span class="nt-proj">${icon("folder", 11)} ${esc(M.notifProject(n))}</span>` : ""}<span>${by ? esc(by.name) + " · " : ""}${fmtAgo(n.ts)}</span></span>
             ${n.read ? "" : `<span class="notif-unread-dot"></span>`}
           </button>`;
     }).join("") : `<div class="notif-empty">${icon("bell", 22)}<span>No notifications yet</span></div>`}
@@ -4293,14 +4293,14 @@ var Notif = {
     if (!fresh.length) return;
     App._notifSeenTs = Math.max(App._notifSeenTs || 0, ...fresh.map(n => n.ts));
     var n = fresh[0]; // newest
-    Toast.show(n.text, {
+    Toast.show(M.notifText(n) + (M.notifProject(n) ? " · " + (D.order(n.orderId) || {}).product : ""), {
       emoji: n.type === "client_ok" ? "handshake" : "bell",
       ms: 6000
     });
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
       try {
         new Notification(Store.state.shopName + " · " + (n.type === "client_ok" ? "Client approved" : n.type === "eng_link" ? I18N.t("Confirm same project") : n.type === "client_rev" ? I18N.t("Client corrections") : n.type === "draw_check" ? I18N.t("Drawings to check") : n.type === "draft_check" ? I18N.t("Design draft") : n.type === "handoff_ready" ? I18N.t("Ready for production") : "Update"), {
-          body: n.text
+          body: M.notifText(n) + (M.notifProject(n) ? "\n" + M.notifProject(n) : "")
         });
       } catch (e) {}
     }

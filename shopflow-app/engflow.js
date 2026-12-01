@@ -357,7 +357,7 @@ var EngFlow = {
     if (!ns.length) return "";
     return `<div class="ef-wnotes">${ns.map(n => `<div class="ef-wnote ${n.type === "handoff_ready" ? "go" : ""}">
       ${icon(n.type === "handoff_ready" ? "factory" : "bell", 18)}
-      <span class="grow">${esc(n.text)}<span class="t-caption"> · ${fmtAgo(n.ts)}</span></span>
+      <span class="grow">${esc(M.notifText(n))}${M.notifProject(n) ? `<b class="nt-proj"> · ${esc(M.notifProject(n))}</b>` : ""}<span class="t-caption"> · ${fmtAgo(n.ts)}</span></span>
       <button class="btn ${n.type === "handoff_ready" ? "primary" : "ghost"} sm" data-wnote="${n.id}">${esc(this._lt("Got it", "Supratau"))}</button>
     </div>`).join("")}</div>`;
   },

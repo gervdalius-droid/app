@@ -7958,6 +7958,32 @@ var M = {
     Store.save();
   },
   /* ---------- Notifications ---------- */
+  /* the text of a notification for whoever reads it: their language, and the project's name with its number */
+  notifText(n) {
+    var lt = typeof I18N !== "undefined" && I18N.lang === "lt";
+    var t = (lt ? n.lt : n.en) || n.text || "";
+    if (lt && !n.lt) t = this._oldNotifLt(t);
+    return t;
+  },
+  notifProject(n) {
+    var o = n && n.orderId && D.order(n.orderId);
+    return o ? [o.num, o.product, o.client].filter(Boolean).join(" · ") : "";
+  },
+  /* notifications saved before both languages were kept */
+  _oldNotifLt(t) {
+    var R = [
+      [/^(.+?) added a design draft for (\S+)(?: \(version (\d+)\))? — check it and send it to the client, or return it with remarks$/, (m, a, b, c) => `${a} įkėlė ${b} eskizą${c ? ` (${c} versija)` : ""} — peržiūrėkite ir išsiųskite klientui arba grąžinkite su pastabomis`],
+      [/^(.+?) sent the drawings of (\S+) for checking(?: \(version (\d+)\))? — confirm or return them with remarks$/, (m, a, b, c) => `${a} pateikė ${b} brėžinius patikrai${c ? ` (${c} versija)` : ""} — patvirtinkite arba grąžinkite su pastabomis`],
+      [/^(.+?) sent the design draft of (\S+) to the client$/, (m, a, b) => `${a} išsiuntė ${b} eskizą klientui`],
+      [/^(.+?) returned the design draft of (\S+) with remarks$/, (m, a, b) => `${a} grąžino ${b} eskizą su pastabomis`],
+      [/^(.+?) confirmed the drawings of (\S+) — go on with the report list and CNC programs$/, (m, a, b) => `${a} patvirtino ${b} brėžinius — galite ruošti reportlist ir CNC programas`],
+      [/^(.+?) returned the drawings of (\S+) with remarks$/, (m, a, b) => `${a} grąžino ${b} brėžinius su pastabomis`],
+      [/^(.+?) added client corrections #(\d+) to (\S+)(?: · (\d+) files?)? — take them over to continue$/, (m, a, b, c, d) => `${a} pridėjo kliento pataisas Nr. ${b} prie ${c}${d ? ` · failų: ${d}` : ""} — perimkite ir tęskite darbą`],
+      [/^(.+?) took over client corrections #(\d+) on (\S+)$/, (m, a, b, c) => `${a} perėmė kliento pataisas Nr. ${b} (${c})`]
+    ];
+    for (var i = 0; i < R.length; i++) if (R[i][0].test(t)) return t.replace(R[i][0], R[i][1]);
+    return t;
+  },
   notify(forId, {
     type,
     orderId,
@@ -7977,6 +8003,8 @@ var M = {
       gtaskId: gtaskId || null,
       text
     };
+    var pair = this._pairs && this._pairs[text];
+    if (pair) { n.en = pair.en; n.lt = pair.lt; }
     Store.state.notifications.unshift(n);
     if (Store.state.notifications.length > 300) Store.state.notifications.length = 300;
     Store.save();
@@ -8294,8 +8322,13 @@ var M = {
      → the open design steps are closed, the ENG project is linked and archived
      exactly as a hand-off would leave it. Says no → the pair is never asked
      about again. */
+  /* a message in the sender's language — and both versions remembered, so a notification made from it
+     is shown to each reader in their own language */
   _ltText(en, lt) {
-    return typeof I18N !== "undefined" && I18N.lang === "lt" ? lt : en;
+    var t = typeof I18N !== "undefined" && I18N.lang === "lt" ? lt : en;
+    this._pairs = this._pairs || {};
+    this._pairs[t] = { en: en, lt: lt };
+    return t;
   },
   _engLinkTargets(eng, byId) {
     var ids = D.orderResponsible(eng);
