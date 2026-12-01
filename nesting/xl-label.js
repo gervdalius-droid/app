@@ -273,13 +273,61 @@
     });
     return out;
   }
-  function qrFromFormula(f){
+  // QR text from an =IMAGE("…qr?text=…") formula. The URL may be built from
+  // pieces: "…text="&B2&"_1OP", ENCODEURL(…), CONCATENATE(…), other sheets.
+  function qrFromFormula(f, wb, sh){
     if(!f || !/IMAGE\s*\(/i.test(f)) return null;
-    var m=/[?&](?:text|data|chl)=([^"&)]+)/i.exec(f);
-    if(!m) return null;
+    var url=null;
+    try{ url=evalImageUrl(f, wb, sh); }catch(e){ url=null; }
+    if(url==null) url=f;                      // fall back to the raw formula text
+    var m=/[?&](?:text|data|chl|content|value)=([^&"]*)/i.exec(url);
+    if(!m || !m[1]) return null;
     try{ return decodeURIComponent(m[1].replace(/\+/g,' ')); }catch(e){ return m[1]; }
   }
-
+  function evalImageUrl(f, wb, sh){
+    f=f.replace(/_xlfn\.|_xlws\./g,'');
+    var i=f.search(/IMAGE\s*\(/i); if(i<0) return null;
+    var src=f.slice(f.indexOf('(',i)+1), pos=0;
+    function ws(){ while(pos<src.length && /\s/.test(src[pos])) pos++; }
+    function cellText(sheetName, ref){
+      var target=sh;
+      if(sheetName){ try{ target=parseSheet(wb, sheetName); }catch(e){ return ''; } }
+      var rc=parseRef(ref); if(!rc) return '';
+      var cell=target.cells[rc.r+','+rc.c]; if(!cell) return '';
+      return cell.num?fmtNum(cell.v):String(cell.v==null?'':cell.v);
+    }
+    function term(){
+      ws();
+      var ch=src[pos];
+      if(ch==='"'){ var out=''; pos++; for(;pos<src.length;pos++){ if(src[pos]==='"'){ if(src[pos+1]==='"'){ out+='"'; pos++; } else { pos++; break; } } else out+=src[pos]; } return out; }
+      if(ch==='('){ pos++; var v=expr(); ws(); if(src[pos]===')') pos++; return v; }
+      var m=/^(?:'((?:[^']|'')+)'|([A-Za-z0-9_.]+))!(\$?[A-Z]+\$?\d+)/.exec(src.slice(pos));
+      if(m){ pos+=m[0].length; return cellText((m[1]||m[2]).replace(/''/g,"'"), m[3]); }
+      m=/^([A-Za-z][A-Za-z0-9.]*)\s*\(/.exec(src.slice(pos));
+      if(m){
+        pos+=m[0].length; var args=[]; ws();
+        if(src[pos]!==')'){ for(;;){ args.push(expr()); ws(); if(src[pos]===','||src[pos]===';'){ pos++; continue; } break; } }
+        if(src[pos]===')') pos++;
+        var fn=m[1].toUpperCase();
+        if(fn==='ENCODEURL') return encodeURIComponent(args[0]||'');
+        if(fn==='TRIM') return String(args[0]||'').trim().replace(/\s+/g,' ');
+        if(fn==='UPPER') return String(args[0]||'').toUpperCase();
+        if(fn==='LOWER') return String(args[0]||'').toLowerCase();
+        if(fn==='SUBSTITUTE') return String(args[0]||'').split(String(args[1]||'')).join(String(args[2]||''));
+        if(fn==='LEFT') return String(args[0]||'').slice(0, args.length>1?+args[1]:1);
+        if(fn==='RIGHT'){ var t=String(args[0]||''); return t.slice(t.length-(args.length>1?+args[1]:1)); }
+        if(fn==='MID') return String(args[0]||'').substr((+args[1]||1)-1, +args[2]||0);
+        return args.join('');               // CONCATENATE, CONCAT, TEXTJOIN-like, TEXT …
+      }
+      m=/^\$?[A-Z]{1,3}\$?\d+/.exec(src.slice(pos));
+      if(m){ pos+=m[0].length; return cellText(null, m[0]); }
+      m=/^-?\d+(\.\d+)?/.exec(src.slice(pos));
+      if(m){ pos+=m[0].length; return m[0]; }
+      throw new Error('formula');
+    }
+    function expr(){ var v=term(); for(;;){ ws(); if(src[pos]==='&'){ pos++; v=String(v)+String(term()); } else return v; } }
+    return String(expr());
+  }
 
   // ── a small Canvas-2D look-alike that records SVG (vector print output) ──
   function SvgCtx(w, h){
@@ -418,7 +466,7 @@
       if(covered[r+','+c]) continue;
       var cell=sh.cells[r+','+c]; if(!cell) continue;
       var bx=box(r,c);
-      var qrText=qrFromFormula(cell.f);
+      var qrText=qrFromFormula(cell.f, wb, sh);
       if(qrText){ qrJobs.push({b:bx, text:qrText}); continue; }
       if(cell.v===''||cell.v==null) continue;
       if(/^#(REF|VALUE|NAME|N\/A|DIV\/0|BLOCKED|CONNECT|BUSY)/.test(String(cell.v))) continue;
@@ -478,7 +526,9 @@
       ctx.restore();
     }
     // QR from =IMAGE(): Excel fits the picture inside the cell keeping its shape
-    qrJobs.forEach(function(j){
+    var qrDone=[];
+    function drawQR(j){
+      qrDone.push(j.b);
       var mtx=(window.QR&&window.QR.encode)?window.QR.encode(j.text):null; if(!mtx) return;
       var n=mtx.length, quiet=2;                       // quickchart.io adds a small white margin
       var side=Math.min(j.b.w, j.b.h), mod=side/(n+2*quiet);
@@ -488,7 +538,8 @@
       var ax=Math.round((ox+x0*k))/k - ox/k, ay=Math.round((oy+y0*k))/k - oy/k;
       ctx.fillStyle='#000';
       for(var rr=0;rr<n;rr++) for(var cc=0;cc<n;cc++) if(mtx[rr][cc]) ctx.fillRect(ax+cc*mod, ay+rr*mod, mod+0.01/k, mod+0.01/k);
-    });
+    }
+    qrJobs.forEach(drawQR);
     // 4) drawing layer
     var anchors=readAnchors(wb, sh);
     function anchorPt(p){ // {c,co,r,ro} → sheet px relative to range
@@ -552,8 +603,20 @@
       if(im){
         ctx.save(); ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
         ctx.drawImage(im, pj.b.x, pj.b.y, pj.b.w, pj.b.h); ctx.restore();
+        qrDone.push(pj.b);
       }
     }
+    // QR codes the sheet could not give us (pictures linked to files on the
+    // SolidWorks PC, web images, macros): draw the CNC op codes Nesting read
+    // from the reportlist into the 1OP / 2OP boxes, if those boxes are empty.
+    (opts.qr||[]).forEach(function(q){
+      if(!q || !q.text) return;
+      var rr=R.r0+(q.row||1), cc=R.c0+(q.col||0);
+      if(rr>R.r1 || cc>R.c1) return;
+      var bq=box(rr,cc);
+      var taken=qrDone.some(function(d){ return d.x < bq.x+bq.w-1 && d.x+d.w > bq.x+1 && d.y < bq.y+bq.h-1 && d.y+d.h > bq.y+1; });
+      if(!taken){ ctx.save(); ctx.beginPath(); ctx.rect(bq.x,bq.y,bq.w,bq.h); ctx.fillStyle='#fff'; ctx.fill(); ctx.restore(); drawQR({b:bq, text:q.text}); }
+    });
     ctx.restore();
     return opts.svg ? ctx.toSVG(pw, ph) : cv;
   }
@@ -625,5 +688,10 @@
     });
   }
 
-  window.XlLabel={render:render, canvasToZPL:canvasToZPL, printDialog:printDialog, open:openWorkbook, _parseRange:parseRange};
+  // QR texts of the 1OP / 2OP cells of a label range (formulas evaluated)
+  async function qrTexts(buf, sheetName, range, cacheKey){
+    var wb=await openWorkbook(buf, cacheKey), sh=parseSheet(wb, sheetName||'LABEL'), R=parseRange(range);
+    return [0,5].map(function(dc){ var c=sh.cells[(R.r0+1)+','+(R.c0+dc)]; return c?(qrFromFormula(c.f, wb, sh)||''):''; });
+  }
+  window.XlLabel={render:render, qrTexts:qrTexts, canvasToZPL:canvasToZPL, printDialog:printDialog, open:openWorkbook, _parseRange:parseRange};
 })();
