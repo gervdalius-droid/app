@@ -5364,7 +5364,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
     var avail = D.opAvail(o, op);
     var canRoute = App.can("orders.route");
     var canAssign = App.can("orders.assign");
-    var canAct = App.usesCockpit() || ready; // in the cockpit every task row offers its actions
+    var canAct = App.usesCockpit() || ready || (op.status === "queued" && D.assemblyWaiting && D.assemblyWaiting(o, op)); // in the cockpit every task row offers its actions
     var assignee = D.opAssignees(op)[0] || D.member(op.assigneeId);
     var elapsed = D.opElapsed(op);
     var nodeIcon = op.status === "done" ? icon("check", 13) : op.status === "blocked" ? icon("x", 13) : stIcon(st, 13);
@@ -5374,6 +5374,8 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
     var canMoveDown = canRoute && op.status !== "done" && !last && lane[i + 1].status !== "done";
     var showQty = item && item.qty > 1;
     var waiting = !ready && op.status === "queued";
+    /* assembly only waits on the board for parts to come through — it can always be started by hand */
+    var asmEarly = waiting && D.assemblyWaiting && D.assemblyWaiting(o, op);
     return `<div class="route-op" data-op-row="${op.id}">
       <div class="rail">
         <div class="node ${op.status}">${nodeIcon}</div>
@@ -5406,12 +5408,12 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
           <span>· est ${fmtDur(op.estMins * 60000)}</span>
           ${elapsed > 0 ? `<span>· logged <span class="t-num" ${op.status === "running" ? `data-timer="${o.id}/${op.id}" data-timer-style="dur"` : ""}>${fmtDur(elapsed)}</span></span>` : ""}
           ${op.status === "done" && op.completedAt ? `<span>· done ${fmtAgo(op.completedAt)}${op.completedBy ? " by " + esc(((_D$member4 = D.member(op.completedBy)) === null || _D$member4 === void 0 ? void 0 : _D$member4.name) || "?") : ""}</span>` : ""}
-          ${waiting ? `<span class="avail-hint">· waiting for upstream</span>` : showQty && op.status !== "done" && avail < item.qty ? `<span class="avail-hint">· ${avail} available upstream</span>` : ""}
+          ${asmEarly ? `<span class="avail-hint">· parts still being made</span>` : waiting ? `<span class="avail-hint">· waiting for upstream</span>` : showQty && op.status !== "done" && avail < item.qty ? `<span class="avail-hint">· ${avail} available upstream</span>` : ""}
         </div>
         ${op.blockNote ? `<div class="r2" style="color:var(--red);font-weight:590">${icon("ban", 12)} ${esc(op.blockNote)}</div>` : ""}
         ${canAct && op.status !== "done" ? `<div class="ops-actions">
           ${op.status === "running" ? `<button class="btn" data-op-act="pause" data-op="${op.id}">${icon("pause", 12)} Pause</button>
-               <button class="btn green" data-op-act="done" data-op="${op.id}">${icon("check", 12)} Complete</button>` : op.status === "blocked" ? `<button class="btn subtle" data-op-act="unblock" data-op="${op.id}">Unblock</button>` : `<button class="btn subtle" data-op-act="start" data-op="${op.id}" ${ready ? "" : "disabled"}>${icon("play", 11)} Start</button>
+               <button class="btn green" data-op-act="done" data-op="${op.id}">${icon("check", 12)} Complete</button>` : op.status === "blocked" ? `<button class="btn subtle" data-op-act="unblock" data-op="${op.id}">Unblock</button>` : `<button class="btn subtle" data-op-act="start" data-op="${op.id}" ${ready || asmEarly ? "" : "disabled"} ${asmEarly ? `data-early="1"` : ""}>${icon("play", 11)} Start</button>
                ${elapsed > 0 || ready ? `<button class="btn green" data-op-act="done" data-op="${op.id}" ${ready ? "" : "disabled"}>${icon("check", 12)} Complete</button>` : ""}`}
           ${showQty && ready ? `<span class="qty-stepper" style="margin-left:auto">
             <button class="step-btn" data-op-qty="${op.id}/-1" ${op.qtyDone <= 0 ? "disabled" : ""} style="width:30px;height:30px;border-radius:9px;font-size:15px">−</button>
@@ -5467,6 +5469,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
         e.stopPropagation();
         var act = b.dataset.opAct,
           opId = b.dataset.op;
+        if (act === "start" && b.dataset.early && !confirm(I18N.t("The parts haven't come through all their steps yet. Start assembly anyway?"))) return;
         if (act === "start") M.startOp(o.id, opId, App.me.id);
         if (act === "pause") M.pauseOp(o.id, opId, App.me.id);
         if (act === "done") {

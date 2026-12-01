@@ -3418,7 +3418,9 @@ var D = {
     var first = order.ops.find(x => x.itemId === op.itemId);
     if (first !== op) return false;
     var asmItem = op.itemId;
-    return order.items.filter(i => i.id !== asmItem).some(i => {
+    /* thin backs (HDF / plaušas) are often cut last and go on at the very end — they never hold assembly up */
+    var back = i => /\b(HDF|DVP)\b|plau[sš]|fiberboard|\b[2-6]([.,]\d)?\s*mm\b/i.test(i.name || "");
+    return order.items.filter(i => i.id !== asmItem && !back(i)).some(i => {
       var ops = order.ops.filter(x => x.itemId === i.id);
       if (!ops.length) return false;
       var last = ops[ops.length - 1];

@@ -917,5 +917,7 @@ var LT = {
   "Design draft": "Eskizas",
   "Right-click a card for quick actions — problem, urgent, remark…": "Dešinys pelės klavišas ant kortelės — greiti veiksmai: problema, skubu, pastaba…",
   "Show the side panel": "Rodyti šoninį meniu",
-  "Hide the side panel": "Slėpti šoninį meniu"
+  "Hide the side panel": "Slėpti šoninį meniu",
+  "parts still being made": "detalės dar gaminamos",
+  "The parts haven't come through all their steps yet. Start assembly anyway?": "Detalės dar nepraėjo visų etapų. Pradėti surinkimą vis tiek?"
 };
