@@ -5171,13 +5171,13 @@ function whAddBoardFromStock(sku){
   var s=whFindStockBySku(sku); if(!s)return;
   var w=s.sheet_w||ND.boardW, h=s.sheet_h||ND.boardH;
   var area=whStockArea(s), qty=(area>0&&s.available>0)?Math.floor(s.available/area):ND.qty;
-  boards.push({id:bId++,mat:s.material,sku:s.sku,w:w,h:h,thickness:(s.thickness!=null?s.thickness:ND.thickness),qty:qty,color:COLORS[boards.length%COLORS.length],grain:false,priceM2:ND.priceM2,priceMatMarkup:ND.priceMatMarkup,priceCutM:ND.priceCutM,pricePart:ND.pricePart,priceEdge:ND.priceEdge});
+  boards.push({id:bId++,mat:s.material,sku:s.sku,w:w,h:h,thickness:(s.thickness!=null?s.thickness:matDefaultThick(s.material)),qty:qty,color:COLORS[boards.length%COLORS.length],grain:false,priceM2:ND.priceM2,priceMatMarkup:ND.priceMatMarkup,priceCutM:ND.priceCutM,pricePart:ND.pricePart,priceEdge:ND.priceEdge});
   renderBoards(); refreshSel();
   if(typeof toast==='function')toast('Pridėta: '+s.material);
 }
 function whAddBoardFromOffcut(id){
   var o=WH_OFFCUTS.filter(function(x){return String(x.id)===String(id);})[0]; if(!o)return;
-  boards.push({id:bId++,mat:o.material||'Atraiža',sku:o.sku||null,w:o.w||ND.boardW,h:o.h||ND.boardH,thickness:(o.thickness!=null?o.thickness:ND.thickness),qty:1,color:COLORS[boards.length%COLORS.length],grain:false,priceM2:ND.priceM2,priceMatMarkup:ND.priceMatMarkup,priceCutM:ND.priceCutM,pricePart:ND.pricePart,priceEdge:ND.priceEdge});
+  boards.push({id:bId++,mat:o.material||'Atraiža',sku:o.sku||null,w:o.w||ND.boardW,h:o.h||ND.boardH,thickness:(o.thickness!=null?o.thickness:matDefaultThick(o.material)),qty:1,color:COLORS[boards.length%COLORS.length],grain:false,priceM2:ND.priceM2,priceMatMarkup:ND.priceMatMarkup,priceCutM:ND.priceCutM,pricePart:ND.pricePart,priceEdge:ND.priceEdge});
   renderBoards(); refreshSel();
   if(typeof toast==='function')toast('Pridėta atraiža');
 }
@@ -6075,9 +6075,22 @@ function tint(hex,i){
 // ═══════════════════════════════════════════════════════════════
 // BOARDS
 // ═══════════════════════════════════════════════════════════════
+// Default thickness from the material name: HDF (plaušas) = 3 mm, "… 16mm" = 16, else the default
+function matDefaultThick(mat){
+  var m=String(mat||'');
+  if(/\bHDF\b|PLAU[SŠ]/i.test(m)) return 3;
+  var t=/(\d+(?:[.,]\d+)?)\s*mm\b/i.exec(m);
+  if(t){ var v=Math.round(parseFloat(t[1].replace(',','.'))); if(v>0&&v<=60) return v; }
+  return ND.thickness||18;
+}
+function boardThick(mat){
+  var b=boards.find(function(x){return x.mat===mat;});
+  var v=b&&parseInt(b.thickness,10);
+  return v>0?v:matDefaultThick(mat);
+}
 function ensureBoard(mat){
   var ex=boards.find(function(b){return b.mat===mat;});if(ex)return ex;
-  var b={id:bId++,mat:mat,w:2800,h:2070,qty:15,color:COLORS[boards.length%COLORS.length],grain:false,
+  var b={id:bId++,mat:mat,w:2800,h:2070,qty:15,thickness:matDefaultThick(mat),color:COLORS[boards.length%COLORS.length],grain:false,
     priceM2:0,priceMatMarkup:0,priceCutM:0,pricePart:0,priceEdge:0};
   boards.push(b);renderBoards();refreshSel();return b;
 }
@@ -6098,11 +6111,18 @@ function updateBoard(id,f,v){
   else if(f==='qty'||f==='thickness')v=parseInt(v)||0;
   else if(f==='useInJob')v=!!v;
   else if(f==='priceM2'||f==='priceMatMarkup'||f==='priceCutM'||f==='pricePart'||f==='priceEdge')v=parseFloat(v)||0;
-  b[f]=v;if(f==='color')renderBoards();refreshSel();
+  var renameThick=(f==='mat' && (b.thickness==null || +b.thickness===(ND.thickness||18) || +b.thickness===matDefaultThick(b.mat)));
+  b[f]=v;
+  if(renameThick && +b.thickness!==matDefaultThick(v)){ b.thickness=matDefaultThick(v); _refreshBoardThickInput(b); }
+  if(f==='color')renderBoards();refreshSel();
   // Pricing changes -> live-update the quote
   if(f==='priceM2'||f==='priceMatMarkup'||f==='priceCutM'||f==='pricePart'||f==='priceEdge') renderQuote();
 }
 function matchBoard(mat){return boards.find(function(b){return b.mat===mat;})||null;}
+function _refreshBoardThickInput(b){
+  var inp=document.querySelector('input[onchange^="updateBoard('+b.id+',\'thickness\'"]');
+  if(inp) inp.value=b.thickness;
+}
 function renderBoards(){
   var el=document.getElementById('blist');el.innerHTML='';
   document.getElementById('bempty').style.display=boards.length?'none':'block';
@@ -6121,7 +6141,7 @@ function renderBoards(){
       +'<div class="bg2">'
       +'<div><label class="fl">W ('+uLabel()+')</label><input type="number" value="'+mm2u(b.w)+'" onchange="updateBoard('+b.id+',\'w\',this.value)"></div>'
       +'<div><label class="fl">H ('+uLabel()+')</label><input type="number" value="'+mm2u(b.h)+'" onchange="updateBoard('+b.id+',\'h\',this.value)"></div>'
-      +'<div><label class="fl">Storis (mm)</label><input type="number" value="'+(b.thickness!=null?b.thickness:18)+'" onchange="updateBoard('+b.id+',\'thickness\',this.value)"></div>'
+      +'<div><label class="fl">Storis (mm)</label><input type="number" value="'+(b.thickness!=null?b.thickness:matDefaultThick(b.mat))+'" onchange="updateBoard('+b.id+',\'thickness\',this.value)"></div>'
       +'<div><label class="fl">Color</label><input type="color" value="'+b.color+'" onchange="updateBoard('+b.id+',\'color\',this.value)"></div>'
       +'</div>'
       +'<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#667085;cursor:pointer;margin-top:6px;padding-top:5px;border-top:1px solid #e6e8ed" title="Untick to leave this board out of the cut. When a material is stocked in several sizes, the optimizer picks the best mix of the ticked ones.">'
@@ -7788,7 +7808,7 @@ async function processCSVFile(f){
       var Q=num(r[hQ])||1;
       var name=(hN&&(r[hN]||'').trim())||('Plokštė '+L+'×'+W);
       var mat=(r[hM]||'').trim();
-      var thick=hThick?(parseInt(r[hThick],10)||18):18;
+      var thick=hThick?(parseInt(r[hThick],10)||0):0;
       var eb={
         eb1:(hEB1&&r[hEB1]||'').substring(0,16),
         eb2:(hEB2&&r[hEB2]||'').substring(0,16),
@@ -7890,7 +7910,7 @@ function confirmCSVImport(){
       parts.push({
         id:Date.now()+added,
         name:r.name+'_'+(k+1),origName:r.name,
-        l:r.l,w:r.w,mat:mat,thick:r.thick,
+        l:r.l,w:r.w,mat:mat,thick:r.thick||boardThick(mat),
         eb:r.eb,
         op1:r.op1||'',op2:'',hasCNC:!!r.op1
       });
@@ -7983,7 +8003,7 @@ function addManual(){
   var l=parseInt(document.getElementById('pl').value),w=parseInt(document.getElementById('pw2').value),q=parseInt(document.getElementById('pq').value)||1;
   if(!l||!w){alert(t('enterLW'));document.getElementById('pl').focus();return;}
   if(!boards.find(function(b){return b.mat===mat;}))ensureBoard(mat);
-  for(var i=0;i<q;i++)parts.push({id:Date.now()+i,name:name+'_'+(i+1),origName:name,l:l,w:w,mat:mat,thick:ND.thickness||18,eb:Object.assign({eb1:'',eb2:'',eb3:'',eb4:''},_manualEb),op1:'',op2:'',hasCNC:false});
+  for(var i=0;i<q;i++)parts.push({id:Date.now()+i,name:name+'_'+(i+1),origName:name,l:l,w:w,mat:mat,thick:boardThick(mat),eb:Object.assign({eb1:'',eb2:'',eb3:'',eb4:''},_manualEb),op1:'',op2:'',hasCNC:false});
   // flash the group that was just added
   _flashAddKey=name+'|'+mat+'|'+l+'x'+w;
   // clear inputs for next entry, keep material & qty=1 for quick repeat
@@ -8998,7 +9018,7 @@ function assignMaterial(targets, mat){
   mat=normalizeMat(mat);
   if(!mat||!targets.length) return 0;
   var b=boards.find(function(x){return x.mat===mat;})||ensureBoard(mat);
-  var th=b&&parseInt(b.thickness,10);
+  var th=(b&&parseInt(b.thickness,10))||matDefaultThick(mat);
   targets.forEach(function(p){ p.mat=mat; if(th>0) p.thick=th; });
   renderParts();
   if(document.getElementById('pw-overlay').classList.contains('open')) renderPartsWindow();
