@@ -6343,6 +6343,9 @@ async function _processFileInner(f){
         var eb=em[solidName]||em[shortName]||{eb1:'',eb2:'',eb3:'',eb4:''};
         var opIds=opIdMap[solidName]||opIdMap[shortName]||{op1:'',op2:'',hasCNC:false};
         var layoutName=String(row[codeCol]==null?'':row[codeCol]).trim();
+        // the cabinet builder marks a part whose grain runs along its width (NOTES "TEKSTURA SKERSAI"): the length along the grain is its W,
+        // so the rectangle is turned here — on a grain board it then lies with its grain along the board
+        if((Array.isArray(row)?row:Object.values(row)).some(function(x){ return /TEKST[UŪ]RA SKERSAI/i.test(String(x==null?'':x)); })){ var tL=L; L=W; W=tL; eb={eb1:eb.eb3||'',eb2:eb.eb4||'',eb3:eb.eb1||'',eb4:eb.eb2||''}; }
         ensureBoard(mat);
         for(var j=0;j<qty;j++){
           parts.push({id:Date.now()+added,name:shortName,origName:solidName,layoutName:layoutName,

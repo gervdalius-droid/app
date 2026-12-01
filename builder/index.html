@@ -2628,6 +2628,15 @@ button.nve-more:hover{color:var(--ink);text-decoration:underline}
 .nvp-mat input:focus{border-color:var(--accent);outline:0;box-shadow:0 0 0 3px var(--accent-soft)}
 .nvp-acts{display:flex;flex-wrap:wrap;gap:6px}
 .nve-3d .av:not(.connector-mode) canvas{cursor:pointer}
+.nvp-grain{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.nvp-grain>span{font-size:12px;font-weight:600;color:var(--muted)}.nvp-grain>span i{font-style:normal;font-weight:500}
+.nvp-gseg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+.nvp-gb{display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border:0;background:var(--panel);font:600 13.5px var(--f-body);color:var(--ink);cursor:pointer;padding:0 8px}
+.nvp-gb+.nvp-gb{border-left:1px solid var(--line2)}
+.nvp-gb i{font-style:normal;font-size:17px;line-height:1;color:#e8590c}
+.nvp-gb small{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.nvp-gb.on{background:#fff1e8;box-shadow:inset 0 0 0 2px #e8590c}
+.nvp-gb:hover:not(.on){background:var(--sunk)}
 
 </style>
 <style>
@@ -3046,6 +3055,14 @@ html.nvv .nv3-foot{padding:8px 14px;font-size:15px}
 html.nvv .nv3-range input{min-height:34px}
 html.nvv:not(.nvv-on) body::after{content:"Kraunama…";position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#f6f5f1;color:#55605a;font:600 16px system-ui,sans-serif}
 html.nvv #toast{display:none!important}
+/* "Slėpti:" — leave drawers, shelves, dividers, the back, doors or the marked board out of the picture */
+html.nvv .nvv-hide{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--panel);font:600 14px/1.2 var(--f-body)}
+html.nvv .nvv-hl{color:var(--muted);margin-right:2px}
+html.nvv .nvv-h{min-height:40px;padding:6px 14px;border:1px solid var(--line2,#c9c6bd);border-radius:999px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+html.nvv .nvv-h.on{background:#e5484d;border-color:#e5484d;color:#fff;text-decoration:line-through}
+html.nvv .nvv-h[data-h="all"]{margin-left:auto;border-style:dashed}
+html.nvv .nvv-h[data-h="mark"]{border-color:#1c4fd8;color:#1c4fd8}
+html.nvv .nvv-hn{color:var(--muted);font-weight:500;font-size:13px}
 
 </style>
 </head>
@@ -3525,6 +3542,7 @@ function buildCabinet(c, idx, projName) {
       var ov = ebEdit[p.key]; if (!ov) return;
       applyEbEdit(p, ov, eCarc, eFac);
     });
+    var grn = c.grain || {}; out.forEach(function (p) { if (grn[p.key] === 'W') p.grainVert = true; else delete p.grainVert; });
     out.forEach(function (p) { p.cab = idx + 1; p.short = (idx + 1) + '-' + (p.drawerOf ? p.name.slice(base.length + 1).replace(/_/g, '-') : p.role.replace(/_/g, '-') + (/\d$/.test(p.name) ? p.name.match(/\d+$/)[0] : '')); });
     var skx = c.sketch || {}; out.forEach(function (p) { applySketch(p, skx[p.key], warn); });   // operations drawn by hand on the parts
   }
@@ -5194,7 +5212,7 @@ function buildProject(col, opts) {
       pr.files.forEach(function (f) { files.push({ name:f.file, text:f.text }); });
       pr.warnings.forEach(function (w) { warnings.push(label + ': ' + w); });
       if (pr.files.length > 2) warnings.push(label + ': ' + p.short + ' turi ' + pr.files.length + ' programas — etiketėje telpa 2 QR, ' + pr.files.slice(2).map(function (f) { return f.id; }).join(', ') + ' paleiskite pagal sąrašą');
-      parts.push({ name:p.name, short:p.short, cab:c.nr, role:p.role, mat:p.mat || '', L:p.L, W:p.W, T:p.T, qty:1,
+      parts.push({ name:p.name, short:p.short, cab:c.nr, role:p.role, mat:p.mat || '', L:p.L, W:p.W, T:p.T, qty:1, grainVert:!!p.grainVert,
                    eb:{ eb1:p.eb.y0 || '', eb2:p.eb.y1 || '', eb3:p.eb.x0 || '', eb4:p.eb.x1 || '' },
                    ebFac:p.ebFac ? { eb1:!!p.ebFac.y0, eb2:!!p.ebFac.y1, eb3:!!p.ebFac.x0, eb4:!!p.ebFac.x1 } : null,
                    op1:pr.files[0] ? pr.files[0].id : '', op2:pr.files[1] ? pr.files[1].id : '',
@@ -5367,7 +5385,7 @@ function reportInput(pj) {
     parts:pj.parts.map(function (p) {
       return { solid:p.name, dbpart:p.name, name:p.short, mat:p.mat, L:r1(p.L), W:r1(p.W), T:r1(p.T), qty:p.qty,
                eb:{ F:p.eb.eb1 || '', B:p.eb.eb2 || '', L:p.eb.eb3 || '', R:p.eb.eb4 || '' }, progs:p.progs || [], pic:p.pic || null,
-               ebFac:p.ebFac ? { F:p.ebFac.eb1, B:p.ebFac.eb2, L:p.ebFac.eb3, R:p.ebFac.eb4 } : null };
+               ebFac:p.ebFac ? { F:p.ebFac.eb1, B:p.ebFac.eb2, L:p.ebFac.eb3, R:p.ebFac.eb4 } : null, grainVert:!!p.grainVert };
     }) };
 }
 var api = { buildProject:buildProject, sheets:sheets, workbookEntries:workbookEntries, edgeText:edgeText, reportInput:reportInput };
@@ -12799,6 +12817,7 @@ async function buildReport(tplBytes, pj, opts) {
   parts.forEach(function (p) {
     var mt = thkFromName(p.mat);
     if (mt > 0 && Math.abs(mt - p.T) > 0.3) { p.flag = true; nFlag++; p.note = 'PATIKRINTI: MEDZIAGA ' + p.mat + ' (' + numText(mt) + ' mm) NEATITINKA STORIO ' + numText(p.T) + ' mm'; }
+    if (p.grainVert) p.note = (p.note ? p.note + '; ' : '') + 'TEKSTURA SKERSAI (ISILGAI W)';
   });
   /* yellow (FFFF99) copies of the styles a flagged row uses */
   var stylesXml = await rd('xl/styles.xml'), yellowOf = {}, yFill = null;
@@ -13056,7 +13075,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="88bcdaf224"</script>
+<script>window.NV_BUILD="152bb70a22"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15712,7 +15731,7 @@ function nestPack(types, W, H, kerf, trim, how) {   // types: [{ w, h, n, rot, r
 function nestMaterial(parts, bd, grain) {   // parts of one material → the best of the runs
   var key = {}, types = [];
   parts.forEach(function (p) { var w = Math.max(p.L, p.W), h = Math.min(p.L, p.W);
-    if (grain) { w = p.L; h = p.W; }   // with a grain: the part's length (its grain) along the board's length
+    if (grain) { w = p.grainVert ? p.W : p.L; h = p.grainVert ? p.L : p.W; }   // with a grain: the part's length (its grain) along the board's length
     var k = w + 'x' + h; if (!key[k]) { key[k] = { w:w, h:h, n:0, rot:!grain, ref:[] }; types.push(key[k]); } key[k].n += p.qty || 1; key[k].ref.push(p); key[k].items = key[k].items || []; for (var qi = 0; qi < (p.qty || 1); qi++) key[k].items.push(p); });
   var best = null;
   ['bl', 'bssf', 'baf'].forEach(function (how) {   // bottom-left first: on a tie its tidy rows win
@@ -20204,6 +20223,10 @@ function nvpOpen(part, x, y) {
   if (/^(KAIRE|DESINE)/.test(role)) { var sd = /^KAIRE/.test(role) ? 'L' : 'R', on = !!(c.vis && c.vis[sd]); acts += b('vis' + sd, on ? L('Nebe matomas šonas', 'Not a visible side') : L('Matomas šonas (fasadų medžiaga)', 'Visible side (front material)')); }
   if (part.kind === 'worktop') acts += b('wtoff', L('Pašalinti stalviršį', 'Remove the worktop'), 'danger');
   if (part.kind === 'plinth') acts += b('ploff', L('Pašalinti cokolį', 'Remove the plinth'), 'danger');
+  var grain = '';
+  if (p && p.key && !(p.T < 8)) { var gv = !!p.grainVert, gb = function (dir, on, arrow, label) { return '<button type="button" class="nvp-gb' + (on ? ' on' : '') + '" data-nvp="grain:' + dir + '" aria-pressed="' + on + '"><i>' + arrow + '</i><span>' + label + '</span></button>'; };
+    grain = '<div class="nvp-grain"><span>' + L('Tekstūros kryptis', 'Grain direction') + ' <i>· ' + L('rodyklė ant detalės — spauskite ją', 'the arrow on the part — click it') + '</i></span><div class="nvp-gseg">' +
+      gb('L', !gv, '⟷', L('Išilgai', 'Along') + ' <small>' + fmt(p.L) + '</small>') + gb('W', gv, '↕', L('Skersai', 'Across') + ' <small>' + fmt(p.W) + '</small>') + '</div></div>'; }
   if (p) acts += b('edges', L('Kraštų laminavimas', 'Edge banding'));
   if (p && p.key && !cur().dishwasher) acts += b('sketch', L('Braižyti ant detalės: išpjovos, frezavimas', 'Draw on the part: cutouts, routing'));
   var topic = part.kind === 'worktop' ? 'addons' : /^(FASADAS|DURYS|LENTYNA|PERTVARA)/.test(role) ? 'inside' : 'body';
@@ -20211,16 +20234,30 @@ function nvpOpen(part, x, y) {
   var d = document.createElement('div'); d.className = 'nvp-card nv-card'; d.setAttribute('role', 'dialog');
   d.innerHTML = '<div class="nvp-h"><div><b>' + esc(nvpName(part, p)) + '</b>' + (size ? '<small>' + size + '</small>' : '') + '</div><button type="button" class="nv-ic" data-nvp="close" aria-label="' + esc(t('close')) + '">✕</button></div>' +
     (tg ? '<label class="nvp-mat"><span>' + L('Medžiaga', 'Material') + (scope ? ' <i>· ' + scope + '</i>' : '') + '</span><input type="text" list="' + (part.kind === 'worktop' ? 'dl-wt' : 'dl-mat') + '" value="' + esc(matNow) + '" data-nvp-mat="1" autocomplete="off" placeholder="' + esc(L('pasirinkite arba įrašykite', 'choose or type')) + '"></label>' : '') +
-    '<div class="nvp-acts">' + acts + '</div>';
+    grain + '<div class="nvp-acts">' + acts + '</div>';
   document.body.appendChild(d); nvpS.el = d; nvpS.part = part; nvpS.at = [x, y];
-  var w = d.offsetWidth, h = d.offsetHeight;
-  d.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 14)) + 'px'; d.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, y + 10)) + 'px';
+  var w = d.offsetWidth, h = d.offsetHeight, hit = document.elementFromPoint(x, y), stg = hit && hit.closest ? hit.closest('#nv3, .nv3-stage, .av') : null, sr = stg && stg.getBoundingClientRect();
+  if (sr && sr.width >= w + 260) {   // beside the furniture, not over it: on the side of the picture away from the click, near its top
+    d.style.left = Math.round(x < sr.left + sr.width / 2 ? sr.right - w - 12 : sr.left + 12) + 'px';
+    d.style.top = Math.round(Math.max(8, Math.min(window.innerHeight - h - 8, Math.max(sr.top + 12, Math.min(y - 40, sr.bottom - h - 12))))) + 'px';
+  } else { d.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 14)) + 'px'; d.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, y + 10)) + 'px'; }
   d.addEventListener('click', function (e) { var bt = e.target.closest('[data-nvp]'); if (bt) nvpDo(bt.getAttribute('data-nvp')); });
   d.addEventListener('change', function (e) { if (e.target.getAttribute('data-nvp-mat')) { var v = e.target.value.trim(), pt = nvpS.part; if (v && pt) { nvpClose(); dropMat(cur(), pt, v); } } });
   d.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.getAttribute('data-nvp-mat')) e.target.blur(); });
 }
+/* the grain of one part (c.grain[key] = 'W': along its width; the engine marks p.grainVert): the card stays, the arrow on the board turns */
+function nvpGrain(part, dir) {
+  var c = cur(), inf = S._info && S._info[S.sel], p = inf && inf.r ? inf.r.panels.filter(function (q) { return q.name === part.name; })[0] : null; if (!c || !p || !p.key) return;
+  if (dir === 'flip') dir = p.grainVert ? 'L' : 'W';
+  c.grain = Object.assign({}, c.grain || {}); if (dir === 'W') c.grain[p.key] = 'W'; else delete c.grain[p.key];
+  var at = nvpS.at || [window.innerWidth / 2, 200], el = nvpS.el, keep = el ? [el.style.left, el.style.top] : null;
+  save(); render();
+  nvpOpen(part, at[0], at[1]); if (nvpS.el && keep) { nvpS.el.style.left = keep[0]; nvpS.el.style.top = keep[1]; }
+  if (typeof nv3Remark === 'function' && typeof NV3 !== 'undefined' && !NV3.mark) { NV3.markKey = p.key; nv3Remark(); }
+}
 function nvpDo(k) {
   var c = cur(), part = nvpS.part, role = (part && part.role) || ''; if (!c || !part) return nvpClose();
+  if (k.indexOf('grain:') === 0) return nvpGrain(part, k.slice(6));
   nvpClose();
   if (k === 'close') return;
   if (k === 'sketch') { var ski = S._info && S._info[S.sel], skp = ski && ski.r ? ski.r.panels.filter(function (q) { return q.name === part.name; })[0] : null; S.sk = { cab: S.sel, key: skp ? skp.key : null, tool: 'sel', sel: null, side: 'A', grid: (S.sk && S.sk.grid) || 5 }; S.jcheck = false; S.echeck = false; render(); return; }
@@ -20247,7 +20284,7 @@ function nvpDo(k) {
   if (said) toast(said + ' · ' + L('Ctrl+Z grąžina', 'Ctrl+Z brings it back'));
 }
 document.addEventListener('pointerdown', function (e) {
-  if (nvpS.el && !nvpS.el.contains(e.target)) nvpClose();
+  if (nvpS.el && !nvpS.el.contains(e.target) && !(typeof nv3GrainAt === 'function' && nv3GrainAt(e))) nvpClose();
   if (NV.ecFocus && e.target.closest && !e.target.closest('.nve-fcard')) { NV.ecFocus = null; var fc0 = document.querySelector('.nve-fcard'); if (fc0) fc0.remove(); }
   var cv = e.target && e.target.tagName === 'CANVAS' && e.target.closest && e.target.closest('#assembly-preview') ? e.target : null;
   nvpS.down = cv && e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
@@ -20745,18 +20782,40 @@ function nv3Click(e) {
     if (key && !NV3.focus) { NV3.focus = key; render(); }
     return;
   }
+  if (h.object.userData.grain) { if (typeof nvpGrain === 'function' && nvpS.part) nvpGrain(nvpS.part, 'flip'); return; }   // the grain arrow of the open part: turn it
   if (part && typeof nvpOpen === 'function') { nvpOpen(part, e.clientX, e.clientY); nv3Mark(h.object); }
+}
+/* the grain arrow on the marked board (both big faces): along its length, or across when the part's grain runs along its width
+   (p.grainVert). It is a click target: a click turns the grain (46-pick.js nvpGrain). */
+function nv3Grain(obj) {
+  var T = NV3.T, inf = S._info && S._info[S.sel], key = obj.userData.key, p = key && inf && inf.r ? inf.r.panels.filter(function (q) { return q.key === key; })[0] : null;
+  if (!p || p.T < 8 || !obj.geometry) return null;
+  var vert = !!p.grainVert, len = (vert ? p.W : p.L) * 0.62, oth = vert ? p.L : p.W, s = Math.max(9, Math.min(26, oth * 0.07)), hl = Math.min(s * 2.6, len * 0.3), hw = s * 1.45, a = len / 2;
+  var sh = new T.Shape([[-a, 0], [-a + hl, hw], [-a + hl, s / 2], [a - hl, s / 2], [a - hl, hw], [a, 0], [a - hl, -hw], [a - hl, -s / 2], [-a + hl, -s / 2], [-a + hl, -hw]].map(function (q) { return new T.Vector2(q[0], q[1]); }));
+  var geo = new T.ShapeGeometry(sh), mat = new T.MeshBasicMaterial({ color: 0xe8590c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false });
+  var g = new T.Group(); NV3.gArrows = [];
+  [1, -1].forEach(function (sg) { var m = new T.Mesh(geo, mat); m.position.z = sg * (p.T / 2 + 0.8); if (vert) m.rotation.z = Math.PI / 2; m.renderOrder = 10;
+    m.userData = { grain: true, part: obj.userData.part, key: key }; m.updateMatrix(); g.add(m); NV3.gArrows.push(m); NV3.pick.unshift(m); });
+  return g;
+}
+function nv3GrainAt(e) {   // is the pointer on the grain arrow? (then the card stays open)
+  if (!NV3.gArrows || !NV3.gArrows.length || !NV3.R || e.target !== NV3.R.domElement) return false;
+  var cv = NV3.R.domElement, rc = cv.getBoundingClientRect(), T = NV3.T;
+  NV3.ray.setFromCamera(new T.Vector2((e.clientX - rc.left) / rc.width * 2 - 1, -((e.clientY - rc.top) / rc.height * 2 - 1)), NV3.cam);
+  var hit = NV3.ray.intersectObjects(NV3.pick, false)[0]; return !!(hit && hit.object.userData.grain);
 }
 /* the part whose card is open is marked in the model: a blue outline and a light tint, seen through everything else */
 function nv3Mark(obj) {
   var T = NV3.T; if (!T) return;
   if (NV3.mark) { if (NV3.mark.parent) NV3.mark.parent.remove(NV3.mark); NV3.mark.traverse(function (o) { if (o.geometry && o.userData.own) o.geometry.dispose(); }); NV3.mark = null; }
   NV3.markKey = null; NV3.markPart = null;
+  if (NV3.gArrows) { NV3.pick = (NV3.pick || []).filter(function (o) { return NV3.gArrows.indexOf(o) < 0; }); NV3.gArrows = null; }
   if (!obj || !obj.geometry) return;
   var g = new T.Group(), eg = new T.EdgesGeometry(obj.geometry, 25);
   var ln = new T.LineSegments(eg, new T.LineBasicMaterial({ color: 0x1c4fd8, depthTest: false, transparent: true })); ln.renderOrder = 9; ln.userData.own = true; g.add(ln);
   var ln2 = new T.LineSegments(eg, new T.LineBasicMaterial({ color: 0x1c4fd8, depthTest: false, transparent: true, opacity: 0.55 })); ln2.scale.setScalar(1.004); ln2.renderOrder = 9; g.add(ln2);   // a second pass, a hair larger: a bolder line
   var fill = new T.Mesh(obj.geometry, new T.MeshBasicMaterial({ color: 0x1c4fd8, transparent: true, opacity: 0.16, depthTest: false })); fill.renderOrder = 8; g.add(fill);
+  var ga = !NV3.edges && !NV3.joints && obj.userData.key ? nv3Grain(obj) : null; if (ga) g.add(ga);
   obj.add(g); NV3.mark = g; NV3.markKey = obj.userData.key || null; NV3.markPart = obj.userData.part || null;
 }
 function nv3Remark() {   // the model was rebuilt while the card is open: mark the same part again
@@ -22165,6 +22224,8 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
      → { type:'load', project, settings, cab, sel }   the project as the builder handed it over, the cabinet (index), a panel
      → { type:'select', name }                         the panel to mark (its builder name = ShopFlow's part.solid)
      → { type:'cab', cab, sel }                        another cabinet of the same project
+     → { type:'hide', hide }                           what to leave out of the picture (see HIDE below)
+     ← { type:'hidden', hide }                         the same, whenever it is changed here (the page around keeps it)
      ← { type:'ready' } once, { type:'loaded', ok, error }, { type:'pick', name } when a board is tapped
    The picture, its buttons (Surinkta, Be fasadų, Jungtys, views, opening, hardware, dimensions) are the builder's own;
    the ones that edit (Kraštai, part operations, boards) are hidden, and a tapped board is marked instead of opened. */
@@ -22178,9 +22239,46 @@ if (window.NV_VIEWER) (function () {
   function mark() {
     var p = want ? panelBy(function (q) { return up(q.name) === up(want); }) : null;
     if (!p) { nv3Mark(null); return; }
+    var r0 = up(p.role), front = r0 === 'FASADAS' || r0 === 'DURYS', drawerPart = !!p.drawerOf || r0.indexOf('STALC') === 0;
+    /* a scanned front, or a part of a drawer, must be in the picture: bring the fronts back, show what hides it */
+    if (typeof HIDE !== 'undefined' && (front || drawerPart)) {
+      var ch = false;
+      if (HIDE.names.indexOf(up(p.name)) >= 0) { HIDE.names = HIDE.names.filter(function (n) { return n !== up(p.name); }); ch = true; }
+      if (drawerPart && HIDE.drawers) { HIDE.drawers = false; ch = true; }
+      if (front && r0 === 'DURYS' && HIDE.doors) { HIDE.doors = false; ch = true; }
+      if (front && r0 === 'FASADAS' && HIDE.drawers) { HIDE.drawers = false; ch = true; }
+      if ((front || drawerPart) && NV3.mode !== 'assembly') { NV3.mode = 'assembly'; ch = true; }
+      if (ch) { post({ type: 'hidden', hide: { drawers: HIDE.drawers, shelves: HIDE.shelves, dividers: HIDE.dividers, back: HIDE.back, doors: HIDE.doors, names: HIDE.names.slice() } }); NV3.markKey = null; render(); return; }   // rebuilt: NVAFTER marks it again
+    }
     var m = (NV3.pick || []).filter(function (o) { return o.userData.key === p.key; })[0];
     if (m) { if (NV3.markKey !== p.key || !NV3.mark || !NV3.mark.parent || NV3.mark.parent !== m) nv3Mark(m); }
-    else { nv3Mark(null); NV3.markKey = p.key; NV3.markPart = null; }   // not in the picture now (a front with the fronts off): marked when it is back
+    else if (drawerPart && markDrawer(p)) { /* the drawer box drawn from Blum's models has no board of its own: the box is marked */ }
+    else { nv3Mark(null); NV3.markKey = p.key; NV3.markPart = null; }   // not in the picture now: marked when it is back
+    if (typeof bar === 'function') bar();
+  }
+  /* a drawer's bottom or back that is part of a Blum model (no board mesh): mark the box of that drawer — the drawer
+     its front belongs to — inside its slide, so it moves with the opening */
+  function markDrawer(p) {
+    var T = NV3.T; if (!T || !p.drawerOf) return false;
+    var fp = panelBy(function (q) { return up(q.name) === up(p.drawerOf); });
+    var fm = fp && (NV3.pick || []).filter(function (o) { return o.userData.key === fp.key; })[0];
+    var inner = fm && fm.parent; if (!inner || !inner.parent) return false;
+    inner.updateMatrixWorld(true);
+    var inv = inner.matrixWorld.clone().invert(), box = new T.Box3(), any = false;
+    inner.children.forEach(function (ch) {
+      if (ch === fm) return;
+      ch.traverse(function (o) { if (!o.geometry || o.type === 'LineSegments') return; o.geometry.computeBoundingBox(); var b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv); box.union(b); any = true; });
+    });
+    if (!any || box.isEmpty()) return false;
+    nv3Mark(null);
+    var sz = new T.Vector3(), cen = new T.Vector3(); box.getSize(sz); box.getCenter(cen);
+    var geo = new T.BoxGeometry(Math.max(sz.x, 4), Math.max(sz.y, 4), Math.max(sz.z, 4)), g = new T.Group();
+    var eg = new T.EdgesGeometry(geo), ln = new T.LineSegments(eg, new T.LineBasicMaterial({ color: 0x1c4fd8, depthTest: false, transparent: true }));
+    ln.renderOrder = 9; ln.userData.own = true; g.add(ln);
+    var fill = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x1c4fd8, transparent: true, opacity: 0.18, depthTest: false })); fill.renderOrder = 8; fill.userData.own = true; g.add(fill);
+    g.position.copy(cen); inner.add(g);
+    NV3.mark = g; NV3.markKey = p.key; NV3.markPart = null;
+    return true;
   }
   function show(cab, sel) {
     S.picking = false; S.home = false; S.tab = 'cab';
@@ -22188,6 +22286,8 @@ if (window.NV_VIEWER) (function () {
     NV.view = '3d'; NV.r3off = null; NV3.edges = false; NV3.focus = null; NV.kOn = false;
     if (NV.topic !== 'joints') NV.topic = NV.topic || 'body';
     want = sel || null; NV3.markKey = null; NV3.markPart = null;
+    if (HIDE.names.length && show._cab !== S.sel) HIDE.names = [];   // one board hidden is about that cabinet only
+    show._cab = S.sel;
     render(); mark();
     setTimeout(mark, 60);   // the model is built after the page: mark it once it is there
   }
@@ -22197,6 +22297,7 @@ if (window.NV_VIEWER) (function () {
       if (d.settings && typeof d.settings === 'object') { S.settings = Object.assign(defSettings(), d.settings); applyRules(); }
       var p = clone(d.project); delete p.pricing;
       openProject(p);
+      if (d.hide) setHide(d.hide, false);
       show(d.cab, d.sel);
       document.documentElement.classList.add('nvv-on');
       post({ type: 'loaded', ok: true, cabs: S.proj.cabinets.length });
@@ -22208,6 +22309,7 @@ if (window.NV_VIEWER) (function () {
     if (d.type === 'load') load(d);
     else if (d.type === 'select' && S.proj) { want = d.name || null; mark(); }
     else if (d.type === 'cab' && S.proj) show(d.cab, d.sel);
+    else if (d.type === 'hide') setHide(d.hide, false);
   });
   /* a tapped board is marked and told to the page around, never opened for editing */
   nv3Click = function (e) {
@@ -22215,8 +22317,69 @@ if (window.NV_VIEWER) (function () {
     var k = h.object.userData.key, p = k ? panelBy(function (q) { return q.key === k; }) : null;
     if (!p) return;
     want = p.name; nv3Mark(h.object);   // (the page around answers with 'select' for the same board: mark() leaves it)
+    bar();
     post({ type: 'pick', name: p.name });
   };
+  /* ---- leaving things out, to see inside a cabinet at the bench: drawers, shelves, dividers, the back, doors,
+     or one board (the one marked). A bar under the builder's own buttons; what is hidden cannot be tapped. ---- */
+  var HIDE = { drawers: false, shelves: false, dividers: false, back: false, doors: false, names: [] };
+  var GROUPS = [['drawers', 'Stalčiai', 'Drawers'], ['shelves', 'Lentynos', 'Shelves'], ['dividers', 'Pertvaros', 'Dividers'], ['back', 'Nugara', 'Back'], ['doors', 'Durys', 'Doors']];
+  var hidden = function (p) {
+    var r = up(p.role);
+    if (HIDE.names.indexOf(up(p.name)) >= 0) return true;
+    if (HIDE.drawers && (p.drawerOf || r.indexOf('STALC') === 0)) return true;
+    if (HIDE.shelves && r === 'LENTYNA') return true;
+    if (HIDE.dividers && r === 'PERTVARA') return true;
+    if (HIDE.back && (r === 'NUGARA' || r === 'PLAUSAS')) return true;
+    if (HIDE.doors && r === 'DURYS') return true;
+    return false;
+  };
+  var anyHidden = function () { return GROUPS.some(function (g) { return HIDE[g[0]]; }) || HIDE.names.length > 0; };
+  var seen = function (o) { while (o) { if (o.visible === false) return false; o = o.parent; } return true; };
+  function applyHide() {
+    if (!NV3.root) return;
+    var inf = S._info && S._info[S.sel], ps = (inf && inf.r && inf.r.panels) || [], by = {};
+    ps.forEach(function (p) { if (p.key) by[p.key] = p; });
+    NV3.root.traverse(function (o) { var k = o.userData && o.userData.key; if (k && by[k]) o.visible = !hidden(by[k]); });
+    (NV3.moving || []).forEach(function (mv) { if (mv.g) mv.g.visible = !(mv.door ? HIDE.doors : HIDE.drawers); });
+    NV3.pick = (NV3.pick || []).filter(seen);
+    bar();
+  }
+  var build0 = nv3Build;
+  nv3Build = function () { var r = build0.apply(this, arguments); try { applyHide(); } catch (e) { if (window.console) console.warn('[viewer] hide', e); } return r; };
+  function setHide(h, tell) {
+    if (h && typeof h === 'object') { GROUPS.forEach(function (g) { HIDE[g[0]] = !!h[g[0]]; }); HIDE.names = Array.isArray(h.names) ? h.names.map(up) : []; }
+    applyHide();
+    if (tell) post({ type: 'hidden', hide: { drawers: HIDE.drawers, shelves: HIDE.shelves, dividers: HIDE.dividers, back: HIDE.back, doors: HIDE.doors, names: HIDE.names.slice() } });
+  }
+  /* only the groups this cabinet has */
+  function has(g) {
+    var inf = S._info && S._info[S.sel], ps = (inf && inf.r && inf.r.panels) || [];
+    if (g === 'drawers') return ps.some(function (p) { return p.drawerOf || up(p.role).indexOf('STALC') === 0; }) || (NV3.moving || []).some(function (m) { return !m.door; });
+    if (g === 'doors') return ps.some(function (p) { return up(p.role) === 'DURYS'; });
+    return ps.some(function (p) { var r = up(p.role); return g === 'shelves' ? r === 'LENTYNA' : g === 'dividers' ? r === 'PERTVARA' : (r === 'NUGARA' || r === 'PLAUSAS'); });
+  }
+  function bar() {
+    var host = document.getElementById('nv3'); if (!host) return;
+    var el = host.querySelector('.nvv-hide');
+    if (!el) { el = document.createElement('div'); el.className = 'nvv-hide'; var tools = host.querySelector('.nv3-tools'); host.insertBefore(el, tools ? tools.nextSibling : host.firstChild); }
+    var lt = S.lang !== 'en', b = function (k, label, on) { return '<button type="button" class="nvv-h' + (on ? ' on' : '') + '" data-h="' + k + '" aria-pressed="' + !!on + '">' + label + '</button>'; };
+    var html = '<span class="nvv-hl">' + (lt ? 'Slėpti:' : 'Hide:') + '</span>' +
+      GROUPS.filter(function (g) { return has(g[0]) || HIDE[g[0]]; }).map(function (g) { return b(g[0], lt ? g[1] : g[2], HIDE[g[0]]); }).join('') +
+      (want && HIDE.names.indexOf(up(want)) < 0 ? b('mark', lt ? 'Pažymėtą detalę' : 'The marked board', false) : '') +
+      (HIDE.names.length ? '<span class="nvv-hn">' + (lt ? 'paslėpta detalių: ' : 'boards hidden: ') + HIDE.names.length + '</span>' : '') +
+      (anyHidden() ? b('all', lt ? 'Rodyti viską' : 'Show all', false) : '');
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('.nvv-hide [data-h]'); if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    var k = t.getAttribute('data-h');
+    if (k === 'all') { GROUPS.forEach(function (g) { HIDE[g[0]] = false; }); HIDE.names = []; }
+    else if (k === 'mark') { if (want) { HIDE.names.push(up(want)); want = null; nv3Mark(null); } }
+    else HIDE[k] = !HIDE[k];
+    setHide(null, true);
+  }, true);
   nv3JHit = function () { return null; };                 // Jungtys: shown, not edited (no point to drag, no joint to add)
   nv3JClick = function (e) { nv3Click(e); };
   nv3JDrop = function () { nv3Build(); };
