@@ -10186,9 +10186,10 @@ function sheets(proj, infos, opts) {
     var nm2 = (i + 1) + (c.name ? ' „' + c.name + '“' : ''), plan = cabPlan(c, inf.r);
     list.push({ id:'c' + i, cab:i, title:L.cab + ' ' + nm2, make:function (m) { return sheetCabinet(c, inf.r, i + 1, m, plan); } });
     if (!plan.hw) list.push({ id:'c' + i + 'b', cab:i, cont:true, title:L.cab + ' ' + nm2 + ' — ' + L.cont, make:function (m) { return sheetCabList(c, inf.r, i + 1, m, plan.restRows, plan.restFrom, false); } });
+    if (root.DBPartDrw && opts.parts !== false) { try { root.DBPartDrw.add(kit(), list, c, inf.r, i, nm2); } catch (e) { if (root.console) console.error('part drawings', e); } }
   });
   return list.map(function (sh, k) { var svg; try { svg = sh.make(Object.assign({}, meta, { no:k + 1, of:list.length })); } catch (e) { svg = sheetOpen() + txt(30, 40, 'Error: ' + (e && e.message), 5) + '</svg>'; sh.error = String(e && e.stack || e); }
-    return { id:sh.id, cab:sh.cab, cont:!!sh.cont, title:sh.title, svg:svg, error:sh.error }; });
+    return { id:sh.id, cab:sh.cab, cont:!!sh.cont, part:!!sh.part, names:sh.names, title:sh.title, svg:svg, error:sh.error }; });
 }
 
 /* ---------------------------------------------------------------- PDF (one picture per page) */
@@ -10245,8 +10246,233 @@ function pdf(list, o) {
   return next();
 }
 
-var api = { iconSvg:iconSvg, hwKind:hwKind, hwText:hwText, unitText:unitText, cabPlan:cabPlan, cabLists:cabLists, groupName:groupName, fittingBoxes:fittingBoxes, overlap2:overlap2, sheets:sheets, sheetViews:sheetViews, sheetAssembly:sheetAssembly, pdf:pdf, pdfBytes:pdfBytes, solve:solve, viewIso:viewIso, viewOrtho:viewOrtho, cabBoxes:cabBoxes, pbox:pbox, explode:explode, partOrder:partOrder, TX:TX };
+function wrapTxt(s, w, size) { var out = [], cur = ''; String(s || '').split(/\s+/).forEach(function (wd) { var t2 = cur ? cur + ' ' + wd : wd; if (tw(t2, size) > w && cur) { out.push(cur); cur = wd; } else cur = t2; }); if (cur) out.push(cur); return out; }
+function kit() { return { L:L, lang:curLang, f2:f2, txt:txt, line:line, rect:rect, dim:dim, tw:tw, sheetOpen:sheetOpen, titleBlock:titleBlock, viewTitle:viewTitle, table:table, LETTER:LETTER, clip:clip, cabLists:cabLists, groupName:groupName, arrowA:arrow, wrap:wrapTxt }; }
+var api = { kit:kit, iconSvg:iconSvg, hwKind:hwKind, hwText:hwText, unitText:unitText, cabPlan:cabPlan, cabLists:cabLists, groupName:groupName, fittingBoxes:fittingBoxes, overlap2:overlap2, sheets:sheets, sheetViews:sheetViews, sheetAssembly:sheetAssembly, pdf:pdf, pdfBytes:pdfBytes, solve:solve, viewIso:viewIso, viewOrtho:viewOrtho, cabBoxes:cabBoxes, pbox:pbox, explode:explode, partOrder:partOrder, TX:TX };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DBDraw = api;
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>/* =====================================================================
+   partdrw.js — part drawings (Detalių brėžiniai): one A3 sheet per machined part of a cabinet, in the same frame,
+   title block, lines and colours as the cabinet sheets (drawings.js), drawn by the rules of a workshop part drawing:
+     · the part seen from face A (the face up in the 1OP), X right along L, Y up along W, datum 0,0 at the bottom-left
+       corner — the CNC program's origin; holes of face B drawn hidden (dashed), as seen through the part
+     · every hole with its centre lines and a letter; the letters in a hole table (Ø, depth or "kiaurai", face, count)
+     · ordinate dimensions from the datum: X along the bottom, Y on the left, for every hole, edge bore, groove and cut;
+       the overall L and W outside them
+     · the edges that have bores unfolded beside their side of the part (thickness to scale or enlarged, said so),
+       their bores dimensioned from the same datum along the edge and from the face at mid-thickness
+     · edge banding as a heavy line along the banded edges (by the fronts: orange), each edge named L1 L2 W1 W2 as in
+       the PARTLIST, with what the part's position note says of it (priekis, apatinis kraštas, lankstai …)
+     · grooves and routed cuts with their width, position and depth; the grain direction; the CNC programs
+   A cabinet's parts are the groups of its parts list (same Poz. as on the cabinet sheet); a group whose members are
+   machined differently gets one sheet per variant. Parts with no machining at all are not drawn (the list has them).
+   drawings.js calls add() after a cabinet's sheets (build.py patch) and lends its helpers through api._k().
+   ===================================================================== */
+(function (root) {
+"use strict";
+var TXP = {
+  lt:{ title:'Detalės brėžinys', param:'Parametras', value:'Reikšmė', faceA:'A pusė (1OP — viršuje)', faceA1B:'A pusė (1OP — B pusė viršuje, apversta galais)', holes:'Skylės', mark:'Žym.', dia:'Ø', depth:'Gylis', face:'Pusė', cnt:'Vnt.', thru:'kiaurai',
+       fA:'A', fB:'B (apačia)', edge:'kraštas', data:'Duomenys', part:'Detalė', pos:'Poz.', cab:'Spintelė', qty:'Kiekis', size:'L × W × T', mat:'Medžiaga',
+       edges:'Kraštai', grain:'Tekstūra', grainL:'išilgai L', grainW:'skersai — išilgai W', cnc:'CNC', none:'—', notes:'Pastabos', unfolded:'kraštas išskleistas',
+       thick:'storis padidintas', groove:'griovelis', cut:'frezavimas', datum:'Matmenys mm. Koordinatės nuo 0,0 — A pusės kairysis apatinis kampas (CNC nulis).',
+       hidden:'Brūkšninės skylės — B pusėje (matomos kiaurai detalę).', edgeB:'Kraštų skylės: atstumas nuo 0, gylis į detalę, centras — storio viduryje.',
+       unfoldN:'Kraštai su skylėmis išskleisti šalia savo krašto (brūkšninės linijos jungia).', thickN:'Jų storis nubraižytas padidintas.',
+       mk:'žymė', hinge:'lankstas', pin:'kaištis / ekscentr.', variant:'variantas', of:'iš', banded:'laminuotas', fac:'pagal fasadą', raw:'—', posN:'Padėtis' },
+  en:{ title:'Part drawing', param:'Item', value:'Value', faceA:'Face A (1OP — up)', faceA1B:'Face A (1OP — face B up, turned end for end)', holes:'Holes', mark:'Tag', dia:'Ø', depth:'Depth', face:'Face', cnt:'Qty', thru:'through',
+       fA:'A', fB:'B (under)', edge:'edge', data:'Data', part:'Part', pos:'Pos.', cab:'Cabinet', qty:'Qty', size:'L × W × T', mat:'Material',
+       edges:'Edges', grain:'Grain', grainL:'along L', grainW:'across — along W', cnc:'CNC', none:'—', notes:'Notes', unfolded:'edge unfolded',
+       thick:'thickness enlarged', groove:'groove', cut:'routing', datum:'Dimensions in mm. Coordinates from 0,0 — face A bottom-left corner (CNC zero).',
+       hidden:'Dashed holes — on face B (seen through the part).', edgeB:'Edge bores: distance from 0, depth into the part, centre at mid-thickness.',
+       unfoldN:'Edges with bores are unfolded next to their side (joined by dashed lines).', thickN:'Their thickness is drawn enlarged.',
+       mk:'mark', hinge:'hinge', pin:'dowel / cam', variant:'variant', of:'of', banded:'banded', fac:'as the fronts', raw:'—', posN:'Position' }
+};
+var EC = { line:'#1d2320', dim:'#2a5d8f', hid:'#3d4641', ctr:'#8a918d', band:'#1d2320', fac:'#d9730d', fill:'#f6f5f1', grv:'#e4e1d8', cut:'#c9c4b6' };
+function n1(v) { v = Math.round(v * 10) / 10; return String(v); }
+function sig(p) {   // what the machining is — parts of one list line that differ get a sheet each
+  var r = function (v) { return Math.round(v * 10); };
+  return JSON.stringify([p.holes.map(function (h) { return [h.face, r(h.x), r(h.y), h.d, r(h.depth || 0), !!h.through]; }).sort(),
+    p.edges.map(function (e) { return [e.edge, r(e.pos), e.d, r(e.depth)]; }).sort(), (p.grooves || []).map(function (g) { return [g.face, r(g.x0), r(g.x1), r(g.y0), r(g.y1), r(g.depth)]; }),
+    (p.paths || []).length, (p.sketch || []).length]);
+}
+function machined(p) { return (p.holes && p.holes.length) || (p.edges && p.edges.length) || (p.grooves && p.grooves.length) || (p.paths && p.paths.length) || (p.sketch && p.sketch.length); }
+/* labels spread along one axis: wanted positions → positions at least `gap` apart, as close to wanted as can be */
+function spread(want, gap, lo, hi) {
+  var o = want.map(function (v, i) { return { i:i, v:v, p:v }; }).sort(function (a, b) { return a.v - b.v; });
+  for (var it = 0; it < 40; it++) { var moved = false;
+    for (var k = 1; k < o.length; k++) { var d = o[k].p - o[k - 1].p; if (d < gap - 1e-6) { var push = (gap - d) / 2; o[k - 1].p -= push; o[k].p += push; moved = true; } }
+    if (o.length) { if (lo != null && o[0].p < lo) { var s1 = lo - o[0].p; o.forEach(function (q) { q.p += s1; }); } if (hi != null && o[o.length - 1].p > hi) { var s2 = o[o.length - 1].p - hi; o.forEach(function (q) { q.p -= s2; }); } }
+    if (!moved) break; }
+  var out = []; o.forEach(function (q) { out[q.i] = q.p; }); return out;
+}
+/* what the part's position note says of its edges: "apatinis kraštas X=0", "priekis Y=DY", "lankstai Y=0 krašte" */
+function edgeWords(note) {
+  var out = {}, s = String(note || ''), re = /([A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž]+)(?:\s+kraštas)?\s+([XY])=(0|DX|DY)/g, m;
+  while ((m = re.exec(s))) { var e = (m[2] === 'X' ? 'x' : 'y') + (m[3] === '0' ? '0' : '1'); if (!out[e] && !/^(pusė|puse)$/i.test(m[1])) out[e] = m[1].toLowerCase(); }
+  return out;
+}
+var EDGE_CODE = { y0:'L1', y1:'L2', x0:'W1', x1:'W2' };
+
+function sheetPart(K, c, r, cabNr, g, members, vIdx, vOf, meta) {
+  var L = K.L, T = TXP[K.lang] || TXP.lt, p = members[0], Lp = p.L, Wp = p.W, Tp = p.T, f2 = K.f2, txt = K.txt, line = K.line, rect = K.rect, dim = K.dim, tw = K.tw;
+  var s = K.sheetOpen();
+  var holes = p.holes.slice(), eb = p.edges.slice(), GR = p.grooves || [], PA = p.paths || [], SK = p.sketch || [];
+  var onEdge = { y0:[], y1:[], x0:[], x1:[] }; eb.forEach(function (e) { (onEdge[e.edge] = onEdge[e.edge] || []).push(e); });
+  /* ---- layout: main area left of the tables; strips for edges with bores; ordinate rows */
+  var AX0 = 20, AX1 = 290, AY0 = 30, AY1 = 252;
+  var stripGap = 9, ordRow = 15, ordCol = 17, ovRow = 8, edgeLab = 5;
+  var has = function (e) { return onEdge[e] && onEdge[e].length > 0; };
+  // scale: the part plus what goes round it must fit
+  var den = [1, 2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 40, 50], s0 = null, kT = 0;
+  for (var i = 0; i < den.length; i++) { var sc = 1 / den[i], tS = Math.max(Tp * sc, 4.2);
+    var needW = Lp * sc + ordCol + ovRow + edgeLab * 2 + (has('x0') ? tS + stripGap : 0) + (has('x1') ? tS + stripGap : 0) + 6;
+    var needH = Wp * sc + ordRow + ovRow + edgeLab * 2 + (has('y0') ? tS + stripGap : 0) + (has('y1') ? tS + stripGap + 4 : 0) + 6;
+    if (needW <= AX1 - AX0 && needH <= AY1 - AY0) { s0 = sc; kT = tS; break; } }
+  if (!s0) { s0 = 1 / 50; kT = Math.max(Tp * s0, 4.2); }
+  var enl = kT > Tp * s0 + 0.01, scLabel = '1:' + n1(1 / s0);
+  var leftPad = ordCol + ovRow + edgeLab + (has('x0') ? kT + stripGap : 0), botPad = ordRow + ovRow + edgeLab + (has('y0') ? kT + stripGap : 0);
+  var topPad = edgeLab + (has('y1') ? kT + stripGap + 4 : 0), rightPad = edgeLab + (has('x1') ? kT + stripGap : 0);
+  var totW = leftPad + Lp * s0 + rightPad, totH = topPad + Wp * s0 + botPad;
+  var ox = AX0 + leftPad + ((AX1 - AX0) - totW) / 2, oy = AY0 + topPad + ((AY1 - AY0) - totH) / 2 + Wp * s0;   // sheet point of the datum 0,0
+  var X = function (x) { return ox + x * s0; }, Y = function (y) { return oy - y * s0; };
+  var title = L.cab + ' ' + cabNr + ' · ' + T.pos + ' ' + g.nr + ' — ' + K.groupName(members.map(function (q) { return q.short || q.role; })) + (vOf > 1 ? ' (' + T.variant + ' ' + (vIdx + 1) + ' ' + T.of + ' ' + vOf + ')' : '');
+  var up1 = 'A'; try { var E0 = root.DBEngine, pr0 = E0 && E0.programs ? E0.programs(p) : null; if (pr0 && pr0.files[0] && pr0.files[0].up) up1 = pr0.files[0].up; } catch (e) { up1 = 'A'; }
+  s += K.viewTitle(AX0 - 4, 24, up1 === 'A' ? T.faceA : T.faceA1B, scLabel);
+  /* ---- the part */
+  s += '<rect x="' + f2(X(0)) + '" y="' + f2(Y(Wp)) + '" width="' + f2(Lp * s0) + '" height="' + f2(Wp * s0) + '" fill="' + EC.fill + '" stroke="' + EC.line + '" stroke-width="0.5"/>';
+  // grooves and routed paths (under the holes)
+  GR.forEach(function (gv) { var hidd = gv.face === 'B', x0 = X(gv.x0), y0 = Y(gv.y1), w = (gv.x1 - gv.x0) * s0, h = (gv.y1 - gv.y0) * s0;
+    s += '<rect x="' + f2(x0) + '" y="' + f2(y0) + '" width="' + f2(w) + '" height="' + f2(h) + '" fill="' + (hidd ? 'none' : EC.grv) + '" stroke="' + EC.hid + '" stroke-width="0.25"' + (hidd ? ' stroke-dasharray="1.6 0.9"' : '') + '/>'; });
+  PA.forEach(function (pa) { var hidd = pa.face === 'B', pts = (pa.pts || []).map(function (q) { return f2(X(q[0])) + ',' + f2(Y(q[1])); }).join(' ');
+    if (pts) s += '<polyline points="' + pts + '" fill="none" stroke="' + EC.hid + '" stroke-width="' + f2(Math.max(0.3, (pa.w || pa.d || 4) * s0)) + '" stroke-opacity="0.35"' + (hidd ? ' stroke-dasharray="1.6 0.9"' : '') + '/>'; });
+  SK.forEach(function (sk) { var hidd = sk.face === 'B', pts = (sk.pts || []).map(function (q) { return f2(X(q[0])) + ',' + f2(Y(q[1])); }).join(' ');
+    if (pts) s += '<poly' + (sk.closed ? 'gon' : 'line') + ' points="' + pts + '" fill="' + (sk.closed && !hidd ? (sk.thr ? '#ffffff' : EC.cut) : 'none') + '" stroke="' + EC.line + '" stroke-width="0.3"' + (hidd ? ' stroke-dasharray="1.6 0.9"' : '') + '/>'; });
+  // edge banding: a heavy line just outside each banded edge; the edge's code and what the note calls it
+  var words = edgeWords(p.note), fac = p.ebFac || {};
+  var eSeg = { y0:[[0, 0], [Lp, 0], [0, 1]], y1:[[0, Wp], [Lp, Wp], [0, -1]], x0:[[0, 0], [0, Wp], [1, 0]], x1:[[Lp, 0], [Lp, Wp], [-1, 0]] };
+  ['y0', 'y1', 'x0', 'x1'].forEach(function (e) { var sg = eSeg[e], a = [X(sg[0][0]), Y(sg[0][1])], b = [X(sg[1][0]), Y(sg[1][1])], out = [-sg[2][0], sg[2][1]];
+    if (p.eb && p.eb[e]) s += line([a[0] + out[0] * 0.9, a[1] + out[1] * 0.9], [b[0] + out[0] * 0.9, b[1] + out[1] * 0.9], 1.0, fac[e] ? EC.fac : EC.band);
+    var m = [(a[0] + b[0]) / 2 + out[0] * 3.4, (a[1] + b[1]) / 2 + out[1] * 3.4 + (e[0] === 'y' ? (e === 'y0' ? 1.2 : 0) : 0.8)];
+    var lab = EDGE_CODE[e] + (words[e] ? ' · ' + words[e] : '');
+    if (has(e) && e[0] === 'x') return;   // an unfolded edge carries its own name
+    if (e[0] === 'y') s += txt(m[0], m[1] + (e === 'y0' ? 0 : 0), lab, 2.2, { anchor:'middle', fill:'#55605a' });
+    else s += txt(m[0], m[1], lab, 2.2, { anchor:'middle', fill:'#55605a', rot:e === 'x0' ? -90 : 90 }); });
+  /* ---- holes: letters by kind */
+  var kinds = [], kindOf = function (face, d, depth, thru, mk) { var k = [thru ? 'T' : face, d, thru ? 0 : Math.round(depth * 10) / 10, mk ? 1 : 0].join('|'), f = kinds.filter(function (q) { return q.k === k; })[0];
+      if (!f) { f = { k:k, face:thru ? 'T' : face, d:d, depth:depth, thru:thru, mk:mk, n:0 }; kinds.push(f); } f.n++; return f; };
+  var hk = holes.map(function (h) { return kindOf(h.face, h.d, h.depth || 0, !!h.through, !!h.mark); });
+  var ek = eb.map(function (e) { return kindOf('E:' + e.edge, e.d, e.depth, false, false); });
+  kinds.sort(function (a, b) { var fa = a.face === 'T' ? 0 : a.face === 'A' ? 1 : a.face === 'B' ? 2 : 3, fb = b.face === 'T' ? 0 : b.face === 'A' ? 1 : b.face === 'B' ? 2 : 3; return fa - fb || b.d - a.d || a.depth - b.depth; });
+  kinds.forEach(function (k, i) { k.tag = K.LETTER(i); });
+  holes.forEach(function (h, i) { var cx = X(h.x), cy = Y(h.y), rr = Math.max(0.45, h.d / 2 * s0), hidd = h.face === 'B' && !h.through, k = hk[i];
+    s += '<circle cx="' + f2(cx) + '" cy="' + f2(cy) + '" r="' + f2(rr) + '" fill="' + (h.through ? '#ffffff' : hidd ? 'none' : '#ffffff') + '" stroke="' + EC.line + '" stroke-width="' + (hidd ? 0.2 : 0.3) + '"' + (hidd ? ' stroke-dasharray="0.9 0.6"' : '') + '/>';
+    if (h.through) s += '<circle cx="' + f2(cx) + '" cy="' + f2(cy) + '" r="' + f2(Math.max(0.25, rr * 0.45)) + '" fill="' + EC.line + '"/>';
+    var cl = rr + 1.1; s += line([cx - cl, cy], [cx + cl, cy], 0.08, EC.ctr) + line([cx, cy - cl], [cx, cy + cl], 0.08, EC.ctr);
+    s += txt(cx + rr * 0.72 + 0.5, cy - rr * 0.72 - 0.5, k.tag, 1.9, { bold:true, fill:hidd ? '#6b736e' : EC.dim }); });
+  /* ---- unfolded edges with bores */
+  var strips = {};
+  if (has('y0')) strips.y0 = { y0:Y(0) + stripGap, y1:Y(0) + stripGap + kT };
+  if (has('y1')) strips.y1 = { y0:Y(Wp) - stripGap - kT, y1:Y(Wp) - stripGap };
+  if (has('x0')) strips.x0 = { x0:X(0) - stripGap - kT, x1:X(0) - stripGap };
+  if (has('x1')) strips.x1 = { x0:X(Lp) + stripGap, x1:X(Lp) + stripGap + kT };
+  Object.keys(strips).forEach(function (e) { var st = strips[e], lab = EDGE_CODE[e] + (words[e] ? ' · ' + words[e] : '');
+    if (e[0] === 'y') { s += rect(X(0), st.y0, Lp * s0, kT, { w:0.4, fill:EC.fill });
+      s += line([X(0), Y(e === 'y0' ? 0 : Wp)], [X(0), e === 'y0' ? st.y0 : st.y1], 0.08, EC.ctr, '1.5 0.8') + line([X(Lp), Y(e === 'y0' ? 0 : Wp)], [X(Lp), e === 'y0' ? st.y0 : st.y1], 0.08, EC.ctr, '1.5 0.8');
+      s += txt(X(0), e === 'y0' ? st.y1 + 3.2 : st.y0 - 1.2, lab, 2.0, { fill:'#55605a' });
+      if (p.eb && p.eb[e]) s += line([X(0), e === 'y0' ? st.y0 + 0.5 : st.y1 - 0.5], [X(Lp), e === 'y0' ? st.y0 + 0.5 : st.y1 - 0.5], 1.0, fac[e] ? EC.fac : EC.band);
+      var cyS = (st.y0 + st.y1) / 2; s += line([X(0) - 1.5, cyS], [X(Lp) + 1.5, cyS], 0.08, EC.ctr, '3 0.8 0.6 0.8');
+      onEdge[e].forEach(function (b) { var cx = X(b.pos), rr = Math.max(0.45, b.d / 2 * (kT / Tp)); s += '<circle cx="' + f2(cx) + '" cy="' + f2(cyS) + '" r="' + f2(rr) + '" fill="#ffffff" stroke="' + EC.line + '" stroke-width="0.3"/>' + line([cx, cyS - rr - 0.9], [cx, cyS + rr + 0.9], 0.08, EC.ctr);
+        var k = ek[eb.indexOf(b)]; s += txt(cx + rr + 0.4, cyS - rr - 0.2, k.tag, 1.8, { bold:true, fill:EC.dim }); });
+      s += dim([X(Lp), st.y0], [X(Lp), st.y1], [1, 0], 3, n1(Tp), { size:2.0 });
+    } else { s += rect(st.x0, Y(Wp), kT, Wp * s0, { w:0.4, fill:EC.fill });
+      s += line([X(e === 'x0' ? 0 : Lp), Y(0)], [e === 'x0' ? st.x1 : st.x0, Y(0)], 0.08, EC.ctr, '1.5 0.8') + line([X(e === 'x0' ? 0 : Lp), Y(Wp)], [e === 'x0' ? st.x1 : st.x0, Y(Wp)], 0.08, EC.ctr, '1.5 0.8');
+      s += txt((st.x0 + st.x1) / 2, Y(Wp) - 1.6, EDGE_CODE[e], 2.0, { fill:'#55605a', anchor:'middle', bold:true }); if (words[e]) s += txt((st.x0 + st.x1) / 2, Y(Wp) - 4.2, words[e], 1.8, { fill:'#55605a', anchor:'middle' });
+      if (p.eb && p.eb[e]) s += line([e === 'x0' ? st.x0 + 0.5 : st.x1 - 0.5, Y(0)], [e === 'x0' ? st.x0 + 0.5 : st.x1 - 0.5, Y(Wp)], 1.0, fac[e] ? EC.fac : EC.band);
+      var cxS = (st.x0 + st.x1) / 2; s += line([cxS, Y(0) + 1.5], [cxS, Y(Wp) - 1.5], 0.08, EC.ctr, '3 0.8 0.6 0.8');
+      onEdge[e].forEach(function (b) { var cy = Y(b.pos), rr = Math.max(0.45, b.d / 2 * (kT / Tp)); s += '<circle cx="' + f2(cxS) + '" cy="' + f2(cy) + '" r="' + f2(rr) + '" fill="#ffffff" stroke="' + EC.line + '" stroke-width="0.3"/>' + line([cxS - rr - 0.9, cy], [cxS + rr + 0.9, cy], 0.08, EC.ctr);
+        var k = ek[eb.indexOf(b)]; s += txt(cxS + rr + 0.4, cy - rr - 0.2, k.tag, 1.8, { bold:true, fill:EC.dim }); });
+      s += dim([st.x0, Y(Wp)], [st.x1, Y(Wp)], [0, -1], 3, n1(Tp), { size:2.0 });
+    } });
+  /* ---- ordinate dimensions from the datum */
+  var xs = [], ys = [], addU = function (arr, v, from) { v = Math.round(v * 10) / 10; var f = arr.filter(function (q) { return Math.abs(q.v - v) < 0.05; })[0]; if (f) { if (from != null && from < f.from) f.from = from; } else arr.push({ v:v, from:from }); };
+  holes.forEach(function (h) { addU(xs, h.x, h.y); addU(ys, h.y, h.x); });
+  ['y0', 'y1'].forEach(function (e) { (onEdge[e] || []).forEach(function (b) { addU(xs, b.pos, e === 'y0' ? -1 : Wp); }); });
+  ['x0', 'x1'].forEach(function (e) { (onEdge[e] || []).forEach(function (b) { addU(ys, b.pos, e === 'x0' ? -1 : Lp); }); });
+  GR.forEach(function (gv) { addU(xs, gv.x0, gv.y0); addU(xs, gv.x1, gv.y0); addU(ys, gv.y0, gv.x0); addU(ys, gv.y1, gv.x0); });
+  SK.concat(PA).forEach(function (sk) { var P = sk.pts || []; if (!P.length) return; var bx = [Math.min.apply(null, P.map(function (q) { return q[0]; })), Math.max.apply(null, P.map(function (q) { return q[0]; }))], by = [Math.min.apply(null, P.map(function (q) { return q[1]; })), Math.max.apply(null, P.map(function (q) { return q[1]; }))];
+    addU(xs, bx[0], by[0]); addU(xs, bx[1], by[0]); addU(ys, by[0], bx[0]); addU(ys, by[1], bx[0]); });
+  xs = xs.filter(function (q) { return q.v > 0.05 && q.v < Lp - 0.05; }).sort(function (a, b) { return a.v - b.v; });
+  ys = ys.filter(function (q) { return q.v > 0.05 && q.v < Wp - 0.05; }).sort(function (a, b) { return a.v - b.v; });
+  var DC = EC.dim, fsO = 2.2;
+  // X: along the bottom (under the unfolded front edge if there is one)
+  var yBase = (strips.y0 ? strips.y0.y1 + 5.5 : Y(0) + edgeLab + 1.5), yLab = yBase + 4.2;
+  var allX = [{ v:0 }].concat(xs).concat([{ v:Lp }]), wantX = allX.map(function (q) { return X(q.v); }), gotX = spread(wantX, fsO + 0.7);
+  allX.forEach(function (q, i) { var x = wantX[i], xl = gotX[i], top = q.from == null ? Y(0) + 0.6 : q.from < 0 ? (strips.y0 ? strips.y0.y1 + 0.6 : Y(0) + 0.6) : Y(q.from);
+    if (q.from != null && q.from >= 0) s += line([x, top], [x, Y(0)], 0.07, '#a7aeaa', '0.8 0.6');
+    s += line([x, q.from != null && q.from >= 0 ? Y(0) + (strips.y0 ? 0 : 0.6) : top], [x, yBase], 0.12, DC) + line([x, yBase], [xl, yBase + 2.2], 0.12, DC) + line([xl, yBase + 2.2], [xl, yLab - 0.6], 0.12, DC);
+    s += txt(xl + fsO * 0.36, yLab, n1(q.v), fsO, { fill:DC, rot:90, bold:q.v === 0 }); });
+  if (strips.y0) allX.forEach(function (q) { if (q.from === -1 || q.from == null) return; s += line([X(q.v), strips.y0.y0], [X(q.v), strips.y0.y1], 0.07, '#a7aeaa', '0.8 0.6'); });
+  var labH = Math.max.apply(null, allX.map(function (q) { return tw(n1(q.v), fsO); }).concat([4]));
+  var yOv = yLab + labH + 4.5; s += dim([X(0), Y(0)], [X(Lp), Y(0)], [0, 1], yOv - Y(0), n1(Lp), { bold:true, size:2.6 });
+  // Y: on the left (beyond the unfolded left edge if there is one)
+  var xBase = (strips.x0 ? strips.x0.x0 - 5.5 : X(0) - edgeLab - 1.5), xLab = xBase - 4.2;
+  var allY = [{ v:0 }].concat(ys).concat([{ v:Wp }]), wantY = allY.map(function (q) { return Y(q.v); }), gotY = spread(wantY, fsO + 0.7);
+  allY.forEach(function (q, i) { var y = wantY[i], yl = gotY[i], st = q.from == null ? X(0) - 0.6 : q.from < 0 ? (strips.x0 ? strips.x0.x0 - 0.6 : X(0) - 0.6) : X(q.from);
+    if (q.from != null && q.from >= 0) s += line([st, y], [X(0), y], 0.07, '#a7aeaa', '0.8 0.6');
+    s += line([q.from != null && q.from >= 0 ? X(0) - 0.6 : st, y], [xBase, y], 0.12, DC) + line([xBase, y], [xBase - 2.2, yl], 0.12, DC) + line([xBase - 2.2, yl], [xLab + 0.6, yl], 0.12, DC);
+    s += txt(xLab, yl + fsO * 0.36, n1(q.v), fsO, { fill:DC, anchor:'end', bold:q.v === 0 }); });
+  if (strips.x0) allY.forEach(function (q) { if (q.from === -1 || q.from == null) return; s += line([strips.x0.x0, Y(q.v)], [strips.x0.x1, Y(q.v)], 0.07, '#a7aeaa', '0.8 0.6'); });
+  var labW = Math.max.apply(null, allY.map(function (q) { return tw(n1(q.v), fsO); }).concat([4]));
+  var xOv = xLab - labW - 4.5; s += dim([X(0), Y(0)], [X(0), Y(Wp)], [-1, 0], X(0) - xOv, n1(Wp), { bold:true, size:2.6 });
+  // the datum
+  s += '<circle cx="' + f2(X(0)) + '" cy="' + f2(Y(0)) + '" r="1.2" fill="none" stroke="' + DC + '" stroke-width="0.3"/>' + line([X(0) - 1.8, Y(0)], [X(0) + 1.8, Y(0)], 0.2, DC) + line([X(0), Y(0) - 1.8], [X(0), Y(0) + 1.8], 0.2, DC);
+  s += K.arrowA([X(0) + 9, Y(0) - 3], [1, 0], DC) + line([X(0) + 3, Y(0) - 3], [X(0) + 8, Y(0) - 3], 0.2, DC) + txt(X(0) + 10, Y(0) - 2.2, 'X', 2.0, { fill:DC, bold:true });
+  s += K.arrowA([X(0) + 3, Y(0) - 9], [0, -1], DC) + line([X(0) + 3, Y(0) - 3], [X(0) + 3, Y(0) - 8], 0.2, DC) + txt(X(0) + 4, Y(0) - 9.4, 'Y', 2.0, { fill:DC, bold:true });
+  // groove sizes inside the part
+  GR.forEach(function (gv) { var w = gv.x1 - gv.x0, h = gv.y1 - gv.y0, cx = X((gv.x0 + gv.x1) / 2), cy = Y((gv.y0 + gv.y1) / 2);
+    s += txt(cx, cy + 0.8, T.groove + ' ' + n1(Math.min(w, h)) + ' × ' + n1(gv.depth) + (gv.face === 'B' ? ' (B)' : ''), 1.9, { anchor:'middle', fill:'#55605a', rot:h > w ? -90 : 0 }); });
+  // grain
+  var gx = X(Lp) - 2, gy = Y(Wp) + 4, vert = !!p.grainVert;
+  if (vert) { s += line([X(Lp) - 4, Y(Wp) + 3], [X(Lp) - 4, Y(Wp) + 15], 0.3, '#8a7a5c') + K.arrowA([X(Lp) - 4, Y(Wp) + 2.4], [0, -1], '#8a7a5c') + K.arrowA([X(Lp) - 4, Y(Wp) + 15.6], [0, 1], '#8a7a5c'); }
+  else { s += line([gx - 14, gy], [gx - 2, gy], 0.3, '#8a7a5c') + K.arrowA([gx - 1.4, gy], [1, 0], '#8a7a5c') + K.arrowA([gx - 14.6, gy], [-1, 0], '#8a7a5c'); }
+  /* ---- tables on the right */
+  var RX = 296, RW = 106, y = 20;
+  s += K.viewTitle(RX, y + 4, T.data, '') ; y += 8;
+  var cnc = '', E = root.DBEngine; try { if (E && E.programs) { var pr = E.programs(p); cnc = pr.files.map(function (f) { return (f.file || '').replace(/^.*_(\dOP|ROT\w*)\.XXL$/i, '$1') + (f.up ? ' (' + f.up + ')' : ''); }).join(', '); } } catch (e) { cnc = ''; }
+  var edgeRow = function (e) { var v = p.eb && p.eb[e]; return EDGE_CODE[e] + (words[e] ? ' ' + words[e] : '') + ': ' + (v ? (fac[e] ? T.fac : v) : T.raw); };
+  var dRows = [[T.cab, cabNr + (c.name ? ' „' + c.name + '“' : '')], [T.pos, String(g.nr)], [T.part, K.clip(members.map(function (q) { return q.name; }).join(', '), 60)], [T.qty, String(members.length)],
+    [T.size, n1(Lp) + ' × ' + n1(Wp) + ' × ' + n1(Tp)], [T.mat, p.mat || '—'], [T.edges, edgeRow('y0')], ['', edgeRow('y1')], ['', edgeRow('x0')], ['', edgeRow('x1')],
+    [T.grain, vert ? T.grainW : T.grainL], [T.cnc, cnc || '—'], [T.posN, p.note || '—']];
+  var dt = K.table(RX, y, [{ w:24, label:T.param }, { w:RW - 24, label:T.value }], dRows, { rh:4.6, fs:2.3 }); s += dt.svg; y += dt.h + 8;
+  s += K.viewTitle(RX, y + 4, T.holes, ''); y += 8;
+  var faceTxt = function (k) { return k.face === 'T' ? T.fA + ' → B' : k.face === 'A' ? T.fA : k.face === 'B' ? T.fB : EDGE_CODE[k.face.slice(2)] + ' ' + T.edge; };
+  var hRows = kinds.map(function (k) { return [k.tag, 'Ø' + n1(k.d), k.thru ? T.thru : n1(k.depth) + (k.mk ? ' (' + T.mk + ')' : ''), faceTxt(k), String(k.n)]; });
+  if (hRows.length) { var ht = K.table(RX, y, [{ w:12, label:T.mark }, { w:16, label:T.dia }, { w:28, label:T.depth }, { w:36, label:T.face }, { w:14, label:T.cnt, align:'end' }], hRows, { rh:4.4, fs:2.3 }); s += ht.svg; y += ht.h + 6; }
+  else { s += txt(RX, y + 3, T.none, 2.4); y += 8; }
+  if (GR.length) { var gRows = GR.map(function (gv, i) { return [String(i + 1), n1(gv.x0) + '–' + n1(gv.x1), n1(gv.y0) + '–' + n1(gv.y1), n1(gv.depth), gv.face]; });
+    var gt = K.table(RX, y, [{ w:10, label:'#' }, { w:30, label:'X' }, { w:30, label:'Y' }, { w:18, label:T.depth }, { w:18, label:T.face }], gRows, { rh:4.4, fs:2.3 }); s += txt(RX, y - 1.2, T.groove, 2.4, { bold:true }); s += gt.svg; y += gt.h + 6; }
+  var notes = [T.datum]; if (eb.length) notes.push(T.unfoldN + (enl ? ' ' + T.thickN : '')); if (holes.some(function (h) { return h.face === 'B' && !h.through; })) notes.push(T.hidden); if (eb.length) notes.push(T.edgeB);
+  s += txt(RX, y + 2, T.notes, 2.4, { bold:true }); y += 5.5;
+  notes.forEach(function (nt) { K.wrap(nt, RW, 2.1).forEach(function (ln) { s += txt(RX, y, ln, 2.1, { fill:'#3d4641' }); y += 3.1; }); y += 0.8; });
+  // banding legend
+  y += 1.5; s += line([RX, y], [RX + 8, y], 1.0, EC.band) + txt(RX + 10, y + 0.8, T.banded, 2.1); if (Object.keys(fac).some(function (k) { return fac[k]; })) s += line([RX + 40, y], [RX + 48, y], 1.0, EC.fac) + txt(RX + 50, y + 0.8, T.fac, 2.1);
+  s += K.titleBlock(Object.assign({}, meta, { title:K.clip(T.title + ': ' + title, 70), scale:scLabel }));
+  return s + '</svg>';
+}
+
+/* the cabinet's part sheets, added after its own ones */
+function add(K, list, c, r, i, nm2) {
+  var T = TXP[K.lang] || TXP.lt, cl = K.cabLists(c, r);
+  cl.groups.forEach(function (g) {
+    var vars = [], bySig = {}; g.members.forEach(function (p) { if (!machined(p)) return; var k = sig(p); if (!bySig[k]) { bySig[k] = []; vars.push(bySig[k]); } bySig[k].push(p); });
+    vars.forEach(function (mem, vi) {
+      list.push({ id:'c' + i + 'p' + g.nr + (vars.length > 1 ? String.fromCharCode(97 + vi) : ''), cab:i, part:true, names:mem.map(function (q) { return q.name; }),
+        title:K.L.cab + ' ' + nm2 + ' — ' + T.pos + ' ' + g.nr + ' ' + K.groupName(mem.map(function (q) { return q.short || q.role; })),
+        make:function (m) { return sheetPart(K, c, r, i + 1, g, mem, vi, vars.length, m); } });
+    });
+  });
+}
+root.DBPartDrw = { add:add, sheet:sheetPart, TX:TXP };
 })(typeof window !== 'undefined' ? window : this);
 </script>
 <script>
@@ -13074,7 +13300,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="1b62d7b210"</script>
+<script>window.NV_BUILD="ed738e59bd"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -13092,7 +13318,7 @@ var T = {
 lt:{
  app:'Spintelių kūrėjas', sub:'Dėdės Baldai · detalės ir CNC be inžinieriaus',
  project:'Projektas', projPh:'PROJEKTO_KODAS',
- verBtn:'Versijos', verT:'Projekto versijos', verName:'Versijos pavadinimas', verNamePh:'pvz. Prieš kliento pakeitimus', verSave:'Išsaugoti versiją', verHand:'Išsaugota ranka', verSaved:'Versija išsaugota', verNote:'Versijos saugomos automatiškai: redaguojant — maždaug kas 15 min., ir kai atidaromas kitas projektas. Laikoma: visos per 2 paskutines dienas, senesnės — paskutinė kiekvienos dienos (pusę metų), ranka išsaugotos — visada. ☁ — iš debesies (kito kompiuterio).', verNone:'Versijų dar nėra — pirmoji atsiras po pakeitimų.', verToday:'Šiandien', verYest:'Vakar', verSame:'kaip dabar', verRestore:'Atkurti', verSure:'Tikrai atkurti?', verCopy:'Kaip kopiją', verCopyT:'Atidaro šią versiją kaip naują projektą — dabartinis lieka nepakeistas', verCopied:'Versija pridėta kaip naujas projektas', verBefore:'prieš atkūrimą', verDone:'Versija atkurta — ankstesnė būsena išsaugota kaip versija', topKind:'Viršaus tipas', bKind:'Tipas', bcBotL:'Apačioje', bcBotOn:'Stovi ant dugno', bcBotCov:'Dengia dugną (dugnas trumpesnis)', bcTopL:'Viršuje', bcTopOn:'Po viršumi (stogu)', bcTopCov:'Dengia viršų (viršus trumpesnis)', bcRailOn:'Po surišimo juosta', bcRailCov:'Dengia juostą (juosta paslinkta)', plFitT:'pritaikymas tarpais', plGl:'Tarpas kairėje', plGr:'Tarpas dešinėje', plGt:'Iki dugno', plGb:'Nuo grindų', plFitBtn:'Pritaikyti: tarp šonų po 1 mm, 4 mm iki dugno', plFitOff:'Nustatyti dydį ranka', plFitNote:'Užpildžius tarpus, cokolio ilgis ir aukštis skaičiuojami patys ir keičiasi kartu su spintele. Paveikslėlyje kraštus galima tempti.', plDragT:'Tempkite — cokolio kraštas (tarpas)', plSnap0:'be tarpo', mTop:'Viršus (stogas)', mTopPh:'kaip korpusas', mdT:'Medžiagos — tempkite ant plokštės 3D vaizde', mdChipT:'Tempkite ant plokštės dešinėje', mdNote:'Numesta ant fasado — fasadų medžiaga, ant stogo — viršaus, ant nugaros — nugaros, ant kitų plokščių — korpuso. Fasadų medžiaga ant šono — matomas šonas.', mdWt:'Stalviršis', mdNone:'Čia nėra plokštės', fgT:'Fasadų tarpai, mm', fgL:'Kairėje', fgR:'Dešinėje', fgTop:'Viršuje', fgMid:'Tarp fasadų', fgBot:'Apačia nuo dugno', fgToSide:'Iki šonų apačios', fgReset:'Pagal taisyklę', fgDragT:'Tempkite — fasadų kraštas (tarpas)', fgSnapBot:'lygiai su dugnu', fgSnapSide:'iki šonų apačios', fgSnapTop:'lygiai su viršumi', fgSnapOut:'lygiai su šono išore', fgNote:'Tuščias laukas — pagal taisyklę (pilka reikšmė). „Apačia nuo dugno“: 0 — fasadai prasideda ties dugnu, minusas — žemiau, ir žemiau korpuso (pvz. −20 pakabinamai spintelei — fasadai 20 mm žemiau, rankenėlei; ant kojelių — iki 10 mm virš grindų). Oranžinius kraštus paveikslėlyje galima tempti.', camPickT:'Ekscentrikų pusė — paspauskite, kad perkeltumėte į kitą plokštės pusę', camIn:'ekscentr.: vidus', camOut:'ekscentr.: išorė', topOvF:'Išlenda priekyje', topOvFf:'Išlenda už fasadų', topOvS:'Išlenda šonuose', topOvB:'Išlenda gale', topOvNote:'Kiek viršus (STOGAS) išlenda už korpuso, mm. Pvz. 1 — po 1 mm priekyje, abiejuose šonuose ir gale; plokštė tiek padidėja.', plWhere:'Cokolio vieta', plIn:'Tarp šonų', plUnder:'Po korpusu', plL:'Cokolis', plOff:'Nėra', plOn:'Yra', plH:'Aukštis', plLen:'Ilgis', plYf:'Nuo priekio', plYfH:'mm nuo korpuso priekio (be fasado)', plNote:'Cokolis įtraukiamas į detalių sąrašą (tik pjaunamas) ir matomas 3D bei brėžiniuose. Jis taip pat yra „Papildomos“ žingsnyje.', bkInset:'Nugara nuo galo, mm', bkFront:'Nugaros priekis nuo spintelės priekio', bkInsetH:'Vidinė nugara atitraukiama nuo šonų galo — lentynos ir stalčiai sutrumpėja tiek pat.', shFront:'Lentynų priekis', shFlush:'Lygiai su priekiu', shOther:'Atitraukti, mm', shFrontD:'Kiek lentynos atitrauktos nuo korpuso priekio (taip ir sutrumpėja). 0 — lygiai su šonų priekiu. Su įleistais fasadais palikite bent fasado storį.', tNest:'Plokštės', nestT:'Plokštės ir išdėstymas', nestL:'Kiek plokščių reikia kiekvienai medžiagai ir kaip detalės ant jų gula — skaičiuojama iškart. Pjūvis {k} mm, kraštų apipjovimas {tr} mm (Nesting nustatymai).', nestOpen:'Atidaryti Nesting programoje', nestOpenT:'Atidaro Nesting programą su šio projekto detalėmis (.xlsx kaip DB_PartList ataskaita) — galutiniam išdėstymui, etiketėms ir CNC.', nestNone:'Detalių dar nėra.', nestMat:'Medžiaga', nestBoard:'Plokštė, mm', nestSheets:'Lapų', nestUtil:'Išnaudota', nestParts:'Detalių', nestArea:'Detalių plotas', nestGrain:'Struktūra', nestGrainL:'nesukti', nestTot:'Iš viso lapų', nestSh:'lap.', nestPcs:'det.', nestBig:'netelpa', nestBigL:'Netelpa į plokštę', nestBW:'Plokštės ilgis', nestBH:'Plokštės plotis', nestBadSize:'Plokštės dydis 300–6000 mm', nestHandFail:'Projektas per didelis perduoti — atsisiųskite .xlsx ir įkelkite į Nesting', nestNote:'Greitas įvertinimas: Nesting programa gali sudėti dar tankiau (grupės, likučiai). Pažymėjus „nesukti“, detalių ilgis eina išilgai plokštės (medienos struktūra). Stalviršiai neskaičiuojami.', tCab:'Spintelės', tRes:'Detalės ir CNC', tDrw:'Brėžiniai', drwTitle:'Brėžiniai', drwLead:'Sudaromi automatiškai iš detalių: baldų išdėstymas ir sienų vaizdai (kai spintelės sudėliotos Baldų skirtuke), kiekvienai spintelei — vaizdai su matmenimis ir surinkimo schema su detalių ir furnitūros sąrašu.', drwShow:'Rodyti', drwAll:'Visi lapai', drwFurn:'Tik baldų išdėstymas', drwPaper:'Popierius', drwPdf:'⤓ Atsisiųsti PDF ({n} lap.)', drwOne:'⤓ PDF', drwView:'Peržiūrėti', drwBuilding:'Ruošiamas PDF… {i} / {n}', drwDone:'PDF paruoštas', drwFail:'Nepavyko sudaryti PDF: ', drwNone:'Nėra ką braižyti — pridėkite spintelę.', drwCab:'📐 Brėžiniai', drwZip:'PDF su visais brėžiniais įdedamas ir į „Viskas ZIP“.', drwClose:'Uždaryti', drwPrev:'‹ Ankstesnis', drwNext:'Kitas ›', drwSheets:'lapai', tSet:'Nustatymai', projects:'Projektai',
+ verBtn:'Versijos', verT:'Projekto versijos', verName:'Versijos pavadinimas', verNamePh:'pvz. Prieš kliento pakeitimus', verSave:'Išsaugoti versiją', verHand:'Išsaugota ranka', verSaved:'Versija išsaugota', verNote:'Versijos saugomos automatiškai: redaguojant — maždaug kas 15 min., ir kai atidaromas kitas projektas. Laikoma: visos per 2 paskutines dienas, senesnės — paskutinė kiekvienos dienos (pusę metų), ranka išsaugotos — visada. ☁ — iš debesies (kito kompiuterio).', verNone:'Versijų dar nėra — pirmoji atsiras po pakeitimų.', verToday:'Šiandien', verYest:'Vakar', verSame:'kaip dabar', verRestore:'Atkurti', verSure:'Tikrai atkurti?', verCopy:'Kaip kopiją', verCopyT:'Atidaro šią versiją kaip naują projektą — dabartinis lieka nepakeistas', verCopied:'Versija pridėta kaip naujas projektas', verBefore:'prieš atkūrimą', verDone:'Versija atkurta — ankstesnė būsena išsaugota kaip versija', topKind:'Viršaus tipas', bKind:'Tipas', bcBotL:'Apačioje', bcBotOn:'Stovi ant dugno', bcBotCov:'Dengia dugną (dugnas trumpesnis)', bcTopL:'Viršuje', bcTopOn:'Po viršumi (stogu)', bcTopCov:'Dengia viršų (viršus trumpesnis)', bcRailOn:'Po surišimo juosta', bcRailCov:'Dengia juostą (juosta paslinkta)', plFitT:'pritaikymas tarpais', plGl:'Tarpas kairėje', plGr:'Tarpas dešinėje', plGt:'Iki dugno', plGb:'Nuo grindų', plFitBtn:'Pritaikyti: tarp šonų po 1 mm, 4 mm iki dugno', plFitOff:'Nustatyti dydį ranka', plFitNote:'Užpildžius tarpus, cokolio ilgis ir aukštis skaičiuojami patys ir keičiasi kartu su spintele. Paveikslėlyje kraštus galima tempti.', plDragT:'Tempkite — cokolio kraštas (tarpas)', plSnap0:'be tarpo', mTop:'Viršus (stogas)', mTopPh:'kaip korpusas', mdT:'Medžiagos — tempkite ant plokštės 3D vaizde', mdChipT:'Tempkite ant plokštės dešinėje', mdNote:'Numesta ant fasado — fasadų medžiaga, ant stogo — viršaus, ant nugaros — nugaros, ant kitų plokščių — korpuso. Fasadų medžiaga ant šono — matomas šonas.', mdWt:'Stalviršis', mdNone:'Čia nėra plokštės', fgT:'Fasadų tarpai, mm', fgL:'Kairėje', fgR:'Dešinėje', fgTop:'Viršuje', fgMid:'Tarp fasadų', fgBot:'Apačia nuo dugno', fgToSide:'Iki šonų apačios', fgReset:'Pagal taisyklę', fgDragT:'Tempkite — fasadų kraštas (tarpas)', fgSnapBot:'lygiai su dugnu', fgSnapSide:'iki šonų apačios', fgSnapTop:'lygiai su viršumi', fgSnapOut:'lygiai su šono išore', fgNote:'Tuščias laukas — pagal taisyklę (pilka reikšmė). „Apačia nuo dugno“: 0 — fasadai prasideda ties dugnu, minusas — žemiau, ir žemiau korpuso (pvz. −20 pakabinamai spintelei — fasadai 20 mm žemiau, rankenėlei; ant kojelių — iki 10 mm virš grindų). Oranžinius kraštus paveikslėlyje galima tempti.', camPickT:'Ekscentrikų pusė — paspauskite, kad perkeltumėte į kitą plokštės pusę', camIn:'ekscentr.: vidus', camOut:'ekscentr.: išorė', topOvF:'Išlenda priekyje', topOvFf:'Išlenda už fasadų', topOvS:'Išlenda šonuose', topOvB:'Išlenda gale', topOvNote:'Kiek viršus (STOGAS) išlenda už korpuso, mm. Pvz. 1 — po 1 mm priekyje, abiejuose šonuose ir gale; plokštė tiek padidėja.', plWhere:'Cokolio vieta', plIn:'Tarp šonų', plUnder:'Po korpusu', plL:'Cokolis', plOff:'Nėra', plOn:'Yra', plH:'Aukštis', plLen:'Ilgis', plYf:'Nuo priekio', plYfH:'mm nuo korpuso priekio (be fasado)', plNote:'Cokolis įtraukiamas į detalių sąrašą (tik pjaunamas) ir matomas 3D bei brėžiniuose. Jis taip pat yra „Papildomos“ žingsnyje.', bkInset:'Nugara nuo galo, mm', bkFront:'Nugaros priekis nuo spintelės priekio', bkInsetH:'Vidinė nugara atitraukiama nuo šonų galo — lentynos ir stalčiai sutrumpėja tiek pat.', shFront:'Lentynų priekis', shFlush:'Lygiai su priekiu', shOther:'Atitraukti, mm', shFrontD:'Kiek lentynos atitrauktos nuo korpuso priekio (taip ir sutrumpėja). 0 — lygiai su šonų priekiu. Su įleistais fasadais palikite bent fasado storį.', tNest:'Plokštės', nestT:'Plokštės ir išdėstymas', nestL:'Kiek plokščių reikia kiekvienai medžiagai ir kaip detalės ant jų gula — skaičiuojama iškart. Pjūvis {k} mm, kraštų apipjovimas {tr} mm (Nesting nustatymai).', nestOpen:'Atidaryti Nesting programoje', nestOpenT:'Atidaro Nesting programą su šio projekto detalėmis (.xlsx kaip DB_PartList ataskaita) — galutiniam išdėstymui, etiketėms ir CNC.', nestNone:'Detalių dar nėra.', nestMat:'Medžiaga', nestBoard:'Plokštė, mm', nestSheets:'Lapų', nestUtil:'Išnaudota', nestParts:'Detalių', nestArea:'Detalių plotas', nestGrain:'Struktūra', nestGrainL:'nesukti', nestTot:'Iš viso lapų', nestSh:'lap.', nestPcs:'det.', nestBig:'netelpa', nestBigL:'Netelpa į plokštę', nestBW:'Plokštės ilgis', nestBH:'Plokštės plotis', nestBadSize:'Plokštės dydis 300–6000 mm', nestHandFail:'Projektas per didelis perduoti — atsisiųskite .xlsx ir įkelkite į Nesting', nestNote:'Greitas įvertinimas: Nesting programa gali sudėti dar tankiau (grupės, likučiai). Pažymėjus „nesukti“, detalių ilgis eina išilgai plokštės (medienos struktūra). Stalviršiai neskaičiuojami.', tCab:'Spintelės', tRes:'Detalės ir CNC', tDrw:'Brėžiniai', drwTitle:'Brėžiniai', drwLead:'Sudaromi automatiškai iš detalių: baldų išdėstymas ir sienų vaizdai (kai spintelės sudėliotos Baldų skirtuke), kiekvienai spintelei — vaizdai su matmenimis ir surinkimo schema su detalių ir furnitūros sąrašu, po jos — kiekvienos apdirbamos detalės brėžinys: skylės, kraštų gręžimai, frezavimai ir visi matmenys nuo CNC nulio.', drwShow:'Rodyti', drwAll:'Visi lapai', drwFurn:'Tik baldų išdėstymas', drwPaper:'Popierius', drwPdf:'⤓ Atsisiųsti PDF ({n} lap.)', drwOne:'⤓ PDF', drwView:'Peržiūrėti', drwBuilding:'Ruošiamas PDF… {i} / {n}', drwDone:'PDF paruoštas', drwFail:'Nepavyko sudaryti PDF: ', drwNone:'Nėra ką braižyti — pridėkite spintelę.', drwCab:'📐 Brėžiniai', drwZip:'PDF su visais brėžiniais įdedamas ir į „Viskas ZIP“.', drwClose:'Uždaryti', drwPrev:'‹ Ankstesnis', drwNext:'Kitas ›', drwSheets:'lapai', tSet:'Nustatymai', projects:'Projektai',
  cabs:'Spintelės', newCab:'＋ Nauja spintelė', dup:'Kopijuoti', del:'Ištrinti', delSure:'Tikrai ištrinti?',
  sB:'Konstrukcija', sBl:'Kaip surenkama dėžė: atramos, dugnas, viršus, šonai, nugara, jungtys.', nB:'Konstrukcija', bgBase:'Atramos ir dugnas', stepNext:'Toliau', stepBack:'Atgal', libT:'Biblioteka', libQ:'Ieškoti: pavadinimas, matmenys (600x720), medžiaga…', libCats:'Katalogai', libAll:'Visi', libNewCat:'Naujas katalogas', libAddT:'Pridėti šią spintelę į projektą (kopija)', libMove:'Perkelti į katalogą', libNone:'Nieko nerasta — pakeiskite paiešką ar katalogą.', libEmpty:'Biblioteka tuščia. Spintelės redaktoriuje paspauskite „☆ Į biblioteką“ — spintelė bus čia visuose projektuose.', libNewT:'Nauja iš šablono', libSave:'Į biblioteką', libSaveT:'Išsaugoti šią spintelę bibliotekoje — ją galėsite pridėti bet kuriame projekte. Vėlesni pakeitimai atnaujins bibliotekos kopiją.', libLinked:'Bibliotekoje', libLinkedT:'Ši spintelė yra bibliotekoje ir jos pakeitimai ten atnaujinami. Spustelėkite — atsieti (bibliotekos kopija liks tokia, kokia yra).', libSaved:'Išsaugota bibliotekoje: {n} ({c})', libUnlinked:'Atsieta — bibliotekos kopija daugiau nekeičiama', libAdded:'Pridėta iš bibliotekos: {n}', pickTitle:'Kokią spintelę kuriame?', pickLead:'Pasirinkite panašiausią — viską galėsite pakeisti.', cancel:'Atšaukti',
  pDrawers:'Stalčių spintelė', pDoors:'Durų spintelė', pDrDoors:'Stalčius + durys', pWall:'Pakabinama', pTall:'Aukšta su orkaite', pFridge:'Šaldytuvo spinta', kFridge:'Šaldytuvas', fridgeHinge:'Vyriai', fridgeHandle:'Rankena — {s}',
@@ -13240,7 +13466,7 @@ lt:{
 en:{
  app:'Cabinet creator', sub:'Dėdės Baldai · parts and CNC without the engineer',
  project:'Project', projPh:'PROJECT_CODE',
- verBtn:'Versions', verT:'Project versions', verName:'Version name', verNamePh:'e.g. Before the client\'s changes', verSave:'Save version', verHand:'Saved by hand', verSaved:'Version saved', verNote:'Versions are kept automatically: while editing about every 15 minutes, and when another project is opened. Kept: everything from the last 2 days, older ones the last of each day (half a year), named ones always. ☁ — from the cloud (another computer).', verNone:'No versions yet — the first one appears after changes.', verToday:'Today', verYest:'Yesterday', verSame:'as now', verRestore:'Restore', verSure:'Really restore?', verCopy:'As a copy', verCopyT:'Opens this version as a new project — the current one stays as it is', verCopied:'Version added as a new project', verBefore:'before restoring', verDone:'Version restored — the previous state was kept as a version', topKind:'Top type', bKind:'Type', bcBotL:'At the bottom', bcBotOn:'Stands on the bottom', bcBotCov:'Covers the bottom (shorter bottom)', bcTopL:'At the top', bcTopOn:'Under the top', bcTopCov:'Covers the top (shorter top)', bcRailOn:'Under the back rail', bcRailCov:'Covers the rail (rail moved forward)', plFitT:'fitted by gaps', plGl:'Gap left', plGr:'Gap right', plGt:'To the bottom', plGb:'From the floor', plFitBtn:'Fit: between the sides 1 mm each, 4 mm under the bottom', plFitOff:'Set the size by hand', plFitNote:'With the gaps filled, the plinth\'s length and height follow the cabinet by themselves. The edges in the picture can be dragged.', plDragT:'Drag — the plinth\'s edge (gap)', plSnap0:'no gap', mTop:'Top (STOGAS)', mTopPh:'as the carcass', mdT:'Materials — drag onto a board in the 3-D view', mdChipT:'Drag onto a board on the right', mdNote:'Dropped on a front — the fronts\' material, on the top — the top\'s, on the back — the back\'s, on other boards — the carcass. The fronts\' material on a side — a visible side.', mdWt:'Worktop', mdNone:'No board here', fgT:'Front gaps, mm', fgL:'Left', fgR:'Right', fgTop:'Top', fgMid:'Between fronts', fgBot:'Bottom from the bottom panel', fgToSide:'Down to the sides\' bottom', fgReset:'By the rule', fgDragT:'Drag — the fronts\' edge (gap)', fgSnapBot:'flush with the bottom panel', fgSnapSide:'down to the sides\' bottom', fgSnapTop:'flush with the top', fgSnapOut:'flush with the side\'s outer face', fgNote:'Empty — by the rule (the grey value). "Bottom": 0 — the fronts start at the bottom panel, minus — lower, also below the carcass (e.g. −20 on a wall cabinet — the fronts 20 mm below it, as a grip; on legs — down to 10 mm above the floor). The orange edges in the picture can be dragged.', camPickT:'Side of the eccentrics — click to move them to the other face of the panel', camIn:'cams: inside', camOut:'cams: outside', topOvF:'Overhang at the front', topOvFf:'Overhang past the fronts', topOvS:'Overhang at the sides', topOvB:'Overhang at the back', topOvNote:'How far the top (STOGAS) reaches past the carcass, mm. E.g. 1 — 1 mm at the front, both sides and the back; the board grows by that much.', plWhere:'Plinth position', plIn:'Between the sides', plUnder:'Under the carcass', plL:'Plinth', plOff:'None', plOn:'Yes', plH:'Height', plLen:'Length', plYf:'From the front', plYfH:'mm behind the carcass front (fronts not counted)', plNote:'The plinth goes into the part list (cut only) and shows in 3D and the drawings. It is in the Extras step too.', bkInset:'Back from the rear edge, mm', bkFront:'Back\'s front face from the cabinet front', bkInsetH:'The inside back is set forward from the sides\' back edge — shelves and drawers get that much shorter.', shFront:'Shelf front', shFlush:'Flush with the front', shOther:'Set back, mm', shFrontD:'How far the shelves stand back from the carcass front (they get that much shorter). 0 — flush with the sides\' front. With inset fronts leave at least the front\'s thickness.', tNest:'Boards', nestT:'Boards and layout', nestL:'How many boards each material takes and how the parts lie on them — worked out at once. Kerf {k} mm, edge trim {tr} mm (Nesting settings).', nestOpen:'Open in the Nesting app', nestOpenT:'Opens the Nesting app with this project\'s parts (the .xlsx as a DB_PartList report) — for the final layout, labels and CNC.', nestNone:'No parts yet.', nestMat:'Material', nestBoard:'Board, mm', nestSheets:'Boards', nestUtil:'Used', nestParts:'Parts', nestArea:'Parts area', nestGrain:'Grain', nestGrainL:'don\'t turn', nestTot:'Boards in all', nestSh:'boards', nestPcs:'pcs', nestBig:'too big', nestBigL:'Too big for the board', nestBW:'Board length', nestBH:'Board width', nestBadSize:'Board size 300–6000 mm', nestHandFail:'The project is too big to hand over — download the .xlsx and load it into Nesting', nestNote:'A quick estimate: the Nesting app can pack tighter still (groups, offcuts). With "don\'t turn" the parts\' length runs along the board (wood grain). Worktops are not counted.', tCab:'Cabinets', tRes:'Parts & CNC', tDrw:'Drawings', drwTitle:'Drawings', drwLead:'Made automatically from the parts: furniture layout and wall elevations (when cabinets are placed in the Furniture tab), and for every cabinet its dimensioned views and an assembly diagram with the parts and hardware lists.', drwShow:'Show', drwAll:'All sheets', drwFurn:'Furniture layout only', drwPaper:'Paper', drwPdf:'⤓ Download PDF ({n} sheets)', drwOne:'⤓ PDF', drwView:'View', drwBuilding:'Making the PDF… {i} / {n}', drwDone:'PDF ready', drwFail:'Could not make the PDF: ', drwNone:'Nothing to draw — add a cabinet.', drwCab:'📐 Drawings', drwZip:'The PDF with all drawings also goes into the full ZIP.', drwClose:'Close', drwPrev:'‹ Previous', drwNext:'Next ›', drwSheets:'sheets', tSet:'Settings', projects:'Projects',
+ verBtn:'Versions', verT:'Project versions', verName:'Version name', verNamePh:'e.g. Before the client\'s changes', verSave:'Save version', verHand:'Saved by hand', verSaved:'Version saved', verNote:'Versions are kept automatically: while editing about every 15 minutes, and when another project is opened. Kept: everything from the last 2 days, older ones the last of each day (half a year), named ones always. ☁ — from the cloud (another computer).', verNone:'No versions yet — the first one appears after changes.', verToday:'Today', verYest:'Yesterday', verSame:'as now', verRestore:'Restore', verSure:'Really restore?', verCopy:'As a copy', verCopyT:'Opens this version as a new project — the current one stays as it is', verCopied:'Version added as a new project', verBefore:'before restoring', verDone:'Version restored — the previous state was kept as a version', topKind:'Top type', bKind:'Type', bcBotL:'At the bottom', bcBotOn:'Stands on the bottom', bcBotCov:'Covers the bottom (shorter bottom)', bcTopL:'At the top', bcTopOn:'Under the top', bcTopCov:'Covers the top (shorter top)', bcRailOn:'Under the back rail', bcRailCov:'Covers the rail (rail moved forward)', plFitT:'fitted by gaps', plGl:'Gap left', plGr:'Gap right', plGt:'To the bottom', plGb:'From the floor', plFitBtn:'Fit: between the sides 1 mm each, 4 mm under the bottom', plFitOff:'Set the size by hand', plFitNote:'With the gaps filled, the plinth\'s length and height follow the cabinet by themselves. The edges in the picture can be dragged.', plDragT:'Drag — the plinth\'s edge (gap)', plSnap0:'no gap', mTop:'Top (STOGAS)', mTopPh:'as the carcass', mdT:'Materials — drag onto a board in the 3-D view', mdChipT:'Drag onto a board on the right', mdNote:'Dropped on a front — the fronts\' material, on the top — the top\'s, on the back — the back\'s, on other boards — the carcass. The fronts\' material on a side — a visible side.', mdWt:'Worktop', mdNone:'No board here', fgT:'Front gaps, mm', fgL:'Left', fgR:'Right', fgTop:'Top', fgMid:'Between fronts', fgBot:'Bottom from the bottom panel', fgToSide:'Down to the sides\' bottom', fgReset:'By the rule', fgDragT:'Drag — the fronts\' edge (gap)', fgSnapBot:'flush with the bottom panel', fgSnapSide:'down to the sides\' bottom', fgSnapTop:'flush with the top', fgSnapOut:'flush with the side\'s outer face', fgNote:'Empty — by the rule (the grey value). "Bottom": 0 — the fronts start at the bottom panel, minus — lower, also below the carcass (e.g. −20 on a wall cabinet — the fronts 20 mm below it, as a grip; on legs — down to 10 mm above the floor). The orange edges in the picture can be dragged.', camPickT:'Side of the eccentrics — click to move them to the other face of the panel', camIn:'cams: inside', camOut:'cams: outside', topOvF:'Overhang at the front', topOvFf:'Overhang past the fronts', topOvS:'Overhang at the sides', topOvB:'Overhang at the back', topOvNote:'How far the top (STOGAS) reaches past the carcass, mm. E.g. 1 — 1 mm at the front, both sides and the back; the board grows by that much.', plWhere:'Plinth position', plIn:'Between the sides', plUnder:'Under the carcass', plL:'Plinth', plOff:'None', plOn:'Yes', plH:'Height', plLen:'Length', plYf:'From the front', plYfH:'mm behind the carcass front (fronts not counted)', plNote:'The plinth goes into the part list (cut only) and shows in 3D and the drawings. It is in the Extras step too.', bkInset:'Back from the rear edge, mm', bkFront:'Back\'s front face from the cabinet front', bkInsetH:'The inside back is set forward from the sides\' back edge — shelves and drawers get that much shorter.', shFront:'Shelf front', shFlush:'Flush with the front', shOther:'Set back, mm', shFrontD:'How far the shelves stand back from the carcass front (they get that much shorter). 0 — flush with the sides\' front. With inset fronts leave at least the front\'s thickness.', tNest:'Boards', nestT:'Boards and layout', nestL:'How many boards each material takes and how the parts lie on them — worked out at once. Kerf {k} mm, edge trim {tr} mm (Nesting settings).', nestOpen:'Open in the Nesting app', nestOpenT:'Opens the Nesting app with this project\'s parts (the .xlsx as a DB_PartList report) — for the final layout, labels and CNC.', nestNone:'No parts yet.', nestMat:'Material', nestBoard:'Board, mm', nestSheets:'Boards', nestUtil:'Used', nestParts:'Parts', nestArea:'Parts area', nestGrain:'Grain', nestGrainL:'don\'t turn', nestTot:'Boards in all', nestSh:'boards', nestPcs:'pcs', nestBig:'too big', nestBigL:'Too big for the board', nestBW:'Board length', nestBH:'Board width', nestBadSize:'Board size 300–6000 mm', nestHandFail:'The project is too big to hand over — download the .xlsx and load it into Nesting', nestNote:'A quick estimate: the Nesting app can pack tighter still (groups, offcuts). With "don\'t turn" the parts\' length runs along the board (wood grain). Worktops are not counted.', tCab:'Cabinets', tRes:'Parts & CNC', tDrw:'Drawings', drwTitle:'Drawings', drwLead:'Made automatically from the parts: furniture layout and wall elevations (when cabinets are placed in the Furniture tab), and for every cabinet its dimensioned views and an assembly diagram with the parts and hardware lists, then a drawing of every machined part: holes, edge bores, routing and every dimension from the CNC zero.', drwShow:'Show', drwAll:'All sheets', drwFurn:'Furniture layout only', drwPaper:'Paper', drwPdf:'⤓ Download PDF ({n} sheets)', drwOne:'⤓ PDF', drwView:'View', drwBuilding:'Making the PDF… {i} / {n}', drwDone:'PDF ready', drwFail:'Could not make the PDF: ', drwNone:'Nothing to draw — add a cabinet.', drwCab:'📐 Drawings', drwZip:'The PDF with all drawings also goes into the full ZIP.', drwClose:'Close', drwPrev:'‹ Previous', drwNext:'Next ›', drwSheets:'sheets', tSet:'Settings', projects:'Projects',
  cabs:'Cabinets', newCab:'＋ New cabinet', dup:'Duplicate', del:'Delete', delSure:'Really delete?',
  sB:'Construction', sBl:'How the box is built: supports, bottom, top, sides, back, joints.', nB:'Construction', bgBase:'Supports and bottom', stepNext:'Next', stepBack:'Back', libT:'Library', libQ:'Search: name, size (600x720), material…', libCats:'Catalogues', libAll:'All', libNewCat:'New catalogue', libAddT:'Add this cabinet to the project (a copy)', libMove:'Move to a catalogue', libNone:'Nothing found — change the search or the catalogue.', libEmpty:'The library is empty. In the cabinet editor press "☆ Save to library" — the cabinet will be here in every project.', libNewT:'New from a template', libSave:'Save to library', libSaveT:'Keep this cabinet in the library — add it in any project. Later edits update the library copy.', libLinked:'In the library', libLinkedT:'This cabinet is in the library and its edits update it there. Click to unlink (the library copy stays as it is).', libSaved:'Saved in the library: {n} ({c})', libUnlinked:'Unlinked — the library copy no longer changes', libAdded:'Added from the library: {n}', pickTitle:'What are we building?', pickLead:'Pick the closest one — everything can be changed.', cancel:'Cancel',
  pDrawers:'Drawer cabinet', pDoors:'Door cabinet', pDrDoors:'Drawer + doors', pWall:'Wall cabinet', pTall:'Tall with oven', pFridge:'Fridge unit', kFridge:'Fridge', fridgeHinge:'Hinges', fridgeHandle:'Handle — {s}',
@@ -21529,7 +21755,7 @@ NVA.mxxlzip = function () {   // only the CNC programs, every .XXL in one ZIP (i
    assembly station opens the sheet of the cabinet whose part was scanned. */
 function nvmDrwHandoff(pj) {
   var list = []; try { list = DR ? drwSheets('all', 'A3') : []; } catch (e) { if (window.console) console.warn('drawings for ShopFlow', e); list = []; }
-  return list.filter(function (x) { return x && x.svg && !x.error; }).map(function (x) {
+  return list.filter(function (x) { return x && x.svg && !x.error && !x.part; }).map(function (x) {   // the part drawings stay in the builder's PDF
     var c = x.cab != null ? S.proj.cabinets[x.cab] : null;
     return { id: x.id, cab: x.cab == null ? null : x.cab, cont: !!x.cont, title: x.title, name: c ? (c.name || '') : '',
       parts: x.cab == null ? [] : pj.parts.filter(function (p) { return p.cab === x.cab + 1; }).map(function (p) { return p.name; }), svg: x.svg };
