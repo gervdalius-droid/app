@@ -3363,3 +3363,4 @@ button.qty-edit:hover { border-style: solid; background: var(--surface-3); color
 .picker-sep { padding: 8px 9px 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); border-top: 1px solid var(--border, #e5e5e5); }
 .picker-row.kn small { color: var(--text-3); }
 .notif-item .nt-proj { display: flex !important; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)) !important; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ef-note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: 10px; background: var(--surface-2, rgba(0,0,0,.04)); color: var(--text-2); font-size: 12.5px; margin-bottom: 10px; }

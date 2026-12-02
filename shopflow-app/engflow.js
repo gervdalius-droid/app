@@ -298,8 +298,9 @@ var EngFlow = {
     var html = () => `
       <header><h2>${esc(this._lt("Hand off to production", "Perduoti į gamybą"))} · ${esc(eng.num)}</h2><button class="icon-btn" data-close>${icon("x", 15)}</button></header>
       <div class="modal-body">
-        ${st !== "ok" ? `<div class="ef-warn">${icon("alert", 15)} <span>${esc(st === "pending" ? this._lt("The drawings are still waiting for a check.", "Brėžiniai dar laukia patikros.") : st === "remarks" ? this._lt("The drawings were returned with remarks and not sent again.", "Brėžiniai grąžinti su pastabomis ir dar nepateikti iš naujo.") : this._lt("The drawings were never sent for checking.", "Brėžiniai nebuvo pateikti patikrai."))}</span>
+        ${st === "pending" || st === "remarks" ? `<div class="ef-warn">${icon("alert", 15)} <span>${esc(st === "pending" ? this._lt("The drawings are still waiting for a check.", "Brėžiniai dar laukia patikros.") : st === "remarks" ? this._lt("The drawings were returned with remarks and not sent again.", "Brėžiniai grąžinti su pastabomis ir dar nepateikti iš naujo.") : this._lt("The drawings were never sent for checking.", "Brėžiniai nebuvo pateikti patikrai."))}</span>
           ${App.isManager() ? `<label class="rev-opt"><input type="checkbox" id="ef-override" ${override ? "checked" : ""}> <span>${esc(this._lt("Hand off anyway", "Perduoti vis tiek"))}</span></label>` : ""}</div>` : ""}
+        ${st === "none" ? `<div class="ef-note">${icon("info", 14)} <span>${esc(this._lt("The drawings were not sent through the drawings check in ShopFlow — fine if they were checked another way.", "Brėžiniai nebuvo pateikti patikrai per ShopFlow — tinka, jei patikrinti kitaip."))}</span></div>` : ""}
         <div class="field"><label>${esc(this._lt("In the project's OneDrive folder", "Projekto OneDrive aplanke"))}</label>
           ${link ? `<a class="btn ghost sm ef-od" href="${esc(link)}" target="_blank" rel="noopener">${icon("cloud", 14)} ${esc(this._lt("Open the OneDrive folder", "Atidaryti OneDrive aplanką"))}</a>` : `<div class="ef-warn">${icon("alert", 15)} <span>${esc(this._lt("This project has no OneDrive folder linked — link it first (cloud icon at the top).", "Projektui nesusietas OneDrive aplankas — pirmiausia susiekite (debesėlis viršuje)."))}</span></div>`}
           <div class="ef-checks">
@@ -329,8 +330,10 @@ var EngFlow = {
       var ov = $("#ef-override", modal);
       if (ov) ov.onchange = () => { override = ov.checked; };
       $("#ef-next", modal).onclick = () => {
-        if (st !== "ok" && !override) {
-          Toast.show(this._lt("The drawings have to be confirmed first", "Pirmiausia turi būti patvirtinti brėžiniai"), { emoji: "alert" });
+        /* only a drawings check that is under way holds the handoff up: sent and not answered yet, or returned
+           with remarks and not sent again. A project that never used the check (older ones, checked another way) goes. */
+        if ((st === "pending" || st === "remarks") && !override) {
+          Toast.show(st === "pending" ? this._lt("The drawings are still waiting for Ricardas or DB to check them", "Brėžiniai dar laukia Ričardo ar DB patikros") : this._lt("The drawings were returned with remarks — send the corrected ones first", "Brėžiniai grąžinti su pastabomis — pirmiausia pateikite pataisytus"), { emoji: "alert", ms: 5000 });
           return;
         }
         var missing = this.CHECKS.filter(c => !checks[c[0]]);
