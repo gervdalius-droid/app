@@ -5987,8 +5987,11 @@ var M = {
         op.completedBy = p.by || byId;
       } else if (p.started && !firstAt[op.stationId]) {
         firstAt[op.stationId] = true;
-        op.status = "paused";
         op.loggedMs = p.ms;
+        /* the time is kept; but a step later in a line (drilling after cutting) stays in the queue until the
+           parts reach it — otherwise the job shows up at drilling before anything is cut */
+        var firstOfLine = tmp.ops.find(x => x.itemId === op.itemId) === op;
+        op.status = firstOfLine ? "paused" : "queued";
       }
       if (!op.assigneeId && p.who) op.assigneeId = p.who;
     });
