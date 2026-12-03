@@ -708,26 +708,41 @@
   }
 
   // Open the system print dialog with one label per page (no extra software).
-  function printDialog(canvases, widthMm, heightMm){
+  // One label per page. Every page is a fixed box a hair smaller than the label
+  // so rounding can never push content onto an extra (blank) page.
+  function printHTML(items, widthMm, heightMm){
+    var pages=(items||[]).filter(function(x){ return x!=null && x!==''; }).map(function(it){
+      var inner = (typeof it==='string') ? it : '<img alt="" src="'+it.toDataURL('image/png')+'">';
+      return '<div class="pg">'+inner+'</div>';
+    });
+    var hh=(heightMm-0.2).toFixed(2), ww=(widthMm-0.2).toFixed(2);
+    return '<!doctype html><html><head><meta charset="utf-8"><style>'
+      +'@page{size:'+widthMm+'mm '+heightMm+'mm;margin:0}'
+      +'html,body{margin:0;padding:0;background:#fff}'
+      +'.pg{position:relative;display:block;width:'+ww+'mm;height:'+hh+'mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid;break-after:page;page-break-after:always}'
+      +'.pg:last-child{break-after:auto;page-break-after:auto}'
+      +'.pg svg,.pg img{position:absolute;left:0;top:0;display:block;width:100%;height:100%}'
+      +'*{-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+      +'</style></head><body>'+pages.join('')+'</body></html>';
+  }
+  function printDialog(items, widthMm, heightMm){
     return new Promise(function(resolve){
+      items=(items||[]).filter(function(x){ return x!=null && x!==''; });
+      if(!items.length){ resolve(false); return; }
       var fr=document.createElement('iframe');
       fr.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
       document.body.appendChild(fr);
       var doc=fr.contentDocument;
-      doc.open();
-      doc.write('<!doctype html><html><head><meta charset="utf-8"><style>@page{size:'+widthMm+'mm '+heightMm+'mm;margin:0}html,body{margin:0;padding:0}'+
-        'img,.pg{display:block;width:'+widthMm+'mm;height:'+heightMm+'mm;overflow:hidden;page-break-after:always;break-after:page}img:last-child,.pg:last-child{page-break-after:auto;break-after:auto}.pg svg{display:block;width:100%;height:100%}'+
-        '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body></body></html>');
-      doc.close();
-      var loads=canvases.map(function(cv){ return new Promise(function(res){
-        if(typeof cv==='string'){ var d=doc.createElement('div'); d.className='pg'; d.innerHTML=cv; doc.body.appendChild(d); res(); return; }
-        var im=doc.createElement('img'); im.onload=res; im.onerror=res; im.src=cv.toDataURL('image/png'); doc.body.appendChild(im); }); });
-      Promise.all(loads).then(function(){
+      doc.open(); doc.write(printHTML(items, widthMm, heightMm)); doc.close();
+      var imgs=Array.prototype.slice.call(doc.images);
+      var waits=imgs.map(function(im){ return im.complete?Promise.resolve():new Promise(function(r){ im.onload=r; im.onerror=r; }); });
+      if(doc.fonts && doc.fonts.ready) waits.push(doc.fonts.ready.catch(function(){}));
+      Promise.all(waits).then(function(){
         setTimeout(function(){
-          var done=function(){ setTimeout(function(){ try{ fr.remove(); }catch(e){} }, 1000); resolve(true); };
+          var fin=false, done=function(){ if(fin) return; fin=true; setTimeout(function(){ try{ fr.remove(); }catch(e){} }, 1000); resolve(true); };
           try{ fr.contentWindow.onafterprint=done; fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ done(); }
           setTimeout(done, 120000);
-        }, 50);
+        }, 80);
       });
     });
   }
@@ -737,5 +752,5 @@
     var wb=await openWorkbook(buf, cacheKey), sh=parseSheet(wb, sheetName||'LABEL'), R=parseRange(range);
     return [0,5].map(function(dc){ var c=sh.cells[(R.r0+1)+','+(R.c0+dc)]; return c?(qrFromFormula(c.f, wb, sh)||''):''; });
   }
-  window.XlLabel={render:render, qrTexts:qrTexts, canvasToZPL:canvasToZPL, printDialog:printDialog, open:openWorkbook, _parseRange:parseRange};
+  window.XlLabel={render:render, qrTexts:qrTexts, canvasToZPL:canvasToZPL, printDialog:printDialog, printHTML:printHTML, open:openWorkbook, _parseRange:parseRange};
 })();

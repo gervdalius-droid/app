@@ -17894,6 +17894,7 @@ function lblZebraSend(dev, zpl){ return new Promise(function(res, rej){ dev.send
 // System print dialog — labels printed in a row are collected into one window
 var _lblDlg={q:[], timer:null, hold:0};
 function lblDialogAdd(cv){
+  if(cv==null||cv==='') return;
   _lblDlg.q.push(cv);
   clearTimeout(_lblDlg.timer);
   _lblDlg.timer=setTimeout(lblDialogFlush, (_bpRunning||_lblDlg.hold)?1800:120);
@@ -17905,21 +17906,31 @@ function lblDialogFlush(){
   if(q.length) XlLabel.printDialog(q, LBL_W, LBL_H);
 }
 // Draw + send one reportlist label (any computer)
+function _lblLayOf(pl){ for(var i=0;i<layouts.length;i++){ if((layouts[i].placements||[]).indexOf(pl)>=0) return layouts[i]; } return null; }
 async function lblPrintReportlist(p){
-  var wb=await lblWorkbook(p.part);
-  if(!wb) return null;                                   // no workbook here or in the cloud
+  var wb=null; try{ wb=await lblWorkbook(p.part); }catch(e){ console.warn('label workbook', e); }
+  // No workbook here or in the cloud (old project, file not re-imported):
+  // print the same label design from the part's own data — never a blank label.
+  if(!wb) return _printLabelBrowserCore(p, _lblLayOf(p));
   var dev=await lblZebraDevice();
-  if(dev){
-    var cv=await lblRender(p.part, 24, p);
-    await lblZebraSend(dev, XlLabel.canvasToZPL(cv, true, 150, LBL_W*8, LBL_H*8));
-    return {ok:true, msg:p.part.labelRange+' → '+(dev.name||'Zebra')};
+  try{
+    if(dev){
+      var cv=await lblRender(p.part, 24, p);
+      await lblZebraSend(dev, XlLabel.canvasToZPL(cv, true, 150, LBL_W*8, LBL_H*8));
+      return {ok:true, msg:p.part.labelRange+' → '+(dev.name||'Zebra')};
+    }
+    if(p.part.labelFile && !_lqSt.on){
+      var st=await lqStationOnline();
+      if(st && st.ageSec<90){ var sp=_lblSplit(p.part.labelRange); return lqSendAndWait(p, sp.sheet, sp.range); }
+    }
+    var svg=await lblRenderSvg(p.part, p);
+    if(!svg) throw new Error('empty label');
+    lblDialogAdd(svg);
+    return {ok:true, msg:t_lq('lblDialog')};
+  }catch(e){
+    console.warn('label draw failed, using the built-in design', e);
+    return _printLabelBrowserCore(p, _lblLayOf(p));
   }
-  if(p.part.labelFile && !_lqSt.on){
-    var st=await lqStationOnline();
-    if(st && st.ageSec<90){ var sp=_lblSplit(p.part.labelRange); return lqSendAndWait(p, sp.sheet, sp.range); }
-  }
-  lblDialogAdd(await lblRenderSvg(p.part, p));
-  return {ok:true, msg:t_lq('lblDialog')};
 }
 // Real label as the preview in the print window
 function lblPreviewAsync(part, pl){
@@ -17936,8 +17947,9 @@ function lblPreviewAsync(part, pl){
 function _printLabelExcelCore(p){
   if (lblMode()!=='excel' && window.XlLabel){
     return lblPrintReportlist(p).then(function(res){
-      if (res){ if (res.ok) markPartPrinted(p, true); return res; }
-      return _printLabelExcelOld(p);                    // nothing to draw from → old ways
+      res=res||{ok:false, msg:'label'};
+      if (res.ok) markPartPrinted(p, true);
+      return res;
     }, function(e){ return {ok:false, msg:String(e.message||e)}; });
   }
   return _printLabelExcelOld(p);
