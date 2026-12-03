@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/hub/shared/gate.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CNC Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: shop-floor instrument — plain words, big targets, numbers you can trust.
+   IDEA: the machine's own control screen: job sheet on the left, the board and every pass on the right.
+   PICTURE: the sheet drawn to scale with parts and toolpaths, switchable to 3D and a cut simulation.
+   COLOUR and TYPE: aluminium ground, black ink, one orange pointer for selection; Geist + Geist Mono.
+   LAYOUT: top bar with the four steps, settings column left, view right; stacks below 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1c1e21);--ink:light-dark(#141517,#ececee);--mute:light-dark(#5d626a,#9aa0a8);--line:light-dark(#d0d3d7,#2f3338);--acc:#ff4f00;--accInk:#fff;--board:light-dark(#d9c4a4,#4d4235);--boardLine:light-dark(#b49d7a,#6d5f4c);--ok:light-dark(#1d7a46,#5fd38f);--warn:light-dark(#a86400,#f0b532);--bad:light-dark(#b3261e,#ff7b70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Geist,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:600;font-size:18px;white-space:nowrap}
+.steps{display:flex;gap:4px;flex-wrap:wrap}
+.steps button{border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 12px;min-height:40px;font-weight:500;color:var(--mute)}
+.steps button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.steps b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;font-size:12px;margin-right:6px}
+.topR{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.app{flex:1;display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);min-height:0}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.view{height:60vh;order:-1}}
+.side{overflow:auto;padding:14px;border-right:1px solid var(--line);display:grid;gap:12px;align-content:start;max-height:calc(100vh - 62px)}
+@media(max-width:900px){.side{max-height:none;border-right:0}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card h2{font-size:15px;margin:0 0 8px;font-weight:600}
+.card h3{font-size:13px;margin:10px 0 6px;color:var(--mute);font-weight:600}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.full{grid-column:1/-1}
+label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+input[type=number],input[type=text],select,textarea{font:16px Geist,system-ui;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%;min-height:40px}
+textarea{font:13px/1.4 'Geist Mono',monospace;min-height:72px;resize:vertical}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:500 14px Geist,system-ui;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:40px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--mute)}
+button.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+button.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.sm{min-height:32px;padding:4px 9px;font-size:13px}
+button.ghost{background:transparent;border-color:transparent}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;background:transparent;min-height:38px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.list{display:grid;gap:4px;max-height:300px;overflow:auto}
+.item{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:14px}
+.item.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.item .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{color:var(--mute);font-size:12px;white-space:nowrap}
+.sw{width:12px;height:12px;border-radius:3px;flex:none}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.big button{display:grid;gap:2px;justify-items:start;text-align:left;white-space:normal;padding:8px 10px;min-height:56px}
+.big button span{font-size:12px;color:var(--mute);font-weight:400}
+.origin{display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,28px);gap:4px;padding:6px;border:1px dashed var(--line);border-radius:8px;width:max-content}
+.origin button{min-height:0;padding:0;border-radius:50%;width:16px;height:16px;place-self:center}
+.origin button[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.msgs{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13px}
+.msgs li{border-left:3px solid var(--warn);padding:2px 0 2px 8px}
+.msgs li.bad{border-color:var(--bad);color:var(--bad)}.msgs li.ok{border-color:var(--ok)}
+.view{position:relative;background:var(--panel);overflow:hidden;min-height:360px}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.vbar{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none}
+.vbar>*{pointer-events:auto}
+.vbar .seg{background:var(--panel)}.vbar .seg button{flex:none;padding:0 14px}
+.vinfo{position:absolute;left:10px;bottom:8px;font:12px 'Geist Mono',monospace;color:var(--mute);background:var(--panel);padding:2px 6px;border-radius:5px}
+.drophint{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--acc) 12%,transparent);border:2px dashed var(--acc);font-size:18px;font-weight:600}
+.view.drag .drophint{display:grid}
+pre{margin:0;max-height:260px;overflow:auto;font:12.5px/1.45 'Geist Mono',monospace;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0;width:min(980px,96vw);max-height:90vh}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.dlg{padding:16px;display:grid;gap:12px;max-height:88vh;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--mute);font-weight:500;padding:4px}
+td{padding:3px}
+td input,td select{min-height:36px;padding:5px 6px;font-size:15px}
+.scroll{overflow-x:auto}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+.empty{border:1px dashed var(--line);border-radius:8px;padding:12px;color:var(--mute);font-size:14px;text-align:center}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px}.kv span:nth-child(odd){color:var(--mute)}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:600px){.big{grid-template-columns:1fr 1fr}.brand{display:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">CNC Studio</div>
+  <nav class="steps" id="steps">
+    <button data-step="job"><b>1</b>Job</button>
+    <button data-step="vec"><b>2</b>Shapes</button>
+    <button data-step="tp"><b>3</b>Toolpaths</button>
+    <button data-step="out"><b>4</b>Export</button>
+  </nav>
+  <div class="topR">
+    <button class="sm" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+    <button class="sm" id="tools">Tool library</button>
+    <button class="sm" id="openJob">Open job</button>
+    <button class="sm" id="saveJob">Save job</button>
+    <input type="file" id="jobFile" accept=".json,.cncjob" hidden>
+  </div>
+</div>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <section class="view" id="view">
+    <canvas id="cv"></canvas>
+    <div class="vbar">
+      <div class="seg" id="mode"><button data-m="2d" aria-pressed="true">2D</button><button data-m="3d" aria-pressed="false">3D</button><button data-m="sim" aria-pressed="false">Simulation</button></div>
+      <button class="sm" id="fit">Fit</button>
+      <label class="chk" style="background:var(--panel);padding:4px 8px;border-radius:8px;border:1px solid var(--line)"><input type="checkbox" id="showTp" checked>Toolpaths</label>
+      <label class="chk" style="background:var(--panel);padding:4px 8px;border-radius:8px;border:1px solid var(--line)"><input type="checkbox" id="showRapid">Rapid moves</label>
+    </div>
+    <div class="vinfo" id="vinfo"></div>
+    <div class="drophint">Drop DXF to import</div>
+  </section>
+</div>
+<dialog id="dlgTools"><div class="dlg" id="dlgToolsBody"></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="dxfFile" accept=".dxf" hidden>
+<script src="clipper.min.js"></script>
+<script src="engine.js"></script>
+<script>
+{
+/* ================= state ================= */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const r1 = (v) => Math.round(v * 10) / 10;
+const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : `${Math.round(m)} min`);
+const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 2600); };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+const DEF_TOOLS = [
+  { id: 'leitz12', name: 'Ø12 Leitz diamond', type: 'flat', d: 12, number: 1, S: 18000, F: 7000, Fz: 4000, stepdown: 18, stepover: 40 },
+  { id: 'carb6', name: 'Ø6 carbide end mill', type: 'flat', d: 6, number: 2, S: 18000, F: 4000, Fz: 1500, stepdown: 6, stepover: 40 },
+  { id: 'cmt19912011', name: 'CMT 199.120.11 Ø12 ball nose upcut', type: 'ball', d: 12, cutLen: 35, length: 80, shank: 12, flutes: 2, number: 3, S: 18000, F: 4000, Fz: 1500, stepdown: 6, stepover: 8 },
+  { id: 'v90', name: '90° V-bit Ø32', type: 'vbit', d: 32, angle: 90, number: 4, S: 18000, F: 4000, Fz: 1500, stepdown: 5, stepover: 10 },
+  { id: 'drill5', name: 'Ø5 drill', type: 'drill', d: 5, number: 5, S: 6000, F: 2000, Fz: 1500, stepdown: 18, stepover: 50 }
+];
+const DEF_POST = {
+  name: 'Volter NLNC (from VCarve file)', header: 'T{T}M6\nS{S}M3\nM8', toolChange: 'M5\nT{T}M6\nS{S}M3', footer: 'G0X{HOMEX}Y{HOMEY}Z{SAFE}\nM9M5',
+  lineNumbers: true, lineStart: 10, lineStep: 10, spaces: false, decimals: 3, feedDecimals: 1, fullXYZ: true, comments: false, eol: '\r\n', ext: '.nc', split: 'one'
+};
+const DEF_JOB = { name: 'New job', W: 2800, H: 2070, T: 18, zZero: 'table', origin: 'bl', safeZ: 20, clearZ: 10, homeX: 3000, homeY: 0, rapid: 20000 };
+const TYPES = { flat: 'End mill', ball: 'Ball nose', vbit: 'V-bit', drill: 'Drill' };
+const KINDS = {
+  profile: { name: 'Profile', sub: 'Cut out or cut along shapes', tools: ['flat', 'drill'] },
+  pocket: { name: 'Pocket', sub: 'Clear an area to a depth', tools: ['flat', 'ball'] },
+  drill: { name: 'Drill', sub: 'Holes at circle centres', tools: ['drill', 'flat'] },
+  edge: { name: 'Edge round', sub: 'Round-over or chamfer an outside edge', tools: ['ball'] },
+  chamfer: { name: 'V-chamfer', sub: 'Chamfer an edge with a V-bit', tools: ['vbit'] }
+};
+const COLORS = ['#2f7de1', '#16a06a', '#b048d6', '#d9a400', '#e0336f', '#0aa2b8', '#7a5af0'];
+
+// Built-in tools are added to everyone's library once (a tool someone deleted is not brought back).
+const toolsLoaded = store.get('cnc.tools', null), seen = store.get('cnc.toolsSeen', toolsLoaded ? ['leitz12', 'carb6', 'ball12', 'v90', 'drill5'] : []);
+const toolList = toolsLoaded || [];
+for (const t of DEF_TOOLS) if (!seen.includes(t.id) && !toolList.some((x) => x.id === t.id)) toolList.push({ ...t });
+store.set('cnc.toolsSeen', DEF_TOOLS.map((t) => t.id).concat(seen)); store.set('cnc.tools', toolList);
+let S = {
+  job: { ...DEF_JOB }, vecs: [], tps: [],
+  tools: toolList, post: { ...DEF_POST, ...store.get('cnc.post', {}) },
+  step: 'job', sel: new Set(), editing: null, results: {}
+};
+const saved = store.get('cnc.job', null);
+if (saved) { S.job = { ...DEF_JOB, ...saved.job }; S.vecs = saved.vecs || []; S.tps = saved.tps || []; S.step = saved.step || 'vec'; }
+const hist = [];
+const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps })); if (hist.length > 60) hist.shift(); };
+function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed(); }
+let saveT = 0;
+const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, step: S.step }), 300); };
+
+/* ================= compute ================= */
+let compT = 0, simCache = null;
+function recompute() {
+  S.results = {};
+  const J = S.job;
+  for (const tp of S.tps) {
+    try {
+      const ops = ENG.compute(J, tp, S.vecs, S.tools);
+      const st = ops.map((o) => ENG.stats(o, J));
+      S.results[tp.id] = { ops, st, time: st.reduce((s, x) => s + x.time, 0), warns: tpWarnings(tp, ops, st) };
+    } catch (e) { S.results[tp.id] = { error: e.message || String(e), ops: [], st: [], time: 0, warns: [] }; }
+  }
+  simCache = null;
+}
+function tpWarnings(tp, ops, st) {
+  const J = S.job, w = [], tool = S.tools.find((t) => t.id === tp.toolId);
+  if (tool && !KINDS[tp.kind].tools.includes(tool.type)) w.push(`${KINDS[tp.kind].name} usually needs a ${KINDS[tp.kind].tools.map((t) => TYPES[t].toLowerCase()).join(' or ')} — this tool is a ${TYPES[tool.type].toLowerCase()}.`);
+  st.forEach((s, i) => {
+    if (s.zMin < -J.T - 1.001) w.push(`${ops[i].label}: goes ${r1(-s.zMin - J.T)} mm into the table.`);
+    if (s.bb.x0 < -0.01 || s.bb.y0 < -0.01 || s.bb.x1 > J.W + 0.01 || s.bb.y1 > J.H + 0.01) w.push(`${ops[i].label}: runs outside the material.`);
+  });
+  if (tool && tool.cutLen && (tp.kind === 'profile' || tp.kind === 'pocket') && tp.p.depth > tool.cutLen) w.push(`Cut depth ${tp.p.depth} mm is deeper than the flute length (${tool.cutLen} mm) of ${tool.name}.`);
+  if (tool && tp.kind === 'profile' && tp.p.side === 'outside') {
+    const n = ENG.tooClose(S.vecs.filter((v) => tp.vecIds.includes(v.id)), tool.d);
+    if (n) w.push(`${n} pair${n > 1 ? 's' : ''} of parts are closer than the tool diameter (Ø${tool.d}) — the cut will damage the neighbouring part. Use a smaller tool or space the parts out.`);
+  }
+  if (tp.kind === 'drill' && tool && tool.type !== 'drill') {
+    const sk = ops.reduce((n, o) => n + (o.skipped || 0), 0);
+    if (sk) w.push(`${sk} hole${sk > 1 ? 's are' : ' is'} not bigger than the ${tool.name} and ${sk > 1 ? 'were' : 'was'} skipped — an end mill can't plunge straight down. Use a drill bit.`);
+  }
+  if (tp.kind === 'edge') {
+    const tl = S.tools.find((t) => t.id === tp.p.roughId), need = Math.ceil(tp.p.b + (tool ? tool.d / 2 : 0) + 5);
+    w.push(`Ball-nose stick-out from the collet must be at least ~${need} mm${tool && tool.length ? ` (${tool.name} is ${tool.length} mm long overall)` : ''}.`);
+    if (tp.p.cutout && !tl) w.push('Cut-out needs a roughing tool.');
+  }
+  if (!tp.vecIds.some((id) => S.vecs.some((v) => v.id === id))) w.push('Its shapes were deleted.');
+  return w;
+}
+function changed(opts = {}) {
+  persist(); clearTimeout(compT);
+  if (opts.now) { recompute(); renderAll(); return; }
+  renderSide(); draw();
+  compT = setTimeout(() => { recompute(); renderSide(); draw(); }, 200);
+}
+
+/* ================= sidebar ================= */
+const side = $('side');
+function renderAll() { renderSteps(); renderSide(); draw(); }
+function renderSteps() { document.querySelectorAll('#steps button').forEach((b) => b.setAttribute('aria-current', b.dataset.step === S.step)); }
+function num(id, label, val, extra = '') { return `<label>${label}<input type="number" data-k="${id}" value="${val}" step="any" ${extra}></label>`; }
+function renderSide() {
+  const f = { job: sideJob, vec: sideVec, tp: S.editing ? sideEdit : sideTp, out: sideOut }[S.step];
+  const keep = side.scrollTop, act = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+  side.innerHTML = f();
+  side.scrollTop = keep;
+  if (act) { const e = side.querySelector(`[data-k="${act}"]`); if (e) { e.focus(); try { const n = e.value.length; e.setSelectionRange && e.type === 'text' && e.setSelectionRange(n, n); } catch (er) {} } }
+}
+
+function sideJob() {
+  const J = S.job, o = J.origin;
+  const dot = (k) => `<button data-origin="${k}" aria-pressed="${o === k}" aria-label="Origin ${k}"></button>`;
+  return `<section class="card"><h2>Material</h2>
+    <div class="g3">${num('job.W', 'Width X', J.W)}${num('job.H', 'Height Y', J.H)}${num('job.T', 'Thickness', J.T)}</div>
+    <div class="row" style="margin-top:8px">${[[2800, 2070, 18], [2800, 2070, 16], [2800, 2070, 40], [2440, 1220, 18]].map((p) => `<button class="sm" data-preset="${p.join(',')}">${p.join(' × ')}</button>`).join('')}</div>
+    <label style="margin-top:8px">Job name<input type="text" data-k="job.name" value="${esc(J.name)}"></label></section>
+  <section class="card"><h2>Zero point</h2>
+    <div class="g2"><div><h3 style="margin-top:0">Z zero</h3><div class="seg"><button data-z="table" aria-pressed="${J.zZero === 'table'}">Table</button><button data-z="top" aria-pressed="${J.zZero === 'top'}">Material top</button></div></div>
+    <div><h3 style="margin-top:0">XY origin</h3><div class="origin">${dot('tl')}<span></span>${dot('tr')}<span></span>${dot('c')}<span></span>${dot('bl')}<span></span>${dot('br')}</div></div></div>
+    <p class="hint">Your Volter file uses Z0 = table and XY0 = bottom-left of the sheet.</p></section>
+  <section class="card"><h2>Moves</h2><div class="g2">
+    ${num('job.safeZ', 'Safe Z above material', J.safeZ)}${num('job.clearZ', 'Plunge clearance', J.clearZ)}
+    ${num('job.homeX', 'Park position X', J.homeX)}${num('job.homeY', 'Park position Y', J.homeY)}
+    ${num('job.rapid', 'Rapid speed (for time)', J.rapid)}</div></section>
+  <button class="dark" data-go="vec">Next: add shapes →</button>`;
+}
+
+function vecLabel(v) {
+  if (v.type === 'rect') return `Rectangle ${r1(v.w)} × ${r1(v.h)}${v.r ? ` R${r1(v.r)}` : ''}`;
+  if (v.type === 'circle') return `Circle Ø${r1(v.r * 2)}`;
+  const b = ENG.bbox([v.pts]); return `${v.closed ? 'Shape' : 'Open line'} ${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)}`;
+}
+let draft = { kind: 'rect', x: 100, y: 100, w: 600, h: 400, r: 0, d: 100 };
+function sideVec() {
+  const layers = {};
+  for (const v of S.vecs) layers[v.layer || 'Drawn'] = (layers[v.layer || 'Drawn'] || 0) + 1;
+  const selB = selBox();
+  return `<section class="card"><h2>Import</h2>
+    <div class="row"><button class="pri" id="impDxf">Import DXF…</button><span class="hint" style="margin:0">or drop a .dxf on the drawing</span></div></section>
+  <section class="card"><h2>Draw</h2>
+    <div class="seg" style="margin-bottom:8px"><button data-draft="rect" aria-pressed="${draft.kind === 'rect'}">Rectangle</button><button data-draft="circle" aria-pressed="${draft.kind === 'circle'}">Circle</button></div>
+    ${draft.kind === 'rect' ? `<div class="g3">${num('draft.x', 'Left X', draft.x)}${num('draft.y', 'Bottom Y', draft.y)}${num('draft.r', 'Corner R', draft.r)}${num('draft.w', 'Width', draft.w)}${num('draft.h', 'Height', draft.h)}</div>`
+      : `<div class="g3">${num('draft.x', 'Centre X', draft.x)}${num('draft.y', 'Centre Y', draft.y)}${num('draft.d', 'Diameter', draft.d)}</div>`}
+    <div class="row" style="margin-top:8px"><button class="dark" id="addShape">Add ${draft.kind === 'rect' ? 'rectangle' : 'circle'}</button></div></section>
+  <section class="card"><h2>Shapes <small style="color:var(--mute);font-weight:400">${S.vecs.length}</small></h2>
+    ${Object.keys(layers).length ? `<h3 style="margin-top:0">Select by layer</h3><div class="row">${Object.entries(layers).map(([l, n]) => `<button class="sm" data-layer="${esc(l)}">${esc(l)} · ${n}</button>`).join('')}<button class="sm ghost" id="selAll">All</button><button class="sm ghost" id="selNone">None</button></div>` : ''}
+    <div class="list" style="margin-top:8px">${S.vecs.length ? S.vecs.map((v) => `<div class="item ${S.sel.has(v.id) ? 'on' : ''}" data-vec="${v.id}"><input type="checkbox" ${S.sel.has(v.id) ? 'checked' : ''} aria-label="Select"><span class="grow">${esc(vecLabel(v))}</span><small>${esc(v.layer || '')}</small></div>`).join('') : '<div class="empty">No shapes yet. Import a DXF or draw one above.</div>'}</div>
+    <p class="hint">Click shapes in the drawing to select (Shift adds). Drag a selection to move it.</p></section>
+  ${S.sel.size ? `<section class="card"><h2>${S.sel.size} selected</h2>
+    <div class="kv"><span>Position</span><span>X ${r1(selB.x0)} · Y ${r1(selB.y0)}</span><span>Size</span><span>${r1(selB.x1 - selB.x0)} × ${r1(selB.y1 - selB.y0)}</span></div>
+    <div class="g2" style="margin-top:8px">${num('mv.x', 'Move to X', r1(selB.x0))}${num('mv.y', 'Move to Y', r1(selB.y0))}</div>
+    <div class="row" style="margin-top:8px"><button class="sm" id="mvGo">Move</button><button class="sm" id="mvCenter">Centre on sheet</button><button class="sm" id="mvBL">Bottom-left +15</button><button class="sm" id="dup">Duplicate</button><button class="sm" id="del" style="color:var(--bad)">Delete</button></div></section>` : ''}
+  <button class="dark" data-go="tp" ${S.vecs.length ? '' : 'disabled'}>Next: toolpaths →</button>`;
+}
+function selBox() { const vs = S.vecs.filter((v) => S.sel.has(v.id)); return vs.length ? ENG.bbox(vs.map((v) => ENG.vecPts(v).pts)) : { x0: 0, y0: 0, x1: 0, y1: 0 }; }
+
+function sideTp() {
+  const tot = S.tps.reduce((s, tp) => s + (S.results[tp.id]?.time || 0), 0);
+  return `<section class="card"><h2>Add a toolpath</h2>
+    <p class="hint" style="margin:0 0 8px">${S.sel.size ? `It will use the <b>${S.sel.size}</b> selected shape${S.sel.size > 1 ? 's' : ''}.` : 'Select shapes first (step 2 or click in the drawing).'}</p>
+    <div class="big">${Object.entries(KINDS).map(([k, v]) => `<button data-new="${k}" ${S.sel.size ? '' : 'disabled'}>${v.name}<span>${v.sub}</span></button>`).join('')}</div></section>
+  <section class="card"><h2>Toolpaths <small style="color:var(--mute);font-weight:400">${S.tps.length ? `· ${fmtMin(tot)} total` : ''}</small></h2>
+    <div class="list" style="max-height:none">${S.tps.length ? S.tps.map((tp, i) => {
+      const R = S.results[tp.id] || {}, tool = S.tools.find((t) => t.id === tp.toolId);
+      return `<div class="item" data-tp="${tp.id}"><input type="checkbox" data-vis="${tp.id}" ${tp.hidden ? '' : 'checked'} aria-label="Show and export"><i class="sw" style="background:${COLORS[i % COLORS.length]}"></i>
+        <span class="grow" title="${esc(tp.name)}">${esc(tp.name)}<br><small>${esc(tool ? tool.name : 'no tool')} · ${R.error ? `<span style="color:var(--bad)">${esc(R.error)}</span>` : fmtMin(R.time || 0)}${R.warns && R.warns.length ? ` · <span style="color:var(--warn)">${R.warns.length} note${R.warns.length > 1 ? 's' : ''}</span>` : ''}</small></span>
+        <button class="sm ghost" data-up="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button class="sm ghost" data-down="${i}" aria-label="Move down" ${i < S.tps.length - 1 ? '' : 'disabled'}>↓</button><button class="sm" data-edit="${tp.id}">Edit</button></div>`;
+    }).join('') : '<div class="empty">No toolpaths yet.</div>'}</div>
+    <p class="hint">Unticked toolpaths are hidden and not exported. They run in this order.</p></section>
+  <button class="dark" data-go="out" ${S.tps.length ? '' : 'disabled'}>Next: export →</button>`;
+}
+
+function toolOpts(sel, kinds) {
+  return S.tools.map((t) => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)} (T${t.number}${kinds && !kinds.includes(t.type) ? ', not ideal' : ''})</option>`).join('');
+}
+function newTp(kind) {
+  const J = S.job, first = (types) => (S.tools.find((t) => types.includes(t.type)) || S.tools[0] || {}).id;
+  const p = {
+    profile: { side: 'outside', depth: J.T, start: 0, ramp: 30, dir: 'climb', order: 'small', allow: 0, lead: { on: true, len: 10, rad: 50 }, tabs: { on: false, n: 4, len: 8, h: 3 } },
+    pocket: { depth: 5, start: 0, ramp: 30, dir: 'climb', allow: 0 },
+    drill: { depth: Math.min(12, J.T), start: 0, peck: 5, dir: 'climb' },
+    edge: { profile: 'round', a: Math.min(30, J.T), b: Math.min(30, J.T), step: 1, allow: 0.5, roughId: first(['flat']), ramp: 40, cutout: false, through: 0, dir: 'climb', lead: { on: true, len: 10, rad: 50 }, tabs: { on: false, n: 4, len: 8, h: 3 } },
+    chamfer: { width: 3, side: 'outside', ramp: 20, dir: 'climb' }
+  }[kind];
+  const n = S.tps.filter((t) => t.kind === kind).length + 1;
+  return { id: uid(), kind, name: `${KINDS[kind].name} ${n}`, toolId: first(KINDS[kind].tools), vecIds: [...S.sel], p };
+}
+function sideEdit() {
+  const tp = S.editing, p = tp.p, K = KINDS[tp.kind], R = S.results[tp.id], isNew = !S.tps.some((t) => t.id === tp.id);
+  const seg = (k, opts, v) => `<div class="seg">${opts.map(([val, lab]) => `<button data-set="${k}" data-val="${val}" aria-pressed="${v === val}">${lab}</button>`).join('')}</div>`;
+  let body = '';
+  if (tp.kind === 'profile') body = `<h3>Cut</h3>${seg('p.side', [['outside', 'Outside'], ['inside', 'Inside'], ['on', 'On line']], p.side)}
+    <div class="g2" style="margin-top:8px">${num('p.depth', 'Cut depth', p.depth)}${num('p.start', 'Start depth', p.start)}${num('p.allow', 'Leave allowance', p.allow)}${num('p.ramp', 'Ramp length (min 5)', p.ramp, 'min="5"')}</div>
+    <div class="row" style="margin-top:6px"><button class="sm" data-depthT>Through material (${S.job.T})</button></div>
+    ${leadUI(p)}
+    <h3>Order</h3>${seg('p.order', [['small', 'Smallest parts first'], ['as', 'As drawn']], p.order)}
+    <h3>Tabs</h3><label class="chk"><input type="checkbox" data-k="p.tabs.on" ${p.tabs.on ? 'checked' : ''}>Leave tabs to hold small parts</label>
+    ${p.tabs.on ? `<div class="g3" style="margin-top:6px">${num('p.tabs.n', 'Tabs per part', p.tabs.n)}${num('p.tabs.len', 'Tab length', p.tabs.len)}${num('p.tabs.h', 'Tab thickness', p.tabs.h)}</div>` : ''}`;
+  if (tp.kind === 'pocket') body = `<div class="g2">${num('p.depth', 'Pocket depth', p.depth)}${num('p.start', 'Start depth', p.start)}${num('p.allow', 'Leave allowance', p.allow)}${num('p.ramp', 'Ramp length (min 5)', p.ramp, 'min="5"')}</div><p class="hint">Shapes inside shapes become islands that are left standing. Every level starts with a zig-zag ramp — no straight plunges. Stepover comes from the tool library.</p>`;
+  if (tp.kind === 'drill') body = `<div class="g2">${num('p.depth', 'Hole depth', p.depth)}${num('p.peck', 'Peck depth / helix step', p.peck)}</div><p class="hint">With a drill bit: pecks at the centre of each circle. With an end mill: bores each circle in a helix (no straight plunge) — the hole must be bigger than the tool.</p>`;
+  if (tp.kind === 'edge') body = `<h3>Profile</h3>${seg('p.profile', [['round', 'Round-over'], ['chamfer', 'Chamfer']], p.profile)}
+    <div class="g3" style="margin-top:8px">${num('p.a', 'Width in (a)', p.a)}${num('p.b', 'Depth down (b)', p.b)}${num('p.step', 'Finish stepover', p.step)}</div>
+    <h3>Roughing (removes the bulk first)</h3><label>Roughing tool<select data-k="p.roughId"><option value="">No roughing</option>${toolOpts(p.roughId, ['flat'])}</select></label>
+    <div class="g2" style="margin-top:8px">${num('p.allow', 'Leave for finish', p.allow)}${num('p.ramp', 'Ramp length', p.ramp)}</div>
+    <h3>Cut-out</h3><label class="chk"><input type="checkbox" data-k="p.cutout" ${p.cutout ? 'checked' : ''}>Cut the part out after the edge (roughing tool)</label>
+    ${p.cutout ? `<div class="g2" style="margin-top:6px">${num('p.through', 'Extra into table', p.through)}</div>${leadUI(p)}` : ''}
+    <p class="hint">The ball nose runs constant-Z loops around the shape, top to bottom. For smooth corners, make the shape's corner radius at least ${r1(p.a)} mm.</p>`;
+  if (tp.kind === 'chamfer') body = `${seg('p.side', [['outside', 'Outside edge'], ['inside', 'Inside edge']], p.side)}<div class="g2" style="margin-top:8px">${num('p.width', 'Chamfer width', p.width)}${num('p.ramp', 'Ramp length', p.ramp)}</div><p class="hint">Depth is worked out from the V-bit angle.</p>`;
+  const tool = S.tools.find((t) => t.id === tp.toolId);
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${isNew ? 'New' : 'Edit'} ${K.name.toLowerCase()}</h2><button class="sm ghost" id="edCancel">✕</button></div>
+    <label style="margin-top:8px">Name<input type="text" data-k="name" value="${esc(tp.name)}"></label>
+    <label style="margin-top:8px">${tp.kind === 'edge' ? 'Finishing tool (ball nose)' : 'Tool'}<select data-k="toolId">${toolOpts(tp.toolId, K.tools)}</select></label>
+    ${tool ? `<p class="hint">Ø${tool.d}${tool.cutLen ? ` × ${tool.cutLen} mm flutes` : ''} · ${tool.S} rpm · feed ${tool.F} · plunge ${tool.Fz} · pass depth ${tool.stepdown}${tool.type === 'vbit' ? ` · ${tool.angle}°` : ''} — change in Tool library.</p>` : ''}
+    <div class="row" style="margin-top:8px"><span class="hint" style="margin:0">Shapes: <b>${tp.vecIds.length}</b></span><button class="sm" id="edSel" ${S.sel.size ? '' : 'disabled'}>Use current selection (${S.sel.size})</button></div>
+    ${body}
+    <h3>Direction</h3>${seg('p.dir', [['climb', 'Climb'], ['conv', 'Conventional']], p.dir)}
+    <ul class="msgs" style="margin-top:10px" id="edMsgs">${edMsgs(tp)}</ul>
+    <div class="row" style="margin-top:12px"><button class="pri" id="edSave">${isNew ? 'Add toolpath' : 'Done'}</button>${isNew ? '' : '<button id="edDup">Duplicate</button><button id="edDel" style="color:var(--bad)">Delete</button>'}</div></section>`;
+}
+
+function leadUI(p) {
+  const L = p.lead || (p.lead = { on: true, len: 10, rad: 50 });
+  return `<h3>Lead-in</h3><label class="chk"><input type="checkbox" data-k="p.lead.on" ${L.on ? 'checked' : ''}>Arc lead-in and lead-out (keeps entry marks off the part)</label>
+    ${L.on ? `<div class="g2" style="margin-top:6px">${num('p.lead.len', 'Lead-in length', L.len)}${num('p.lead.rad', 'Arc radius', L.rad)}</div><p class="hint">The tool comes in along a ${r1(L.len)} mm arc ${r1((L.len * L.len) / (2 * Math.max(L.rad, L.len * 0.7)))} mm off the part, ramping down on the way.</p>` : ''}`;
+}
+function edMsgs(tp) {
+  const R = S.results[tp.id]; if (!R) return '';
+  return (R.error ? `<li class="bad">${esc(R.error)}</li>` : `<li class="ok">${fmtMin(R.time)} · ${R.ops.map((o) => esc(o.label)).join(' + ')}</li>`) + (R.warns || []).map((w) => `<li>${esc(w)}</li>`).join('');
+}
+function exportOps() {
+  return S.tps.filter((tp) => !tp.hidden).flatMap((tp) => (S.results[tp.id]?.ops || []).map((o) => ({ o, tp })));
+}
+function files() {
+  const list = exportOps(), base = (S.job.name || 'job').replace(/[^\w.-]+/g, '_'), P = S.post;
+  if (!list.length) return [];
+  if (P.split === 'one') return [{ name: base + P.ext, ops: list.map((x) => x.o) }];
+  if (P.split === 'tool') {
+    const g = []; for (const x of list) { const last = g[g.length - 1]; if (last && last.tool === x.o.tool.id) last.ops.push(x.o); else g.push({ tool: x.o.tool.id, ops: [x.o] }); }
+    return g.map((x, i) => ({ name: `${base}_${i + 1}_T${x.ops[0].tool.number}${P.ext}`, ops: x.ops }));
+  }
+  const g = []; for (const x of list) { const last = g[g.length - 1]; if (last && last.tp === x.tp && last.tool === x.o.tool.id) last.ops.push(x.o); else g.push({ tp: x.tp, tool: x.o.tool.id, ops: [x.o] }); }
+  return g.map((x, i) => ({ name: `${base}_${i + 1}_${x.tp.name.replace(/[^\w.-]+/g, '_')}${P.ext}`, ops: x.ops }));
+}
+function sideOut() {
+  const P = S.post, fs = files(), warns = S.tps.filter((t) => !t.hidden).flatMap((t) => { const R = S.results[t.id] || {}; return R.error ? [[t.name, R.error, 1]] : (R.warns || []).map((w) => [t.name, w, 0]); });
+  const tot = exportOps().reduce((s, x) => s + ENG.stats(x.o, S.job).time, 0), first = fs[0] ? ENG.post(S.job, P, fs[0].ops, S.job.name) : '';
+  return `<section class="card"><h2>Files</h2>
+    ${seg2('post.split', [['one', 'One file'], ['tool', 'Per tool'], ['tp', 'Per toolpath']], P.split)}
+    <p class="hint">One file uses tool changes (T… M6), like your VCarve file. Total machining ≈ <b>${fmtMin(tot)}</b>.</p>
+    <div class="list" style="margin-top:8px;max-height:none">${fs.length ? fs.map((f, i) => `<div class="item"><span class="grow">${esc(f.name)}<br><small>${f.ops.length} operation${f.ops.length > 1 ? 's' : ''} · tools ${[...new Set(f.ops.map((o) => 'T' + o.tool.number))].join(', ')}</small></span><button class="sm pri" data-dl="${i}">Download</button><button class="sm" data-cp="${i}">Copy</button></div>`).join('') : '<div class="empty">Nothing to export — add toolpaths in step 3.</div>'}</div>
+    ${warns.length ? `<h3>Check before running</h3><ul class="msgs">${warns.map(([n, w, b]) => `<li class="${b ? 'bad' : ''}"><b>${esc(n)}:</b> ${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${first ? `<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Preview ${esc(fs[0].name)}</summary><pre>${esc(first.split(/\r?\n/).slice(0, 80).join('\n'))}${first.split(/\r?\n/).length > 80 ? '\n…' : ''}</pre></details>` : ''}</section>
+  <section class="card"><details><summary style="cursor:pointer;font-weight:600">Machine format (post-processor)</summary>
+    <p class="hint">Set from your VCarve file: line numbers N10, no spaces, 3 decimals, F with one decimal, X Y Z on every move. Placeholders: {T} tool number, {S} rpm, {SAFE} safe Z, {HOMEX} {HOMEY} park position.</p>
+    <div class="g2" style="margin-top:8px">
+      <label class="full">File start<textarea data-k="post.header">${esc(P.header)}</textarea></label>
+      <label class="full">Tool change<textarea data-k="post.toolChange">${esc(P.toolChange)}</textarea></label>
+      <label class="full">File end<textarea data-k="post.footer">${esc(P.footer)}</textarea></label>
+      ${num('post.decimals', 'Decimals', P.decimals, 'min="0" max="5"')}${num('post.feedDecimals', 'Feed decimals', P.feedDecimals, 'min="0" max="3"')}
+      <label>Extension<input type="text" data-k="post.ext" value="${esc(P.ext)}"></label>
+      <label class="chk"><input type="checkbox" data-k="post.lineNumbers" ${P.lineNumbers ? 'checked' : ''}>Line numbers</label>
+      <label class="chk"><input type="checkbox" data-k="post.spaces" ${P.spaces ? 'checked' : ''}>Spaces between words</label>
+      <label class="chk"><input type="checkbox" data-k="post.fullXYZ" ${P.fullXYZ ? 'checked' : ''}>X Y Z on every move</label>
+      <label class="chk"><input type="checkbox" data-k="post.comments" ${P.comments ? 'checked' : ''}>Comments</label>
+    </div><div class="row" style="margin-top:8px"><button class="sm" id="postReset">Reset to Volter format</button></div></details></section>`;
+}
+function seg2(k, opts, v) { return `<div class="seg">${opts.map(([val, lab]) => `<button data-set="${k}" data-val="${val}" aria-pressed="${v === val}">${lab}</button>`).join('')}</div>`; }
+
+/* ================= sidebar events ================= */
+function setPath(obj, path, val) { const ks = path.split('.'); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = val; }
+function target(k) {
+  const [root, ...rest] = k.split('.');
+  if (root === 'job') return [S.job, rest.join('.')];
+  if (root === 'post') return [S.post, rest.join('.')];
+  if (root === 'draft') return [draft, rest.join('.')];
+  if (root === 'mv') return [null, null];
+  if (S.editing) return [S.editing, k];
+  return [null, null];
+}
+side.addEventListener('input', (e) => {
+  const el = e.target, k = el.dataset.k; if (!k) return;
+  const [obj, path] = target(k); if (!obj) return;
+  let v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseFloat(el.value) : el.value;
+  if (el.type === 'number' && !Number.isFinite(v)) return;
+  if (obj === S.job && !el._snap) { snap(); el._snap = true; }
+  setPath(obj, path, v);
+  if (obj === S.post) { store.set('cnc.post', S.post); if (el.type === 'checkbox') renderSide(); return; }
+  if (obj === draft) { draw(); return; }
+  if (obj === S.editing) { liveEdit(el.type === 'checkbox' || el.tagName === 'SELECT'); return; }
+  if (el.type === 'checkbox' || el.tagName === 'SELECT') { changed({ now: true }); return; }
+  persist(); clearTimeout(compT); compT = setTimeout(() => { recompute(); draw(); }, 250); draw();
+});
+side.addEventListener('change', (e) => { if (e.target.dataset.k) e.target._snap = false; });
+function liveEdit(rerender) {
+  const tp = S.editing;
+  clearTimeout(compT);
+  compT = setTimeout(() => {
+    try { const ops = ENG.compute(S.job, tp, S.vecs, S.tools), st = ops.map((o) => ENG.stats(o, S.job)); S.results[tp.id] = { ops, st, time: st.reduce((s, x) => s + x.time, 0), warns: tpWarnings(tp, ops, st) }; }
+    catch (er) { S.results[tp.id] = { error: er.message, ops: [], st: [], warns: [] }; }
+    if (S.tps.some((t) => t.id === tp.id)) persist();
+    const m = $('edMsgs');
+    if (rerender || !m) renderSide(); else m.innerHTML = edMsgs(tp);
+    draw();
+  }, rerender ? 0 : 300);
+}
+side.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-vec]');
+  if (row) { const id = row.dataset.vec; if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); renderSide(); draw(); return; }
+  const b = e.target.closest('button, input[type=checkbox]');
+  if (!b) { const t = e.target.closest('[data-tp]'); if (t) { S.editing = S.tps.find((x) => x.id === t.dataset.tp); S.sel = new Set(S.editing.vecIds); renderSide(); draw(); } return; }
+  const d = b.dataset;
+  if (d.go) { S.step = d.go; S.editing = null; renderAll(); side.scrollTop = 0; return; }
+  if (d.preset) { snap(); const [W, H, T] = d.preset.split(',').map(Number); Object.assign(S.job, { W, H, T }); changed({ now: true }); fitView(); return; }
+  if (d.z) { snap(); S.job.zZero = d.z; changed({ now: true }); return; }
+  if (d.origin) { snap(); S.job.origin = d.origin; changed({ now: true }); return; }
+  if (d.draft) { draft.kind = d.draft; if (d.draft === 'circle') { draft.x = draft.x + draft.w / 2; draft.y = draft.y + draft.h / 2; } else { draft.x = draft.x - (draft.w / 2); draft.y = draft.y - (draft.h / 2); } renderSide(); draw(); return; }
+  if (b.id === 'impDxf') { $('dxfFile').click(); return; }
+  if (b.id === 'addShape') {
+    snap(); const v = draft.kind === 'rect' ? { id: uid(), type: 'rect', x: draft.x, y: draft.y, w: draft.w, h: draft.h, r: draft.r || 0, layer: 'Drawn' } : { id: uid(), type: 'circle', cx: draft.x, cy: draft.y, r: draft.d / 2, layer: 'Drawn' };
+    if (!(v.type === 'rect' ? v.w > 0 && v.h > 0 : v.r > 0)) { toast('Size must be above 0'); return; }
+    S.vecs.push(v); S.sel = new Set([v.id]); changed({ now: true }); return;
+  }
+  if (d.layer !== undefined) { S.sel = new Set(S.vecs.filter((v) => (v.layer || 'Drawn') === d.layer).map((v) => v.id)); renderSide(); draw(); return; }
+  if (b.id === 'selAll') { S.sel = new Set(S.vecs.map((v) => v.id)); renderSide(); draw(); return; }
+  if (b.id === 'selNone') { S.sel = new Set(); renderSide(); draw(); return; }
+  if (b.id === 'mvGo' || b.id === 'mvCenter' || b.id === 'mvBL') {
+    const bb = selBox(); let tx, ty;
+    if (b.id === 'mvGo') { tx = parseFloat(side.querySelector('[data-k="mv.x"]').value); ty = parseFloat(side.querySelector('[data-k="mv.y"]').value); }
+    else if (b.id === 'mvCenter') { tx = (S.job.W - (bb.x1 - bb.x0)) / 2; ty = (S.job.H - (bb.y1 - bb.y0)) / 2; }
+    else { tx = 15; ty = 15; }
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    snap(); for (const v of S.vecs) if (S.sel.has(v.id)) ENG.moveVec(v, tx - bb.x0, ty - bb.y0); changed({ now: true }); return;
+  }
+  if (b.id === 'dup') { snap(); const add = S.vecs.filter((v) => S.sel.has(v.id)).map((v) => { const c = JSON.parse(JSON.stringify(v)); c.id = uid(); ENG.moveVec(c, 20, 20); return c; }); S.vecs.push(...add); S.sel = new Set(add.map((v) => v.id)); changed({ now: true }); return; }
+  if (b.id === 'del') { snap(); S.vecs = S.vecs.filter((v) => !S.sel.has(v.id)); S.sel = new Set(); changed({ now: true }); return; }
+  if (d.new) { S.editing = newTp(d.new); liveEdit(true); return; }
+  if (d.edit) { S.editing = S.tps.find((t) => t.id === d.edit); S.sel = new Set(S.editing.vecIds); renderSide(); draw(); return; }
+  if (d.vis) { snap(); const tp = S.tps.find((t) => t.id === d.vis); tp.hidden = !b.checked; changed(); return; }
+  if (d.up || d.down) { snap(); const i = +(d.up || d.down), j = d.up ? i - 1 : i + 1; [S.tps[i], S.tps[j]] = [S.tps[j], S.tps[i]]; changed({ now: true }); return; }
+  if (d.set) {
+    const [obj, path] = d.set.startsWith('post.') ? [S.post, d.set.slice(5)] : [S.editing, d.set];
+    if (!obj) return; setPath(obj, path, d.val);
+    if (obj === S.post) { store.set('cnc.post', S.post); renderSide(); return; }
+    liveEdit(true); return;
+  }
+  if (d.depthT !== undefined) { S.editing.p.depth = S.job.T; liveEdit(true); return; }
+  if (b.id === 'edSel') { S.editing.vecIds = [...S.sel]; liveEdit(true); return; }
+  if (b.id === 'edCancel') { if (!S.tps.some((t) => t.id === S.editing.id)) delete S.results[S.editing.id]; S.editing = null; renderSide(); draw(); return; }
+  if (b.id === 'edSave') { if (!S.tps.some((t) => t.id === S.editing.id)) { snap(); S.tps.push(S.editing); } S.editing = null; changed({ now: true }); return; }
+  if (b.id === 'edDup') { snap(); const c = JSON.parse(JSON.stringify(S.editing)); c.id = uid(); c.name += ' copy'; S.tps.push(c); S.editing = null; changed({ now: true }); return; }
+  if (b.id === 'edDel') { snap(); S.tps = S.tps.filter((t) => t.id !== S.editing.id); S.editing = null; changed({ now: true }); return; }
+  if (b.id === 'postReset') { S.post = { ...DEF_POST, split: S.post.split }; store.set('cnc.post', S.post); renderSide(); return; }
+  if (d.dl || d.cp) { exportFile(+(d.dl || d.cp), !!d.cp); return; }
+});
+// the edited toolpath is the same object as in S.tps once saved; keep edits live
+let downloads = null;
+async function exportFile(i, copy) {
+  const f = files()[i]; if (!f) return;
+  const text = ENG.post(S.job, S.post, f.ops, S.job.name);
+  if (copy) { try { await navigator.clipboard.writeText(text); toast('G-code copied'); } catch (e) { toast('Copy failed'); } return; }
+  await saveFile(f.name, text);
+}
+// Inside Claude the page saves through the downloads capability; on the website a normal browser download.
+async function saveFile(name, text) {
+  if (downloads) { try { await downloads.save({ filename: name, data: text }); } catch (e) { toast('Download cancelled'); } return; }
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' })), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { toast('Download failed — use Copy'); }
+}
+
+/* ================= DXF / job files ================= */
+function importDXF(text, name) {
+  let r; try { r = ENG.parseDXF(text); } catch (e) { toast('Could not read this DXF'); return; }
+  if (!r.vecs.length) { toast('No shapes found in this DXF'); return; }
+  snap();
+  const add = r.vecs.map((v) => ({ ...v, id: uid() }));
+  const b = ENG.bbox(add.map((v) => ENG.vecPts(v).pts));
+  if (b.x0 < -0.01 || b.y0 < -0.01 || b.x1 > S.job.W + 0.01 || b.y1 > S.job.H + 0.01) { for (const v of add) ENG.moveVec(v, 15 - b.x0, 15 - b.y0); toast('Shapes were outside the sheet — moved to 15, 15'); }
+  S.vecs.push(...add); S.sel = new Set(add.map((v) => v.id));
+  if (S.job.name === 'New job' && name) S.job.name = name.replace(/\.dxf$/i, '');
+  const sk = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
+  toast(`Imported ${add.length} shapes${sk ? ` (skipped ${sk})` : ''}`);
+  S.step = 'vec'; changed({ now: true }); fitView();
+}
+$('dxfFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) importDXF(await f.text(), f.name); e.target.value = ''; });
+const view = $('view');
+view.addEventListener('dragover', (e) => { e.preventDefault(); view.classList.add('drag'); });
+view.addEventListener('dragleave', () => view.classList.remove('drag'));
+view.addEventListener('drop', async (e) => { e.preventDefault(); view.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.dxf$/i.test(f.name)) importDXF(await f.text(), f.name); else if (/\.(json|cncjob)$/i.test(f.name)) openJob(await f.text()); else toast('Drop a .dxf file'); });
+$('saveJob').addEventListener('click', async () => {
+  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, tools: S.tools }, null, 1);
+  const name = (S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob';
+  await saveFile(name, data);
+});
+$('openJob').addEventListener('click', () => $('jobFile').click());
+$('jobFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) openJob(await f.text()); e.target.value = ''; });
+function openJob(text) {
+  try {
+    const o = JSON.parse(text); if (!o.job || !Array.isArray(o.vecs)) throw 0;
+    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || [];
+    if (Array.isArray(o.tools)) for (const t of o.tools) if (!S.tools.some((x) => x.id === t.id)) S.tools.push(t);
+    store.set('cnc.tools', S.tools); S.sel = new Set(); S.editing = null; S.step = 'tp'; changed({ now: true }); fitView(); toast('Job opened');
+  } catch (e) { toast('Not a CNC Studio job file'); }
+}
+
+/* ================= tool library ================= */
+function renderTools() {
+  const rows = S.tools.map((t, i) => `<tr data-i="${i}">
+    <td><input type="text" data-f="name" value="${esc(t.name)}" style="min-width:260px"></td>
+    <td><select data-f="type" style="min-width:120px">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${t.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+    ${['d', 'angle', 'cutLen', 'length', 'number', 'S', 'F', 'Fz', 'stepdown', 'stepover'].map((f) => `<td><input type="number" data-f="${f}" value="${t[f] ?? ''}" step="any" style="width:${f === 'S' || f === 'F' || f === 'Fz' ? 86 : 64}px" ${f === 'angle' && t.type !== 'vbit' ? 'disabled' : ''}></td>`).join('')}
+    <td><button class="sm ghost" data-del="${i}" aria-label="Delete tool" style="color:var(--bad)">✕</button></td></tr>`).join('');
+  $('dlgToolsBody').innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Tool library</h2><button class="sm" id="tlClose">Close</button></div>
+    <p class="hint" style="margin:0">Saved in this browser. Tool number = the T number in your machine's tool changer. Feeds in mm/min, stepover in % of diameter.</p>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Ø mm</th><th>Angle°</th><th>Flute length</th><th>Overall length</th><th>T no.</th><th>rpm</th><th>Feed</th><th>Plunge</th><th>Pass depth</th><th>Stepover %</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="row"><button id="tlAdd">Add tool</button><button id="tlReset" class="ghost">Restore default tools</button></div>`;
+}
+$('tools').addEventListener('click', () => { renderTools(); $('dlgTools').showModal(); });
+$('dlgTools').addEventListener('input', (e) => {
+  const tr = e.target.closest('tr'); if (!tr) return; const t = S.tools[+tr.dataset.i], f = e.target.dataset.f;
+  t[f] = e.target.type === 'number' ? parseFloat(e.target.value) : e.target.value;
+  store.set('cnc.tools', S.tools); if (f === 'type') renderTools();
+});
+$('dlgTools').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'tlClose') { $('dlgTools').close(); return; }
+  if (b.id === 'tlAdd') { S.tools.push({ id: uid(), name: 'New tool', type: 'flat', d: 8, number: S.tools.reduce((m, t) => Math.max(m, t.number || 0), 0) + 1, S: 18000, F: 4000, Fz: 1500, stepdown: 8, stepover: 40 }); }
+  if (b.dataset.del) { if (S.tools.length > 1) S.tools.splice(+b.dataset.del, 1); }
+  if (b.id === 'tlReset') { for (const t of DEF_TOOLS) { const i = S.tools.findIndex((x) => x.id === t.id); if (i < 0) S.tools.push({ ...t }); else S.tools[i] = { ...t }; } }
+  store.set('cnc.tools', S.tools); renderTools();
+});
+$('dlgTools').addEventListener('close', () => changed({ now: true }));
+
+/* ================= views ================= */
+const cv = $('cv'), V = { mode: '2d', s: 0.3, ox: 40, oy: 40, yaw: -0.6, pitch: 0.9, zoom3: 1, px3: 0, py3: 0 };
+const cssv = (() => { const p = document.createElement('span'); p.style.display = 'none'; document.body.appendChild(p); return (v) => { p.style.color = `var(${v})`; return getComputedStyle(p).color; }; })();
+function fitView() {
+  const w = cv.clientWidth, h = cv.clientHeight, pad = 60;
+  V.s = Math.min((w - pad * 2) / S.job.W, (h - pad * 2 - 30) / S.job.H);
+  V.ox = (w - S.job.W * V.s) / 2; V.oy = (h - S.job.H * V.s) / 2 + 15; V.zoom3 = 1; V.px3 = 0; V.py3 = 0; draw();
+}
+const tx = (x) => V.ox + x * V.s, ty = (y) => cv.clientHeight - V.oy - y * V.s;
+const ix = (X) => (X - V.ox) / V.s, iy = (Y) => (cv.clientHeight - V.oy - Y) / V.s;
+function shownTps() { const list = S.tps.filter((t) => !t.hidden).map((t) => ({ tp: t, i: S.tps.indexOf(t) })); if (S.editing && !S.tps.some((t) => t.id === S.editing.id)) list.push({ tp: S.editing, i: S.tps.length }); return list; }
+function draw() {
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (V.mode === '2d') draw2d(g, w, h); else if (V.mode === '3d') draw3d(g, w, h); else drawSim(g, w, h);
+}
+function draw2d(g, w, h) {
+  const J = S.job;
+  g.fillStyle = cssv('--board'); g.fillRect(tx(0), ty(J.H), J.W * V.s, J.H * V.s);
+  // grid every 100 mm
+  g.strokeStyle = cssv('--boardLine'); g.lineWidth = 0.5; g.globalAlpha = 0.5; g.beginPath();
+  const step = V.s * 100 < 25 ? 500 : 100;
+  for (let x = step; x < J.W; x += step) { g.moveTo(tx(x), ty(0)); g.lineTo(tx(x), ty(J.H)); }
+  for (let y = step; y < J.H; y += step) { g.moveTo(tx(0), ty(y)); g.lineTo(tx(J.W), ty(y)); }
+  g.stroke(); g.globalAlpha = 1;
+  g.strokeStyle = cssv('--boardLine'); g.lineWidth = 1; g.strokeRect(tx(0), ty(J.H), J.W * V.s, J.H * V.s);
+  // origin marker
+  const o = ENG.origin(J), OX = tx(o.ox), OY = ty(o.oy);
+  g.strokeStyle = '#ff4f00'; g.lineWidth = 2; g.beginPath(); g.moveTo(OX, OY); g.lineTo(OX + 30, OY); g.moveTo(OX, OY); g.lineTo(OX, OY - 30); g.stroke();
+  g.fillStyle = '#ff4f00'; g.font = '11px Geist, sans-serif'; g.fillText('X', OX + 33, OY + 4); g.fillText('Y', OX - 3, OY - 34);
+  // toolpaths
+  if ($('showTp').checked) for (const { tp, i } of shownTps()) {
+    const R = S.results[tp.id]; if (!R) continue;
+    const col = COLORS[i % COLORS.length], ed = S.editing && S.editing.id === tp.id;
+    for (const op of R.ops) {
+      g.lineWidth = ed ? 1.4 : 1; g.strokeStyle = col; g.globalAlpha = S.editing && !ed ? 0.25 : 0.9;
+      g.beginPath(); let p = null, inFeed = false;
+      for (const m of op.ms) {
+        if (m[1] === null) continue;
+        if (m[0] === 1) { if (!inFeed && p) g.moveTo(tx(p[1]), ty(p[2])); g.lineTo(tx(m[1]), ty(m[2])); inFeed = true; } else inFeed = false;
+        p = m;
+      }
+      g.stroke();
+      if ($('showRapid').checked) { g.setLineDash([4, 4]); g.globalAlpha = 0.5; g.beginPath(); p = null; for (const m of op.ms) { if (m[1] === null) continue; if (m[0] === 0 && p) { g.moveTo(tx(p[1]), ty(p[2])); g.lineTo(tx(m[1]), ty(m[2])); } p = m; } g.stroke(); g.setLineDash([]); }
+    }
+    g.globalAlpha = 1;
+  }
+  // vectors
+  for (const v of S.vecs) {
+    const { pts, closed } = ENG.vecPts(v), on = S.sel.has(v.id);
+    g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(tx(p[0]), ty(p[1])) : g.moveTo(tx(p[0]), ty(p[1])))); if (closed) g.closePath();
+    if (on) { g.fillStyle = 'rgba(255,79,0,.12)'; g.fill(); }
+    g.strokeStyle = on ? '#ff4f00' : cssv('--ink'); g.lineWidth = on ? 2 : 1; g.stroke();
+  }
+  // draft preview
+  if (S.step === 'vec') {
+    g.setLineDash([6, 4]); g.strokeStyle = cssv('--mute'); g.lineWidth = 1; g.beginPath();
+    if (draft.kind === 'rect') { const r = Math.max(0, Math.min(draft.r || 0, draft.w / 2, draft.h / 2)) * V.s; if (g.roundRect) g.roundRect(tx(draft.x), ty(draft.y + draft.h), draft.w * V.s, draft.h * V.s, r); else g.rect(tx(draft.x), ty(draft.y + draft.h), draft.w * V.s, draft.h * V.s); }
+    else g.arc(tx(draft.x), ty(draft.y), Math.max(0, draft.d / 2) * V.s, 0, Math.PI * 2);
+    g.stroke(); g.setLineDash([]);
+  }
+  if (!S.vecs.length) { g.fillStyle = cssv('--mute'); g.font = '16px Geist, sans-serif'; g.textAlign = 'center'; g.fillText('Import a DXF or draw a shape to start', w / 2, h / 2); g.textAlign = 'left'; }
+}
+function proj3(J) {
+  const cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch), w = cv.clientWidth, h = cv.clientHeight;
+  const ext = Math.hypot(J.W, J.H) / 2 + 50, sc = (Math.min(w, h) / (2 * ext)) * 0.95 * V.zoom3, cx0 = J.W / 2, cy0 = J.H / 2;
+  return (x, y, z) => { x -= cx0; y -= cy0; const X = x * cy - y * sy, Y = x * sy + y * cy; return [w / 2 + V.px3 + X * sc, h / 2 + 10 + V.py3 + (-(Y * cp) - z * sp) * sc]; };
+}
+function draw3d(g) {
+  const J = S.job, P = proj3(J);
+  const box = (z) => [[0, 0, z], [J.W, 0, z], [J.W, J.H, z], [0, J.H, z], [0, 0, z]];
+  g.strokeStyle = cssv('--boardLine'); g.fillStyle = cssv('--board'); g.globalAlpha = 0.5;
+  g.beginPath(); box(0).forEach((p, i) => { const q = P(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.fill(); g.globalAlpha = 1;
+  for (const z of [0, -J.T]) { g.beginPath(); box(z).forEach((p, i) => { const q = P(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); }
+  g.beginPath(); for (const [x, y] of [[0, 0], [J.W, 0], [J.W, J.H], [0, J.H]]) { const a = P(x, y, 0), b = P(x, y, -J.T); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+  for (const v of S.vecs) { const { pts, closed } = ENG.vecPts(v); g.strokeStyle = S.sel.has(v.id) ? '#ff4f00' : cssv('--mute'); g.lineWidth = 1; g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1], 0); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); if (closed) g.closePath(); g.stroke(); }
+  if ($('showTp').checked) for (const { tp, i } of shownTps()) {
+    const R = S.results[tp.id]; if (!R) continue;
+    for (const op of R.ops) {
+      g.strokeStyle = COLORS[i % COLORS.length]; g.lineWidth = 0.8; g.beginPath(); let started = false;
+      for (const m of op.ms) { if (m[1] === null) continue; const q = P(m[1], m[2], m[3]); if (m[0] === 1 || $('showRapid').checked) { started ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); started = true; } else { g.moveTo(q[0], q[1]); started = true; } }
+      g.stroke();
+    }
+  }
+}
+function drawSim(g, w, h) {
+  const J = S.job;
+  if (!simCache) {
+    const ops = shownTps().flatMap(({ tp }) => S.results[tp.id]?.ops || []);
+    simCache = ENG.simulate(J, ops, Math.min(1100, Math.max(400, Math.round(Math.max(w, h) * 1.2))));
+    const { hm, nx, ny, res } = simCache, img = new ImageData(nx, ny);
+    const top = [217, 196, 164], deep = [92, 70, 45], table = [55, 58, 62];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, z = hm[k], zx = (hm[k + (i < nx - 1 ? 1 : 0)] - hm[k - (i > 0 ? 1 : 0)]) / (2 * res), zy = (hm[k + (j < ny - 1 ? nx : 0)] - hm[k - (j > 0 ? nx : 0)]) / (2 * res);
+      const nl = Math.hypot(zx, zy, 1), shade = Math.max(0.35, Math.min(1.15, (-zx * -0.5 + -zy * 0.6 + 1) / nl * 0.95 + 0.1));
+      const t = Math.min(1, -z / J.T), c = z <= -J.T + 1e-3 ? table : top.map((v, n) => v + (deep[n] - v) * t);
+      const o = ((ny - 1 - j) * nx + i) * 4; img.data[o] = c[0] * shade; img.data[o + 1] = c[1] * shade; img.data[o + 2] = c[2] * shade; img.data[o + 3] = 255;
+    }
+    const oc = document.createElement('canvas'); oc.width = nx; oc.height = ny; oc.getContext('2d').putImageData(img, 0, 0); simCache.img = oc;
+  }
+  g.imageSmoothingEnabled = true;
+  g.drawImage(simCache.img, tx(0), ty(J.H), J.W * V.s, J.H * V.s);
+  g.fillStyle = cssv('--mute'); g.font = '12px Geist, sans-serif';
+  g.fillText(`Simulation of visible toolpaths · ${r1(simCache.res)} mm per pixel`, 12, h - 30);
+}
+// interaction
+let drag = null;
+cv.addEventListener('pointerdown', (e) => {
+  cv.setPointerCapture(e.pointerId);
+  const r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top;
+  if (V.mode === '3d') { drag = { k: e.button === 2 || e.shiftKey ? 'pan3' : 'rot', x: X, y: Y }; return; }
+  if (e.button === 1 || e.button === 2 || V.mode === 'sim') { drag = { k: 'pan', x: X, y: Y }; return; }
+  const hit = hitTest(ix(X), iy(Y));
+  if (hit) {
+    if (e.shiftKey) { S.sel.has(hit) ? S.sel.delete(hit) : S.sel.add(hit); }
+    else if (!S.sel.has(hit)) S.sel = new Set([hit]);
+    drag = { k: 'move', x: X, y: Y, mx: ix(X), my: iy(Y), moved: false };
+  } else { if (!e.shiftKey) S.sel = new Set(); drag = { k: 'pan', x: X, y: Y, click: true }; }
+  if (!S.editing) renderSide(); draw();
+});
+cv.addEventListener('pointermove', (e) => {
+  const r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top;
+  if (V.mode !== '3d') $('vinfo').textContent = `X ${r1(ix(X))}  Y ${r1(iy(Y))}`;
+  if (!drag) return;
+  const dx = X - drag.x, dy = Y - drag.y; drag.x = X; drag.y = Y;
+  if (drag.k === 'rot') { V.yaw += dx * 0.008; V.pitch = Math.max(0.05, Math.min(1.55, V.pitch + dy * 0.008)); draw(); }
+  else if (drag.k === 'pan3') { V.px3 += dx; V.py3 += dy; draw(); }
+  else if (drag.k === 'pan') { V.ox += dx; V.oy -= dy; draw(); }
+  else if (drag.k === 'move') {
+    const nx = Math.round(ix(X)), ny = Math.round(iy(Y)), mx = nx - Math.round(drag.mx), my = ny - Math.round(drag.my);
+    if (!mx && !my) return;
+    if (!drag.moved) { snap(); drag.moved = true; }
+    for (const v of S.vecs) if (S.sel.has(v.id)) ENG.moveVec(v, mx, my);
+    drag.mx += mx; drag.my += my; draw();
+  }
+});
+cv.addEventListener('pointerup', () => { if (drag && drag.k === 'move' && drag.moved) changed({ now: true }); drag = null; });
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault(); const k = e.deltaY < 0 ? 1.15 : 1 / 1.15, r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top;
+  if (V.mode === '3d') { const z = Math.max(0.3, Math.min(80, V.zoom3 * k)), f = z / V.zoom3, mx = X - r.width / 2, my = Y - r.height / 2 - 10; V.px3 = (V.px3 - mx) * f + mx; V.py3 = (V.py3 - my) * f + my; V.zoom3 = z; draw(); return; }
+  const wx = ix(X), wy = iy(Y); V.s = Math.max(0.02, Math.min(60, V.s * k)); V.ox = X - wx * V.s; V.oy = cv.clientHeight - Y - wy * V.s; draw();
+}, { passive: false });
+function hitTest(x, y) {
+  const tol = 6 / V.s; let best = null, bd = Infinity, inside = null, ia = Infinity;
+  for (const v of S.vecs) {
+    const { pts, closed } = ENG.vecPts(v), n = pts.length;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = pts[i], b = pts[(i + 1) % n], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+      const t = L2 ? Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / L2)) : 0;
+      const d = Math.hypot(x - (a[0] + t * (b[0] - a[0])), y - (a[1] + t * (b[1] - a[1])));
+      if (d < bd) { bd = d; best = v.id; }
+    }
+    if (closed) { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } const A = Math.abs(ENG.area(pts)); if (c && A < ia) { ia = A; inside = v.id; } }
+  }
+  return bd <= tol ? best : inside;
+}
+document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { V.mode = b.dataset.m; document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', x === b)); $('vinfo').textContent = V.mode === '3d' ? 'Drag to rotate · right-drag to pan · wheel to zoom' : ''; draw(); }));
+$('fit').addEventListener('click', () => { if (V.mode === '3d') { V.zoom3 = 1; V.px3 = 0; V.py3 = 0; V.yaw = -0.6; V.pitch = 0.9; draw(); } else fitView(); });
+$('showTp').addEventListener('change', draw); $('showRapid').addEventListener('change', draw);
+document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { S.step = b.dataset.step; S.editing = null; persist(); renderAll(); }));
+$('undo').addEventListener('click', undo);
+document.addEventListener('keydown', (e) => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && S.sel.size && S.step === 'vec') { snap(); S.vecs = S.vecs.filter((v) => !S.sel.has(v.id)); S.sel = new Set(); changed({ now: true }); }
+});
+new ResizeObserver(() => draw()).observe(cv);
+new MutationObserver(() => { simCache = null; draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+
+recompute(); renderAll(); requestAnimationFrame(fitView);
+(async () => { if (!window.claude || !claude.use) return; try { downloads = await claude.use('downloads'); } catch (e) {} })();
+window.__S = S;
+}
+</script>
+</body>
+</html>
