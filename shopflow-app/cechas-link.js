@@ -141,20 +141,22 @@ var Cechas = {
       if (!ops.length) return;
       var op = ops.find(x => x.status === "running" && D.opAssignedTo(x, m.id)) || ops.find(x => x.status === "running") ||
         ops.find(x => x.status === "paused" && D.opAssignedTo(x, m.id)) || ops.find(x => x.status !== "running") || ops[0];
-      plan[m.id] = { o, op };
+      plan[m.id] = { o, op, ts: +p.ts || 0 };
     });
     /* 1. take people off running jobs the plan no longer has them on; a job left with nobody is paused */
     (Store.state.orders || []).forEach(o => (o.ops || []).forEach(op => {
       if (op.status !== "running") return;
       var ids = D.opAssigneeIds(op), keep = ids.filter(id => !(id in plan) || (plan[id] && plan[id].op === op));
       if (keep.length === ids.length) return;
-      if (!keep.length) { M.pauseOp(o.id, op.id, ids[0] || null); did++; return; }
+      if (!keep.length) { M._planPause = true; try { M.pauseOp(o.id, op.id, ids[0] || null); } finally { M._planPause = false; } did++; return; }
       op.assigneeIds = keep; op.assigneeId = keep[0]; did++;
     }));
     /* 2. start or join the job each person is on */
     var jobs = new Map();
-    Object.keys(plan).forEach(id => { var j = plan[id]; if (!j) return; if (!jobs.has(j.op)) jobs.set(j.op, { o: j.o, op: j.op, ids: [] }); jobs.get(j.op).ids.push(id); });
-    jobs.forEach(({ o, op, ids }) => {
+    Object.keys(plan).forEach(id => { var j = plan[id]; if (!j) return; if (!jobs.has(j.op)) jobs.set(j.op, { o: j.o, op: j.op, ids: [], ts: 0 }); var J = jobs.get(j.op); J.ids.push(id); J.ts = Math.max(J.ts, j.ts || 0); });
+    jobs.forEach(({ o, op, ids, ts }) => {
+      /* paused by hand in ShopFlow after the person was put there on the plan: the pause stands */
+      if (op.status === "paused" && op.pausedByHand && +op.pausedAt > ts) return;
       var cur = D.opAssigneeIds(op).filter(id => !(id in plan) || ids.includes(id));
       var all = ids.concat(cur.filter(id => !ids.includes(id)));
       if (op.status !== "running") {

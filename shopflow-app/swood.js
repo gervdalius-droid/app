@@ -844,11 +844,13 @@ var SWOOD = {
   },
   plan(parsed, opts = {}) {
     var byBoard = new Map();
+    var skipped = new Map();
     var _iterator9 = _createForOfIteratorHelper(parsed.parts),
       _step9;
     try {
       for (_iterator9.s(); !(_step9 = _iterator9.n()).done;) {
         var p = _step9.value;
+        if (D.notCut(p.board)) { skipped.set(p.board, (skipped.get(p.board) || 0) + (p.qty || 1)); continue; }
         if (!byBoard.has(p.board)) byBoard.set(p.board, {
           board: p.board,
           pieces: 0,
@@ -895,7 +897,7 @@ var SWOOD = {
     var anyEdged = [...byBoard.values()].some(g => g.edged);
     var noMat = parsed.parts.filter(p => D.noMaterial(p.board, p.notes));
     var items = [...byBoard.values()].sort((a, b) => b.pieces - a.pieces).map(g => ({
-      name: D.noMaterial(g.board) ? "Medžiaga nepriskirta (SWOOD)" : g.board,
+      name: D.noMaterial(g.board) ? "Medžiaga nepriskirta (SWOOD)" + (/GENERIC/i.test(g.board) ? " · " + g.board : "") : g.board,
       qty: g.pieces,
       partCodes: g.parts.map(p => p.code),
       route: [cutting, ...(g.edged && edgeSt ? [edgeSt.id] : []), ...(cncSt ? [cncSt.id] : [])].filter(Boolean)
@@ -907,7 +909,11 @@ var SWOOD = {
     }[k])).filter(Boolean).map(st => st.id);
     /* only complain about edge banding if something actually needs it */
     var missing = warnRoute.filter(w => w !== "Edge banding" || anyEdged);
-    if (noMat.length) (parsed.warnings || (parsed.warnings = [])).push(`${noMat.length} part${noMat.length === 1 ? "" : "s"} with no material assigned in SWOOD (“(be medziagos)”): ${noMat.map(p => p.code).join(", ")} — check them in SolidWorks; they are listed as “Medžiaga nepriskirta (SWOOD)”`);
+    if (skipped.size) {
+      var lt = typeof I18N !== "undefined" && I18N.lang === "lt";
+      (parsed.warnings || (parsed.warnings = [])).push((lt ? "Nepjaunama dirbtuvėje, į Pjovimą neįtraukta: " : "Not cut in the workshop, left out of Pjovimas: ") + [...skipped].map(([b, n]) => `${b} (${n} ${lt ? "vnt." : "pcs"})`).join(", "));
+    }
+    if (noMat.length) (parsed.warnings || (parsed.warnings = [])).push(`${noMat.length} part${noMat.length === 1 ? "" : "s"} with no material assigned in SWOOD (“(be medziagos)” / GENERIC): ${noMat.map(p => p.code).join(", ")} — check them in SolidWorks; they are listed as “Medžiaga nepriskirta (SWOOD)”`);
     return {
       project: parsed.project,
       items,

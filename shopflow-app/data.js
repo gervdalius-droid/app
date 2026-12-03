@@ -4866,7 +4866,13 @@ var D = {
   },
   /* SWOOD writes "(be medziagos)" when a part has no material assigned — a check, not a material */
   noMaterial(board, notes) {
-    return /be\s*med[zž]iag/i.test(String(board || "")) || /nepriskirta/i.test(String(notes || ""));
+    return /be\s*med[zž]iag|^\s*GENERIC\b/i.test(String(board || "")) || /nepriskirta/i.test(String(notes || ""));
+  },
+  /* boards the workshop does not cut — the same rule as the Nesting app's
+     (NEPJAUTI / MAKETAMS mock-up boards), plus stone worktops that are ordered
+     in finished. They stay in the part list, just not as Pjovimas lines. */
+  notCut(board) {
+    return /nepjaut|maketam|akmu|akmen|\bstone\b|kvarc|granit/i.test(String(board || ""));
   },
   moduleNamesFromParts(o) {
     var out = new Set();
@@ -5437,6 +5443,10 @@ var M = {
     op.loggedMs = D.opElapsed(op);
     op.startedAt = null;
     op.status = "paused";
+    /* paused by a person in ShopFlow: the floor plan must not start it again until someone is
+       placed there anew (cechas-link / cechas-sync compare this with the plan's time) */
+    op.pausedAt = Date.now();
+    op.pausedByHand = !this._planPause;
     this.log(memberId, `paused **${this._opName(o, op)}** on ${o.num}`, {
       orderId
     });
