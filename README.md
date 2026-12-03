@@ -10,6 +10,7 @@ All workshop and office apps on one address, one sign-in.
 | `/nesting/` | Nesting |
 | `/cad/`, `/cad/draft.html` | Braižyklė, DXF redaktorius |
 | `/xxl-fix/` | XXL Fix |
+| `/cnc/` | CNC Studio — DXF or drawn shapes → .nc for the Volter (profile, pocket, drill, edge round, V-chamfer) |
 | `/shopflow-app/` | ShopFlow |
 | `/offer/` | Pasiūlymai (office) |
 | `/hub/crm/` | CRM (office) |
