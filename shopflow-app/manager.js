@@ -1151,7 +1151,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     var weekEnd = Date.now() + 7 * DAY;
     var dueWeek = eng.filter(o => o.due <= weekEnd && D.orderStatus(o) !== "ready");
     var overdue = eng.filter(o => fmtDue(o.due).cls === "overdue" && D.orderStatus(o) !== "ready");
-    var ready = eng.filter(o => D.orderStatus(o) === "ready"); // done → ready to hand off
+    var ready = typeof EngPieces !== "undefined" ? eng.filter(o => !EngPieces.hasPieces(o) && EngPieces.stage(o) === "prep") : eng.filter(o => D.orderStatus(o) === "ready"); // done → ready to hand off
     var mine = eng.filter(o => o.ops.some(op => D.opAssignedTo(op, App.me.id) && op.status !== "done"));
     var engStations = D.stationsOf("eng");
     return `<div class="view-anim">
@@ -1165,8 +1165,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       <div class="flow-strip-wrap">
         <div class="t-label" style="margin-bottom:12px">Design flow — projects at each stage</div>
         <div class="flow-strip">
-          ${engStations.map(st => {
-      var q = D.stationQueue(st.id);
+          ${(typeof EngPieces !== "undefined" ? EngPieces.columns("", "") : engStations.map(st => ({ st, q: D.stationQueue(st.id) }))).map(({ st, q }) => {
       return `<div class="flow-station" data-station="${st.id}">
               <div class="head"><span class="ico">${stIcon(st, 15)}</span><b>${esc(st.name)}</b></div>
               <div class="n ${q.length ? "" : "zero"}">${q.length}</div>
@@ -1175,11 +1174,11 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       }) => `<span class="flow-chip">${esc(order.num)}</span>`).join("")}${q.length > 3 ? `<span class="flow-chip">+${q.length - 3}</span>` : ""}</div>
             </div>`;
     }).join("")}
-          <div class="flow-station" data-station="__ready">
+          ${typeof EngPieces !== "undefined" ? "" : `<div class="flow-station" data-station="__ready">
             <div class="head"><span class="ico" style="color:var(--green)">${icon("factory", 15)}</span><b>Hand off</b></div>
             <div class="n ${ready.length ? "" : "zero"}" style="color:var(--green)">${ready.length}</div>
             <div class="flow-chips">${ready.slice(0, 3).map(o => `<span class="flow-chip">${esc(o.num)}</span>`).join("")}</div>
-          </div>
+          </div>`}
         </div>
       </div>
 
@@ -1275,6 +1274,11 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     /* "Paruošta" sits before installation: packed projects wait there until the
        fitters start, and the end-of-line "Ready to ship" column goes away. A
        project with no installation step lands there when it is finished. */
+    /* engineering: no steps to drag — a card sits where its checks put it */
+    if (kind === "eng" && typeof EngPieces !== "undefined") {
+      cols = EngPieces.columns(filterWho, filterPrio);
+      ready = null;
+    }
     var rb = kind === "prod" ? D.readyBeforeStation() : null;
     var readyCol = null;
     if (rb) {
@@ -1375,6 +1379,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
             <b>${esc(g.label)}</b>
             <span class="bg-lane-sub">${g.single ? esc(g.client || "one project") : `${g.orders.length} <span>pieces</span>${g.client ? ` · ${esc(g.client)}` : ""}`}</span>
             <span class="bg-lane-prog"><span class="progress ${g.pct === 100 ? "done" : ""}"><i style="width:${g.pct}%"></i></span></span>
+            ${kind === "eng" && typeof EngPieces !== "undefined" ? EngPieces.laneBtn(g) : ""}
           </span>
           ${g.overdue ? `<span class="due-chip bad" title="${g.overdue} of ${g.orders.length} past due">${g.overdue} <span>late</span></span>` : due ? `<span class="due-chip ${due.cls}">${due.label}</span>` : ""}
         </div>
@@ -1458,7 +1463,10 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     var showClient = order.client && order.client !== order.product;
     /* someone is working on it right now — the card in that column goes green */
     var live = op ? op.status === "running" : order.ops.some(x => x.status === "running");
-    return `<div class="order-card ${live ? "live" : ""}" draggable="true" data-order="${order.id}" ${op ? `data-op="${op.id}"` : ""}>
+    var engCard = order.type === "eng" && !op && typeof EngPieces !== "undefined";
+    var engPar = engCard ? EngPieces.parentOf(order) : null;
+    if (engPar) showClient = true;
+    return `<div class="order-card ${live ? "live" : ""}" draggable="${engCard ? "false" : "true"}" data-order="${order.id}" ${op ? `data-op="${op.id}"` : ""}>
       <div class="top">
         ${showNum ? `<span class="num">${esc(order.num)}</span>` : ""}
         ${prioHtml(order.priority)}
@@ -1471,7 +1479,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       <div class="title">${esc(order.product)}</div>
       ${typeof Revisions !== "undefined" ? Revisions.cardChip(order) : ""}
       ${typeof EngFlow !== "undefined" ? EngFlow.cardChip(order) : ""}
-      ${showClient || item && item.qty > 1 ? `<div class="client">${showClient ? esc(order.client) : ""}${showClient && item && item.qty > 1 ? " · " : ""}${item && item.qty > 1 ? `${item.qty} ${esc(order.unit)}` : ""}</div>` : ""}
+      ${showClient || item && item.qty > 1 ? `<div class="client">${showClient ? esc(engPar ? engPar.product : order.client) : ""}${showClient && item && item.qty > 1 ? " · " : ""}${item && item.qty > 1 ? `${item.qty} ${esc(order.unit)}` : ""}</div>` : ""}
       ${op && (op.group || multi && !order.swood) ? `<div class="row" style="gap:5px;flex-wrap:wrap">
         ${op.group ? `<span class="task-tag">${esc(op.group)}</span>` : ""}
         ${multi && item && !order.swood ? `<span class="task-tag" style="background:var(--teal-soft);color:var(--teal)">${esc(item.name)}</span>` : ""}
@@ -1495,10 +1503,10 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
         </div>`;
     })()}
       <div class="bottom">
-        ${stepsMini(order)}
+        ${engCard ? EngPieces.cardFoot(order) : `${stepsMini(order)}
         <span class="grow"></span>
         <span class="t-caption t-num">${p.done}/${p.total}</span>
-        ${assignee ? avatarHtml(assignee, "sm") : op ? `<span class="avatar sm" style="--av-c1:transparent;--av-c2:transparent;border:1.5px dashed var(--border-strong);color:var(--text-3)">+</span>` : ""}
+        ${assignee ? avatarHtml(assignee, "sm") : op ? `<span class="avatar sm" style="--av-c1:transparent;--av-c2:transparent;border:1.5px dashed var(--border-strong);color:var(--text-3)">+</span>` : ""}`}
       </div>
     </div>`;
   },
@@ -1598,6 +1606,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
         App.render();
       });
     });
+    if (typeof EngPieces !== "undefined") EngPieces.bindBoard(root);
     var dragRef = null; // {orderId, opId}
     $$(".order-card, .oc-line", root).forEach(card => {
       if (card.classList.contains("order-card")) card.onclick = () => Drawer.open(card.dataset.order);
@@ -1631,6 +1640,10 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
           ref = JSON.parse(e.dataTransfer.getData("text/plain")) || dragRef;
         } catch (_) {/* keep dragRef */}
         if (!ref) return;
+        if (String(col.dataset.drop).indexOf("__eng:") === 0) {
+          Toast.show(I18N.lang === "lt" ? "Projektavimo kortelės juda pačios — kai inžinierius pateikia arba vadyba atsako" : "Engineering cards move by themselves — when the engineer submits or vadyba answers", { emoji: "info", ms: 4500 });
+          return;
+        }
         var snap = Store.snapshot();
         var o = D.order(ref.orderId);
         var target = col.dataset.drop;
@@ -5101,6 +5114,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
     var canRoute = App.can("orders.route"); // add / move / remove steps
     var canMats = App.can("materials.use");
     var isEng = o.type === "eng";
+    var epParent = isEng && typeof EngPieces !== "undefined" && EngPieces.isParent(o);
     var due = fmtDue(o.due);
     var dueISO = new Date(o.due).toISOString().slice(0, 10);
     var shortages = D.orderShortages(o);
@@ -5166,11 +5180,11 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
       return `${esc(mat.name)} (need ${l.qty}, have ${mat.qty} ${esc(mat.unit)})`;
     }).join(" · ")}</div>` : ""}
 
-        ${isEng && o.clientApproved ? `<div class="approve-banner">
+        ${isEng && !epParent && o.clientApproved ? `<div class="approve-banner">
           ${icon("handshake", 15)} <span>Client approved the drawings — ${esc(((_D$member3 = D.member(o.clientApproved.by)) === null || _D$member3 === void 0 ? void 0 : _D$member3.name) || "manager")} confirmed ${fmtAgo(o.clientApproved.at)}</span>
           ${App.isManager() ? `<button class="mini-act" id="od-unapprove">Revoke</button>` : ""}
         </div>` : ""}
-        ${isEng && !o.clientApproved && App.isManager() ? `<button class="btn green project-link-btn" id="od-approve">
+        ${isEng && !epParent && !o.clientApproved && App.isManager() && (typeof EngPieces === "undefined" || EngPieces.stage(o) === "client") ? `<button class="btn green project-link-btn" id="od-approve">
           ${icon("handshake", 15)} Confirm client approved the drawings
         </button>` : ""}
         ${EngLink.engBanner(o)}
@@ -5180,8 +5194,9 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
           ${typeof ScanLog !== "undefined" ? `<button class="btn subtle" id="od-scanlog">${icon("list", 14)} <span>Scans</span></button>` : ""}
           ${o.swood ? `<div class="sw-lists">${D.swoodLists(o).map(l => `<span class="sw-list-chip" title="${esc(l.file || "")}">${icon("import", 11)} ${esc(l.project)}${l.parts ? ` · ${l.parts} <span>parts</span>` : ""} · ${fmtAgo(l.at)}</span>`).join("")}</div>` : ""}
         </div>` : ""}
-        ${typeof EngFlow !== "undefined" ? EngFlow.html(o) : ""}
-        ${typeof Revisions !== "undefined" ? Revisions.html(o) : ""}
+        ${typeof EngPieces !== "undefined" ? EngPieces.panelHtml(o) : ""}
+        ${typeof EngFlow !== "undefined" && !epParent ? EngFlow.html(o) : ""}
+        ${typeof Revisions !== "undefined" && !epParent ? Revisions.html(o) : ""}
 
         <div class="meta-grid">
           <div class="meta-box"><span class="t-label">Due date</span>
@@ -5192,7 +5207,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
               ${["rush", "high", "normal", "low"].map(x => `<option value="${x}" ${o.priority === x ? "selected" : ""}>${x === "rush" ? "🔥 Rush" : x[0].toUpperCase() + x.slice(1)}</option>`).join("")}
             </select>` : `<span class="v">${o.priority === "normal" ? "Normal" : prioHtml(o.priority)}</span>`}
           </div>
-          <div class="meta-box"><span class="t-label">Progress</span><span class="v"><div class="progress ${p.pct === 100 ? "done" : ""}" style="width:80px"><i style="width:${p.pct}%"></i></div> ${p.done}/${p.total} tasks</span></div>
+          ${isEng && typeof EngPieces !== "undefined" ? "" : `<div class="meta-box"><span class="t-label">Progress</span><span class="v"><div class="progress ${p.pct === 100 ? "done" : ""}" style="width:80px"><i style="width:${p.pct}%"></i></div> ${p.done}/${p.total} tasks</span></div>`}
           <div class="meta-box"><span class="t-label">Time logged</span>
             <span class="v t-num">${fmtDur(o.ops.reduce((a, op) => a + D.opElapsed(op), 0))}</span>
             <span class="t-caption">${D.shift().auto ? "counted from scans, working hours only" : "working hours only"}</span></div>
@@ -5208,7 +5223,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
 
         ${D.hasModules(o) ? this.modulesHtml(o) : ""}
 
-        <div>
+        ${isEng && typeof EngPieces !== "undefined" ? "" : `        <div>
           <div class="t-label" style="margin-bottom:12px">${isEng ? "Stages" : "Routing — tasks per part group"}</div>
           ${(() => {
       var gaps = App.can("orders.route") ? D.swoodRouteGaps(o) : null;
@@ -5251,7 +5266,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
       }).join("");
     })()}
           ${canRoute ? `<button class="add-step-btn" id="od-add-step">＋ Add step</button>` : ""}
-        </div>
+        </div>`}
 
         ${isEng ? this.remarksHtml(o) : ""}
 
@@ -5339,7 +5354,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
         </div>
 
         ${App.can("orders.finish") || App.can("orders.copy") || App.can("orders.delete") ? `<div class="drawer-actions">
-          ${isEng && !o.archived && App.can("orders.finish") ? `<button class="btn primary" id="od-handoff" style="flex:1">${icon("factory", 15)} Hand off to production</button>` : ""}
+          ${isEng && !epParent && !o.archived && App.can("orders.finish") ? `<button class="btn primary" id="od-handoff" style="flex:1">${icon("factory", 15)} Hand off to production</button>` : ""}
           ${st === "ready" && !o.archived && App.can("orders.finish") ? `<button class="btn green" id="od-ship" style="flex:1">${icon(isEng ? "check-circle" : "truck", 15)} ${isEng ? "Deliver & archive" : "Ship & archive"}</button>` : ""}
           ${App.can("orders.copy") ? `<button class="btn" id="od-copy">${icon("copy", 15)} Copy ${isEng ? "project" : "order"}</button>` : ""}
           ${!o.archived && App.can("orders.finish") ? `<button class="btn" id="od-archive">${icon("archive", 15)} End project → Archive</button>` : ""}
@@ -6020,6 +6035,7 @@ Confirm.del('comment','komentarą',Confirm.nm((o.comments || []).find(x => x.id 
       $$("[data-bb-edit]", el).forEach(b => b.onclick = () => this.blockDialog(o.id, b.dataset.bbEdit));
       if (typeof Revisions !== "undefined") Revisions.bind(el, o);
       if (typeof EngFlow !== "undefined") EngFlow.bind(el, o);
+      if (typeof EngPieces !== "undefined") EngPieces.bindPanel(el, o);
       var approve = $("#od-approve", el);
       if (approve) approve.onclick = () => {
         var engineers = M.confirmClientApproval(o.id, App.me.id);

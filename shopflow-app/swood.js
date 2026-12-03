@@ -1055,7 +1055,8 @@ var SwoodImport = {
     };
     var eng = this.handoff ? D.order(this.handoff.engId) : null;
     if (eng) {
-      this.form.name = eng.product;
+      var engPar = eng.parentId ? D.order(eng.parentId) : null;
+      this.form.name = engPar ? engPar.product + " · " + eng.product : eng.product;
       this.form.client = eng.client || "";
       if (eng.due) this.form.due = new Date(eng.due).toISOString().slice(0, 10);
     }

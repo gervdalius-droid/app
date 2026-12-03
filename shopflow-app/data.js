@@ -4668,6 +4668,9 @@ var D = {
      and only counts when more than one project actually shares it, so a
      one-off keeps its own name instead of being filed under half of it. */
   jobKeyOf(o, shared, byPrefix) {
+    /* a piece of an engineering project sits in its project's row */
+    var par = o.parentId ? this.order(o.parentId) : null;
+    if (par) return par.portfolioId && this.portfolio(par.portfolioId) ? "pf:" + par.portfolioId : "eg:" + par.id;
     if (o.portfolioId && this.portfolio(o.portfolioId)) return "pf:" + o.portfolioId;
     var pre = this.namePrefix(o.product || o.num || "");
     /* A project nobody filed, whose name matches ones that WERE filed, belongs
@@ -4731,6 +4734,7 @@ var D = {
       return p ? p.name : "Portfolio";
     }
     if (key.startsWith("px:")) return key.slice(3);
+    if (key.startsWith("eg:")) { var eo = this.order(key.slice(3)); return eo ? eo.product : "—"; }
     if (key.startsWith("cl:")) return orders[0] && orders[0].client || "—";
     return orders[0] && (orders[0].product || orders[0].num) || "—";
   },
@@ -6653,10 +6657,11 @@ var M = {
     lines,
     stages,
     portfolioId,
-    oneDriveUrl
+    oneDriveUrl,
+    num: fixedNum
   }, byId) {
     var s = Store.state;
-    var num = type === "eng" ? "ENG-" + s.engSeq++ : "WO-" + s.orderSeq++;
+    var num = fixedNum || (type === "eng" ? "ENG-" + s.engSeq++ : "WO-" + s.orderSeq++);
     var id = uid("o");
     var items = [];
     var ops = [];
@@ -7980,7 +7985,8 @@ var M = {
   },
   notifProject(n) {
     var o = n && n.orderId && D.order(n.orderId);
-    return o ? [o.num, o.product, o.client].filter(Boolean).join(" · ") : "";
+    var par = o && o.parentId ? D.order(o.parentId) : null;
+    return o ? [o.num, par ? par.product + " · " + o.product : o.product, o.client].filter(Boolean).join(" · ") : "";
   },
   /* notifications saved before both languages were kept */
   _oldNotifLt(t) {
@@ -8241,6 +8247,12 @@ var M = {
       text: this._ltText(`${prod.num} · ${prod.product} is ready for production — ${who ? who.name : "the engineer"} handed it off with drawings, report list and CNC programs in OneDrive`, `${prod.num} · ${prod.product} paruoštas gamybai — ${who ? who.name : "inžinierius"} perdavė: brėžiniai, reportlist ir CNC programos OneDrive`)
     }, byId));
     this.log(byId, `handed off **${eng.num}** to production → **${prod.num}** (from its report list)`, { orderId: prod.id });
+    /* the last piece of an engineering project handed off: the project is done */
+    var par = eng.parentId ? D.order(eng.parentId) : null;
+    if (par && !par.archived && Store.state.orders.filter(x => x.parentId === par.id).every(x => x.handedOffTo || x.handoff)) {
+      par.archived = true;
+      par.archivedAt = Date.now();
+    }
     Store.save();
     return prod;
   },
