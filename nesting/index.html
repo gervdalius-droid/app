@@ -660,8 +660,8 @@ body.print-mode{background:#fff}
       </select>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-      <div id="kerf-saw-wrap"><label class="fl">🪚 Saw kerf (mm)</label><input id="kerf" type="number" value="3" min="0" max="20" title="Kerf for saw-cut parts (panel saw, table saw, etc.)"></div>
-      <div id="kerf-cnc-wrap"><label class="fl">🤖 CNC kerf (mm)</label><input id="kerf-cnc" type="number" value="4" min="0" max="20" title="Kerf for CNC-routed parts (varies with router bit diameter)"></div>
+      <div id="kerf-saw-wrap"><label class="fl">🪚 Saw kerf (mm)</label><input id="kerf" type="number" value="3" min="0" max="30" step="0.1" title="Kerf for saw-cut parts (panel saw, table saw, etc.)"></div>
+      <div id="kerf-cnc-wrap"><label class="fl">🤖 CNC kerf (mm)</label><input id="kerf-cnc" type="number" value="13" min="0" max="30" step="0.1" title="Kerf for CNC-routed parts (varies with router bit diameter)"></div>
       <div id="trim-saw-wrap"><label class="fl">🪚 Saw trim (mm)</label><input id="trim" type="number" value="15" min="0" max="100" title="Edge trim for saw sheets"></div>
       <div id="trim-cnc-wrap"><label class="fl">🤖 CNC trim (mm)</label><input id="trim-cnc" type="number" value="15" min="0" max="100" title="Edge trim for CNC sheets (often less since CNC clamping uses interior surface)"></div>
     </div>
@@ -4042,6 +4042,17 @@ var I18N={
     ebEdgesBtn:'▭ Edges…',
     matBtn:'🎨 Material',
     matTitle:'Assign material',
+    kerfStale:'{n} sheet(s) were nested with {k} mm kerf, the CNC kerf is now {c} mm — press Optimize again',
+    kerfExportOff:'Nested with a different kerf than the CNC kerf now set ({c} mm):',
+    grTitle:'Grain on «{m}» — check the parts',
+    grHint:'With grain locked, ticked parts keep their direction and are never turned. Untick the parts that may be turned 90° (e.g. hidden parts).',
+    grKeep:'Keep grain',
+    grAll:'All keep grain',
+    grNone:'None',
+    grOk:'Confirm grain',
+    grCancel:'Cancel',
+    grCheck:'check parts',
+    grDone:'Grain on {m}: {k} part(s) keep direction, {r} may turn',
     matHint:'Pick one of your boards or type a new name — a board is created for it. Thickness follows the board when it has one.',
     matAll:'All parts ({n})',
     matSel:'Ticked parts ({n})',
@@ -4384,6 +4395,17 @@ var I18N={
     ebEdgesBtn:'▭ Briaunos…',
     matBtn:'🎨 Medžiaga',
     matTitle:'Priskirti medžiagą',
+    kerfStale:'{n} lap. išdėstyta su {k} mm kerf, dabar CNC kerf {c} mm — spauskite „Optimizuoti“ dar kartą',
+    kerfExportOff:'Išdėstyta su kitu kerf nei dabar nustatytas CNC kerf ({c} mm):',
+    grTitle:'Pluoštas «{m}» — patikrinkite detales',
+    grHint:'Įjungus pluoštą, pažymėtos detalės išlaiko kryptį ir nebus sukamos. Nuimkite varnelę detalėms, kurias galima pasukti 90° (pvz. nematomoms).',
+    grKeep:'Išlaikyti pluoštą',
+    grAll:'Visos išlaiko',
+    grNone:'Nė viena',
+    grOk:'Patvirtinti pluoštą',
+    grCancel:'Atšaukti',
+    grCheck:'tikrinti detales',
+    grDone:'Pluoštas {m}: {k} det. išlaiko kryptį, {r} gali būti sukamos',
     matHint:'Pasirinkite vieną iš savo plokščių arba įrašykite naują pavadinimą — plokštė bus sukurta. Storis paimamas iš plokštės, jei jis nurodytas.',
     matAll:'Visos detalės ({n})',
     matSel:'Pažymėtos detalės ({n})',
@@ -5028,8 +5050,14 @@ function whComboClose(){ var p=document.getElementById('wh-dd'); if(p)p.style.di
 // Seeds new boards, new-project cut settings, currency, prices, and the
 // measurement unit used for board sheet dimensions.
 // ════════════════════════════════════════════════════════════════
-var ND_DEFAULTS={unit:'mm',boardW:2800,boardH:2070,thickness:18,qty:15,kerf:3,kerfCnc:4,mergeKerf:null,trim:15,trimCnc:15,machineMode:'cnc',currency:'€',priceM2:0,priceMatMarkup:0,priceCutM:0,pricePart:0,priceEdge:0};
-var ND=(function(){try{return Object.assign({},ND_DEFAULTS,JSON.parse(localStorage.getItem('nestDefaults')||'{}'));}catch(e){return Object.assign({},ND_DEFAULTS);}})();
+var ND_DEFAULTS={unit:'mm',boardW:2800,boardH:2070,thickness:18,qty:15,kerf:3,kerfCnc:13,mergeKerf:null,trim:15,trimCnc:15,machineMode:'cnc',currency:'€',priceM2:0,priceMatMarkup:0,priceCutM:0,pricePart:0,priceEdge:0};
+var ND=(function(){try{
+  var st=JSON.parse(localStorage.getItem('nestDefaults')||'{}');
+  // v2: the CNC kerf default became 13 mm (Leitz Ø12 + margin). A stored 4 was the old
+  // built-in default, never a real choice — move it to 13 once.
+  if(!st.ndV2){ if(st.kerfCnc==null||+st.kerfCnc===4) st.kerfCnc=13; st.ndV2=1; try{localStorage.setItem('nestDefaults',JSON.stringify(Object.assign({},ND_DEFAULTS,st)));}catch(e){} }
+  return Object.assign({},ND_DEFAULTS,st);
+}catch(e){return Object.assign({},ND_DEFAULTS);}})();
 function saveND(){try{localStorage.setItem('nestDefaults',JSON.stringify(ND));}catch(e){}}
 // Unit conversion — mm is the internal/canonical unit everywhere; these only
 // affect the board sheet-size fields the user types in and reads.
@@ -5047,6 +5075,27 @@ function applyNDToControls(){
   if(typeof onMachineModeChange==='function')onMachineModeChange();
 }
 
+function _kerfVal(id, dflt){ var v=parseFloat((document.getElementById(id)||{}).value); return isFinite(v)&&v>=0?v:dflt; }
+document.addEventListener('change',function(e){
+  var id=e.target&&e.target.id;
+  if(id==='kerf'||id==='kerf-cnc'){
+    var v=_kerfVal(id, id==='kerf'?3:13);
+    if(id==='kerf') ND.kerf=v; else ND.kerfCnc=v;
+    saveND();
+    try{ scheduleSave(); }catch(err){}
+    try{ _kerfStaleNote(); }catch(err){}
+  }
+});
+// A sheet nested with another kerf than the one now set: say so next to the field
+function _kerfStaleNote(){
+  var el=document.getElementById('kerf-cnc'); if(!el) return;
+  var cur=_kerfVal('kerf-cnc',13), bad=layouts.filter(function(l){ return l.machine!=='saw' && typeof l.kerf==='number' && Math.abs(l.kerf-cur)>0.01; });
+  var n=document.getElementById('kerf-stale');
+  if(!bad.length){ if(n) n.remove(); return; }
+  if(!n){ n=document.createElement('div'); n.id='kerf-stale'; n.style.cssText='font-size:10px;color:#b42318;margin-top:2px;line-height:1.3'; el.parentNode.appendChild(n); }
+  var ks=bad.map(function(l){return l.kerf;}).filter(function(v,i,a){return a.indexOf(v)===i;});
+  n.textContent=t('kerfStale',{n:bad.length,k:ks.join(' / '),c:cur});
+}
 function openSettings(){
   var L='font-size:10px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.05em';
   var H='font-size:11px;font-weight:700;color:#2f54eb;text-transform:uppercase;letter-spacing:.06em;margin:16px 0 6px';
@@ -5226,8 +5275,9 @@ function collectProjectState(){
     activeVersionId:activeVersionId,
     curSheet:curSheet,
     settings:{
-      kerf:parseInt((document.getElementById('kerf')||{}).value||3),
-      kerfCnc:parseInt((document.getElementById('kerf-cnc')||{}).value||4),
+      kerf:_kerfVal('kerf',3),
+      kerfCnc:_kerfVal('kerf-cnc',13),
+      kerfV:2,
       trim:parseInt((document.getElementById('trim')||{}).value||15),
       trimCnc:parseInt((document.getElementById('trim-cnc')||{}).value||15),
       machineMode:getMachineMode(),
@@ -5314,7 +5364,7 @@ function applyProjectState(d){
     // Apply settings
     if(d.settings){
       var kerfEl=document.getElementById('kerf');if(kerfEl&&d.settings.kerf!=null)kerfEl.value=d.settings.kerf;
-      var kerfCncEl=document.getElementById('kerf-cnc');if(kerfCncEl&&d.settings.kerfCnc!=null)kerfCncEl.value=d.settings.kerfCnc;
+      var kerfCncEl=document.getElementById('kerf-cnc');if(kerfCncEl&&d.settings.kerfCnc!=null)kerfCncEl.value=(+d.settings.kerfCnc===4&&!d.settings.kerfV)?ND.kerfCnc:d.settings.kerfCnc; // old projects saved the 4 mm default
       var trimEl=document.getElementById('trim');if(trimEl&&d.settings.trim!=null)trimEl.value=d.settings.trim;
       var trimCncEl=document.getElementById('trim-cnc');if(trimCncEl&&d.settings.trimCnc!=null)trimCncEl.value=d.settings.trimCnc;
       var modeEl=document.getElementById('machine-mode');if(modeEl&&d.settings.machineMode)modeEl.value=d.settings.machineMode;
@@ -5376,6 +5426,7 @@ function applyProjectState(d){
   // A fresh project load/import starts a clean undo timeline. (Undo/redo
   // restores set _restoringHistory so they don't wipe their own stack.)
   if(!_restoringHistory && typeof resetHistory==='function') resetHistory();
+  try{ _kerfStaleNote(); }catch(e){}
 }
 
 function hashProjectState(){return cheapFingerprint();}
@@ -5444,6 +5495,7 @@ async function saveProject(){
   _savingNow=false;
 }
 function scheduleSave(){
+  try{ _kerfStaleNote(); }catch(e){}
   if(_suppressSave)return;
   if(dragging)return; // never save while user is dragging — defer until drag-end
   recordHistory(); // capture undo step for this change (cheap; deduped by fingerprint)
@@ -6107,6 +6159,7 @@ function addBoard(){boards.push({id:bId++,mat:'New Material',w:ND.boardW,h:ND.bo
 function removeBoard(id){boards=boards.filter(function(b){return b.id!==id;});renderBoards();refreshSel();renderQuote();}
 function updateBoard(id,f,v){
   var b=boards.find(function(b){return b.id===id;});if(!b)return;
+  if(f==='grain' && v && !b.grain && parts.some(function(p){return p.mat===b.mat;})){ openGrainCheck(b); return; }
   if(f==='w'||f==='h')v=u2mm(v);
   else if(f==='qty'||f==='thickness')v=parseInt(v)||0;
   else if(f==='useInJob')v=!!v;
@@ -6119,6 +6172,49 @@ function updateBoard(id,f,v){
   if(f==='priceM2'||f==='priceMatMarkup'||f==='priceCutM'||f==='pricePart'||f==='priceEdge') renderQuote();
 }
 function matchBoard(mat){return boards.find(function(b){return b.mat===mat;})||null;}
+// ── Grain: the technician confirms which parts must keep their direction ──
+function openGrainCheck(b){
+  closeGrainCheck();
+  var groups={}, order=[];
+  parts.forEach(function(p){ if(p.mat!==b.mat) return; var k=(p.origName||p.name||'?')+'|'+p.l+'x'+p.w; if(!groups[k]){ groups[k]=[]; order.push(k); } groups[k].push(p); });
+  order.sort(function(a,c){ return a.localeCompare(c); });
+  window._grB=b; window._grG=groups;
+  var rows=order.map(function(k){
+    var ps=groups[k], p=ps[0], keep=!ps.every(function(x){return x.allowRotate===true;});
+    return '<label class="mat-row" style="cursor:pointer"><input type="checkbox" class="gr-cb" data-k="'+esc(k)+'" '+(keep?'checked':'')+' style="width:auto;margin:0 6px 0 0;accent-color:#2f54eb">'
+      +'<span class="mat-name" title="'+esc(p.origName||p.name)+'">'+esc(p.origName||p.name)+'</span>'
+      +'<span class="mat-n" style="min-width:86px;text-align:right">'+p.l+' × '+p.w+'</span><span class="mat-n">×'+ps.length+'</span></label>';
+  }).join('');
+  var ov=document.createElement('div');
+  ov.id='gr-ov'; ov.className='mat-ov';
+  ov.onclick=function(e){ if(e.target===ov) closeGrainCheck(); };
+  ov.innerHTML='<div class="mat-box" role="dialog">'
+    +'<div class="mat-hd"><b>🌾 '+esc(t('grTitle',{m:b.mat}))+'</b><button type="button" class="ebp-x" onclick="closeGrainCheck()" aria-label="Close">✕</button></div>'
+    +'<div class="mat-help">'+esc(t('grHint'))+'</div>'
+    +'<div style="display:flex;gap:6px;margin:6px 0"><button type="button" class="btn bs" onclick="grSetAll(true)">'+esc(t('grAll'))+'</button><button type="button" class="btn bs" onclick="grSetAll(false)">'+esc(t('grNone'))+'</button></div>'
+    +'<div class="mat-list">'+rows+'</div>'
+    +'<div class="mat-foot" style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn bs" onclick="closeGrainCheck()">'+esc(t('grCancel'))+'</button>'
+    +'<button type="button" class="btn bs bp" onclick="grConfirm()">'+esc(t('grOk'))+'</button></div></div>';
+  document.body.appendChild(ov);
+}
+function grSetAll(on){ document.querySelectorAll('#gr-ov .gr-cb').forEach(function(c){ c.checked=on; }); }
+function closeGrainCheck(){ var o=document.getElementById('gr-ov'); if(o) o.remove(); try{ renderBoards(); }catch(e){} }
+function grConfirm(){
+  var b=window._grB, groups=window._grG||{}; if(!b) return;
+  var keep=0, rot=0;
+  document.querySelectorAll('#gr-ov .gr-cb').forEach(function(c){
+    (groups[c.getAttribute('data-k')]||[]).forEach(function(p){
+      if(c.checked){ if(p.allowRotate===true) delete p.allowRotate; keep++; }   // follows grain → never turned
+      else { p.allowRotate=true; rot++; }                                        // technician: may turn
+    });
+  });
+  b.grain=true; b.grainChecked=Date.now();
+  var o=document.getElementById('gr-ov'); if(o) o.remove();
+  renderBoards(); refreshSel(); try{ renderParts(); }catch(e){}
+  if(document.getElementById('pw-overlay') && document.getElementById('pw-overlay').classList.contains('open')) try{ renderPartsWindow(); }catch(e){}
+  try{ scheduleSave(); }catch(e){}
+  var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='🌾 '+t('grDone',{m:b.mat,k:keep,r:rot}); }
+}
 function _refreshBoardThickInput(b){
   var inp=document.querySelector('input[onchange^="updateBoard('+b.id+',\'thickness\'"]');
   if(inp) inp.value=b.thickness;
@@ -6156,6 +6252,7 @@ function renderBoards(){
       +'<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#667085;cursor:pointer;margin-top:6px;padding-top:5px;border-top:1px solid #e6e8ed">'
       +'<input type="checkbox" '+(b.grain?'checked':'')+' onchange="updateBoard('+b.id+',\'grain\',this.checked)" style="accent-color:#2f54eb;width:auto;cursor:pointer">'
       +'<span>🌾 Lock grain direction <span style="color:#667085;font-size:10px">(no rotation)</span></span>'
+      +(b.grain&&parts.some(function(p){return p.mat===b.mat;})?' <a href="#" onclick="event.preventDefault();event.stopPropagation();openGrainCheck(boards.find(function(x){return x.id==='+b.id+';}))" style="font-size:10px;margin-left:4px">'+esc(t('grCheck'))+'</a>':'')
       +'</label>'
       +'<div class="bprice-toggle" onclick="this.nextElementSibling.classList.toggle(\'open\');this.querySelector(\'.bprice-arr\').textContent=this.nextElementSibling.classList.contains(\'open\')?\'▾\':\'▸\'">'
       +'<span class="bprice-arr">'+(pOpen?'▾':'▸')+'</span><span>💶 Pricing</span>'
@@ -7601,7 +7698,7 @@ function confirmReadyLayout(){
     bd.w=_rl.files[0].sw; bd.h=_rl.files[0].sh;     // a new material takes the sheet size from the drawing
     renderBoards(); refreshSel();
   }
-  var kerf=parseInt((document.getElementById('kerf-cnc')||{}).value)||parseInt((document.getElementById('kerf')||{}).value)||0;
+  var kerf=parseFloat((document.getElementById('kerf-cnc')||{}).value)||parseFloat((document.getElementById('kerf')||{}).value)||0;
   var newParts=[], newLays=[], added=0, t0=Date.now(), fileNames=[];
   _rl.files.forEach(function(f){
     var pls=[];
@@ -10940,8 +11037,8 @@ async function runShapeNestWasm(){
   // In "Saw only" mode the CNC fields are hidden, so the value on screen is the
   // saw one — use what the operator sees, never a hidden field.
   var _sawOnly=(getMachineMode()==='saw');
-  var kerf=_sawOnly ? (parseInt((document.getElementById('kerf')||{}).value)||3)
-                    : (parseInt((document.getElementById('kerf-cnc')||{}).value)||parseInt((document.getElementById('kerf')||{}).value)||3);
+  var kerf=_sawOnly ? (parseFloat((document.getElementById('kerf')||{}).value)||3)
+                    : (parseFloat((document.getElementById('kerf-cnc')||{}).value)||parseFloat((document.getElementById('kerf')||{}).value)||3);
   var _tc=parseInt((document.getElementById(_sawOnly?'trim':'trim-cnc')||{}).value);
   var trim=isNaN(_tc)?(parseInt((document.getElementById('trim')||{}).value)||0):_tc;
   var budgetMs=parseInt((document.getElementById('nestTime')||{}).value);
@@ -11438,7 +11535,7 @@ function runShapeNest(){
   if(_nestRunning){ return; }
   if(layouts.length && !confirm('Replace the current layout with a true-shape (SVGnest) nest?\n\nThis runs a genetic-algorithm nester in the background — it can take a few seconds. The page stays responsive and you can cancel.')) return;
 
-  var kerf=parseInt((document.getElementById('kerf')||{}).value)||3;
+  var kerf=(getMachineMode()==='saw') ? (_kerfVal('kerf',3)) : _kerfVal('kerf-cnc',_kerfVal('kerf',3));
   var trim=parseInt((document.getElementById('trim')||{}).value)||0;
   var gens=12;
 
@@ -11771,8 +11868,8 @@ function _usableFor(bd, partsForBoard, trimVal){
 function _partKerfTrim(p){
   var mode=getMachineMode();
   var m=(mode==='both') ? partMachine(p) : mode;
-  var sawKerf=parseInt((document.getElementById('kerf')||{}).value)||0;
-  var cncKerf=parseInt((document.getElementById('kerf-cnc')||{}).value);
+  var sawKerf=parseFloat((document.getElementById('kerf')||{}).value)||0;
+  var cncKerf=parseFloat((document.getElementById('kerf-cnc')||{}).value);
   if(isNaN(cncKerf)) cncKerf=sawKerf;
   var sawTrim=parseInt((document.getElementById('trim')||{}).value)||0;
   var cncTrim=parseInt((document.getElementById('trim-cnc')||{}).value);
@@ -12332,8 +12429,8 @@ function optimize(){
       if(!confirm(msg)) return;
     }
   }
-  var sawKerf=parseInt(document.getElementById('kerf').value)||0;
-  var cncKerf=parseInt((document.getElementById('kerf-cnc')||{}).value)||sawKerf;
+  var sawKerf=parseFloat(document.getElementById('kerf').value)||0;
+  var cncKerf=parseFloat((document.getElementById('kerf-cnc')||{}).value)||sawKerf;
   var mode=getMachineMode(); // 'cnc', 'saw', or 'both'
   var sawTrim=parseInt((document.getElementById('trim')||{}).value)||0;
   var cncTrim=parseInt((document.getElementById('trim-cnc')||{}).value);
@@ -14094,7 +14191,7 @@ function checkCollision(lay,movingP,nx,ny){
 // Priority: layout.kerf (set during optimize) → saw kerf input (legacy fallback).
 function getLayoutKerf(lay){
   if(lay && typeof lay.kerf === 'number') return lay.kerf;
-  return parseInt((document.getElementById('kerf')||{}).value)||0;
+  return parseFloat((document.getElementById('kerf')||{}).value)||0;
 }
 
 // ── Snap to grid of candidate positions (corners of all other parts + kerf) ──
@@ -14771,7 +14868,7 @@ function moveToNewSheet(){
   // Inherit machine + kerf from the source sheet so the new sheet stays
   // in the same workflow (saw → another saw sheet, CNC → another CNC sheet).
   var srcMachine=srcLay&&srcLay.machine ? srcLay.machine : getMachineMode();
-  var srcKerf=srcLay&&typeof srcLay.kerf==='number' ? srcLay.kerf : (parseInt((document.getElementById('kerf')||{}).value)||0);
+  var srcKerf=srcLay&&typeof srcLay.kerf==='number' ? srcLay.kerf : (parseFloat((document.getElementById('kerf')||{}).value)||0);
   // Use the matching per-machine trim
   var trim;
   if(srcMachine==='cnc'){
@@ -15277,8 +15374,8 @@ function consolidateSheets(){
     byBoard[bd.id].push(p);
   });
   // Read same per-machine settings as optimize() so consolidate respects them
-  var sawKerf=parseInt((document.getElementById('kerf')||{}).value||0)||0;
-  var cncKerf=parseInt((document.getElementById('kerf-cnc')||{}).value)||sawKerf;
+  var sawKerf=parseFloat((document.getElementById('kerf')||{}).value||0)||0;
+  var cncKerf=parseFloat((document.getElementById('kerf-cnc')||{}).value)||sawKerf;
   var sawTrim=parseInt((document.getElementById('trim')||{}).value||0)||0;
   var cncTrim=parseInt((document.getElementById('trim-cnc')||{}).value);
   if(isNaN(cncTrim))cncTrim=sawTrim;
@@ -15975,8 +16072,8 @@ function buildPrintView(){
     if(!byMat[k]){ byMat[k]={sheets:0, sizes:{}, color:l.matColor||'#667085'}; matOrder.push(k); }
     byMat[k].sheets++; byMat[k].sizes[l.sw+' × '+l.sh]=1;
   });
-  var kerf=parseInt((document.getElementById('kerf')||{}).value||0)||0;
-  var kerfCnc=parseInt((document.getElementById('kerf-cnc')||{}).value||0)||kerf;
+  var kerf=parseFloat((document.getElementById('kerf')||{}).value||0)||0;
+  var kerfCnc=parseFloat((document.getElementById('kerf-cnc')||{}).value||0)||kerf;
   var trim=parseInt((document.getElementById('trim')||{}).value||0)||0;
   var totalPages=1+plan.length+1, pageNo=1, html='';
 
@@ -16214,6 +16311,9 @@ function buildExport(){
     layouts.forEach(function(l){ var m=l.machine==='saw'?'🪚 Saw':l.machine==='cnc'?'🤖 CNC':'—'; (byM[m]=byM[m]||{})[l.kerf]=1; });
     var issues=[];
     layouts.forEach(function(l,i){ _sheetGapIssues(l).forEach(function(g){ issues.push('#'+(i+1)+': '+g); }); });
+    var curK=_kerfVal('kerf-cnc',13), offK=[];
+    layouts.forEach(function(l,i){ if(l.machine!=='saw' && typeof l.kerf==='number' && Math.abs(l.kerf-curK)>0.01) offK.push('#'+(i+1)+' '+l.kerf+' mm'); });
+    if(offK.length) issues.unshift(t('kerfExportOff',{c:curK})+' '+offK.slice(0,6).join(', ')+(offK.length>6?' …':''));
     var box=document.createElement('div');
     box.style.cssText='font-size:11px;padding:6px 8px;margin-bottom:6px;border-radius:6px;'+(issues.length?'background:#fff4f2;border:1px solid #f1c0b6;color:#9a3412':'background:#f6f8fa;border:1px solid #e6e8ed;color:#475467');
     box.innerHTML='Kerf: '+Object.keys(byM).map(function(m){ return m+' '+Object.keys(byM[m]).join(' / ')+' mm'; }).join(' · ')
