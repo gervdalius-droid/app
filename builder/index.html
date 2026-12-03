@@ -3129,12 +3129,12 @@ var R = {
   rail: 100,
   /* Blum TANDEMBOX inner drawers (catalogue: inner drawer M / inner pull-out C, D): the space each takes (NL + 3 table), the
      aluminium front piece's cut width LW − fp; setback = how far the runner and box sit back from the carcass front */
-  inner: { setback:0, types:{ M:{ space:106, fp:132 }, C:{ space:192, fp:122 }, D:{ space:224, fp:122 } } },
+  inner: { setback:0, top:21, types:{ M:{ space:115.5, fp:132 }, C:{ space:157, fp:122 }, D:{ space:189, fp:122 } } },
   feet: { d:15, h:10, fromFront:50, fromBack:50, holeD:8, holeDepth:10 },   // pėdutės: Ø15 buttons under the sides (and partitions), one Ø8 × 10 hole each, 50 from the front and the back
   legs: { fromSide:55, fromFront:95, fromBack:55, markD:5, markDepth:2, markOff:14.85, drawD:40 },
   runner: {
     "BLUM TANDEM":    { marks:[37,165,229],          up:37, facade:null },
-    "BLUM TANDEMBOX": { marks:[19,28,37,261,293,453], up:33, fa:18,
+    "BLUM TANDEMBOX": { marks:[19,28,37,261,293,453], up:33, fa:18, perLen:'270: 19,37,115,133; 300: 19,37,133,165; 350: 19,37,133,165; 400: 19,37,165,229; 450: 19,37,165,261',
                         facade:{d:10, depth:12, fromSide:32, ys:[65.5,97.5], yGallery:225.5} },
     /* side-mount 45 mm ball-bearing runners for simple jobs: the marks depend on the runner length (runnerMarks) and
        the drawer is a board box (drawerBox) between them, 12.7 mm clear of each side */
@@ -3144,7 +3144,11 @@ var R = {
        (marks from R.under), the drawer is a board box standing on the runners (drawerBox, R.under) */
     "DTC PASLĖPTI": { under:true, facade:null },
     /* Blum MERIVOBOX: steel sides on BLUMOTION cabinet profiles; the shop cuts the 16 mm base and back (R.merivo) */
-    "BLUM MERIVOBOX": { merivo:true, facade:null },
+    "BLUM MERIVOBOX": { merivo:true, facade:{ d:10, depth:12 } },
+    /* Blum LEGRABOX: cabinet profile 750 (40 kg) screw positions per nominal length (Blum "Cabinet profile fixing
+       positions"), the row 38 above the box's reference line R; the shop cuts base and back (lgxParts) */
+    "BLUM LEGRABOX": { lgx:true, marks:[19,37,69,243,261,293], up:38, fa:18, facade:{ d:10, depth:12 },
+                       perLen:'270: 19,37,69,197; 300: 19,37,69,229,261; 350: 19,37,69,229,261; 400: 19,37,69,243,261,293; 450: 19,37,69,243,261,293; 500: 19,37,69,243,261,293; 550: 19,37,69,243,261,293,357; 600: 19,37,69,243,261,293,357; 650: 19,28,37,69,243,261,293,357,453' },
     /* the offer app's generic names: drilled as the GTV / DTC ball runners and the DTC undermount ones */
     "GUOLINIAI": { ball:true, facade:null },
     "KT. PASLĖPTO MONTAVIMO": { under:true, facade:null }
@@ -3164,10 +3168,21 @@ var R = {
      (E = the M side with a gallery railing or a BOXCAP high side), backs 60.5 / 83 / 121 / 184; inner cabinet depth ≥ NL + 3;
      one drilling position for the whole range; the front clips onto screw-on front fixing brackets (no drilling).
      The cabinet profile holes and their height (marks, up, below) are NOT verified on a MERIVOBOX — editable in the settings. */
-  merivo: { up:54, fa:18, marks:'37, 261, 293', perLen:'270: 37,197,229; 300: 37,197,229; 350: 37,197,229', ded:51, shorter:26, boxShorter:10, t:16, below:34, topGap:10, depthPlus:3,
+  merivo: { up:54, fa:18, marks:'19, 37, 69, 261, 293', perLen:'270: 19,37,69,197,229; 300: 19,37,69,197,229; 350: 19,37,69,197,229', ded:51, shorter:26, boxShorter:10, t:16, below:34, topGap:10, depthPlus:3,
             sideH:{ N:68.5, M:91, K:129, E:192 }, backH:{ N:60.5, M:83, K:121, E:184 }, lengths:[270, 300, 350, 400, 450, 500, 550, 600] },
-  tbox: { backH:{ M:84, C:167, D:199 }, rails:{ C:1, D:2 }, ded:75, backDed:87, shorter:24, baseUp:9, t:16, topGap:10 },   // TANDEMBOX antaro, M sides (above)
+  tbox: { backH:{ M:84, C:167, D:199 }, backHoles:{ D:[8, 40, 104, 136, 168] }, rails:{ C:1, D:2 }, ded:75, backDed:87, shorter:24, baseUp:9, t:16, topGap:10 },   // TANDEMBOX antaro, M sides (above)
   facade: { sideGap:3, gap:3, zoneGapRails:2, insetGap:2, dishGap:4 },   // dishGap: a dishwasher's front is this much narrower than its niche (600 → 596, 450 → 446)   // insetGap: round an inset front (3D construction)   // facade clearances (zone = H - t under a covering top, H - 2 with rails)
+  /* front fixing (Blum planning sheets): Ø10 × 12 holes at dx + FA from the front's side edge (FA = overlay over the
+     cabinet side), ys above the box's reference line R; TANDEMBOX C / D: + the gallery holder's hole */
+  ffix: { 'BLUM TANDEMBOX':{ dx:15.5, ys:[47.5, 79.5], gal:[207.5], galFor:['C', 'D'] },
+          'BLUM MERIVOBOX':{ dx:20.5, ys:[33.5, 65.5] },
+          'BLUM LEGRABOX':{ dx:14, by:{ N:[45.5, 61.5], M:[51, 83], K:[51, 83], C:[51, 83, 179], F:[51, 83, 179, 211, 243] } } },
+  /* LEGRABOX (Blum configurator, 16 mm chipboard base / back): base LW − 35 × NL − 10, back LW − 38 × back height standing
+     on the base; space from R (screw row R + 38): N 80, M 106, K 144, C 193, F 257; back screw holes 9 from its ends,
+     above the base (backHoles); drawer side heights N 66.5, M 90.5, K 128.5, C 177, F 241 */
+  lgx: { backH:{ N:39, M:63, K:101, C:148, F:212 }, space:{ N:80, M:106, K:144, C:193, F:257 }, sideH:{ N:66.5, M:90.5, K:128.5, C:177, F:241 },
+         backHoles:{ N:[19, 35], M:[19, 51], K:[19, 51, 83], C:[19, 51, 115, 131], F:[19, 51, 147, 179] }, holeEnd:9,
+         ded:35, backDed:38, shorter:10, baseUp:7.4, t:16, topGap:10 },
   shelf:  { clearW:2, setback:20 },               // drawn shelves: 1 mm each side, 20 mm back from the front edge
   fridgeVent:50,                                  // an integrated fridge's niche shelves stop this far from the back: the fridge's warm air goes up there
   /* ---- operations added for the cabinet creator (Oct 2026). Blum catalogue values, NOT yet
@@ -3194,7 +3209,7 @@ var R = {
   joint3From: 550,   // a carcass joint gets its third connector (in the middle) only when longer than this   // LED profile groove: 16 wide, 8 deep, 30 from the front edge; closed ends 20 from the part's ends
   hdf: { t:3, inset:2, mat:'HDF 3 mm' }          // plaušo nugara: nailed on the back, 2 mm in from the carcass edges
 };
-var DRAWER_HW = ["BLUM TANDEM", "BLUM TANDEMBOX", "BLUM MERIVOBOX", "GTV KULKINIAI H45", "DTC KULKINIAI H45", "DTC PASLĖPTI"];
+var DRAWER_HW = ["BLUM TANDEM", "BLUM TANDEMBOX", "BLUM LEGRABOX", "BLUM MERIVOBOX", "GTV KULKINIAI H45", "DTC KULKINIAI H45", "DTC PASLĖPTI"];
 /* where a runner of length rail is screwed to the side: positions from the front edge */
 function lenList(txt, L) {   // "450: 35,195,420; 500: …" → the positions given for runner length L, or null
   var own = null; String(txt || '').split(/[;\n]+/).forEach(function (x) { var m = x.split(':'); if (m.length === 2 && Math.abs(+m[0] - L) < 0.5) own = m[1].split(/[ ,]+/).map(Number).filter(function (v) { return v > 0 && v < L; }); });
@@ -3206,7 +3221,7 @@ function runnerMarks(rt, rail) {
     return (om || String(R.merivo.marks || '').split(/[ ,;]+/).map(Number).filter(function (v) { return v > 0 && v < Lm - 10; })).sort(function (a, c) { return a - c; }); }
   if (rt.under) { var Lu = +rail || 500, ou = lenList(R.under.perLen, Lu);
     return (ou || String(R.under.marks || '').split(/[ ,;]+/).map(Number).filter(function (v) { return v > 0 && v < Lu - 10; })).sort(function (a, c) { return a - c; }); }
-  if (!rt.ball) return rt.marks.slice();
+  if (!rt.ball) { var oL = rt.perLen ? lenList(rt.perLen, +rail || 500) : null; return (oL || rt.marks).slice().sort(function (a, c) { return a - c; }); }
   var b = R.ball, L = +rail || 500, own = String(b.perLen || '').split(/[;\n]+/).map(function (x) { var m = x.split(':'); return m.length === 2 && Math.abs(+m[0] - L) < 0.5 ? m[1].split(/[ ,]+/).map(Number).filter(function (v) { return v > 0 && v < L; }) : null; }).filter(function (x) { return x && x.length; })[0];
   if (own) return own.sort(function (a, c) { return a - c; });
   var a0 = +b.front, a1 = L - (+b.rear), pos = [a0, a1];
@@ -3244,9 +3259,57 @@ function tbParts(ctx, warnOnce) {
     var GW = LW - +T.backDed, gx0 = ctx.x0 + +T.backDed / 2;
     var pg = panel(ctx.name('GALAS'), 'STALC_GALAS', GW, pk.backH, bt, ctx.lbl + ', TANDEMBOX ' + pk.code + ' galas (LW − ' + num(+T.backDed) + '), ant dugno, apačia Y=0');
     place(pg, [gx0, ctx.y0 + BD, zs + bt], X, Z, neg(Y)); pg.mat = ctx.mat; pg.eb.y1 = ctx.eb; pg.drawerOf = ctx.pname; parts.push(pg);
+    if (T.backHoles && T.backHoles[pk.code]) [9, GW - 9].forEach(function (x) { T.backHoles[pk.code].forEach(function (d) { if (pk.backH - d > 5) hole(pg, 'A', x, pk.backH - d, R.legs.markD, R.legs.markDepth, { mark:true }); }); });   // back fixing screws, from the top (Blum D)
     hw.push({ item:'BLUM TANDEMBOX galerija L=' + rail, qty:2 * pk.rails, unit:'vnt.' });
   }
   return { parts:parts, pick:pk, hw:hw, box:{ code:pk.code, backH:pk.backH, rails:pk.rails, steel:pk.steel, zs:zs, bx0:bx0, bx1:bx0 + BW, y0:ctx.y0, len:BD } };
+}
+/* LEGRABOX height for a box: the highest of F, C, K, M, N whose space (R.lgx.space, from R) fits under `room`; a chosen
+   one that does not fit falls back to the auto one (with a note) */
+function lgxPick(want, room) {
+  var G = R.lgx, fits = function (k) { return +G.space[k] <= room + 0.01; }, auto = ['F', 'C', 'K', 'M', 'N'].filter(fits)[0] || null;
+  var code = want && want !== 'auto' && G.space[want] ? want : auto, note = '';
+  if (code && !fits(code)) { note = 'LEGRABOX ' + code + ' (' + G.space[code] + ' mm) netelpa — ' + (auto ? 'imamas ' + auto : 'per žemas fasadas'); code = auto; }
+  return code ? { code:code, backH:+G.backH[code], space:+G.space[code], note:note } : null;
+}
+/* LEGRABOX parts for one drawer: the 16 mm base and chipboard back (on the base, at its rear), the back's screw marks,
+   Blum's part numbers; ctx as tbParts (axis = the cabinet profile row) */
+function lgxParts(ctx, warnOnce) {
+  var G = R.lgx, LW = ctx.x1 - ctx.x0, rail = +ctx.rail || 500, Rz = ctx.axis - +R.runner['BLUM LEGRABOX'].up, bt = +G.t || 16;
+  var pk = lgxPick(ctx.want, ctx.top - Rz);
+  if (!pk) { warnOnce(ctx.lbl + ': fasadas per žemas LEGRABOX dėžei (N ' + G.space.N + ' mm) — dėžė nepridėta'); return null; }
+  if (pk.note) warnOnce(ctx.lbl + ': ' + pk.note);
+  if (rail + 3 > ctx.room + 0.01) warnOnce(ctx.lbl + ': LEGRABOX ' + rail + ' mm reikia ' + num(rail + 3) + ' mm vidinio gylio, yra ' + num(ctx.room));
+  var BW = LW - +G.ded, BD = rail - +G.shorter, bx0 = ctx.x0 + +G.ded / 2, zs = Rz + +G.baseUp;
+  if (BW < 100) { warnOnce(ctx.lbl + ': anga per siaura LEGRABOX dėžei — dėžė nepridėta'); return null; }
+  if (!ctx.matOwn && ctx.carcT && Math.abs(ctx.carcT - bt) > 0.3) warnOnce('LEGRABOX dugnas ir galas pjaunami iš ' + num(bt) + ' mm plokštės, korpusas ' + num(ctx.carcT) + ' mm — nurodykite stalčių dugno / galo medžiagą (' + num(bt) + ' mm)');
+  var pb = panel(ctx.name('DUGNAS'), 'STALC_DUGNAS', BW, BD, bt, ctx.lbl + ', LEGRABOX ' + pk.code + ' dugnas (LW − ' + num(+G.ded) + ', NL − ' + num(+G.shorter) + '), priekis Y=0');
+  place(pb, [bx0, ctx.y0, zs + bt], X, Y, Z); pb.mat = ctx.mat; pb.drawerOf = ctx.pname;
+  var GW = LW - +G.backDed, gx0 = ctx.x0 + +G.backDed / 2;
+  var pg = panel(ctx.name('GALAS'), 'STALC_GALAS', GW, pk.backH, bt, ctx.lbl + ', LEGRABOX ' + pk.code + ' galas (LW − ' + num(+G.backDed) + '), stovi ant dugno gale, apačia Y=0');
+  place(pg, [gx0, ctx.y0 + BD - bt, zs + bt], X, Z, neg(Y)); pg.mat = ctx.mat; pg.eb.y1 = ctx.eb; pg.drawerOf = ctx.pname;
+  [+G.holeEnd, GW - +G.holeEnd].forEach(function (x) { (G.backHoles[pk.code] || []).forEach(function (y) { if (y < pk.backH - 4) hole(pg, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); }); });   // back fixing screws (Blum)
+  var h = pk.code, nl = Math.round(rail), hw = [{ item:'BLUM LEGRABOX šonai ' + h + ' (770' + h + nl + '2S)', qty:1, unit:'kompl.' },
+    { item:'BLUM LEGRABOX fasado tvirtinimas ' + (h === 'F' ? 'ZF7C70E2 + ZF7M70E2' : 'ZF7' + h + '70E2'), qty:h === 'F' ? 2 : 1, unit:'kompl.' },
+    { item:'BLUM LEGRABOX MDP galo tvirtinimas ZB7' + h + '000S', qty:1, unit:'kompl.' }];
+  return { parts:[pb, pg], pick:pk, hw:hw, box:{ code:pk.code, backH:pk.backH, zs:zs, bx0:bx0, bx1:bx0 + BW, y0:ctx.y0, len:BD } };
+}
+/* which box a front gets (TANDEMBOX M / C / D, LEGRABOX N … F), from the same rule the box uses */
+function boxCode(hwN, s, fTop, innerTop, R0) {
+  if (hwN === 'BLUM TANDEMBOX' && R.tbox) { var a = tbPick(s.tbH, Math.min(fTop - +R.tbox.topGap, innerTop) - R0); return a ? a.code : 'M'; }
+  if (hwN === 'BLUM LEGRABOX') { var b = lgxPick(s.lgxH, Math.min(fTop - +R.lgx.topGap, innerTop) - R0); return b ? b.code : 'M'; }
+  return '';
+}
+/* the front fixing holes (or Ø5 marks) of a TANDEMBOX / MERIVOBOX / LEGRABOX front: w × h front, its bottom edge at fb,
+   the box's reference line at R0 (same z), faL / faR = how far the front's edges stand out past the cabinet sides' inner
+   faces (Blum's FA); face A = the front's inner side */
+function frontFix(p, w, h, fb, hwN, R0, faL, faR, mk, warnOnce, code) {
+  var F = R.ffix[hwN]; if (!F) return;
+  var fc = (R.runner[hwN] || {}).facade || {}, tb = (R.runner['BLUM TANDEMBOX'] || {}).facade || {}, d = +fc.d || +tb.d || 10, dep = +fc.depth || +tb.depth || 12;
+  var ys = F.by ? (F.by[code] || F.by.M) : F.ys.concat(F.gal && F.galFor.indexOf(code) >= 0 ? F.gal : []);
+  ys.forEach(function (yy) { var y = R0 + yy - fb;
+    if (y > h - 8 || y < 8) { warnOnce('fasadas ' + num(w) + '×' + num(h) + ': per žemas ' + hwN.replace('BLUM ', '') + ' tvirtinimo skylei ' + num(y) + ' mm — praleista'); return; }
+    [faL + F.dx, w - faR - F.dx].forEach(function (x) { if (mk) hole(p, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); else hole(p, 'A', x, y, d, dep); }); });
 }
 function merivoPick(want, ext, room) {
   var m = R.merivo, fits = function (k) { return +m.sideH[k] <= room + 0.01; }, auto = ['E', 'M', 'N'].filter(fits)[0] || null;
@@ -3271,6 +3334,7 @@ function merivoParts(ctx, warnOnce) {
   place(pb, [bx0, ctx.y0, zs + bt], X, Y, Z); pb.mat = ctx.mat; pb.drawerOf = ctx.pname;
   var pg = panel(ctx.name('GALAS'), 'STALC_GALAS', BW, pk.backH, bt, ctx.lbl + ', MERIVOBOX ' + pk.code + ' galas, už dugno, apačia Y=0');
   place(pg, [bx0, ctx.y0 + BD, zs], X, Z, neg(Y)); pg.mat = ctx.mat; pg.eb.y1 = ctx.eb; pg.drawerOf = ctx.pname;
+  [11, BW - 11].forEach(function (x) { [10, 42].forEach(function (d) { if (pk.backH - d > 5) hole(pg, 'A', x, pk.backH - d, R.legs.markD, R.legs.markDepth, { mark:true }); }); });   // back fixing screws (Blum)
   return { parts:[pb, pg], pick:pk, box:{ code:pk.code, ext:pk.ext, sideH:pk.sideH, backH:pk.backH, zs:zs, x0:ctx.x0, x1:ctx.x1, bx0:bx0, bx1:bx0 + BW, y0:ctx.y0, len:rail - +m.boxShorter, rail:rail },
            hw:[{ item:'BLUM MERIVOBOX ' + pk.code + ' L=' + rail, qty:1, unit:'kompl.' }].concat(pk.ext ? [{ item:pk.ext === 'rail' ? 'BLUM MERIVOBOX galerija L=' + rail : 'BLUM MERIVOBOX BOXCAP L=' + rail, qty:1, unit:'kompl.' }] : []) };
 }
@@ -3392,6 +3456,15 @@ function applySketch(p, list, warn) {
 }
 function isCargo(h) { return /^CARGO\b/i.test(String(h || '')); }
 function cargoOf(s) { return !s ? null : s.kind === 'cargo' ? (s.cargoHw || CARGO_HW[0]) : s.kind === 'doors' && !s.fridge && isCargo(s.hinge) ? s.hinge : null; }
+/* which Blum hinge a door with overlay fa needs, its boring distance tb and mounting plate md (R.hinge.autoTB) */
+function hingeApp(fa) {
+  var app = fa >= 10 ? 'full' : fa > 0.5 ? 'half' : 'inset', k = app === 'full' ? 11 : app === 'half' ? 1.5 : -7, mds = app === 'inset' ? [0] : [0, 3, 6, 9], md = 0, tb = null;
+  for (var i = 0; i < mds.length; i++) { var v = fa - k + mds[i]; if (v >= 3 - 1e-6 && v <= 7 + 1e-6) { md = mds[i]; tb = v; break; } }
+  var ok = tb != null; if (!ok) tb = Math.max(3, Math.min(7, fa - k));
+  tb = Math.round(tb * 10) / 10;
+  return { app:app, tb:tb, md:md, ok:ok, cup:tb + 17.5, code:app === 'full' ? '71B3550' : app === 'half' ? '71B3650' : '71B3750', plate:'173L61' + md + '0',
+           name:(app === 'full' ? 'pilna užlaida' : app === 'half' ? 'pusė užlaidos' : 'įleistos') };
+}
 var hingesPerDoor = function (h) { return h <= 900 ? 2 : h <= 1500 ? 3 : h <= 2000 ? 4 : 5; };   // same rule as the offer app
 /* hinge positions along a door of height h, from its bottom edge: outer ones R.hinge.fromEnd from the ends, rest evenly between */
 function hingeYs(h, nSet) { var n = +nSet >= 2 ? Math.round(+nSet) : hingesPerDoor(h), e = Math.min(R.hinge.fromEnd, h*0.25), ys = []; for (var q = 0; q < n; q++) ys.push(e + (h - 2*e)*q/(n - 1)); return ys; }
@@ -3695,7 +3768,7 @@ function buildCabinet(c, idx, projName) {
         /* cargo: one front, no shelves — the section's door count and shelves stay saved for when it goes back to doors */
         var nd = fridge ? Math.max(1, Math.min(3, Math.round(+s.nDoors || 2))) : cargo ? 1 : Math.max(1, Math.round(+s.nDoors || 1)), horiz = fridge || (!cargo && s.doorSplit === 'h'), hs = s.hingeSide || 'auto';
         /* inner drawers behind the doors (Blum TANDEMBOX inner drawer, M sides): stacked from the section's bottom (or under its top),
-           each takes Blum's space height for its type (M 106, C 192, D 224); the front is Blum's aluminium front piece cut to
+           each takes Blum's stacking pitch for its type (configurator, axis to axis: M 115.5, C 157, D 189) and the top one 21 more; the front is Blum's aluminium front piece cut to
            LW − 132 (C / D: the cross gallery, LW − 122) — no wooden part; base and back as a TANDEMBOX drawer (tbParts). The door
            hinges keep clear of them (their plates are not beside a runner). */
         var nIn = s.kind === 'doors' && !fridge && !cargo ? Math.max(0, Math.min(6, Math.round(+s.innerDrawers || 0))) : 0;
@@ -3704,10 +3777,10 @@ function buildCabinet(c, idx, projName) {
           if (iHw !== 'BLUM TANDEMBOX') warn.push(lbl(si) + ': vidiniai stalčiai už durų dar nepalaikomi su „' + iHw + '“ — tik BLUM TANDEMBOX');
           else {
             var iTy = R.inner.types[s.innerType] ? s.innerType : 'M', iSp = +R.inner.types[iTy].space, iZ0 = Math.max(yCur, t), iZ1 = Math.min(yCur + secH, t + Lside - (topFull ? 0 : t));
-            var nFit = Math.max(0, Math.floor((iZ1 - iZ0 + 0.01) / iSp)), iRail = +s.innerRail || 500, iSet = +R.inner.setback || 0;
+            var nFit = Math.max(0, Math.floor((iZ1 - iZ0 - (+R.inner.top || 0) + 0.01) / iSp)), iRail = +s.innerRail || 500, iSet = +R.inner.setback || 0;
             if (nFit < nIn) warn.push(lbl(si) + ': telpa tik ' + nFit + ' vidiniai stalčiai ' + iTy + ' (' + num(iSp) + ' mm kiekvienam) — kiti nepridėti');
             for (var ii = 0; ii < Math.min(nIn, nFit); ii++) {
-              var iZb = s.innerPos === 'top' ? iZ1 - (ii + 1) * iSp : iZ0 + ii * iSp;
+              var iZb = s.innerPos === 'top' ? iZ1 - (+R.inner.top || 0) - (ii + 1) * iSp : iZ0 + ii * iSp;
               innerDr.push({ inner:true, w:FW, h:iSp, bottom:iZb, x:F0, hw:iHw, sec:si, idx:ii, col:col, tbH:iTy, rail:iRail, set:iSet });
               runners.push({ fb:iZb - runnerFa(R.runner[iHw]), type:iHw, col:col, rail:iRail, set:iSet });   // no front below it: the runner row is up above the space's bottom
               hw.push({ item:iHw + ' L=' + iRail, qty:1, unit:'kompl.' });
@@ -4312,10 +4385,13 @@ function buildCabinet(c, idx, projName) {
     var rt = R.runner[f.hw];
     if (rt && rt.facade && o.tbFront !== 'off') {
       var fc = rt.facade, mk = o.tbFront === 'mark', dyF = Math.max(0, -f.bottom, t - (+rt.fa || 0) - f.bottom);   // a front reaching below the carcass bottom: the box stays above it, so do its fixing holes
-      fc = Object.assign({}, fc, { ys:fc.ys.map(function (y) { return y + dyF; }), yGallery:fc.yGallery + dyF });
+      var k0 = f.col || 0, s0 = (c.sections || []).filter(function (q) { return Math.min(cols - 1, Math.max(0, Math.floor(+q.col || 0))) === k0; })[f.sec] || {};
+      var R0 = Math.max(t, f.bottom + runnerFa(rt)), iTop0 = (topFull ? H - t : (rl.front === 'v' ? H - rw : H - t)) - 3;
+      frontFix(p, f.w, f.h, f.bottom, f.hw, R0, ix0(k0) - f.x, f.x + f.w - ix1(k0), mk, warnOnce, boxCode(f.hw, s0, f.bottom + f.h, iTop0, R0));
+      if (false) {
       var fh = function (x, y) { if (y > f.h - 1) { warnOnce('fasadas ' + num(f.w) + '×' + num(f.h) + ': per žemas TANDEMBOX tvirtinimo skylei ' + num(y) + ' mm — praleista'); return; } if (mk) hole(p, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); else hole(p, 'A', x, y, fc.d, fc.depth); };
       [fc.fromSide, f.w - fc.fromSide].forEach(function (x) { fc.ys.forEach(function (y) { fh(x, y); }); if (f.h >= 250) fh(x, fc.yGallery); });
-      if (f.h >= 250) p.warnings.push('TANDEMBOX viršutinė tvirtinimo skylė 225.5 — patikrinti pagal Blum lentelę šiam stalčiaus aukščiui');
+      }
     }
     place(p, [f.x, 0, f.bottom], X, Z, Y); p.mat = mFac; p.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
     out.push(p); f.pname = p.name;
@@ -4425,13 +4501,28 @@ function buildCabinet(c, idx, projName) {
     if (f.inner) { var fpT = R.inner.types[f.tbH] || R.inner.types.M, fpW = ix1(k) - ix0(k) - +fpT.fp; hw.push({ item:'BLUM TANDEMBOX vidinio stalčiaus ' + (f.tbH === 'M' ? 'priekis Z31L1036A' : 'skersinė galerija ZRG.1046Z') + ', L=' + num(fpW), qty:1, unit:'vnt.' }); hw.push({ item:'BLUM TANDEMBOX vidinio stalčiaus priekio tvirtinimas', qty:1, unit:'kompl.' }); }
     var fp = out.filter(function (q) { return q.name === f.pname; })[0]; if (fp) fp.tb = res.box; f.tb = res.box;
   });
+  /* ---- Blum LEGRABOX: the shop cuts the base and the chipboard back (lgxParts) */
+  facades.forEach(function (f) {
+    var rt = R.runner[f.hw]; if (!rt || !rt.lgx) return;
+    var k = f.col || 0, s2 = (c.sections || []).filter(function (q) { return Math.min(cols - 1, Math.max(0, Math.floor(+q.col || 0))) === k; })[f.sec] || {}, rail = +s2.rail || 500;
+    var lbl2 = 'stalčius ' + (cols > 1 ? (k + 1) + '.' : '') + (f.sec + 1) + '.' + (f.idx + 1), up = +rt.up;
+    var innerTop = (topFull ? H - t : (rl.front === 'v' ? H - rw : H - t)) - 3, nb = nBox + 1;
+    var res = lgxParts({ x0:ix0(k), x1:ix1(k), y0:0, axis:Math.max(t + up, f.bottom + runnerFa(rt) + up), top:Math.min(f.bottom + f.h - +R.lgx.topGap, innerTop), room:Dside - clearBackK(k), rail:rail,
+      want:s2.lgxH, name:function (q) { return nm('STALC' + nb + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc, pname:f.pname, lbl:lbl2 }, warnOnce);
+    if (!res) return;
+    nBox++; res.parts.forEach(function (q) { out.push(q); }); res.hw.forEach(function (h) { hw.push(h); });
+    var fp = out.filter(function (q) { return q.name === f.pname; })[0]; if (fp) fp.lg = res.box; f.lg = res.box; f.tbH = res.pick.code;
+  });
 
   /* ---- doors */
   doors.forEach(function (d, i) {
     var drill = o.hinges && d.hinged;
     var p = panel(nm('DURYS' + (i + 1)), 'DURYS', d.w, d.h, fT, d.cargo ? 'vidinė pusė viršuje, apatinis kraštas Y=0; cargo fasadas — tvirtinamas prie cargo rėmo (be gręžimo)' : drill ? 'vidinė pusė viršuje, apatinis kraštas Y=0, lankstai ' + (d.hingeLeft ? 'X=0' : 'X=DX') + ' pusėje' : d.fridge ? 'šaldytuvo fasadas — tvirtinamas prie šaldytuvo durų (be lankstų)' : 'durys be lankstų skylių');
     if (drill) {
-      var hr = R.hinge, xc = d.hingeLeft ? hr.cupFromEdge : d.w - hr.cupFromEdge, dir = d.hingeLeft ? 1 : -1;
+      var hr = R.hinge, kH = d.col || 0, faH = d.hingeLeft ? ix0(kH) - d.x : d.x + d.w - ix1(kH), hA = hingeApp(faH), cupE = hr.autoTB !== false ? hA.cup : hr.cupFromEdge;
+      var xc = d.hingeLeft ? cupE : d.w - cupE, dir = d.hingeLeft ? 1 : -1;
+      p.note += '; Blum ' + hA.code + ' (' + hA.name + ', užlaida ' + num(Math.round(faH * 10) / 10) + '), TB ' + num(hA.tb) + ', plokštelė ' + hA.md + ' mm ' + hA.plate;
+      if (!hA.ok) warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': užlaida ' + num(faH) + ' mm netinka Blum ' + hA.code + ' lankstui (TB 3–7) — patikrinkite');
       d.ys.forEach(function (y) {
         hole(p, 'A', xc, y, hr.cupD, hr.cupDepth, { op:'hinge' });
         if (o.hingeFix === 'press') [-1, 1].forEach(function (sg) { hole(p, 'A', xc + dir*hr.dowelOffset, y + sg*hr.dowelSpacing/2, hr.dowelD, hr.dowelDepth, { op:'hinge' }); });
@@ -4878,8 +4969,8 @@ function buildBox(c, idx, projName) {
       var roomD = (B.back ? innerFace(B.back) : cav[1][1]) - yF - back;
       for (var j = 0; j < n; j++) {
         var fb = z0 + j * (hD + gapF), p = mkFront('FASADAS', FW, hD, x0, fb, 'FASADAS' + (++nFas)); p.drawer = true;
-        if (rt && rt.facade && o.tbFront !== 'off') { var fc = rt.facade, mk = o.tbFront === 'mark';
-          [fc.fromSide, FW - fc.fromSide].forEach(function (x) { fc.ys.concat(hD >= 250 ? [fc.yGallery] : []).forEach(function (y) { if (y > hD - 1) return; if (mk) hole(p, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); else hole(p, 'A', x, y, fc.d, fc.depth); }); }); }
+        if (rt && rt.facade && o.tbFront !== 'off') { var mk = o.tbFront === 'mark', R0f = Math.max(zlo, fb + runnerFa(rt));
+          frontFix(p, FW, hD, fb, hwN, R0f, cx[0] - x0, x0 + FW - cx[1], mk, warnOnce, boxCode(hwN, fr0, fb + hD, zhi - 3, R0f)); }
         out.push(p);
         var f = { w:FW, h:hD, bottom:fb, x:x0, hw:hwN, rail:rail, col:col, sec:fi, idx:j, pname:p.name, box:true, ox0:cx[0], ox1:cx[1], inset:inset };
         vDrawers.push(f); if (!(rt && rt.merivo)) hw.push({ item:hwN + ' L=' + rail, qty:1, unit:'kompl.' });
@@ -4898,6 +4989,9 @@ function buildBox(c, idx, projName) {
         if (hwN === 'BLUM TANDEMBOX' && o.tbParts !== false) { var nbT = nBoxF + 1;
           var tres = tbParts(Object.assign({}, ctx, { top:Math.min(fb + hD - +R.tbox.topGap, zhi - 3), rail:rail, want:fr0.tbH, name:function (q) { return nm('STALC' + nbT + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc }), warnOnce);
           if (tres) { nBoxF++; tres.parts.forEach(function (q) { out.push(q); }); tres.hw.forEach(function (h) { hw.push(h); }); p.tb = f.tb = tres.box; } }
+        if (rt.lgx) { var nbL = nBoxF + 1;
+          var lres = lgxParts(Object.assign({}, ctx, { top:Math.min(fb + hD - +R.lgx.topGap, zhi - 3), rail:rail, want:fr0.lgxH, name:function (q) { return nm('STALC' + nbL + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc }), warnOnce);
+          if (lres) { nBoxF++; lres.parts.forEach(function (q) { out.push(q); }); lres.hw.forEach(function (h) { hw.push(h); }); p.lg = f.lg = lres.box; } }
       }
     } else {
       var cargoHwF = cargoOf(fr0), hinge = cargoHwF || fr0.hinge || 'BLUM LANKSTAI', cargoF = !!cargoHwF, nd = cargoF ? 1 : Math.max(1, Math.min(2, Math.round(+fr0.nDoors || 1))), hs = fr0.hingeSide || 'auto', hinged = hinge !== 'BE FURNITŪROS' && !cargoF;
@@ -4910,7 +5004,10 @@ function buildBox(c, idx, projName) {
         if (hinged && o.hinges && !fits) warnOnce(lbl + ': durys ' + num(dw) + '×' + num(FH) + ' per žemos lankstams — skylės nepridėtos');
         if (hinged && o.hinges && fits && !hb) warnOnce(lbl + ': lankstų pusėje nėra plokštės — plokštelių žymės nepridėtos');
         if (hinged && o.hinges && fits) {
-          var xc = hl ? hr.cupFromEdge : dw - hr.cupFromEdge, dir = hl ? 1 : -1;
+          var faD = hl ? cx[0] - dx : dx + dw - cx[1], hA = hingeApp(faD), cupE = hr.autoTB !== false ? hA.cup : hr.cupFromEdge;
+          var xc = hl ? cupE : dw - cupE, dir = hl ? 1 : -1;
+          pd.note += '; Blum ' + hA.code + ' (' + hA.name + ', užlaida ' + num(Math.round(faD * 10) / 10) + '), TB ' + num(hA.tb) + ', plokštelė ' + hA.md + ' mm ' + hA.plate;
+          if (!hA.ok) warnOnce(lbl + ': užlaida ' + num(faD) + ' mm netinka Blum ' + hA.code + ' lankstui (TB 3–7) — patikrinkite');
           ys.forEach(function (y) { hole(pd, 'A', xc, y, hr.cupD, hr.cupDepth, { op:'hinge' });
             if (o.hingeFix === 'press') [-1, 1].forEach(function (sg) { hole(pd, 'A', xc + dir * hr.dowelOffset, y + sg * hr.dowelSpacing / 2, hr.dowelD, hr.dowelDepth, { op:'hinge' }); });
             else [-1, 1].forEach(function (sg) { hole(pd, 'A', xc + dir * hr.dowelOffset, y + sg * hr.dowelSpacing / 2, R.post.markD, R.post.markDepth, { op:'hinge', mark:true }); });
@@ -13370,7 +13467,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="74123bcfa5"</script>
+<script>window.NV_BUILD="8c1020cf5e"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -19583,6 +19680,9 @@ applyRules = function () {
     if (m) {
       if (+m.up === 33 && +m.below === 24) { m.up = RULE_DEF.merivo.up; m.below = RULE_DEF.merivo.below; }
       if (!String(m.perLen || '').trim()) m.perLen = RULE_DEF.merivo.perLen;
+      /* Blum E-SERVICES (Dec 2026): the 40 kg profile also takes screws at 19 and 69 — moved over where never changed */
+      if (String(m.marks || '').replace(/\s/g, '') === '37,261,293') m.marks = RULE_DEF.merivo.marks;
+      if (String(m.perLen || '').replace(/\s/g, '') === '270:37,197,229;300:37,197,229;350:37,197,229') m.perLen = RULE_DEF.merivo.perLen;
     }
   } catch (e) { if (window.console) console.error(e); }
   return nvuApply.apply(this, arguments);
@@ -19612,6 +19712,11 @@ function mvFields(b, s) {
       ['M', 'M · ' + L('plieninis galas', 'steel back')],
       ['C', 'C · ' + L('galas ', 'back ') + T.backH.C + ' mm + ' + g('C')],
       ['D', 'D · ' + L('galas ', 'back ') + T.backH.D + ' mm + ' + g('D')]]);
+  }
+  if (rt.lgx && E.R.lgx) {
+    var G = E.R.lgx, h = s.lgxH && G.space[s.lgxH] ? s.lgxH : 'auto';
+    return fS(L('LEGRABOX aukštis', 'LEGRABOX height'), b + 'lgxH', h, [['auto', L('Pagal fasado aukštį', 'By the front\'s height')]].concat(['N', 'M', 'K', 'C', 'F'].map(function (k) {
+      return [k, k + ' · ' + L('šonas ', 'side ') + String(G.sideH[k]).replace('.', ',') + ' mm · ' + L('galas ', 'back ') + G.backH[k] + ' mm']; })));
   }
   return '';
 }
