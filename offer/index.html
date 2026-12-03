@@ -213,7 +213,8 @@
   .acc-row:first-child{border-top:0}
   .acc-n{min-width:0}.acc-n>b{font:600 14px var(--sans)}.acc-n>small{display:block;font-size:11.5px;color:var(--muted)}
   .acc-name{width:100%;font-weight:600}
-  .acc-mk{display:inline-flex;align-items:center;gap:5px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer}.acc-mk input{width:auto;margin:0}
+  .acc-nomk{margin-top:5px;font:600 11.5px var(--sans);color:#b54708;background:#fffaeb;border:1px solid #fedf89;border-radius:8px;padding:2px 8px;cursor:pointer}
+  .acc-note{margin:10px 2px 0;font-size:12.5px;color:var(--muted);max-width:940px}.acc-note b{color:var(--ink)}
   .acc-sub{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:-2px;font-size:12px;color:var(--muted);flex-wrap:wrap}.acc-sub input{width:70px;padding:4px 7px;min-height:28px}.acc-sub span{color:var(--muted)}
   .acc-q{display:flex;align-items:center;gap:6px}
   .acc-st button{width:30px;height:34px;font-size:17px}
@@ -2487,7 +2488,7 @@ function renderAcc(w){
   let own='';
   if(w==='quote')own=(S.quote.extras||[]).map((e,i)=>`<div class="acc-row own">
       <div class="acc-n"><input class="acc-name" id="exn_${i}" list="accNames" value="${escapeHtml(e.name||'')}" placeholder="${lt?'Pavadinimas, pvz. Cargo':'Name, e.g. Cargo'}" oninput="exSet(${i},'name',this.value)" onchange="exName(${i})">
-        <label class="acc-mk"><input type="checkbox" ${e.markup!==false?'checked':''} onchange="exSet(${i},'markup',this.checked)"> ${lt?'su antkainiu':'marked up'}</label></div>
+        ${e.markup===false?`<button type="button" class="acc-nomk" onclick="exSet(${i},'markup',true);renderAcc('quote')" title="${lt?'Ši eilutė įrašyta anksčiau be antkainio — paspauskite, kad būtų skaičiuojama kaip visos':'This line was saved without mark-up — click to count it like all the others'}">${lt?'be antkainio · įjungti antkainį':'no mark-up · switch it on'}</button>`:''}</div>
       <div class="acc-q" data-x="${i}" data-f="qty">${accStepHTML('exq_'+i,e.qty,1,`(d=>exStep(${i},d))`)}<input class="acc-uin" value="${escapeHtml(e.unit||'')}" oninput="exSet(${i},'unit',this.value)" aria-label="${lt?'Vienetai':'Unit'}"></div>
       <div class="acc-x">×</div>
       <div class="acc-p"><input id="exp_${i}" type="number" min="0" step="any" class="cost" value="${accR2(e.price)}" data-x="${i}" data-f="price"><span>€</span></div>
@@ -2499,10 +2500,15 @@ function renderAcc(w){
     +(w==='quote'?`<div class="acc-grp"><small>${lt?'Kita':'Other'}</small><div class="acc-chips"><button type="button" class="acc-chip own" onclick="exAdd()">＋ ${lt?'Sava eilutė':'Own line'}</button></div></div>`:'');
   const names=w==='quote'?`<datalist id="accNames">${[...new Set(Object.keys(S.rates.hw||{}).concat((S.rates.hwCustom||[]).map(h=>h.name)).filter(n=>n&&n!=='BE FURNITŪROS'))].map(n=>`<option value="${escapeHtml(n)}">`).join('')}</datalist>`:'';
   box.innerHTML=(rows||own?`<div class="acc-list">${rows}${own}</div>`:`<div class="acc-empty">${lt?'Priedų dar nėra — pridėkite žemiau.':'No extras yet — add them below.'}</div>`)
-    +`<div class="acc-add">${chips}</div>${names}`;
+    +`<p class="acc-note" id="accNote_${w}"></p><div class="acc-add">${chips}</div>${names}`;
   upgradeNum(box);   // the page's number fields now (not later), so a field focused right away keeps its selection
   accSumShow(w);}
-function accSumShow(w){const el=document.getElementById('accSum_'+w);if(el)el.innerHTML=`${LANG==='lt'?'Viso':'Total'} <b>€ ${eur(accSum(w))}</b>`;}
+function accSumShow(w){const el=document.getElementById('accSum_'+w);if(el)el.innerHTML=`${LANG==='lt'?'Viso':'Total'} <b>€ ${eur(accSum(w))}</b>`;accNote(w);}
+/* the prices here are cost: the quote adds admin % and the mark-up, as on the cabinets (Montavimas / Pristatymas: the mark-up) */
+function accNote(w){const el=document.getElementById('accNote_'+w);if(!el)return;
+  const ad=num(S.quote.admin),mg=num(w==='prelim'?S.prelim.margin:S.quote.margin),f=(1+ad/100)*(1+mg/100),pc=v=>fx(v,v%1?1:0);
+  el.innerHTML=LANG==='lt'?`Įrašykite <b>savo savikainą</b> — pasiūlyme automatiškai pridedama administracija ${pc(ad)} % ir antkainis ${pc(mg)} %: 100 € → <b>${eur(100*f)} €</b> be PVM. Montavimui ir pristatymui — tik antkainis.`
+    :`Enter <b>your cost</b> — the quote adds admin ${pc(ad)} % and the mark-up ${pc(mg)} % by itself: €100 → <b>€${eur(100*f)}</b> excl. VAT. Installation and delivery: the mark-up only.`;}
 /* totals only (the fields keep the focus) */
 function accSoft(w){ACC_ITEMS.forEach(it=>{const el=document.getElementById(`act_${w}_${it.k}`);if(el)el.textContent='€ '+eur(accTot(w,it));});
   if(w==='quote')(S.quote.extras||[]).forEach((e,i)=>{const el=document.getElementById('ext_'+i);if(el)el.textContent='€ '+eur(exTot(e));});
@@ -2609,7 +2615,7 @@ function plRenderRuns(){const box=document.getElementById('plRunsBox');if(!box)r
     return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:${tint}">${head}${body}${vis}</div>`;
   }).join('');
 }
-function plRecalc(){
+function plRecalc(){accNote('prelim');
   const Q=plCompute(),lt=LANG==='lt';
   const lr=(l,v,cls="")=>`<div class="lr ${cls}"><div class="ll">${l}</div><div class="lv">€ ${eur(v)}</div></div>`;
   let r=lr(lt?'Karkasas + fasadai (medžiaga)':'Carcass + facades (material)',Q.matCost);
@@ -2865,7 +2871,7 @@ document.addEventListener('keydown',e=>{const el=e.target;if(!el||el.tagName==='
 });
 
 /* ===================== boot ===================== */
-function recalc(){renderLadder();renderSummary();}
+function recalc(){renderLadder();renderSummary();accNote('quote');}
 function renderSummary(){const el=document.getElementById('summaryBar');if(!el)return;
   const T=totals(),Q=computeQuote();
   const goQuote=`activeTab='quote';document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));document.getElementById('p-quote').classList.add('on');renderTabs();window.scrollTo({top:0,behavior:'smooth'})`;
