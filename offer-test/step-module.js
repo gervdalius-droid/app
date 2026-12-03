@@ -1,0 +1,421 @@
+/* =====================================================================
+   Dėdės Baldai · Pasiūlymai — STEP: medžiagos detalėms ir tikslus skaičiavimas
+   ---------------------------------------------------------------------
+   Open a SolidWorks STEP here (no SolidWorks, nothing to install): every panel of the model in 3D and in a
+   list by cabinet. Pick panels (click, Shift / ⌘ for more, or a whole group), give them a material and their
+   edge bands from the price list. Then:
+     · "Skaičiuoti pasiūlyme" — the cabinets come into the offer priced from their REAL parts: m² per
+       material, banding metres per edge material, cutting metres, fittings counted in the model
+       (builder-sync.js prices them, as a builder project);
+     · "panels.txt" — the same materials for the drawings program (DB Breziniai): put it next to the STEP.
+   A panels.txt from the DB_STEP macro opened together with the STEP fills the materials in by itself.
+   The picks are kept with the offer (S.stepPicks, by the panels' places) — open the same STEP again to change them.
+   Needs step-read.js (DBStep), step-quote.js (DBStepQ), builder-sync.js (DBBuilderSync.importFeed).
+   ===================================================================== */
+(function (root) {
+  'use strict';
+  if (typeof document === 'undefined') return;
+  const L2 = (lt, en) => (typeof LANG !== 'undefined' && LANG === 'en' ? en : lt);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+  const Q = () => root.DBStepQ, R = () => root.DBStep;
+  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  const ST = { file: '', key: '', model: null, cls: null, picks: new Map(), sel: new Set(), last: null, hideFronts: false, showHw: false,
+    edgeOn: [true, true, false, false], mat: '', edgeMat: '', busy: '', open: {} };
+  const API = {};
+
+  /* ------------------------------------------------------------------ files */
+  API.open = function (files) {
+    ensureModal(); document.getElementById('stepModal').classList.add('on');
+    files = [...(files || [])];
+    const st = files.find(f => /\.(step|stp)$/i.test(f.name)), pt = files.filter(f => /\.txt$/i.test(f.name));
+    let p = Promise.resolve();
+    if (st) p = p.then(() => loadStep(st));
+    pt.forEach(f => { p = p.then(() => loadPanels(f)); });
+    if (!st && !pt.length && !ST.model && S.bld && S.bld.step) ST.busy = L2('Atidarykite tą patį STEP failą — medžiagos, kurias jau parinkote, atsiras pačios.', 'Open the same STEP file — the materials you already picked come back by themselves.');
+    render();
+    return p.then(() => { ST.busy = ''; render(); });
+  };
+  API.pick = function () {
+    let inp = document.getElementById('stepFile');
+    if (!inp) {
+      inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.step,.stp,.txt'; inp.multiple = true; inp.id = 'stepFile'; inp.hidden = true;
+      inp.onchange = () => { const fs = [...(inp.files || [])]; inp.value = ''; if (fs.length) API.open(fs); };
+      document.body.appendChild(inp);
+    }
+    inp.click();
+  };
+  function loadStep(f) {
+    ST.busy = L2('Skaitomas ', 'Reading ') + f.name + '…'; render();
+    return f.text().then(text => new Promise(res => setTimeout(() => {
+      let model;
+      try { model = R().read(text); } catch (e) { console.error(e); root.toast(L2('STEP failo perskaityti nepavyko: ', 'The STEP could not be read: ') + e.message); res(); return; }
+      if (!model.solids.length) { root.toast(L2('STEP faile detalių nerasta', 'No parts in the STEP')); res(); return; }
+      ST.file = f.name; ST.key = f.name.replace(/\.(step|stp)$/i, ''); ST.model = model; ST.cls = Q().classify(model);
+      ST.picks = new Map(); ST.sel = new Set(); ST.last = null;
+      ST.open = {}; ST.cls.groups.forEach((g, k) => { ST.open[g.key] = k < 3; });
+      const saved = (S.stepPicks || {})[ST.key];
+      if (saved && saved.length) Q().matchPanels(ST.cls, saved, ST.picks);
+      dispose3D();
+      res();
+    }, 30)));
+  }
+  function loadPanels(f) {
+    return f.text().then(text => {
+      if (!ST.cls) { root.toast(L2('Pirma atidarykite STEP, tada panels.txt', 'Open the STEP first, then panels.txt')); return; }
+      const list = Q().readPanels(text);
+      const n = Q().matchPanels(ST.cls, list, ST.picks);
+      savePicks();
+      root.toast(L2(`panels.txt: ${n} detalių gavo medžiagą`, `panels.txt: ${n} parts got their material`));
+    });
+  }
+
+  /* ------------------------------------------------------------------ picks */
+  const boards = () => (ST.cls ? ST.cls.items.filter(it => it.kind === 'board') : []);
+  const keyOf = it => Q().keyOf(it);
+  const pickOf = it => ST.picks.get(keyOf(it)) || { mat: '', edges: ['', '', '', ''] };
+  function savePicks() {
+    if (!ST.cls) return;
+    S.stepPicks = S.stepPicks || {};
+    const list = [];
+    boards().forEach(it => { const p = ST.picks.get(keyOf(it)); if (p && (p.mat || (p.edges || []).some(Boolean))) list.push({ bb: it.bb, mat: p.mat || '', edges: (p.edges || ['', '', '', '']).slice(0, 4), code: p.code || '' }); });
+    S.stepPicks[ST.key] = list;
+    if (typeof root.saveNow === 'function') root.saveNow();
+  }
+  API.applyMat = function () {
+    const inp = document.querySelector('#stepModal .stepmat'); const v = (inp ? inp.value : ST.mat).trim(); ST.mat = v;
+    if (!ST.sel.size) { root.toast(L2('Pirma pažymėkite detales', 'Select parts first')); return; }
+    ST.sel.forEach(k => { const p = ST.picks.get(k) || { mat: '', edges: ['', '', '', ''] }; p.mat = v; ST.picks.set(k, p); });
+    savePicks(); render();
+    root.toast(v ? L2(`Medžiaga „${v}“ — ${ST.sel.size} det.`, `Material “${v}” — ${ST.sel.size} parts`) : L2('Medžiaga nuimta', 'Material cleared'));
+  };
+  API.applyEdges = function () {
+    const inp = document.querySelector('#stepModal .stepedge'); const v = (inp ? inp.value : ST.edgeMat).trim(); ST.edgeMat = v;
+    if (!ST.sel.size) { root.toast(L2('Pirma pažymėkite detales', 'Select parts first')); return; }
+    ST.sel.forEach(k => { const p = ST.picks.get(k) || { mat: '', edges: ['', '', '', ''] }; p.edges = ST.edgeOn.map(on => (on && v ? v : '')); ST.picks.set(k, p); });
+    savePicks(); render();
+  };
+  API.edgeToggle = function (k) { ST.edgeOn[k] = !ST.edgeOn[k]; render(); };
+  API.edgePattern = function (pat) { ST.edgeOn = { none: [0, 0, 0, 0], L1: [1, 0, 0, 0], L2: [1, 1, 0, 0], L2W1: [1, 1, 1, 0], all: [1, 1, 1, 1] }[pat].map(Boolean); render(); };
+  API.copyFrom = function () {   // the selected part's material and edges into the fields
+    const it = boards().find(b => ST.sel.has(keyOf(b))); if (!it) return; const p = pickOf(it);
+    ST.mat = p.mat || ''; const e = (p.edges || []).find(Boolean) || ''; ST.edgeMat = e; ST.edgeOn = (p.edges || ['', '', '', '']).map(Boolean); render();
+  };
+
+  /* ------------------------------------------------------------------ selection */
+  API.select = function (key, ev) {
+    const add = ev && (ev.shiftKey || ev.metaKey || ev.ctrlKey);
+    if (ev && ev.shiftKey && ST.last) {          // a range in the list
+      const keys = listOrder(); const a = keys.indexOf(ST.last), b = keys.indexOf(key);
+      if (a >= 0 && b >= 0) { for (let k = Math.min(a, b); k <= Math.max(a, b); k++) ST.sel.add(keys[k]); ST.last = key; render(); return; }
+    }
+    if (add) { if (ST.sel.has(key)) ST.sel.delete(key); else ST.sel.add(key); }
+    else { const only = ST.sel.size === 1 && ST.sel.has(key); ST.sel = new Set(only ? [] : [key]); }
+    ST.last = key; render();
+  };
+  API.selGroup = function (gk, ev) {
+    const g = ST.cls.groups.find(x => x.key === gk); if (!g) return;
+    const keys = g.items.filter(it => it.kind === 'board' && (!ST.hideFronts || it.role !== 'front')).map(keyOf);
+    const all = keys.every(k => ST.sel.has(k));
+    if (!(ev && (ev.shiftKey || ev.metaKey || ev.ctrlKey))) ST.sel = new Set();
+    keys.forEach(k => { if (all && ev && (ev.metaKey || ev.ctrlKey)) ST.sel.delete(k); else ST.sel.add(k); });
+    render();
+  };
+  API.quick = function (what) {
+    const f = { carc: it => !['front', 'plinth', 'hdf', 'drawer_wood', 'worktop'].includes(it.role), front: it => it.role === 'front', back: it => it.role === 'back', hdf: it => it.role === 'hdf',
+      drawer: it => it.role === 'drawer_wood', plinth: it => it.role === 'plinth', none: it => !pickOf(it).mat, same: null }[what];
+    if (what === 'clear') ST.sel = new Set();
+    else if (what === 'same') {           // the same panel in every cabinet (KAIRE → every KAIRE), or the same size
+      const cur = boards().filter(it => ST.sel.has(keyOf(it))); const names = new Set(cur.map(it => it.short)), sizes = new Set(cur.map(it => it.L + 'x' + it.W + 'x' + it.T));
+      boards().forEach(it => { if (names.has(it.short) || sizes.has(it.L + 'x' + it.W + 'x' + it.T)) ST.sel.add(keyOf(it)); });
+    } else ST.sel = new Set(boards().filter(f).map(keyOf));
+    render();
+  };
+  API.toggleGroup = function (gk) { ST.open[gk] = !ST.open[gk]; render(); };
+  API.hideFronts = function () { ST.hideFronts = !ST.hideFronts; update3D(); render(); };
+  API.showHw = function () { ST.showHw = !ST.showHw; build3D(); render(); };
+  const listOrder = () => { const o = []; ST.cls.groups.forEach(g => g.items.filter(it => it.kind === 'board').forEach(it => o.push(keyOf(it)))); return o; };
+
+  /* ------------------------------------------------------------------ outputs */
+  API.download = function () {
+    if (!ST.cls) return;
+    const txt = Q().panelsTxt(ST.cls, ST.picks, S.projectName || ST.key);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' }));
+    a.download = 'panels.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    root.toast(L2('panels.txt — padėkite šalia STEP, tada STEP ant „DB Breziniai“', 'panels.txt — put it next to the STEP, then the STEP on “DB Breziniai”'));
+  };
+  API.toOffer = function () {
+    if (!ST.cls) return;
+    const miss = boards().filter(it => !pickOf(it).mat).length;
+    if (miss && !confirm(L2(`${miss} detalės dar be medžiagos — jos bus skaičiuojamos numatyta kaina. Tęsti?`, `${miss} parts have no material yet — they are priced at the default. Continue?`))) return;
+    const feed = Q().feed(ST.cls, ST.picks, { pid: ST.key, name: ST.cls.root || ST.key });
+    const notes = [];
+    const other = ST.cls.items.filter(it => it.kind === 'other'); if (other.length) notes.push(L2('Ne plokštės (neskaičiuojama): ', 'Not boards (not counted): ') + [...new Set(other.map(it => it.name))].slice(0, 12).join(', '));
+    if (miss) notes.push(L2(`${miss} detalių be medžiagos — numatyta kaina`, `${miss} parts without a material — default price`));
+    savePicks();
+    if (root.DBBuilderSync && root.DBBuilderSync.importFeed(feed, ST.file, notes)) API.close();
+  };
+  API.close = function () { const m = document.getElementById('stepModal'); if (m) m.classList.remove('on'); };
+
+  /* ------------------------------------------------------------------ UI */
+  function ensureModal() {
+    let m = document.getElementById('stepModal'); if (m) return m;
+    m = document.createElement('div'); m.id = 'stepModal'; m.className = 'modal stepmodal';
+    m.addEventListener('dragover', e => e.preventDefault());
+    m.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); const fs = [...(e.dataTransfer && e.dataTransfer.files || [])]; if (fs.length) API.open(fs); });
+    document.body.appendChild(m); return m;
+  }
+  const colorOf = name => { if (!name) return '#e4e1d8'; let h = 2166136261; for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 16777619); }
+    const hue = (h >>> 0) % 360; return `hsl(${hue},42%,${66 + ((h >>> 9) % 3) * 6}%)`; };
+  const edgeTxt = p => { const e = p.edges || []; const n = { L: 0, W: 0 }; e.forEach((x, k) => { if (x) n[k < 2 ? 'L' : 'W']++; });
+    const names = [...new Set(e.filter(Boolean))]; return (n.L || n.W) ? `${n.L ? n.L + 'L' : ''}${n.W ? (n.L ? ' ' : '') + n.W + 'W' : ''} · ${names.join(', ')}` : ''; };
+  function render() {
+    const m = ensureModal(); if (!m.classList.contains('on')) return;
+    const keepScroll = m.querySelector('.steplist') ? m.querySelector('.steplist').scrollTop : 0;
+    const focusIn = document.activeElement && document.activeElement.closest && document.activeElement.closest('#stepModal') ? document.activeElement.className : '';
+    if (!ST.cls) {
+      m.innerHTML = `<div class="box stepbox"><div class="mh"><h2>🧊 ${L2('STEP → medžiagos ir kaina', 'STEP → materials and price')}</h2><div style="flex:1"></div><button class="icon-btn" onclick="DBStepImport.close()">✕</button></div>
+        <div class="stepdrop" onclick="DBStepImport.pick()"><b>${ST.busy ? esc(ST.busy) : L2('Nutempkite čia SolidWorks STEP failą (ir panels.txt, jei turite)', 'Drop a SolidWorks STEP here (and panels.txt if you have it)')}</b>
+          <span>${L2('arba spustelėkite ir pasirinkite. SolidWorks nereikia — modelis atidaromas čia, naršyklėje.', 'or click and choose. No SolidWorks needed — the model opens here, in the browser.')}</span></div></div>`;
+      return;
+    }
+    const B = boards(), noMat = B.filter(it => !pickOf(it).mat).length, nSel = ST.sel.size;
+    const selItems = B.filter(it => ST.sel.has(keyOf(it)));
+    let list = '';
+    ST.cls.groups.forEach(g => {
+      const bs = g.items.filter(it => it.kind === 'board'), miss = bs.filter(it => !pickOf(it).mat).length, open = !!ST.open[g.key];
+      const allSel = bs.length && bs.every(it => ST.sel.has(keyOf(it)));
+      list += `<div class="stepg${allSel ? ' on' : ''}"><button class="stepcar" onclick="DBStepImport.toggleGroup('${g.key}')">${open ? '▾' : '▸'}</button>
+        <div class="stepgh" onclick="DBStepImport.selGroup('${g.key}',event)" title="${L2('Pažymėti visas šios spintelės detales', 'Select all parts of this cabinet')}">
+          <b>${g.loose ? '' : 'SP-' + g.no + ' '}${esc(g.short)}</b><span class="muted">${g.loose ? '' : g.W + '×' + g.H + '×' + g.D + ' · '}${bs.length} ${L2('det.', 'parts')}${miss ? ` · <span class="stepmiss">${miss} ${L2('be medž.', 'no mat.')}</span>` : ''}</span></div></div>`;
+      if (!open) return;
+      bs.forEach(it => {
+        const k = keyOf(it), p = pickOf(it), on = ST.sel.has(k);
+        list += `<div class="steprow${on ? ' on' : ''}" data-k="${k}" onclick="DBStepImport.select('${k}',event)">
+          <span class="stepsw" style="background:${colorOf(p.mat)}"></span>
+          <span class="stepnm">${esc(it.short)}<small>${esc(Q().LBL[it.role] || it.role)} · ${it.L}×${it.W}×${it.T}</small></span>
+          <span class="stepmt">${p.mat ? esc(p.mat) : `<i class="stepmiss">${L2('be medžiagos', 'no material')}</i>`}${edgeTxt(p) ? `<small>${esc(edgeTxt(p))}</small>` : ''}</span></div>`;
+      });
+      const hw = Q().hwList(g); if (hw.length) list += `<div class="stephw">${L2('Furnitūra', 'Fittings')}: ${hw.map(h => esc(h.item) + ' ' + h.qty).join(' · ')}</div>`;
+    });
+    const eNames = [L2('Ilgoji 1', 'Long 1'), L2('Ilgoji 2', 'Long 2'), L2('Trumpoji 1', 'Short 1'), L2('Trumpoji 2', 'Short 2')];
+    m.innerHTML = `<div class="box stepbox">
+      <div class="mh"><h2>🧊 ${esc(ST.file)}</h2><span class="muted stepcount">${B.length} ${L2('plokščių', 'boards')} · ${ST.cls.groups.filter(g => !g.loose).length} ${L2('spint.', 'cab.')}${noMat ? ` · <span class="stepmiss">${noMat} ${L2('be medžiagos', 'without material')}</span>` : ' · ✓ ' + L2('visos su medžiaga', 'all have a material')}</span>
+        <div style="flex:1"></div>
+        <button class="btn sm" onclick="DBStepImport.pick()" title="${L2('Kitas STEP arba panels.txt iš DB_STEP makro', 'Another STEP or panels.txt from the DB_STEP macro')}">📂 ${L2('Atidaryti', 'Open')}</button>
+        <button class="btn sm" onclick="DBStepImport.download()" title="${L2('Medžiagos brėžiniams: padėkite šalia STEP ir STEP užtempkite ant „DB Breziniai“', 'Materials for the drawings: put it next to the STEP and drop the STEP on “DB Breziniai”')}">⬇ panels.txt</button>
+        <button class="btn sm primary" onclick="DBStepImport.toOffer()">✓ ${L2('Skaičiuoti pasiūlyme', 'Price in the offer')}</button>
+        <button class="icon-btn" onclick="DBStepImport.close()">✕</button></div>
+      <div class="stepbody">
+        <div class="stepview"><div id="step3d"><div class="step3dmsg">${L2('Kraunamas 3D vaizdas…', 'Loading the 3D view…')}</div></div>
+          <div class="steptools">
+            <button class="btn sm${ST.hideFronts ? ' on' : ''}" onclick="DBStepImport.hideFronts()">${ST.hideFronts ? '👁 ' + L2('Rodyti fasadus', 'Show fronts') : '◌ ' + L2('Slėpti fasadus', 'Hide fronts')}</button>
+            <button class="btn sm${ST.showHw ? ' on' : ''}" onclick="DBStepImport.showHw()">⚙ ${L2('Furnitūra', 'Fittings')}</button>
+            <button class="btn sm" onclick="DBStepImport.fit()">⤢ ${L2('Visas', 'Fit')}</button>
+            <span class="muted">${L2('Spustelėkite detalę · Shift / ⌘ — kelios · tempkite — sukti · dešinys / Shift — slinkti · ratukas — artinti', 'Click a part · Shift / ⌘ — several · drag — rotate · right / Shift — pan · wheel — zoom')}</span></div></div>
+        <div class="stepside">
+          <div class="stepquick"><span class="muted">${L2('Pažymėti', 'Select')}:</span>
+            <button class="chip" onclick="DBStepImport.quick('carc')">${L2('Korpusai', 'Carcasses')}</button><button class="chip" onclick="DBStepImport.quick('front')">${L2('Fasadai', 'Fronts')}</button>
+            <button class="chip" onclick="DBStepImport.quick('back')">${L2('Nugaros', 'Backs')}</button><button class="chip" onclick="DBStepImport.quick('hdf')">${L2('Plaušas', 'Fibreboard')}</button><button class="chip" onclick="DBStepImport.quick('drawer')">${L2('Stalčių dėžės', 'Drawer boxes')}</button>
+            <button class="chip" onclick="DBStepImport.quick('plinth')">${L2('Cokoliai', 'Plinths')}</button><button class="chip" onclick="DBStepImport.quick('none')">${L2('Be medžiagos', 'No material')}</button>
+            <button class="chip" onclick="DBStepImport.quick('same')" title="${L2('Tos pačios detalės kitose spintelėse / to paties dydžio', 'The same part in the other cabinets / the same size')}">${L2('+ tokios pat', '+ the same')}</button>
+            <button class="chip" onclick="DBStepImport.quick('clear')">✕</button></div>
+          <div class="steplist">${list}</div>
+          <div class="stepapply${nSel ? '' : ' off'}">
+            <div class="sah"><b>${nSel ? L2(`Pažymėta: ${nSel} det.`, `Selected: ${nSel} parts`) : L2('Pažymėkite detales sąraše arba 3D vaizde', 'Select parts in the list or in the 3D view')}</b>
+              ${nSel === 1 ? `<button class="btn sm ghost" onclick="DBStepImport.copyFrom()">${L2('Paimti jos medžiagą', 'Take its material')}</button>` : ''}</div>
+            <div class="sarow"><label>${L2('Medžiaga', 'Material')}</label><input class="stepmat" value="${esc(ST.mat)}" placeholder="${L2('pvz. egger w1000 18 — ieškoti kainyne', 'e.g. egger w1000 18 — search the price list')}" autocomplete="off" list="stepMatList">
+              <button class="btn sm primary" onclick="DBStepImport.applyMat()">${L2('Priskirti', 'Apply')}</button></div>
+            <div class="sarow"><label>${L2('Briaunos', 'Edges')}</label><input class="stepedge" value="${esc(ST.edgeMat)}" placeholder="${L2('briaunos medžiaga, pvz. abs w1000 0,8', 'edge band, e.g. abs w1000 0.8')}" autocomplete="off" list="stepEdgeList">
+              <button class="btn sm primary" onclick="DBStepImport.applyEdges()">${L2('Priskirti', 'Apply')}</button></div>
+            <div class="sarow saedges"><label></label><div class="saeb">${eNames.map((n, k) => `<button class="chip${ST.edgeOn[k] ? ' on' : ''}" onclick="DBStepImport.edgeToggle(${k})">${n}</button>`).join('')}
+              <span class="muted">·</span>${[['none', L2('nėra', 'none')], ['L1', '1L'], ['L2', '2L'], ['L2W1', '2L 1W'], ['all', L2('visos', 'all')]].map(x => `<button class="chip" onclick="DBStepImport.edgePattern('${x[0]}')">${x[1]}</button>`).join('')}</div></div>
+            ${selItems.length ? `<div class="sasel muted">${esc([...new Set(selItems.map(it => it.short))].slice(0, 8).join(', '))}${selItems.length > 8 ? '…' : ''}</div>` : ''}
+          </div>
+        </div>
+      </div>
+      <datalist id="stepMatList">${matNames(false).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      <datalist id="stepEdgeList">${matNames(true).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`;
+    const sl = m.querySelector('.steplist'); if (sl) sl.scrollTop = keepScroll;
+    bindPickers(m);
+    if (focusIn) { const el = m.querySelector('.' + focusIn.split(' ')[0]); if (el && el.focus) el.focus(); }
+    mount3D();
+  }
+  /* the names offered: the offer's own materials, the ones already picked; the full price list through MatPick */
+  function matNames(edge) {
+    const s = new Set();
+    (S.materials || []).forEach(m => { if (m.name && ((m.unit === 'm') === edge)) s.add(m.name.replace(/ · briauna$/, '')); });
+    ST.picks.forEach(p => { if (edge) (p.edges || []).forEach(e => e && s.add(e)); else if (p.mat) s.add(p.mat); });
+    return [...s].sort((a, b) => a.localeCompare(b, 'lt'));
+  }
+  function bindPickers(m) {
+    const MP = root.MatPick; if (!MP) return;
+    [['.stepmat', false], ['.stepedge', true]].forEach(([sel, edge]) => {
+      const inp = m.querySelector(sel); if (!inp) return; inp.removeAttribute('list');
+      inp.addEventListener('focus', () => MP.open(inp, {
+        lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: true, free: true,
+        freeNote: L2('Pavadinimas paliekamas — kainą įrašysite pasiūlyme', 'The name stays — set its price in the offer'),
+        filter: it => it.kind === 'mat' && (edge ? it.type === 'edge' : it.type !== 'edge'),
+        local: () => matNames(edge).map(n => ({ label: n, value: n, badge: L2('projekte', 'in project') })),
+        onPick: sel => {
+          let v = '';
+          if (sel.local) v = sel.local.value;
+          else if (sel.item) { const mm = root.offerMatFromList ? root.offerMatFromList(sel.item.name) : null; v = mm ? mm.name.replace(/ · briauna$/, '') : sel.item.name; }
+          else if (sel.text != null) v = sel.text;
+          inp.value = v; if (edge) ST.edgeMat = v; else ST.mat = v;
+        }
+      }));
+      inp.addEventListener('input', () => { if (edge) ST.edgeMat = inp.value; else ST.mat = inp.value; });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('.mp-pop')) { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } });
+    });
+  }
+
+  /* ------------------------------------------------------------------ 3D (three.js from jsDelivr, like the builder's) */
+  const V = { THREE: null, loading: null, renderer: null, scene: null, cam: null, meshes: [], target: null, sph: null, el: null, raf: 0, model: null };
+  function loadThree() {
+    if (V.THREE) return Promise.resolve(V.THREE);
+    if (!V.loading) V.loading = import(THREE_URL).then(t => (V.THREE = t)).catch(e => { V.loading = null; throw e; });
+    return V.loading;
+  }
+  function dispose3D() {
+    if (V.renderer) { try { V.renderer.dispose(); } catch (e) {} }
+    V.renderer = null; V.scene = null; V.meshes = []; V.model = null; V.el = null;
+  }
+  function mount3D() {
+    const host = document.getElementById('step3d'); if (!host || !ST.cls) return;
+    loadThree().then(T => {
+      const host2 = document.getElementById('step3d'); if (!host2) return;
+      if (V.renderer && V.model === ST.cls && V.renderer.domElement) { host2.innerHTML = ''; host2.appendChild(V.renderer.domElement); resize(); update3D(); return; }
+      build3D();
+    }).catch(() => { host.innerHTML = `<div class="step3dmsg">${L2('3D vaizdo įkelti nepavyko (reikia interneto) — rinkitės detales sąraše.', 'The 3D view could not load (needs internet) — pick parts in the list.')}</div>`; });
+  }
+  function build3D() {
+    const T = V.THREE, host = document.getElementById('step3d'); if (!T || !host || !ST.cls) return;
+    if (!V.renderer) {
+      V.renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      V.renderer.setPixelRatio(Math.min(2, root.devicePixelRatio || 1));
+      V.renderer.setClearColor(0xf4f2ed);
+      orbit(V.renderer.domElement);
+    }
+    host.innerHTML = ''; host.appendChild(V.renderer.domElement);
+    V.scene = new T.Scene();
+    V.scene.add(new T.HemisphereLight(0xffffff, 0xb9b4a8, 1.15));
+    const dl = new T.DirectionalLight(0xffffff, 1.1); dl.position.set(0.6, 1, 0.8); V.scene.add(dl);
+    const dl2 = new T.DirectionalLight(0xffffff, 0.35); dl2.position.set(-0.8, 0.4, -0.5); V.scene.add(dl2);
+    V.meshes = [];
+    const lineMat = new T.LineBasicMaterial({ color: 0x3a3f3b, transparent: true, opacity: 0.55 });
+    const box = new T.BoxGeometry(1, 1, 1), edges = new T.EdgesGeometry(box);
+    let all = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    ST.cls.items.forEach(it => {
+      if (it.kind !== 'board' && !(ST.showHw && it.kind === 'hw')) return;
+      const b = it.bb, sx = Math.max(0.5, b[3] - b[0]), sy = Math.max(0.5, b[4] - b[1]), sz = Math.max(0.5, b[5] - b[2]);
+      const mat = new T.MeshLambertMaterial({ color: it.kind === 'hw' ? 0x9aa3a8 : 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const mesh = new T.Mesh(box, mat); mesh.scale.set(sx, sy, sz); mesh.position.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+      mesh.userData.it = it; V.scene.add(mesh);
+      if (it.kind === 'board') { const ln = new T.LineSegments(edges, lineMat); mesh.add(ln); V.meshes.push(mesh); }
+      for (let k = 0; k < 3; k++) { all[k] = Math.min(all[k], b[k]); all[k + 3] = Math.max(all[k + 3], b[k + 3]); }
+    });
+    V.model = ST.cls; V.bounds = all;
+    if (!V.cam) V.cam = new T.PerspectiveCamera(35, 1, 10, 200000);
+    if (!V.target || V.fitFor !== ST.cls) API.fit();
+    resize(); update3D();
+  }
+  API.fit = function () {
+    const T = V.THREE, b = V.bounds; if (!T || !b || !isFinite(b[0])) return;
+    const c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], size = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+    // look at the fronts: the mean of their outward normals (front centre against its cabinet's centre, along its thin axis)
+    let nx = 0, nz = 0;
+    ST.cls.groups.forEach(g => { if (!g.bb) return; g.items.forEach(it => { if (it.kind !== 'board' || it.role !== 'front' || it.thin === 1) return;
+      const a = (it.bb[3] - it.bb[0]) * (it.bb[4] - it.bb[1]) + (it.bb[5] - it.bb[2]) * (it.bb[4] - it.bb[1]);
+      if (it.thin === 2) nz += a * Math.sign((it.bb[2] + it.bb[5]) - (g.bb[2] + g.bb[5]) || 1); else nx += a * Math.sign((it.bb[0] + it.bb[3]) - (g.bb[0] + g.bb[3]) || 1); }); });
+    if (!nx && !nz) nz = 1;
+    V.target = new T.Vector3(c[0], c[1], c[2]);
+    V.sph = { r: size * 2.1, th: Math.atan2(nx, nz) + 0.5, ph: 1.12 };
+    V.fitFor = ST.cls; place(); draw();
+  };
+  function place() { const T = V.THREE, s = V.sph; if (!V.cam || !s) return;
+    V.cam.position.set(V.target.x + s.r * Math.sin(s.ph) * Math.sin(s.th), V.target.y + s.r * Math.cos(s.ph), V.target.z + s.r * Math.sin(s.ph) * Math.cos(s.th));
+    V.cam.lookAt(V.target); V.cam.near = Math.max(5, s.r / 200); V.cam.far = s.r * 20; V.cam.updateProjectionMatrix(); }
+  function resize() { const host = document.getElementById('step3d'); if (!host || !V.renderer || !V.cam) return;
+    const w = host.clientWidth || 600, h = host.clientHeight || 400; V.renderer.setSize(w, h, false); V.renderer.domElement.style.width = '100%'; V.renderer.domElement.style.height = '100%';
+    V.cam.aspect = w / h; V.cam.updateProjectionMatrix(); draw(); }
+  function update3D() {
+    const T = V.THREE; if (!T) return;
+    V.meshes.forEach(ms => { const it = ms.userData.it, p = pickOf(it), on = ST.sel.has(keyOf(it));
+      ms.visible = !(ST.hideFronts && (it.role === 'front'));
+      ms.material.color.set(on ? '#2a55d9' : colorOf(p.mat)); ms.material.emissive && ms.material.emissive.set(on ? '#0d2a8a' : '#000000'); });
+    draw();
+  }
+  function draw() { if (!V.renderer || !V.scene || !V.cam) return; cancelAnimationFrame(V.raf); V.raf = requestAnimationFrame(() => V.renderer.render(V.scene, V.cam)); }
+  function orbit(el) {
+    let drag = null;
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, pan: e.button === 2 || e.shiftKey && e.button !== 0 || e.button === 1, moved: false }; });
+    el.addEventListener('pointermove', e => {
+      if (!drag || !V.sph) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+      if (Math.abs(e.clientX - drag.x0) + Math.abs(e.clientY - drag.y0) > 4) drag.moved = true;
+      if (drag.pan) { const T = V.THREE, k = V.sph.r * 0.0016; const right = new T.Vector3().setFromMatrixColumn(V.cam.matrix, 0), up = new T.Vector3().setFromMatrixColumn(V.cam.matrix, 1);
+        V.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k); }
+      else { V.sph.th -= dx * 0.008; V.sph.ph = Math.min(Math.PI - 0.05, Math.max(0.05, V.sph.ph - dy * 0.008)); }
+      place(); draw();
+    });
+    el.addEventListener('pointerup', e => { const d = drag; drag = null; if (d && !d.moved && e.button === 0) hit(e); });
+    el.addEventListener('wheel', e => { if (!V.sph) return; e.preventDefault(); V.sph.r *= Math.exp(e.deltaY * 0.0012); place(); draw(); }, { passive: false });
+  }
+  function hit(e) {
+    const T = V.THREE, el = V.renderer.domElement, r = el.getBoundingClientRect();
+    const ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), V.cam);
+    const hits = ray.intersectObjects(V.meshes.filter(m => m.visible), false);
+    if (!hits.length) { if (!(e.shiftKey || e.metaKey || e.ctrlKey)) { ST.sel = new Set(); render(); } return; }
+    const it = hits[0].object.userData.it, k = keyOf(it);
+    ST.open[it.g.key] = true;
+    API.select(k, { shiftKey: false, metaKey: e.metaKey || e.shiftKey, ctrlKey: e.ctrlKey });
+    const row = document.querySelector(`#stepModal .steprow[data-k="${k}"]`); if (row) row.scrollIntoView({ block: 'nearest' });
+  }
+  root.addEventListener('resize', () => { if (document.getElementById('stepModal') && document.getElementById('stepModal').classList.contains('on')) resize(); });
+
+  /* ------------------------------------------------------------------ buttons, styles */
+  function addButtons() {
+    const head = document.querySelector('#p-cabinets .card > .head');
+    if (head && !document.getElementById('stepBtn')) {
+      const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'stepBtn'; b.onclick = () => API.open();
+      b.innerHTML = '🧊 ' + L2('STEP failas', 'STEP file'); b.title = L2('SolidWorks STEP: medžiagos detalėms ir kaina pagal tikras detales (be SolidWorks)', 'SolidWorks STEP: materials for the parts and a price from the real parts (no SolidWorks)');
+      const anchor = head.querySelector('.hspace'); head.insertBefore(b, anchor ? anchor.nextSibling : head.firstChild);
+    }
+    const eqb = document.querySelector('#cabEmpty .eqb');
+    if (eqb && !document.getElementById('stepBtn2')) { const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'stepBtn2'; b.onclick = () => API.open(); b.innerHTML = '🧊 ' + L2('STEP failas', 'STEP file'); eqb.insertBefore(b, eqb.firstChild); }
+  }
+  const _render = root.renderCabinets;
+  if (typeof _render === 'function') root.renderCabinets = function () { const r = _render.apply(this, arguments); addButtons(); return r; };
+  setTimeout(addButtons, 300);
+  const css = document.createElement('style');
+  css.textContent = `.stepmodal{padding:12px}.stepmodal .box.stepbox{max-width:none;width:min(1500px,98vw);height:94vh;max-height:none;display:flex;flex-direction:column;overflow:hidden}
+    .stepbox .mh{flex-wrap:wrap}.stepbox .mh h2{max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stepcount{font-size:12.5px}
+    .stepbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(360px,1fr)}
+    .stepview{position:relative;min-height:0;border-right:1px solid var(--line);display:flex;flex-direction:column}
+    #step3d{flex:1;min-height:0;position:relative;background:#f4f2ed;cursor:grab}#step3d canvas{display:block;touch-action:none}
+    .step3dmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink2);font-size:13px;padding:20px;text-align:center}
+    .steptools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--line);font-size:11.5px}
+    .steptools .btn.on,.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+    .stepside{display:flex;flex-direction:column;min-height:0}
+    .stepquick{display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12px}
+    .stepbox .chip{font:inherit;font-size:12px;padding:3px 9px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer}
+    .stepbox .chip:hover{border-color:var(--accent)}
+    .steplist{flex:1;min-height:0;overflow:auto;padding:4px 0}
+    .stepg{display:flex;align-items:center;gap:4px;padding:6px 10px 4px;position:sticky;top:0;background:var(--panel);z-index:1;border-bottom:1px solid var(--line)}
+    .stepg.on .stepgh b{color:var(--accent)}.stepcar{border:0;background:none;cursor:pointer;font-size:13px;color:var(--ink2);width:22px}
+    .stepgh{flex:1;display:flex;flex-direction:column;cursor:pointer;min-width:0}.stepgh b{font-size:13px}.stepgh span{font-size:11.5px}
+    .steprow{display:grid;grid-template-columns:14px minmax(0,1fr) minmax(0,1.1fr);gap:8px;align-items:center;padding:5px 12px 5px 34px;cursor:pointer;font-size:12.5px;border-bottom:1px solid var(--sunk)}
+    .steprow:hover{background:var(--sunk)}.steprow.on{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+    .stepsw{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.15)}
+    .stepnm,.stepmt{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.stepnm small,.stepmt small{color:var(--ink2);font-size:11px}
+    .stepmiss{color:#b42318;font-style:normal}.stephw{padding:4px 12px 8px 34px;font-size:11px;color:var(--ink2)}
+    .stepapply{border-top:2px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:7px;background:var(--sunk)}
+    .stepapply.off .sarow{opacity:.45;pointer-events:none}.stepapply .sah{display:flex;align-items:center;gap:8px;font-size:13px}
+    .sarow{display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center;font-size:12.5px}.sarow input{min-width:0}
+    .saeb{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.sasel{font-size:11px}
+    .stepdrop{margin:24px;padding:60px 24px;border:2px dashed var(--line2);border-radius:14px;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;cursor:pointer;color:var(--ink2)}
+    .stepdrop b{color:var(--ink);font-size:15px}.stepdrop:hover{border-color:var(--accent)}
+    @media (max-width:900px){.stepbody{grid-template-columns:1fr;grid-template-rows:45% 55%}.stepview{border-right:0;border-bottom:1px solid var(--line)}}`;
+  document.head.appendChild(css);
+  root.DBStepImport = API;
+})(window);

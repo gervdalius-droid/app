@@ -13,6 +13,7 @@ All workshop and office apps on one address, one sign-in.
 | `/cnc/` | CNC Studio — DXF or drawn shapes → .nc for the Volter (profile, pocket, drill, edge round, V-chamfer) |
 | `/shopflow-app/` | ShopFlow |
 | `/offer/` | Pasiūlymai (office) |
+| `/offer-test/` | Pasiūlymai — TEST copy with the STEP import (🧊 STEP failas: materials per panel, price from the real parts, panels.txt for the drawings). Same data as `/offer/`; not in the hub |
 | `/hub/crm/` | CRM (office) |
 | `/invoices/` | Sąskaitos faktūros (office) |
 | `/hub/planas/` | Dienos planas — daily planning agent (office) |
