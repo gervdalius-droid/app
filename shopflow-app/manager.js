@@ -1412,19 +1412,14 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     var done = 0, total = 0;
     ops.forEach(op => { var it = D.item(order, op.itemId); total += it ? it.qty : 0; done += Math.min(op.qtyDone || 0, it ? it.qty : 0); });
     var blocked = ops.filter(op => op.status === "blocked");
-    var line = op => {
-      var it = D.item(order, op.itemId);
-      var who = D.opAssignees(op)[0] || D.member(op.assigneeId);
-      var label = [it ? it.name : "", op.group || ""].filter(Boolean).join(" · ") || "—";
-      return `<div class="oc-line s-${op.status}" draggable="true" data-order="${order.id}" data-op="${op.id}" title="${esc(label)} — drag to move just this material">
-        <span class="oc-dot"></span>
-        <span class="oc-mat">${esc(label)}</span>
-        ${op.status === "running" ? `<span class="t t-num oc-timer" data-timer="${order.id}/${op.id}" data-timer-style="clock">${fmtClock(D.opElapsed(op))}</span>` : ""}
-        <span class="oc-qty t-num">${it ? `${op.qtyDone || 0}/${it.qty}` : ""}</span>
-        ${who ? avatarHtml(who, "xs") : ""}
-      </div>`;
-    };
-    return `<div class="order-card multi ${live ? "live" : ""}" data-order="${order.id}">
+    /* the materials themselves live in the project panel — the board card stays
+       a project: who is on it, how far through this step, and problems */
+    var running = ops.filter(op => op.status === "running");
+    var people = [];
+    ops.forEach(op => (D.opAssignees(op).length ? D.opAssignees(op) : [D.member(op.assigneeId)]).forEach(m => { if (m && people.indexOf(m) < 0) people.push(m); }));
+    var runNames = [];
+    running.forEach(op => D.opAssignees(op).forEach(m => { if (runNames.indexOf(m.name) < 0) runNames.push(m.name); }));
+    return `<div class="order-card multi ${live ? "live" : ""}" draggable="true" data-order="${order.id}">
       <div class="top">
         ${showNum ? `<span class="num">${esc(order.num)}</span>` : ""}
         ${prioHtml(order.priority)}
@@ -1437,7 +1432,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       ${typeof Revisions !== "undefined" ? Revisions.cardChip(order) : ""}
       ${typeof EngFlow !== "undefined" ? EngFlow.cardChip(order) : ""}
       ${showClient ? `<div class="client">${esc(order.client)}</div>` : ""}
-      <div class="oc-lines">${ops.map(line).join("")}</div>
+      ${running.length ? `<div class="runner"><span class="pill running" style="padding:0;background:none"><span class="dot"></span></span>${esc(runNames.join(", ") || I18N.t("Running"))}<span class="t t-num" data-timer="${order.id}/${running[0].id}" data-timer-style="clock">${fmtClock(D.opElapsed(running[0]))}</span></div>` : ""}
       ${blocked.length ? `<div class="blocked-note">${icon("ban", 12)} ${esc(blocked.map(op => op.blockNote || "Blocked").join(" · "))}</div>` : ""}
       ${(() => {
       var n = D.unreadComments(order, App.me.id);
@@ -1446,7 +1441,8 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       <div class="bottom">
         ${stepsMini(order)}
         <span class="grow"></span>
-        <span class="t-num oc-sum" title="Pieces through this step">${done}/${total}</span>
+        <span class="t-caption t-num" title="Pieces through this step">${done}/${total}</span>
+        ${people.length ? `<span class="oc-people">${people.slice(0, 3).map(m => avatarHtml(m, "sm")).join("")}</span>` : ""}
       </div>
     </div>`;
   },
@@ -1476,9 +1472,9 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       ${typeof Revisions !== "undefined" ? Revisions.cardChip(order) : ""}
       ${typeof EngFlow !== "undefined" ? EngFlow.cardChip(order) : ""}
       ${showClient || item && item.qty > 1 ? `<div class="client">${showClient ? esc(order.client) : ""}${showClient && item && item.qty > 1 ? " · " : ""}${item && item.qty > 1 ? `${item.qty} ${esc(order.unit)}` : ""}</div>` : ""}
-      ${op && (op.group || multi) ? `<div class="row" style="gap:5px;flex-wrap:wrap">
+      ${op && (op.group || multi && !order.swood) ? `<div class="row" style="gap:5px;flex-wrap:wrap">
         ${op.group ? `<span class="task-tag">${esc(op.group)}</span>` : ""}
-        ${multi && item ? `<span class="task-tag" style="background:var(--teal-soft);color:var(--teal)">${esc(item.name)}</span>` : ""}
+        ${multi && item && !order.swood ? `<span class="task-tag" style="background:var(--teal-soft);color:var(--teal)">${esc(item.name)}</span>` : ""}
         ${item && item.qty > 1 && op.qtyDone > 0 ? `<span class="qty-pill part">${op.qtyDone}/${item.qty}</span>` : ""}
       </div>` : ""}
       ${op && op.status === "running" ? `<div class="runner"><span class="pill running" style="padding:0;background:none"><span class="dot"></span></span>${esc(assigneeNames || (assignee ? assignee.name : "Running"))}<span class="t t-num" data-timer="${order.id}/${op.id}" data-timer-style="clock">${fmtClock(D.opElapsed(op))}</span></div>` : ""}
