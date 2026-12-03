@@ -2148,7 +2148,7 @@ function rmProxy(){
 function rmArt(i){
   const d=RMS.P&&RMS.P.cabinets[i],inf=RMS.infos[i];if(!d||!inf||!inf.r||!inf.r.panels||!inf.r.panels.length||!window.DBFront)return null;
   const c=S.cabinets[i];
-  if(c&&c.id===d.id&&hasBldDef(c)){const F=wsBldFront(Object.assign({},c,{bldDef:d}),true);return F?{svg:F.svg,vbH:F.vb[3],legH:F.legH}:null;}
+  if(c&&c.id===d.id&&hasBldDef(c)){const F=wsBldFront(Object.assign({},c,{bldDef:d}),true);return F?{svg:F.svg,vbH:F.vb[3],legH:F.legH,up:F.up||0}:null;}   // up: fronts reaching above the carcass
   let a=null;try{a=wsArt(d,Object.assign({},inf.r,{worktop:null}),d.name);}catch(e){return null;}   // the worktop is the view's own
   return a?{svg:a.svg,vbH:a.vb[3],legH:d.cnc&&d.cnc.legs?num(d.legH)||100:0}:null;}
 const WS_PRE_IC={drw:'drawers',door:'doors',drdoor:'PASTATOMOS',open:'open',dish:'__dish',wall:'PAKABINAMOS',wopen:'open',oven:'oven',fridge:'ŪKINĖ',tdoor:'ŪKINĖ'};

@@ -551,7 +551,7 @@ function buildCabinet(c, idx, projName) {
   /* ---- sections → facades (bottom-up) and drawer runner heights (relative to carcass bottom), column by column */
   var zTop0 = H - (tOver ? t : (topFull ? 0 : R.facade.zoneGapRails));   // by the rule the top gap is this + gap (each front's gap is above it)
   var topRef = H - (tOver ? t : 0);   // the top gap is measured from here: the cabinet top, or the underside of a top that covers the fronts
-  var zTopF = fg.top === '' || fg.top == null || !isFinite(+fg.top) ? zTop0 : topRef - Math.max(0, +fg.top) + gap;
+  var zTopF = fg.top === '' || fg.top == null || !isFinite(+fg.top) ? zTop0 : topRef - (+fg.top) + gap;
   /* the fronts' bottom: from the bottom board's face; minus = lower — below a raised bottom to the sides' bottom edges and on
      past them (a hung cabinet's fronts reaching below the carcass as a grip, a base cabinet's over its legs, stopping 10 mm
      above the floor) */
@@ -2129,9 +2129,10 @@ function svg(c, r, o) {
   var hdf = '#e4e1da', wall = '#cfcbc2', woodF = WOOD.test((c.mat && c.mat.facade) || ''), woodC = WOOD.test((c.mat && c.mat.carc) || '');
   var bnd = o.bnd || [0, W], nC = bnd.length - 1;
   var vis0 = r.visual || {}, frLow = Math.min.apply(null, [0].concat((vis0.drawers || []).map(function (f) { return +f.bottom || 0; }), (vis0.doors || []).map(function (d) { return +d.z || 0; })));
-  var vbH = H + Math.max(legH, -frLow) + 14, s = '';   // fronts reaching below the carcass (a hung cabinet's grip) stay in the picture
+  var vbH = H + Math.max(legH, -frLow) + 14, s = '';
+  var frUp = Math.max(0, Math.max.apply(null, [0].concat((vis0.drawers || []).map(function (f) { return (+f.bottom || 0) + (+f.h || 0); }), (vis0.doors || []).map(function (d) { return (+d.z || 0) + (+d.h || 0); }))) - H);   // fronts above the carcass (offer patch)   // fronts reaching below the carcass (a hung cabinet's grip) stay in the picture
   var wt = r.worktop, vx0 = wt ? Math.min(0, wt.x0) : 0, vW = wt ? Math.max(W, wt.x1) - vx0 : W, wtT = wt ? wt.T : 0;
-  s += '<svg class="fr-svg" viewBox="' + n(vx0) + ' ' + n(-4 - wtT) + ' ' + n(vW) + ' ' + n(vbH + wtT) + '" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + (o.label || '') + '">';
+  s += '<svg class="fr-svg" viewBox="' + n(vx0) + ' ' + n(-4 - wtT - frUp) + ' ' + n(vW) + ' ' + n(vbH + wtT + frUp) + '" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + (o.label || '') + '">';
   /* ---- shared paints */
   s += '<defs>' +
     '<linearGradient id="frGloss" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#000" stop-opacity=".08"/></linearGradient>' +
@@ -2447,7 +2448,8 @@ function frontOf(c, o) {   /* the builder's front picture of a (normalised) buil
   cw.forEach(function (w, k) { bnd.push(bnd[k] + w); }); bnd[nC] = W;
   var legH = E.legHeight(d), svg = ROOT.DBFront.svg(d, r, { bnd: bnd, sel: -1, over: [], ovens: [], legs: legH > 0, legH: legH, type: c.hang === true ? 'PAKABINAMOS' : (num(c.H) > 1000 && c.type !== 'PAKABINAMOS' ? 'ŪKINĖ' : c.type), label: c.name || '', noHit: true });
   var m = /viewBox="([-\d.e ]+)"/.exec(svg), vb = m ? m[1].trim().split(/\s+/).map(Number) : null;
-  return { svg: svg, vb: vb, r: r, def: d, legH: legH, W: W, H: num(c.H) };
+  var up = vb ? Math.max(0, -vb[1] - 4 - (r.worktop ? num(r.worktop.T) : 0)) : 0;   // how far the picture reaches above the carcass (taller fronts)
+  return { svg: svg, vb: vb, r: r, def: d, legH: legH, W: W, H: num(c.H), up: up };
 }
 window0.DBFeed = { feed: feed, cab: cab, front: frontOf, norm: function (c) { return normCab(clone(c)); }, engineDef: engineDef, engine: E, num: num };
 })(window);

@@ -364,7 +364,8 @@
     const fresh = !had || !same;
     apply(feed, true, () => {
       S.bld.src = 'file'; S.bld.file = String(fname || (obj.name || 'projektas') + '.json');
-      S.bld.notes = (Array.isArray(obj.notes) ? obj.notes : []).map(String).slice(0, 80);
+      S.bld.notes = (Array.isArray(obj.notes) ? obj.notes : []).map(String).slice(0, 80)
+        .map(n => n.replace(/\s*—\s*Builder juos nukerpa iki korpuso\s*$/i, ' — pasiūlyme skaičiuojami visi'));   // taller fronts: the offer counts and draws them whole
       S.bld.errors = feed.errors.slice(0, 40);
       if (same || !S.projectName) { S.projectName = obj.name || S.projectName; const pn = document.getElementById('projName'); if (pn) pn.value = S.projectName || ''; }
       const idMap = {}; S.cabinets.forEach(c => { if (c.bldId) idMap[c.bldId] = c.id; });

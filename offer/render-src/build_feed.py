@@ -39,6 +39,20 @@ assert engine.count(exp) == 1, 'engine: unexpected export'
 engine = engine.replace(exp, 'root.DBEngine = api;')   # always into its own scope (also under node, for the tests)
 
 front = one('Front view of one cabinet, drawn from the engine')
+
+# ---- fronts taller than the carcass. A project file can have them: a wardrobe's doors reaching up over the hung cabinet
+#      above it (the SolidWorks macro writes cnc.fg.top < 0, e.g. -500). The builder cuts fronts at the carcass top; here
+#      they are counted and drawn whole: the engine takes a negative top gap as the fronts going that much higher (hinges
+#      and shelves stay in the carcass, as the engine already keeps them), and the front picture makes room above for them.
+#      Patched only while the builder still cuts — once it does this itself, nothing to change and nothing is patched.
+CUT = "topRef - Math.max(0, +fg.top) + gap"
+if CUT in engine:
+    assert engine.count(CUT) == 1
+    engine = engine.replace(CUT, "topRef - (+fg.top) + gap")
+VB0, VB1 = "var vbH = H + Math.max(legH, -frLow) + 14, s = '';", "n(-4 - wtT) + ' ' + n(vW) + ' ' + n(vbH + wtT)"
+if VB0 in front and VB1 in front:
+    front = front.replace(VB0, VB0 + "\n  var frUp = Math.max(0, Math.max.apply(null, [0].concat((vis0.drawers || []).map(function (f) { return (+f.bottom || 0) + (+f.h || 0); }), (vis0.doors || []).map(function (d) { return (+d.z || 0) + (+d.h || 0); }))) - H);   // fronts above the carcass (offer patch)")
+    front = front.replace(VB1, "n(-4 - wtT - frUp) + ' ' + n(vW) + ' ' + n(vbH + wtT + frUp)")
 assert front.count('window.DBFront = ') == 1, 'DBFront: unexpected export'
 front = front.replace('window.DBFront = ', 'ROOT.DBFront = ')
 
@@ -97,7 +111,8 @@ function frontOf(c, o) {   /* the builder's front picture of a (normalised) buil
   cw.forEach(function (w, k) { bnd.push(bnd[k] + w); }); bnd[nC] = W;
   var legH = E.legHeight(d), svg = ROOT.DBFront.svg(d, r, { bnd: bnd, sel: -1, over: [], ovens: [], legs: legH > 0, legH: legH, type: c.hang === true ? 'PAKABINAMOS' : (num(c.H) > 1000 && c.type !== 'PAKABINAMOS' ? 'ŪKINĖ' : c.type), label: c.name || '', noHit: true });
   var m = /viewBox="([-\\d.e ]+)"/.exec(svg), vb = m ? m[1].trim().split(/\\s+/).map(Number) : null;
-  return { svg: svg, vb: vb, r: r, def: d, legH: legH, W: W, H: num(c.H) };
+  var up = vb ? Math.max(0, -vb[1] - 4 - (r.worktop ? num(r.worktop.T) : 0)) : 0;   // how far the picture reaches above the carcass (taller fronts)
+  return { svg: svg, vb: vb, r: r, def: d, legH: legH, W: W, H: num(c.H), up: up };
 }
 window0.DBFeed = { feed: feed, cab: cab, front: frontOf, norm: function (c) { return normCab(clone(c)); }, engineDef: engineDef, engine: E, num: num };
 })(window);
