@@ -293,6 +293,9 @@ var EngFlow = {
     var people = Store.state.members.filter(m => !m.archived && m.id !== App.me.id);
     var pre = prefs && prefs.length ? prefs : people.filter(m => /^donatas/i.test(m.name)).map(m => m.id);
     var checks = {};
+    /* the report list attached next is written into OneDrive by ShopFlow itself */
+    var autoRl = typeof OneDrive !== "undefined" && !!OneDrive.clientId();
+    if (autoRl) checks.list = true;
     var notify = new Set(pre.filter(id => people.some(m => m.id === id)));
     var override = false;
     var html = () => `
@@ -304,7 +307,7 @@ var EngFlow = {
         <div class="field"><label>${esc(this._lt("In the project's OneDrive folder", "Projekto OneDrive aplanke"))}</label>
           ${link ? `<a class="btn ghost sm ef-od" href="${esc(link)}" target="_blank" rel="noopener">${icon("cloud", 14)} ${esc(this._lt("Open the OneDrive folder", "Atidaryti OneDrive aplanką"))}</a>` : `<div class="ef-warn">${icon("alert", 15)} <span>${esc(this._lt("This project has no OneDrive folder linked — link it first (cloud icon at the top).", "Projektui nesusietas OneDrive aplankas — pirmiausia susiekite (debesėlis viršuje)."))}</span></div>`}
           <div class="ef-checks">
-            ${this.CHECKS.map(c => `<label class="ef-check ${checks[c[0]] ? "on" : ""}"><input type="checkbox" data-chk="${c[0]}" ${checks[c[0]] ? "checked" : ""}> <span><b>${esc(this._lt(c[1], c[2]))}</b> <span class="t-caption">→ ${esc(c[3])}</span></span></label>`).join("")}
+            ${this.CHECKS.map(c => `<label class="ef-check ${checks[c[0]] ? "on" : ""}"><input type="checkbox" data-chk="${c[0]}" ${checks[c[0]] ? "checked" : ""}> <span><b>${esc(this._lt(c[1], c[2]))}</b> <span class="t-caption">→ ${esc(c[3])}${autoRl && c[0] === "list" ? esc(this._lt(" — ShopFlow puts it there itself", " — ShopFlow įkels pats")) : ""}</span></span></label>`).join("")}
           </div>
         </div>
         <div class="field"><label>${esc(this._lt("Tell when it is ready to start", "Pranešti, kad galima pradėti"))}</label>

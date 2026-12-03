@@ -1033,6 +1033,7 @@ var SwoodImport = {
     return next().then(() => {
       this.fileName = files.map(f => f.name).join(", ");
       this.fileNames = files.map(f => f.name);
+      this.srcFiles = files.slice();
       this.parsedAll = parsedAll;
       this.afterParse(SWOOD.merge(parsedAll), m);
     }).catch(err => {
@@ -1085,6 +1086,7 @@ var SwoodImport = {
         while (1) switch (_context9.prev = _context9.next) {
           case 0:
             _this8.fileName = f.name;
+            _this8.srcFiles = [f];
             body = $("#sw-body", m);
             body.innerHTML = `<div class="sw-busy"><div class="sync-spinner"></div><span>Reading ${esc(f.name)}…</span></div>`;
             _context9.prev = 3;
@@ -1433,7 +1435,32 @@ var SwoodImport = {
     setTimeout(() => Toast.show((typeof I18N !== "undefined" && I18N.lang === "lt" ? "Perduota į gamybą" : "Handed off to production") + (names.length ? " — " + (typeof I18N !== "undefined" && I18N.lang === "lt" ? "pranešta: " : "notified ") + names.join(", ") : ""), { emoji: "factory", ms: 5000 }), 600);
   },
   /* several files imported together are still listed one by one on the project */
+  /* the report list files themselves stay on the project — and from there
+     ShopFlow writes them into the project's OneDrive folder (Reportlist) */
+  keepFiles(o) {
+    var src = (this.srcFiles || []).slice();
+    this.srcFiles = null;
+    if (!o || !src.length || typeof Files === "undefined") return Promise.resolve();
+    var names = src.map(f => f.name.toLowerCase());
+    var old = D.filesFor({ orderId: o.id }).filter(f => f.kind === "reportlist" && names.indexOf(String(f.name).toLowerCase()) >= 0);
+    var chain = Promise.resolve();
+    src.forEach(f => {
+      chain = chain.then(() => Files.attach(f, { orderId: o.id }, App.me.id)).then(meta => {
+        var m = meta && D.file(meta.id);
+        if (m) { m.kind = "reportlist"; Store.save(); }
+      }).catch(e => console.warn("[swood] keep file", f.name, e));
+    });
+    return chain.then(() => {
+      old.forEach(f => { if (Files.remove) Files.remove(f.id, App.me.id); else M.removeFile(f.id, App.me.id); });
+      if (typeof OneDrive !== "undefined" && OneDrive.signedIn() && OneDrive.can(o)) {
+        return OneDrive.exportOrder(o.id, false).then(() => {
+          Toast.show(I18N.lang === "lt" ? "Reportlist įkeltas į projekto OneDrive aplanką (Reportlist)" : "Report list copied to the project's OneDrive folder (Reportlist)", { emoji: "cloud", ms: 4500 });
+        }, e => console.warn("[onedrive] reportlist", e));
+      }
+    });
+  },
   recordLists(o, adding) {
+    this.keepFiles(o);
     var all = this.parsedAll && this.fileNames && this.fileNames.length > 1 ? this.parsedAll : null;
     if (!o || !o.swood) return;
     if (!all) {

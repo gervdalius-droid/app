@@ -787,6 +787,7 @@ var OneDrive = {
   SCOPES: ["Files.ReadWrite.All", "User.Read"],
   SUB: "Projekto kortelė",
   ATT: "Priedai",
+  RL: "Reportlist",
   KEY: "shopflow.od.account",
   WAIT_MS: 20000,
   _app: null,
@@ -975,10 +976,25 @@ var OneDrive = {
       return x ? this.put(sub.driveId, sub.id, ProjectDoc.fileName(o).replace(/\.pdf$/, ".xlsx"), x) : null;
     }).then(() => {
       var files = D.filesFor({ orderId: o.id });
+      /* report lists go to the project's own "Reportlist" folder, where the
+         engineer's checklist expects them — not into the sheet's attachments */
+      var rls = files.filter(f => f.kind === "reportlist" && !mapped[f.id]).sort((a, b) => (a.at || 0) - (b.at || 0));
+      files = files.filter(f => f.kind !== "reportlist");
       var todo = files.filter(f => !mapped[f.id]);
-      var gone = Object.keys(mapped).filter(id => !files.some(f => f.id === id));
+      var allIds = D.filesFor({ orderId: o.id }).map(f => f.id);
+      var gone = Object.keys(mapped).filter(id => allIds.indexOf(id) < 0);
       var chain = Promise.resolve();
-      if (todo.length || gone.length) chain = this.child(sub.driveId, sub.id, this.ATT, true).then(a => { att = a; });
+      if (rls.length) {
+        var rlDir = null;
+        chain = chain.then(() => this.child(folder.driveId, folder.id, this.RL, true)).then(d => { rlDir = d; });
+        rls.forEach(f => {
+          chain = chain.then(() => Files.url(f.id)).then(u => {
+            if (!u) return null;
+            return fetch(u).then(r => r.blob()).then(b => this.put(rlDir.driveId, rlDir.id, f.name, new Blob([b], { type: f.type || b.type }))).then(j => { mapped[f.id] = { id: j.id, name: f.name, rl: true }; });
+          }).catch(e => { console.warn("[onedrive] reportlist", f.name, e); });
+        });
+      }
+      if (todo.length) chain = chain.then(() => this.child(sub.driveId, sub.id, this.ATT, true)).then(a => { att = a; });
       var used = {};
       files.forEach(f => { if (mapped[f.id] && mapped[f.id].name) used[mapped[f.id].name.toLowerCase()] = 1; });
       todo.forEach(f => {
@@ -991,7 +1007,12 @@ var OneDrive = {
         }).catch(e => { console.warn("[onedrive] attachment", f.name, e); });
       });
       gone.forEach(id => {
-        chain = chain.then(() => this.api("DELETE", "/drives/" + sub.driveId + "/items/" + mapped[id].id).catch(() => null)).then(() => { delete mapped[id]; });
+        /* an older version of a report list was replaced by a file of the same name — same OneDrive item, keep it */
+        chain = chain.then(() => {
+          if (!Object.keys(mapped).some(k => k !== id && mapped[k].id === mapped[id].id)) return;
+          delete mapped[id];
+          return "kept";
+        }).then(kept => kept || !mapped[id] ? null : this.api("DELETE", "/drives/" + sub.driveId + "/items/" + mapped[id].id).catch(() => null)).then(() => { delete mapped[id]; });
       });
       return chain;
     }).then(() => {
