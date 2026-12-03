@@ -2588,6 +2588,10 @@ button.nve-more:hover{color:var(--ink);text-decoration:underline}
   .nv-app .prgrid{grid-template-columns:minmax(0,1fr)}
   .nv-app .typecfg{grid-template-columns:minmax(92px,1.1fr) repeat(3,minmax(70px,1fr));gap:6px}
 }
+/* Išdėstymas front view: a neighbouring wall's cabinet seen from the side in the corner */
+.rm-sv-body{fill:#fbfaf7;stroke:#59625d;stroke-width:.8}
+.rm-sv-front{fill:#c9d3cd;stroke:#59625d;stroke-width:.6}
+.rm-sidev .rm-top{stroke-width:.5}
 
 </style>
 <style>
@@ -7757,6 +7761,7 @@ function drawFront() {
     var it = drag && drag.id === o.c.id ? drag.it : o.it; if (F.ws.indexOf(it.wall) < 0) return;
     s += frontCab(o.c, o.i, it, prob.bad[o.c.id] || (drag && drag.id === o.c.id && drag.bad), drag && drag.id === o.c.id);
   });
+  F.ws.forEach(function (wi) { s += frontSideViews(wi); });   // the corners: the neighbouring walls' cabinets from the side
   if (D && D.mode === 'add' && D.cand && F.ws.indexOf(D.cand.wall) >= 0) s += frontGhost(D.cand);
   if (D && D.mode === 'rsz' && D.moved && F.ws.indexOf(D.wall) >= 0) s += rszDraw();
   ptsOf(L).forEach(function (pt) { if (F.ws.indexOf(pt.wall) >= 0 && !(D && D.mode === 'ptmove' && D.id === pt.id)) s += frontPt(pt, prob); });   // sockets and pipes: seen through the cabinets
@@ -7779,6 +7784,29 @@ function drawFront() {
   });
   if (D && D.tip) s += tip(D.tip);
   return s;
+}
+/* the neighbouring walls' cabinets seen from the side at the corners — as in an elevation of the room (and SolidWorks):
+   standing on the wall before (its end meets this wall's start) they take [0, depth] of this wall, on the wall after
+   [len − depth, len]; the one nearest the viewer drawn last, over the others and over this wall's cabinet in the corner */
+function frontSideViews(wi, ps0) {
+  var proj = C.o.proj, L = proj.layout, G = geo(L), k = C.fr.k, out = '', wp = prevWall(L, wi), wn = nextWall(L, wi), lst = [];
+  placed(proj).forEach(function (o) { var it = o.it, c = o.c; if (c.kind === 'panel' && cabW(c) < 40 && cabD(c) < 40) return;
+    var d = depthF(c), a, b, near;
+    if (wp >= 0 && it.wall === wp && wp !== wi) { a = 0; b = d; near = it.x + cabW(c); }                      // nearer the corner = nearer the viewer
+    else if (wn >= 0 && it.wall === wn && wn !== wi) { a = G[wi].len - d; b = G[wi].len; near = -it.x; }
+    else return;
+    lst.push({ c:c, it:it, a:a, b:b, near:near, back:it.wall === wp ? 0 : 1 }); });
+  lst.sort(function (p, q) { return p.near - q.near; });
+  lst.forEach(function (q) { var c = q.c, z0 = z0Of(c, q.it, L), h = cabH(c), ft = frontT(c), lh = legH(c), xa = fX(wi, q.a), xb = fX(wi, q.b), fr = q.back ? xa : xb;
+    var s = '<g class="rm-sidev" pointer-events="none">';
+    s += '<rect class="rm-sv-body" x="' + xa.toFixed(1) + '" y="' + fY(z0 + h).toFixed(1) + '" width="' + (xb - xa).toFixed(1) + '" height="' + (h * k).toFixed(1) + '"/>';
+    if (ft) { var fw = Math.max(1, ft * k); s += '<rect class="rm-sv-front" x="' + (q.back ? xa : xb - fw).toFixed(1) + '" y="' + fY(z0 + h).toFixed(1) + '" width="' + fw.toFixed(1) + '" height="' + (h * k).toFixed(1) + '"/>'; }
+    if (lh && !c.dishwasher && level(c) !== 'wall') [60, cabD(c) - 60].forEach(function (dy) { var lx = q.back ? xa + (cabD(c) - dy + ft) * k : xb - (cabD(c) - dy + ft) * k;
+      s += '<rect class="rm-leg" x="' + (lx - 15 * k).toFixed(1) + '" y="' + fY(lh).toFixed(1) + '" width="' + Math.max(1.5, 30 * k).toFixed(1) + '" height="' + (lh * k).toFixed(1) + '"/>'; });
+    var wt = wtOf(c); if (wt && L.worktop && level(c) !== 'wall') { var top = z0 + h, wd = Math.min(q.b - q.a + 20, (wt.W || cabD(c)) + 0);
+      s += '<rect class="rm-top" x="' + (q.back ? xa : xb - wd * k).toFixed(1) + '" y="' + fY(top + wt.T).toFixed(1) + '" width="' + (wd * k).toFixed(1) + '" height="' + Math.max(1.5, wt.T * k).toFixed(1) + '"/>'; }
+    out += s + '<title>' + esc(cabName(c, proj.cabinets.indexOf(c)) + ' — ' + T('rmWall') + ' ' + LETTER[q.it.wall]) + '</title></g>'; });
+  return out;
 }
 function frontCab(c, i, it, bad, act) {
   var L = C.o.proj.layout, k = C.fr.k, w = cabW(c), h = cabH(c), z0 = z0Of(c, it, L), x0 = fX(it.wall, it.x), sel = C.o.sel === i;
@@ -7815,7 +7843,10 @@ function frontCab(c, i, it, bad, act) {
     if (c.vis.R) s += '<rect class="rm-visside" x="' + (x0 + w * k - vw).toFixed(1) + '" y="' + fY(z0 + h).toFixed(1) + '" width="' + vw.toFixed(1) + '" height="' + (h * k).toFixed(1) + '" style="fill:' + vcol + '"/>';
     if (c.vis.B && level(c) === 'wall') s += '<rect class="rm-visside" x="' + x0.toFixed(1) + '" y="' + (fY(z0) - vw).toFixed(1) + '" width="' + (w * k).toFixed(1) + '" height="' + vw.toFixed(1) + '" style="fill:' + vcol + '"/>';
   }
-  var cx = x0 + w * k / 2, cy = fY(z0 + h) + Math.min(18, h * k / 2);
+  var vis0 = it.x, vis1 = it.x + w; if (!act) { var Lw = C.o.proj.layout, Gw = geo(Lw), vr = vRange(c, it, Lw), wp0 = prevWall(Lw, it.wall), wn0 = nextWall(Lw, it.wall);   // the number where the cabinet is seen — not under a neighbouring wall's cabinet drawn from the side
+    placed(C.o.proj).forEach(function (o) { if (o.c === c || !vOverlap(vr, vRange(o.c, o.it, Lw))) return; if (o.it.wall === wp0 && wp0 !== it.wall) vis0 = Math.max(vis0, depthF(o.c)); else if (o.it.wall === wn0 && wn0 !== it.wall) vis1 = Math.min(vis1, Gw[it.wall].len - depthF(o.c)); });
+    if (vis1 - vis0 < 40) { vis0 = it.x; vis1 = it.x + w; } }
+  var cx = fX(it.wall, (vis0 + vis1) / 2), cy = fY(z0 + h) + Math.min(18, h * k / 2);
   if (sel && !act && !(D && D.mode === 'rsz')) s += rszHandles(c, i, x0, fY(z0 + h), w * k, h * k);
   if (sel && !act && !D && C.o.onFlip) fronts(i).forEach(function (f, fi) {   // the opening side of each door: ⇄ flips it (hinges to the other side)
     if (!f.door || f.sec == null) return; var fx = x0 + (f.x0 + f.x1) / 2 * k, fz = fY(z0 + (f.z0 + f.z1) / 2), r = Math.max(9, Math.min(15, (f.x1 - f.x0) * k * 0.12));
@@ -7949,6 +7980,8 @@ function drawPlan() {
 /* ---------------------------------------------------------------- 3D of the whole kitchen */
 function setup3d() {
   var L = C.o.proj.layout, G = geo(L), xs = [0], ys = [0];
+  var vkey = (C.o.proj.id || '') + ':' + G.length; if (V.thFor !== vkey) { V.thFor = vkey; var nn = [0, 0]; G.forEach(function (g) { nn[0] += g.n[0]; nn[1] += g.n[1]; });   // the walls' normals point into the room: look along them
+    V.th = G.length === 1 || (Math.abs(nn[0]) < 1e-6 && Math.abs(nn[1]) < 1e-6) ? 0.55 : Math.atan2(nn[0], nn[1]) + (G.length >= 3 ? 0.35 : 0); V.ph = 0.5; V.px3 = 0; V.py3 = 0; }
   G.forEach(function (g) { xs.push(g.P[0] + g.d[0] * g.len, g.P[0] + g.n[0] * 700); ys.push(g.P[1] + g.d[1] * g.len, g.P[1] + g.n[1] * 700); });
   var cx = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2, cy = (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2, H = +L.roomH || 2600;
   var R = 0.5 * Math.sqrt(Math.pow(Math.max.apply(null, xs) - Math.min.apply(null, xs), 2) + Math.pow(Math.max.apply(null, ys) - Math.min.apply(null, ys), 2) + H * H);
@@ -13311,7 +13344,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="f0c77af500"</script>
+<script>window.NV_BUILD="0163fcb6fa"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
