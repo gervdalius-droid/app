@@ -462,6 +462,29 @@
       if(isL) edge(x0,y0,x0,y1,bo.left);
       if(isR) edge(x1,y0,x1,y1,bo.right);
     }
+    // Edge cells (LAMINUOJASI, PAGAL FASADA…) get the edge's length next to the
+    // text: top/bottom run along the drawing's horizontal side, left/right along
+    // the vertical one. Sizes come from the label's "LxWxT" cell.
+    var edgeSuffix={};
+    if(opts.edgeDims!==false){
+      var dc=sh.cells[(R.r0+7)+','+R.c0], dm=dc&&/(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)/.exec(String(dc.v));
+      if(dm){
+        var L=+dm[1].replace(',','.'), Wd=+dm[2].replace(',','.');
+        var hor=L, ver=Wd;
+        // a drawn part (shapes) tells which side is horizontal on the label
+        var bb=null;
+        readAnchors(wb, sh).forEach(function(a){
+          if(!a.from||!a.to||a.items.every(function(it){return it.type==='pic';})) return;
+          if(a.from.r<R.r0+2||a.to.r>R.r0+6||a.from.c<R.c0+2||a.to.c>R.c0+3) return;
+          var p1=anchorPt(a.from), p2=anchorPt(a.to);
+          bb=bb?{x0:Math.min(bb.x0,p1.x),y0:Math.min(bb.y0,p1.y),x1:Math.max(bb.x1,p2.x),y1:Math.max(bb.y1,p2.y)}:{x0:p1.x,y0:p1.y,x1:p2.x,y1:p2.y};
+        });
+        if(bb){ var bw=bb.x1-bb.x0, bh=bb.y1-bb.y0; if(Math.abs(bw-bh)>2){ var big=Math.max(L,Wd), sm=Math.min(L,Wd); hor=bw>bh?big:sm; ver=bw>bh?sm:big; } }
+        var nf=function(v){ return String(Math.round(v*10)/10).replace(/\.0$/,''); };
+        edgeSuffix[(R.r0+1)+','+(R.c0+2)]=nf(hor); edgeSuffix[(R.r0+6)+','+(R.c0+2)]=nf(hor);
+        edgeSuffix[(R.r0+1)+','+(R.c0+1)]=nf(ver); edgeSuffix[(R.r0+1)+','+(R.c0+4)]=nf(ver);
+      }
+    }
     // 3) text + IMAGE() QR codes
     var qrJobs=[];
     for(r=R.r0;r<=R.r1;r++) for(c=R.c0;c<=R.c1;c++){
@@ -474,8 +497,27 @@
       if(/^#(REF|VALUE|NAME|N\/A|DIV\/0|BLOCKED|CONNECT|BUSY)/.test(String(cell.v))) continue;
       var xs2=st.xfs[cell.s!=null?cell.s:styleOf(sh,r,c)]||{font:0,h:'general',v:'bottom'};
       var f=st.fonts[xs2.font]||{size:11,name:'Calibri',color:'#000'};
+      if(edgeSuffix[r+','+c] && !cell.num && /[A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž]/.test(String(cell.v)))
+        cell={v:String(cell.v)+' · '+edgeSuffix[r+','+c], f:cell.f, s:cell.s, num:false};
       drawText(ctx, cell, xs2, f, bx, r, c);
     }
+    // Badges in empty cells (e.g. the part's number on the nested sheet)
+    (opts.badges||[]).forEach(function(bg){
+      if(!bg||!bg.text) return;
+      var rr=R.r0+bg.row, cc=R.c0+bg.col; if(rr>R.r1||cc>R.c1) return;
+      var ec=sh.cells[rr+','+cc]; if(ec && ec.v!=='' && ec.v!=null) return;
+      if(covered[rr+','+cc]) return;
+      var bq=box(rr,cc), ins=Math.max(1, bq.h*0.08);
+      ctx.save();
+      if(bg.invert){ ctx.fillStyle='#000'; ctx.fillRect(bq.x+ins, bq.y+ins, bq.w-2*ins, bq.h-2*ins); }
+      var fpx=(bq.h-2*ins)*0.86;
+      ctx.font='700 '+fpx+'px Calibri, Carlito, "Segoe UI", Arial, sans-serif';
+      var tw=ctx.measureText(bg.text).width, maxW=bq.w-4*ins;
+      if(tw>maxW){ fpx*=maxW/tw; ctx.font='700 '+fpx+'px Calibri, Carlito, "Segoe UI", Arial, sans-serif'; tw=ctx.measureText(bg.text).width; }
+      ctx.fillStyle=bg.invert?'#fff':'#000'; ctx.textBaseline='alphabetic';
+      ctx.fillText(bg.text, bq.x+(bq.w-tw)/2, bq.y+bq.h/2+fpx*0.36);
+      ctx.restore();
+    });
     function drawText(ctx, cell, x, f, b, r, c){
       var text=cell.num?fmtNum(cell.v):String(cell.v);
       var px=f.size*96/72, pad=2+x.indent*7;

@@ -4068,6 +4068,7 @@ var I18N={
     lqNoStation:'The label PC did not answer — open Nesting on the label PC (localhost:8000) and keep it signed in.',
     lqSending:'Sending to the label PC…',
     lblDialog:'Sent to the print window — choose the Zebra printer there',
+    lblSheet:'Sheet',
     lblDrawing:'Drawing the label…',
     lblNoPrinter:'No printer here — install Zebra Browser Print on this PC',
     lblModeBrowser:'Labels: drawn in the browser',
@@ -4421,6 +4422,7 @@ var I18N={
     lqNoStation:'Lipdukų kompiuteris neatsakė — atidarykite Nesting lipdukų kompiuteryje (localhost:8000) ir būkite prisijungę.',
     lqSending:'Siunčiama į lipdukų kompiuterį…',
     lblDialog:'Išsiųsta į spausdinimo langą — pasirinkite Zebra spausdintuvą',
+    lblSheet:'Lapas',
     lblDrawing:'Piešiamas lipdukas…',
     lblNoPrinter:'Čia nėra spausdintuvo — įdiekite Zebra Browser Print šiame kompiuteryje',
     lblModeBrowser:'Lipdukai: piešiami naršyklėje',
@@ -17251,10 +17253,11 @@ function _reportStyleLabelSVG(p, lay){
   s+=qrCell(C[0],C[1], op1||full, ['NO','CNC']);
   s+=qrCell(C[4],C[5], op2, ['2OP','–']);
   // Edgebands: left / right run along the width (vertical text), top / bottom along the length
-  s+=cell(C[1],R[1],C[2],R[7])+(eb.eb3?text((C[1]+C[2])/2,(R[1]+R[7])/2,eb.eb3,fitFs(eb.eb3,R[7]-R[1],15),{rot:-90,underline:true}):'');
-  s+=cell(C[3],R[1],C[4],R[7])+(eb.eb4?text((C[3]+C[4])/2,(R[1]+R[7])/2,eb.eb4,fitFs(eb.eb4,R[7]-R[1],15),{rot:-90,underline:true}):'');
-  s+=cell(C[2],R[1],C[3],R[2])+(eb.eb1?text((C[2]+C[3])/2,(R[1]+R[2])/2,eb.eb1,fitFs(eb.eb1,C[3]-C[2],15),{underline:true}):'');
-  s+=cell(C[2],R[6],C[3],R[7])+(eb.eb2?text((C[2]+C[3])/2,(R[6]+R[7])/2,eb.eb2,fitFs(eb.eb2,C[3]-C[2],15),{underline:true}):'');
+  var e3=eb.eb3?eb.eb3+' · '+Math.round(part.w):'', e4=eb.eb4?eb.eb4+' · '+Math.round(part.w):'', e1=eb.eb1?eb.eb1+' · '+Math.round(part.l):'', e2=eb.eb2?eb.eb2+' · '+Math.round(part.l):'';
+  s+=cell(C[1],R[1],C[2],R[7])+(e3?text((C[1]+C[2])/2,(R[1]+R[7])/2,e3,fitFs(e3,R[7]-R[1],15),{rot:-90,underline:true}):'');
+  s+=cell(C[3],R[1],C[4],R[7])+(e4?text((C[3]+C[4])/2,(R[1]+R[7])/2,e4,fitFs(e4,R[7]-R[1],15),{rot:-90,underline:true}):'');
+  s+=cell(C[2],R[1],C[3],R[2])+(e1?text((C[2]+C[3])/2,(R[1]+R[2])/2,e1,fitFs(e1,C[3]-C[2],15),{underline:true}):'');
+  s+=cell(C[2],R[6],C[3],R[7])+(e2?text((C[2]+C[3])/2,(R[6]+R[7])/2,e2,fitFs(e2,C[3]-C[2],15),{underline:true}):'');
   // Panel picture (rows 3–6): the part as placed on the sheet, its number on the right
   s+=cell(C[2],R[2],C[3],R[6]);
   var idxW=74, M=12, aw=(C[3]-C[2])-idxW-2*M, ah=(R[6]-R[2])-2*M;
@@ -17738,6 +17741,7 @@ async function lqSendAndWait(p, sheet, range){
   var me=null; try{ me=await WorkshopAuth.me(); }catch(e){}
   var body={file_key:p.part.labelFile, file_name:p.part.labelFileName||'', sheet:sheet, cell_range:range,
     part_name:p.part.origName||p.part.name||'', requested_by:(me&&(me.display_name||me.name))||'', copies:1, op1:p.part.op1||null, op2:p.part.op2||null};
+  var _w=_lblPlace(p); if(_w){ body.panel_no=_w.no; body.sheet_no=_w.sheet; body.sheets=_w.sheets; }
   var r=await fetch(SUPABASE_URL+'/rest/v1/label_print_jobs',{method:'POST',headers:_lqHdr(tok,{'Content-Type':'application/json','Prefer':'return=representation'}),body:JSON.stringify(body)});
   if(!r.ok) throw new Error('queue '+r.status);
   var job=(await r.json())[0];
@@ -17778,7 +17782,8 @@ async function lqStationTick(){
         var zdev=(lblMode()!=='excel' && window.XlLabel) ? await lblZebraDevice() : null;
         if(zdev){
           var jp={labelFile:job.file_key, labelRange:(job.sheet||'LABEL')+'!'+job.cell_range, op1:job.op1||'', op2:job.op2||''};
-          var zpl=XlLabel.canvasToZPL(await lblRender(jp, 24), true, 150, LBL_W*8, LBL_H*8);
+          var jpl=job.panel_no?{__no:job.panel_no, __sheet:job.sheet_no||0, __sheets:job.sheets||0}:null;
+          var zpl=XlLabel.canvasToZPL(await lblRender(jp, 24, jpl), true, 150, LBL_W*8, LBL_H*8);
           for(var cp=0;cp<Math.max(1,job.copies||1);cp++) await lblZebraSend(zdev, zpl);
         } else {
           if(!(await lqLocalServer())) throw new Error(t_lq('lblNoPrinter'));
@@ -17850,15 +17855,27 @@ async function lblWorkbook(part){
 function _lblSplit(rng){ var sh='LABEL', bg=(rng||'').indexOf('!'); if(bg>0){ sh=rng.substring(0,bg); rng=rng.substring(bg+1); } return {sheet:sh, range:rng}; }
 // CNC op codes for the 1OP / 2OP boxes (row 2 of the label, first and sixth column)
 function _lblQr(part){ return [{row:1, col:0, text:(part&&part.op1)||''}, {row:1, col:5, text:(part&&part.op2)||''}]; }
-async function lblRender(part, dpmm){
-  var wb=await lblWorkbook(part); if(!wb) return null;
-  var sp=_lblSplit(part.labelRange);
-  return XlLabel.render(wb.buf, sp.sheet, sp.range, {widthMm:LBL_W, heightMm:LBL_H, dpmm:dpmm||8, qr:_lblQr(part)}, wb.key);
+// Where this placement sits: its number on the nested sheet (same as the printed
+// layout) and the sheet number — shown in the empty cells under the two QR boxes.
+function _lblPlace(pl){
+  if(!pl) return null;
+  if(pl.__no) return {no:pl.__no, sheet:pl.__sheet||0, sheets:pl.__sheets||0};
+  for(var i=0;i<layouts.length;i++){ var k=(layouts[i].placements||[]).indexOf(pl); if(k>=0) return {no:k+1, sheet:i+1, sheets:layouts.length}; }
+  return null;
 }
-async function lblRenderSvg(part){
+function _lblBadges(pl){
+  var w=_lblPlace(pl); if(!w) return [];
+  return [{row:6, col:0, text:'#'+w.no, invert:true}, {row:6, col:5, text:t_lq('lblSheet')+' '+w.sheet+'/'+w.sheets}];
+}
+async function lblRender(part, dpmm, pl){
   var wb=await lblWorkbook(part); if(!wb) return null;
   var sp=_lblSplit(part.labelRange);
-  return XlLabel.render(wb.buf, sp.sheet, sp.range, {widthMm:LBL_W, heightMm:LBL_H, dpmm:8, svg:true, qr:_lblQr(part)}, wb.key);
+  return XlLabel.render(wb.buf, sp.sheet, sp.range, {widthMm:LBL_W, heightMm:LBL_H, dpmm:dpmm||8, qr:_lblQr(part), badges:_lblBadges(pl)}, wb.key);
+}
+async function lblRenderSvg(part, pl){
+  var wb=await lblWorkbook(part); if(!wb) return null;
+  var sp=_lblSplit(part.labelRange);
+  return XlLabel.render(wb.buf, sp.sheet, sp.range, {widthMm:LBL_W, heightMm:LBL_H, dpmm:8, svg:true, qr:_lblQr(part), badges:_lblBadges(pl)}, wb.key);
 }
 // Zebra Browser Print on this computer → default printer, or null
 var _lblZebra, _lblZebraAt=0;   // undefined = not asked yet; "none" is re-checked after 20 s
@@ -17893,7 +17910,7 @@ async function lblPrintReportlist(p){
   if(!wb) return null;                                   // no workbook here or in the cloud
   var dev=await lblZebraDevice();
   if(dev){
-    var cv=await lblRender(p.part, 24);
+    var cv=await lblRender(p.part, 24, p);
     await lblZebraSend(dev, XlLabel.canvasToZPL(cv, true, 150, LBL_W*8, LBL_H*8));
     return {ok:true, msg:p.part.labelRange+' → '+(dev.name||'Zebra')};
   }
@@ -17901,13 +17918,13 @@ async function lblPrintReportlist(p){
     var st=await lqStationOnline();
     if(st && st.ageSec<90){ var sp=_lblSplit(p.part.labelRange); return lqSendAndWait(p, sp.sheet, sp.range); }
   }
-  lblDialogAdd(await lblRenderSvg(p.part));
+  lblDialogAdd(await lblRenderSvg(p.part, p));
   return {ok:true, msg:t_lq('lblDialog')};
 }
 // Real label as the preview in the print window
-function lblPreviewAsync(part){
+function lblPreviewAsync(part, pl){
   if(lblMode()==='excel' || !window.XlLabel) return;
-  lblRender(part, 8).then(function(cv){
+  lblRender(part, 8, pl||(_labelPart&&_labelPart.part===part?_labelPart:null)).then(function(cv){
     if(!cv || _labelPart && _labelPart.part!==part && !(_labelPart.part && _labelPart.part.id===part.id)) return;
     var lp=document.getElementById('lprev'); if(!lp) return;
     lp.classList.add('simple');
