@@ -1759,7 +1759,17 @@ function wsFront(c){
   WS_FR.set(key,out);while(WS_FR.size>80)WS_FR.delete(WS_FR.keys().next().value);
   return out;
 }
-function wsMini(c,r){if(isBldCab(c))return cabinetSVG(c,r);const F=wsFront(c);return F?F.svg:'';}
+const hasBldDef=c=>isBldCab(c)&&!!c.bldDef&&!!window.DBFeed;
+/* a cabinet from a project file (.json): its front picture by the builder's own engine and drawing (builder-feed.js) */
+const WS_BF=new Map();
+function wsBldFront(c,noTop){
+  if(!hasBldDef(c))return null;
+  const key=(noTop?'t':'f')+JSON.stringify(c.bldDef);
+  if(WS_BF.has(key))return WS_BF.get(key);
+  let out=null;try{const F=DBFeed.front(c.bldDef,{noTop:!!noTop});if(F&&F.vb&&F.vb[2]>0&&F.vb[3]>0)out=F;}catch(e){if(window.console)console.warn('front view',e);}
+  WS_BF.set(key,out);while(WS_BF.size>120)WS_BF.delete(WS_BF.keys().next().value);
+  return out;}
+function wsMini(c,r){if(hasBldDef(c)){const F=wsBldFront(c);if(F)return F.svg;}if(isBldCab(c))return cabinetSVG(c,r);const F=wsFront(c);return F?F.svg:'';}
 
 /* the picture with its button layer; the box holding both gets the viewBox's proportions, so a button always lies over
    what it stands for */
@@ -1805,9 +1815,11 @@ function wsCanvas(i,r){
   const bld=isBldCab(c),parts=isPartsCab(c),v=WS.view==='3d'?'3d':'front';
   let stage;
   if(v==='3d')stage=`<div class="ows-3d"><div class="preview" id="prev_${c.id}">${cabinetSVG(c,r)}</div></div>`;
+  else if(bld&&wsBldFront(c)){const F=wsBldFront(c);stage=`<div class="ows-stage" id="owsStage"><div class="ows-pic" id="owsPic" style="--a:${(F.vb[2]/F.vb[3]).toFixed(4)}">${F.svg}</div></div>`;}
   else if(bld)stage=`<div class="ows-3d"><div class="ows-simple">${cabinetSVG(c,r)}</div></div>`;
   else{const p=wsPicture(c,i,r);stage=`<div class="ows-stage" id="owsStage"><div class="ows-pic" id="owsPic" style="--a:${p.a.toFixed(4)}">${p.html}</div></div>`;}
   const tip=v==='3d'?LL('Spustelėkite paveikslą — atsidarys 3D peržiūra','Click the picture for the 3D viewer')
+    :bld&&c.bldDef?LL('Spintelė iš projekto failo — detalės ir furnitūra pagal modelį; dydį galima keisti Balduose','A cabinet from a project file — parts and fittings as in the model; the size can be changed in Baldai')
     :bld?LL('Spintelė iš Spintelių kūrėjo — dydžiai ir detalės keičiami ten','A cabinet from the builder — sizes and parts change there')
     :parts?LL('Spintelė iš brėžinio — detalės ir kainos dešinėje','A cabinet from a drawing — parts and prices on the right')
     :c.dishwasher?LL('Indaplovės fasadas ir lentyna viršuje','The dishwasher front and a shelf on top')
@@ -2099,7 +2111,8 @@ function wsSoft(){
 const RMS={P:null,infos:[],sel:null,selId:null,undo:[],confirm:null};
 function rmT(k){const D=window.DBRoomT||{};return (D[LANG]&&D[LANG][k]!==undefined)?D[LANG][k]:(D.lt&&D.lt[k]!==undefined?D.lt[k]:k);}
 function rmProxy(){
-  const cabs=S.cabinets.map(c=>{const d=wsDef(c)||{id:c.id,name:c.name||'',type:c.type||'PASTATOMOS',W:num(c.W)||600,H:num(c.H)||720,D:num(c.D)||560,sections:[],cnc:{legs:true},mat:{},extras:[],leds:[],vis:{}};
+  const cabs=S.cabinets.map(c=>{if(hasBldDef(c))return Object.assign(JSON.parse(JSON.stringify(c.bldDef)),{id:c.id});   // a cabinet from a project file: its own definition (worktop and all)
+    const d=wsDef(c)||{id:c.id,name:c.name||'',type:c.type||'PASTATOMOS',W:num(c.W)||600,H:num(c.H)||720,D:num(c.D)||560,sections:[],cnc:{legs:true},mat:{},extras:[],leds:[],vis:{}};
     const hung=d.hang!=null?!!d.hang:d.type==='PAKABINAMOS';
     if(d.worktop)d.worktop.on=!hung&&(!!d.dishwasher||d.type==='PASTATOMOS');
     return d;});
@@ -2107,6 +2120,8 @@ function rmProxy(){
 }
 function rmArt(i){
   const d=RMS.P&&RMS.P.cabinets[i],inf=RMS.infos[i];if(!d||!inf||!inf.r||!inf.r.panels||!inf.r.panels.length||!window.DBFront)return null;
+  const c=S.cabinets[i];
+  if(c&&c.id===d.id&&hasBldDef(c)){const F=wsBldFront(Object.assign({},c,{bldDef:d}),true);return F?{svg:F.svg,vbH:F.vb[3],legH:F.legH}:null;}
   let a=null;try{a=wsArt(d,Object.assign({},inf.r,{worktop:null}),d.name);}catch(e){return null;}   // the worktop is the view's own
   return a?{svg:a.svg,vbH:a.vb[3],legH:d.cnc&&d.cnc.legs?num(d.legH)||100:0}:null;}
 const WS_PRE_IC={drw:'drawers',door:'doors',drdoor:'PASTATOMOS',open:'open',dish:'__dish',wall:'PAKABINAMOS',wopen:'open',oven:'oven',fridge:'ŪKINĖ',tdoor:'ŪKINĖ'};
@@ -2117,6 +2132,13 @@ function rmSetSel(i){RMS.sel=i!=null&&S.cabinets[i]?i:null;RMS.selId=RMS.sel!=nu
 /* what the view changed on its cabinets → the offer's cabinets */
 function rmSyncBack(P){
   P.cabinets.forEach((d,i)=>{const c=S.cabinets[i];if(!c||c.id!==d.id)return;
+    if(hasBldDef(c)){   // a cabinet from a project file: what the view changed goes into its definition, and the engine counts it again
+      const nd=Object.assign(JSON.parse(JSON.stringify(d)),{id:c.bldDef.id});
+      if(JSON.stringify(nd)!==JSON.stringify(c.bldDef)){const oW=num(c.bldDef.W);
+        if((num(nd.cols)||1)>1&&Array.isArray(nd.colW)&&nd.colW.length&&oW>0&&num(nd.W)!==oW)nd.colW=nd.colW.map(w=>Math.round(num(w)*num(nd.W)/oW));
+        if(nd.dishwasher&&num(nd.W)!==oW)nd.dishWidth=num(nd.W);
+        c.bldDef=nd;if(window.DBBuilderSync&&DBBuilderSync.refeed)DBBuilderSync.refeed(c);}
+      return;}
     if(c.dishwasher){if(num(d.dishWidth)>0&&num(d.dishWidth)!==num(c.dishWidth))c.dishWidth=num(d.dishWidth);}
     else if(num(d.W)>0&&num(d.W)!==num(c.W)){const oldW=num(c.W);
       if((num(c.cols)||1)>1&&Array.isArray(c.colW)&&c.colW.length&&oldW>0)c.colW=c.colW.map(w=>Math.round(num(w)*num(d.W)/oldW));   // columns keep their proportions
@@ -2131,7 +2153,9 @@ function roomMount(focus){
   const el=document.getElementById('room');if(!el||!window.DBRoom||!window.DBEngine)return;
   if(activeTab!=='room'&&!focus)return;
   const P=rmProxy();if(DBRoom.ensure(P)){S.layout=P.layout;saveNow();}else S.layout=P.layout;
-  RMS.P=P;RMS.infos=P.cabinets.map((d,i)=>{try{return {r:DBEngine.buildCabinet(d,i,'OFFER')};}catch(e){return {r:null};}});
+  RMS.P=P;RMS.infos=P.cabinets.map((d,i)=>{try{const c=S.cabinets[i];
+    if(c&&hasBldDef(c))return {r:DBFeed.engine.buildCabinet(DBFeed.engineDef(DBFeed.norm(d)),i,'OFFER')};   // the builder's current engine, as in the file
+    return {r:DBEngine.buildCabinet(d,i,'OFFER')};}catch(e){return {r:null};}});
   if(RMS.selId!=null){const k=S.cabinets.findIndex(c=>c.id===RMS.selId);RMS.sel=k>=0?k:null;if(k<0)RMS.selId=null;}
   DBRoom.attach(el,{proj:P,infos:RMS.infos,sel:RMS.sel,t:rmT,toast:m=>toast(m),presets:rmPresets(),canUndo:RMS.undo.length>0,focusStage:!!focus,confirmDel:RMS.confirm==='rmdel'+RMS.sel,
     frontArt:rmArt,
@@ -2146,7 +2170,7 @@ function roomMount(focus){
       S.cabinets.push(c);S.layout=S.layout||RMS.P.layout;if(wall!=null)S.layout.items[c.id]={wall,x};
       rmSetSel(S.cabinets.length-1);rmAfter(true);toast(LL(`Pridėta spintelė Nr. ${S.cabinets.length}`,`Cabinet no. ${S.cabinets.length} added`));},
     onDup:i=>{const src=S.cabinets[i];if(!src)return;rmUndoPush();
-      const cp=JSON.parse(JSON.stringify(src));cp.id=uid();(cp.sections||[]).forEach(s=>s.id=uid());S.cabinets.splice(i+1,0,cp);
+      const cp=JSON.parse(JSON.stringify(src));cp.id=uid();(cp.sections||[]).forEach(s=>s.id=uid());if(cp.bldId)cp.bldId=cp.bldId+'~'+uid();S.cabinets.splice(i+1,0,cp);
       const it=S.layout&&S.layout.items[src.id];
       if(it&&it.wall>=0){S.layout.items[cp.id]={wall:it.wall,x:it.x+num(src.dishwasher?src.dishWidth:src.W),z:it.z};
         const P2=rmProxy(),pb=DBRoom.problems(P2);if(pb.bad&&pb.bad[cp.id]){delete S.layout.items[cp.id];const sp=DBRoom.autoSpot(P2,P2.cabinets[i+1]);S.layout.items[cp.id]={wall:sp.wall,x:sp.x,z:it.z};}}
@@ -2764,6 +2788,7 @@ window.addEventListener('beforeunload',()=>saveNow());
 <script src="import-module.js"></script>
 <script src="render-module.js"></script>
 <script src="room-module.js"></script>
+<script src="builder-feed.js"></script>
 <script src="builder-sync.js"></script>
 <script src="/hub/shared/matpick.js"></script>
 <script src="/hub/shared/kainynas.js"></script>

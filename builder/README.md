@@ -21,3 +21,4 @@ is kept unchanged in `/builder-old/` and still opens at app.dedesbaldai.lt/build
 projects (same browser storage, same cloud); the old one does not know a project marked as produced is locked.
 `offer/render-src/build.py` bundles the 3D viewer from a builder page: give it `builder-old/index.html`.
 `offer/render-src/build_room.py` bundles the Baldai view (room.js, its styles and texts) from this page into `offer/room-module.js`: run it again when Baldai changes here.
+`offer/render-src/build_feed.py` bundles this page's engine, front drawing and offer feed (nvoCab) into `offer/builder-feed.js`, which reads a project file (.json — the SolidWorks macro's or this builder's export) in the offer app: run it again when the engine or the offer feed changes here.
