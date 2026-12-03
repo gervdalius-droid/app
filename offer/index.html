@@ -205,6 +205,42 @@
   .emptyq .eqd{color:var(--muted);font-size:13px;max-width:440px;margin:0 auto 14px}
   .emptyq .eqb{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .helptip{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1px solid var(--line2);font:600 10px/1 var(--sans);color:var(--muted);cursor:help;margin-left:4px}
+  /* ---- Priedai ir paslaugos: one list, quantity × price = total */
+  .acc{max-width:940px}
+  .acc-sum{font:500 13px var(--sans);color:var(--muted)}.acc-sum b{font:700 17px var(--sans);color:var(--ink);margin-left:4px;font-variant-numeric:tabular-nums}
+  .acc-list{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+  .acc-row{display:grid;grid-template-columns:minmax(170px,1fr) 190px 14px 128px 104px 34px;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}
+  .acc-row:first-child{border-top:0}
+  .acc-n{min-width:0}.acc-n>b{font:600 14px var(--sans)}.acc-n>small{display:block;font-size:11.5px;color:var(--muted)}
+  .acc-name{width:100%;font-weight:600}
+  .acc-mk{display:inline-flex;align-items:center;gap:5px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer}.acc-mk input{width:auto;margin:0}
+  .acc-sub{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:-2px;font-size:12px;color:var(--muted);flex-wrap:wrap}.acc-sub input{width:70px;padding:4px 7px;min-height:28px}.acc-sub span{color:var(--muted)}
+  .acc-q{display:flex;align-items:center;gap:6px}
+  .acc-st button{width:30px;height:34px;font-size:17px}
+  .acc-st input{width:62px;border:0;border-radius:0;text-align:center;font:700 15px var(--sans);font-variant-numeric:tabular-nums;padding:0 2px;min-height:34px;background:transparent;box-shadow:none}
+  .acc-st input:focus{outline:none;background:var(--sunk)}
+  .acc-u{display:flex;align-items:center;font-size:12.5px;line-height:1;height:34px;color:var(--muted);min-width:26px}
+  .acc-uin{width:52px;padding:0 7px;font-size:12.5px;height:34px;min-height:34px;line-height:34px}
+  .acc-qsum{font-size:12.5px;color:var(--muted)}
+  .acc-x{color:var(--muted);text-align:center}
+  .acc-p{display:flex;align-items:center;gap:5px}.acc-p input{text-align:right;min-height:36px}.acc-p span{display:flex;align-items:center;color:var(--muted);font-size:13px;line-height:1;height:36px}
+  .acc-t{text-align:right;font:700 14px var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .acc-del{opacity:.55}.acc-row:hover .acc-del{opacity:1}
+  .acc-empty{padding:14px;border:1px dashed var(--line2);border-radius:12px;color:var(--muted);font-size:13px}
+  .acc-add{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+  .acc-grp{display:grid;grid-template-columns:170px 1fr;align-items:start;gap:6px 10px}
+  .acc-grp>small{padding-top:8px;font:600 11.5px var(--sans);letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+  .acc-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .acc-chip{font:500 13px var(--sans);border:1px solid var(--line2);background:var(--panel);border-radius:999px;padding:6px 12px;cursor:pointer;color:var(--ink);white-space:nowrap}
+  .acc-chip:hover{border-color:var(--ink)}.acc-chip i{font-style:normal;color:var(--muted);margin-left:3px}
+  .acc-chip.own{border-style:dashed}
+  @media(max-width:760px){
+    .acc-row{grid-template-columns:1fr auto;grid-template-areas:"n del" "q q" "p t";row-gap:8px}
+    .acc-n{grid-area:n}.acc-del{grid-area:del}.acc-q{grid-area:q}.acc-x{display:none}.acc-p{grid-area:p}.acc-t{grid-area:t}
+    .acc-grp{grid-template-columns:1fr}.acc-grp>small{padding-top:0}}
+  /* Greitas: the list sits in a narrower column */
+  #plAccBox .acc-row{grid-template-columns:minmax(120px,1fr) 160px 12px 104px 88px 30px;gap:8px}
+  #plAccBox .acc-grp{grid-template-columns:1fr}#plAccBox .acc-grp>small{padding-top:0}
   .qgroup{border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-top:12px;background:var(--sunk)}
   .qgh{font-size:13px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px;color:var(--ink)}
   .qgroup input,.qgroup select{background:var(--panel)}
@@ -587,19 +623,9 @@
       <div class="card"><div class="head"><span class="eyebrow" data-i="qLadEy">Kainodaros eiga</span><h2 data-i="qLadTitle">Nuo savikainos iki pasiūlymo</h2></div>
         <div class="body"><div class="ladder" id="ladder"></div></div></div>
     </div>
-    <div class="card">
-      <div class="head"><span class="eyebrow" data-i="qAccEy">Furnitūra ir priedai</span><h2 data-i="qAccTitle2">Priedai ir mechanizmai</h2></div>
-      <div class="body"><div class="qgroup qg-fur"><div class="qgh" data-i="furExtrasT">🛠 Furnitūra ir priedai</div><div id="quoteAccBox"></div></div></div>
-    </div>
-    <div class="card">
-      <div class="head"><span class="eyebrow" data-i="exEy">Papildomos eilutės</span><h2 data-i="exTitle">Papildoma furnitūra / paslaugos / kita</h2>
-        <div class="hspace"></div><button class="btn sm primary" onclick="addExtra()" data-i="addExtra">＋ Eilutė</button></div>
-      <div class="body">
-        <div class="tblwrap" style="margin-top:12px"><table id="extraTable"><thead><tr>
-          <th data-i="exDesc">Aprašymas</th><th class="num" data-i="exQty">Kiekis</th><th data-i="exUnit">Vnt.</th><th class="num" data-i="exPrice">€/vnt</th><th data-i="exMark">Su antkainiu</th><th class="num" data-i="exTotal">Viso €</th><th></th>
-        </tr></thead><tbody id="extraBody"></tbody><tfoot><tr><td colspan="5" class="right" data-i="exTotals">Viso</td><td class="num" id="exSum">0.00</td><td></td></tr></tfoot></table></div>
-        <div id="extraEmpty" class="empty" data-i="exEmpty">Papildomų eilučių nėra.</div>
-      </div>
+    <div class="card acc-card">
+      <div class="head"><span class="eyebrow" data-i="qAccEy">Furnitūra, priedai, darbai</span><h2 data-i="qAccTitle2">Priedai ir paslaugos</h2><div class="hspace"></div><span class="acc-sum" id="accSum_quote"></span></div>
+      <div class="body"><div id="quoteAccBox" class="acc"></div></div>
     </div>
     <div class="card">
       <div class="head"><span class="eyebrow" data-i="docEy">Pasiūlymo dokumentas</span><h2 data-i="docTitle">Klientui matomas PDF</h2>
@@ -702,8 +728,8 @@
           </div></div>
         </div>
         <div class="card">
-          <div class="head"><span class="eyebrow" data-i="plAccEy">Priedai</span><h2 data-i="plAccT">Papildomi priedai</h2></div>
-          <div class="body"><div class="qgroup qg-fur" style="margin-top:0"><div class="qgh" data-i="plAccG">🧩 Priedai</div><div id="plAccBox"></div></div></div>
+          <div class="head"><span class="eyebrow" data-i="plAccEy">Priedai</span><h2 data-i="plAccT">Papildomi priedai</h2><div class="hspace"></div><span class="acc-sum" id="accSum_prelim"></span></div>
+          <div class="body"><div id="plAccBox" class="acc"></div></div>
         </div>
       </div>
       <div class="side">
@@ -821,7 +847,7 @@ const I18N={
   bNote:"Pastaba",bLen:"Ilgis",bWid:"Plotis",bQty:"Kiekis",bMat:"Medžiaga",bM2price:"€/m²",bEdgeL:"Br./L",bEdgeW:"Br./W",bWaste:"Atl.%",bMark:"Antk.%",bM2:"m²",bUnit:"€/vnt",bTotal:"Viso €",bTotals:"Viso",
   qTotM2:"Viso m²",qProd:"Gamyba €",qCost:"Pilna savikaina €",qWithVat:"Pasiūlymas su PVM €",
   qSetEy:"Nustatymai",qSetTitle:"Projektas ir įkainiai",qProjType:"Projekto tipas",qCountry:"PVM zona",qLadEy:"Kainodaros eiga",qLadTitle:"Nuo savikainos iki pasiūlymo",qAccTitle:"Priedai ir papildomos eilutės",
-  qPdf:"📄 Pasiūlymas klientui (PDF)",opCostsT:"⚙ Operaciniai kaštai",furExtrasT:"🛠 Furnitūra ir priedai",qAccEy:"Furnitūra ir priedai",qAccTitle2:"Priedai ir mechanizmai",remEy:"Pastabos",remTitle:"Pastabos pasiūlymui",remPh:"Pastabos, kurios bus matomos kliento pasiūlyme (terminai, sąlygos, komplektacija...)",
+  qPdf:"📄 Pasiūlymas klientui (PDF)",opCostsT:"⚙ Operaciniai kaštai",furExtrasT:"🛠 Furnitūra ir priedai",qAccEy:"Furnitūra, priedai, darbai",qAccTitle2:"Priedai ir paslaugos",remEy:"Pastabos",remTitle:"Pastabos pasiūlymui",remPh:"Pastabos, kurios bus matomos kliento pasiūlyme (terminai, sąlygos, komplektacija...)",
   exEy:"Papildomos eilutės",exTitle:"Papildoma furnitūra / paslaugos / kita",addExtra:"＋ Eilutė",exDesc:"Aprašymas",exQty:"Kiekis",exUnit:"Vnt.",exPrice:"€/vnt",exMark:"Su antkainiu",exTotal:"Viso €",exTotals:"Viso",exEmpty:"Papildomų eilučių nėra.",
   exNote:"Įveskite bet ką, kas susiję su projektu — papildomą furnitūrą, mechanizmus, paslaugas, transportą ir pan. \u201ESu antkainiu\u201C — eilutė įskaičiuojama į savikainą ir gauna antkainį; be jo — pridedama tiesiai prie pasiūlymo (be antkainio).",
   impTitle:"Importuoti kainoraštį",impFile:"⤒ CSV / Excel failas",impOr:"arba įklijuokite lentelę (su antrašte)",impParse:"Nuskaityti",impMap:"Stulpelių priskyrimas",impDefCat:"Numatyta paskirtis",impDefDisc:"Nuolaida visiems %",impCommit:"Pridėti į katalogą",
@@ -862,7 +888,7 @@ const I18N={
   bNote:"Note",bLen:"Length",bWid:"Width",bQty:"Qty",bMat:"Material",bM2price:"€/m²",bEdgeL:"Edg/L",bEdgeW:"Edg/W",bWaste:"Wst%",bMark:"Mk%",bM2:"m²",bUnit:"€/u",bTotal:"Total €",bTotals:"Totals",
   qTotM2:"Total m²",qProd:"Production €",qCost:"Full cost €",qWithVat:"Quote incl. VAT €",
   qSetEy:"Settings",qSetTitle:"Project & rates",qProjType:"Project type",qCountry:"VAT zone",qLadEy:"Pricing flow",qLadTitle:"From cost to quote",qAccTitle:"Add-ons & extra lines",
-  qPdf:"📄 Client quote (PDF)",opCostsT:"⚙ Operational costs",furExtrasT:"🛠 Hardware & accessories",qAccEy:"Hardware & accessories",qAccTitle2:"Accessories & mechanisms",remEy:"Remarks",remTitle:"Quote remarks",remPh:"Remarks shown on the client quote (terms, conditions, scope...)",
+  qPdf:"📄 Client quote (PDF)",opCostsT:"⚙ Operational costs",furExtrasT:"🛠 Hardware & accessories",qAccEy:"Fittings, extras, work",qAccTitle2:"Extras & services",remEy:"Remarks",remTitle:"Quote remarks",remPh:"Remarks shown on the client quote (terms, conditions, scope...)",
   exEy:"Extra items",exTitle:"Extra fittings / services / other",addExtra:"＋ Item",exDesc:"Description",exQty:"Qty",exUnit:"Unit",exPrice:"€/unit",exMark:"Mark up",exTotal:"Total €",exTotals:"Total",exEmpty:"No extra items.",
   exNote:"Add anything related to the project — extra fittings, mechanisms, services, transport, etc. \u201CMark up\u201D — the line is included in cost and gets margin; otherwise it is added straight to the quote (no margin).",
   impTitle:"Import pricelist",impFile:"⤒ CSV / Excel file",impOr:"or paste a table (with header)",impParse:"Read",impMap:"Column mapping",impDefCat:"Default use",impDefDisc:"Discount for all %",impCommit:"Add to catalog",
@@ -2215,24 +2241,6 @@ function softBoards(){let sm=0,st=0;S.boards.forEach(b=>{const r=calcBoard(b);sm
 function upBoardSoft(i,k,v){const n=['L','W','qty','m2price','lamL','lamW','waste','markup'];S.boards[i][k]=n.includes(k)?num(v):v;softBoards();saveNow();}
 
 /* ===================== EXTRA ITEMS ===================== */
-function addExtra(){(S.quote.extras=S.quote.extras||[]).push({id:uid(),name:"",qty:1,unit:LANG==='lt'?'vnt':'pcs',price:0,markup:true});renderExtras();recalc();saveNow();}
-function delExtra(i){S.quote.extras.splice(i,1);renderExtras();recalc();saveNow();}
-function renderExtras(){const ex=S.quote.extras||[];const tb=document.getElementById('extraBody');if(!tb)return;tb.innerHTML="";
-  document.getElementById('extraEmpty').style.display=ex.length?"none":"block";
-  let sum=0;
-  ex.forEach((e,i)=>{const tot=num(e.qty)*num(e.price);sum+=tot;
-    const tr=document.createElement('tr');tr.innerHTML=`
-      <td><input value="${escapeHtml(e.name||'')}" placeholder="${t('exDesc')}" oninput="upExtraSoft(${i},'name',this.value)" style="min-width:200px"></td>
-      <td class="num"><input type="number" step="0.5" value="${e.qty}" oninput="upExtraSoft(${i},'qty',this.value)" style="width:64px"></td>
-      <td><input value="${escapeHtml(e.unit||'')}" oninput="upExtraSoft(${i},'unit',this.value)" style="width:60px"></td>
-      <td class="num"><input type="number" step="0.01" value="${e.price}" oninput="upExtraSoft(${i},'price',this.value)" style="width:84px"></td>
-      <td style="text-align:center"><input type="checkbox" ${e.markup!==false?'checked':''} onchange="upExtra(${i},'markup',this.checked)"></td>
-      <td class="num" id="extot_${e.id}"><b>${eur(tot)}</b></td>
-      <td><button class="icon-btn" onclick="delExtra(${i})">✕</button></td>`;tb.appendChild(tr);});
-  const sEl=document.getElementById('exSum');if(sEl)sEl.textContent=eur(sum);}
-function upExtra(i,k,v){S.quote.extras[i][k]=(k==='qty'||k==='price')?num(v):v;renderExtras();recalc();saveNow();}
-function softExtras(){const ex=S.quote.extras||[];let sum=0;ex.forEach(e=>{const tot=num(e.qty)*num(e.price);sum+=tot;const el=document.getElementById('extot_'+e.id);if(el)el.innerHTML='<b>'+eur(tot)+'</b>';});const sEl=document.getElementById('exSum');if(sEl)sEl.textContent=eur(sum);recalc();}
-function upExtraSoft(i,k,v){S.quote.extras[i][k]=(k==='qty'||k==='price')?num(v):v;softExtras();saveNow();}
 
 /* ===================== QUOTE ===================== */
 function totals(){let H2=0,H4=0,H6=0,cabSum=0,aeSum=0,run=0,m2K=0,m2W=0;
@@ -2247,25 +2255,7 @@ function renderQuoteControls(){const q=S.quote;
   const qv=document.getElementById('q_validUntil');if(qv)qv.value=q.validUntil||"";
   const R=[['margin',LANG==='lt'?'Antkainis %':'Margin %']];
   document.getElementById('quoteRatesBox').innerHTML=R.map(r=>`<label class="f"><span class="l">${r[1]}</span><input type="number" step="0.5" value="${q[r[0]]}" oninput="S.quote['${r[0]}']=num(this.value);recalc();saveNow()"></label>`).join('');
-  const U=Object.assign({led:30,ledBase:30,hk:70,hl:100,hf:110,tandem:40,accDrawer:80,shoeDrawer:80,holes:30},S.rates.accUnit||{});
-  const accMeta=[['dishDryer',LANG==='lt'?'Indų džiovykla':'Dish dryer','direct'],['cutlery',LANG==='lt'?'Įrankinė':'Cutlery','direct'],
-    ['ledQty','LED (m)','led'],['handles',LANG==='lt'?'Rankenėlės':'Handles','direct'],['curvedCorner',LANG==='lt'?'Lenktas kampas':'Curved corner','direct'],
-    ['hk','HK','unit'],['hl','HL','unit'],['hf','HF','unit'],['tandem',LANG==='lt'?'Tandem stalčius':'Tandem drawer','unit'],
-    ['hangRails',LANG==='lt'?'Pakabos vamzdžiai':'Hanging rails','direct'],['accDrawer',LANG==='lt'?'Aksesuarų stalčius':'Accessory drawer','unit'],
-    ['shoeDrawer',LANG==='lt'?'Batų stalčius':'Shoe drawer','unit'],['countertop',LANG==='lt'?'Stalviršis':'Countertop','direct'],['backsplash','HPL','direct'],
-    ['holes',LANG==='lt'?'Skylės':'Holes','unit'],['montavimas',LANG==='lt'?'Montavimas':'Installation','direct'],['delivery',LANG==='lt'?'Pristatymas':'Delivery','direct']];
-  const accTot=(key,type)=>{const qv=num(q.acc[key]);if(type==='direct')return qv;if(type==='led')return qv>0?qv*num(U.led)+num(U.ledBase):0;return qv*num(U[key]||0);};
-  const accRows=accMeta.map(([key,label,type])=>{
-    const qtyCell=type==='direct'?'<span style="color:var(--ink2)">—</span>':`<input type="number" step="1" value="${num(q.acc[key])}" oninput="S.quote.acc['${key}']=num(this.value);softAcc()" style="width:64px">`;
-    const unitCell=type==='direct'?`<input type="number" step="1" value="${num(q.acc[key])}" oninput="S.quote.acc['${key}']=num(this.value);softAcc()" style="width:78px">`
-      :`<input type="number" step="1" value="${type==='led'?num(U.led):num(U[key]||0)}" oninput="S.rates.accUnit['${type==='led'?'led':key}']=num(this.value);softAcc()" style="width:78px">`;
-    return `<tr><td>${label}</td><td class="num">${qtyCell}</td><td class="num">${unitCell}</td><td class="num" id="acctot_${key}"><b>${eur(accTot(key,type))}</b></td></tr>`;}).join('');
-  const box=document.getElementById('quoteAccBox');box.className='';
-  box.innerHTML=`    <div class="tblwrap"><table><thead><tr><th>${LANG==='lt'?'Pavadinimas':'Item'}</th><th class="num">${LANG==='lt'?'Kiekis':'Qty'}</th><th class="num">€/vnt</th><th class="num">${LANG==='lt'?'Viso':'Total'}</th></tr></thead><tbody>${accRows}</tbody></table></div>`;}
-function softAcc(){const q=S.quote;const U=Object.assign({led:30,ledBase:30,hk:70,hl:100,hf:110,tandem:40,accDrawer:80,shoeDrawer:80,holes:30},S.rates.accUnit||{});
-  const types={dishDryer:'direct',cutlery:'direct',ledQty:'led',handles:'direct',curvedCorner:'direct',hk:'unit',hl:'unit',hf:'unit',tandem:'unit',hangRails:'direct',accDrawer:'unit',shoeDrawer:'unit',countertop:'direct',backsplash:'direct',holes:'unit',montavimas:'direct',delivery:'direct'};
-  Object.keys(types).forEach(key=>{const type=types[key],qv=num(q.acc[key]);const tot=type==='direct'?qv:type==='led'?(qv>0?qv*num(U.led)+num(U.ledBase):0):qv*num(U[key]||0);const el=document.getElementById('acctot_'+key);if(el)el.innerHTML='<b>'+eur(tot)+'</b>';});
-  recalc();saveNow();}
+  renderAcc('quote');}
 function computeQuote(){const q=S.quote,T=totals(),a=q.acc,m2=T.H8;
   const U=Object.assign({led:30,ledBase:30,hk:70,hl:100,hf:110,tandem:40,accDrawer:80,shoeDrawer:80,holes:30},(S.rates.accUnit||{}));
   const designEur=num(q.designKitchen)*T.m2K+num(q.designWardrobe)*T.m2W;
@@ -2432,16 +2422,125 @@ function plCompute(){
   const margin=fullCost*num(P.margin)/100, offer=fullCost+margin, pvmRate=q.country==='LIETUVA'?qr('pvm')/100:0, vat=offer*pvmRate, withVat=offer+vat;
   return {g,matCost,cutCost,bandCost,hwCost,hwHinges,hwSlides,hwInner,nDoors,nDr,nIn,hpd,accOther,accMont,accDeliv,net,matMarkup,packing,fasteners,waste,depreciation,defects,production,assembly,design,admin,labor,fullCost,margin,offer,pvmRate,vat,withVat,m2};
 }
-function plAccMeta(){return [['dishDryer',LANG==='lt'?'Indų džiovykla':'Dish dryer','direct'],['cutlery',LANG==='lt'?'Įrankinė':'Cutlery','direct'],['ledQty','LED (m)','led'],['handles',LANG==='lt'?'Rankenėlės':'Handles','direct'],['curvedCorner',LANG==='lt'?'Lenktas kampas':'Curved corner','direct'],['hk','HK','unit'],['hl','HL','unit'],['hf','HF','unit'],['tandem',LANG==='lt'?'Tandem stalčius':'Tandem','unit'],['hangRails',LANG==='lt'?'Pakabos vamzdžiai':'Hanging rails','direct'],['accDrawer',LANG==='lt'?'Aksesuarų stalčius':'Accessory drawer','unit'],['shoeDrawer',LANG==='lt'?'Batų stalčius':'Shoe drawer','unit'],['countertop',LANG==='lt'?'Stalviršis':'Countertop','direct'],['backsplash','HPL','direct'],['holes',LANG==='lt'?'Skylės':'Holes','unit'],['montavimas',LANG==='lt'?'Montavimas':'Installation','direct'],['delivery',LANG==='lt'?'Pristatymas':'Delivery','direct']];}
-function plAccTot(key,type){const U=S.rates.accUnit,qv=num(S.prelim.acc[key]);if(type==='direct')return qv;if(type==='led')return qv>0?qv*num(U.led)+num(U.ledBase):0;return qv*num(U[key]||0);}
-function plRenderAcc(){const box=document.getElementById('plAccBox');if(!box)return;const U=S.rates.accUnit;
-  const rows=plAccMeta().map(([key,label,type])=>{
-    const qty=type==='direct'?'<span style="color:var(--ink2)">—</span>':`<input type="number" step="1" value="${num(S.prelim.acc[key])}" oninput="S.prelim.acc['${key}']=num(this.value);saveNow();plSoftAcc()" style="width:60px">`;
-    const unit=type==='direct'?`<input type="number" step="1" value="${num(S.prelim.acc[key])}" oninput="S.prelim.acc['${key}']=num(this.value);saveNow();plSoftAcc()" style="width:74px">`:`<input type="number" step="1" value="${type==='led'?num(U.led):num(U[key]||0)}" oninput="S.rates.accUnit['${type==='led'?'led':key}']=num(this.value);saveNow();plSoftAcc();renderQuoteControls&&0" style="width:74px">`;
-    return `<tr><td>${label}</td><td class="num">${qty}</td><td class="num">${unit}</td><td class="num" id="plat_${key}"><b>${eur(plAccTot(key,type))} €</b></td></tr>`;}).join('');
-  box.innerHTML=`<div class="tblwrap"><table><thead><tr><th>${LANG==='lt'?'Pavadinimas':'Item'}</th><th class="num">${LANG==='lt'?'Kiekis':'Qty'}</th><th class="num">€/vnt</th><th class="num">${LANG==='lt'?'Viso':'Total'}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-}
-function plSoftAcc(){plAccMeta().forEach(([key,,type])=>{const el=document.getElementById('plat_'+key);if(el)el.innerHTML='<b>'+eur(plAccTot(key,type))+' €</b>';});plRecalc();}
+/* ===================== PRIEDAI: extras, mechanisms, work and own lines — one list (Pasiūlymas and Greitas) =====================
+   Only what this offer uses is listed, every row the same way: quantity × price = total; the rest are buttons to add.
+   The data stay as they were, so no sum changes: acc[key] is the quantity of a counted item (its price is the offer's
+   rate, S.rates.accUnit, the same in both tabs) or the € sum of the others — for those the quantity and price typed here
+   are kept beside it (accQ[key] = {q, p}) and the sum is their product. Montavimas and Pristatymas are a sum. Own lines
+   (Pasiūlymas only) are S.quote.extras: name (the fittings price list is offered), quantity, unit, price, mark-up. */
+const ACC_ITEMS=[
+  {k:'handles',n:['Rankenėlės','Handles'],t:'direct',u:['vnt.','pcs'],g:0},
+  {k:'ledQty',n:['LED juosta','LED strip'],t:'led',u:['m','m'],g:0},
+  {k:'dishDryer',n:['Indų džiovykla','Dish dryer'],t:'direct',u:['vnt.','pcs'],g:0},
+  {k:'cutlery',n:['Įrankinė','Cutlery tray'],t:'direct',u:['vnt.','pcs'],g:0},
+  {k:'countertop',n:['Stalviršis','Worktop'],t:'direct',u:['',''],g:0},
+  {k:'backsplash',n:['HPL','HPL'],t:'direct',u:['',''],g:0},
+  {k:'holes',n:['Skylės','Cut-outs'],t:'unit',u:['vnt.','pcs'],g:0},
+  {k:'curvedCorner',n:['Lenktas kampas','Curved corner'],t:'direct',u:['vnt.','pcs'],g:0},
+  {k:'hk',n:['HK','HK'],s:['pakėlimo mechanizmas','lift system'],t:'unit',u:['vnt.','pcs'],g:1},
+  {k:'hl',n:['HL','HL'],s:['pakėlimo mechanizmas','lift system'],t:'unit',u:['vnt.','pcs'],g:1},
+  {k:'hf',n:['HF','HF'],s:['pakėlimo mechanizmas','lift system'],t:'unit',u:['vnt.','pcs'],g:1},
+  {k:'tandem',n:['Tandem stalčius','Tandem drawer'],t:'unit',u:['vnt.','pcs'],g:1},
+  {k:'accDrawer',n:['Aksesuarų stalčius','Accessory drawer'],t:'unit',u:['vnt.','pcs'],g:1},
+  {k:'shoeDrawer',n:['Batų stalčius','Shoe drawer'],t:'unit',u:['vnt.','pcs'],g:1},
+  {k:'hangRails',n:['Pakabos vamzdžiai','Hanging rails'],t:'direct',u:['vnt.','pcs'],g:1},
+  {k:'montavimas',n:['Montavimas','Installation'],t:'sum',g:2},
+  {k:'delivery',n:['Pristatymas','Delivery'],t:'sum',g:2}];
+const ACC_G=[['Virtuvei','Kitchen'],['Mechanizmai ir stalčiai','Mechanisms & drawers'],['Darbai','Work']];
+const ACC_OPEN={quote:new Set(),prelim:new Set(),s:null};   // rows added here and still at 0 — they stay until ✕
+const accDoc=w=>w==='prelim'?S.prelim:S.quote;
+const accIt=k=>ACC_ITEMS.find(x=>x.k===k);
+const accR2=v=>Math.round(num(v)*100)/100;
+function accQP(w,it){const d=accDoc(w),a=d.acc||(d.acc={}),U=S.rates.accUnit;
+  if(it.t==='unit')return {q:num(a[it.k]),p:num(U[it.k])};
+  if(it.t==='led')return {q:num(a.ledQty),p:num(U.led)};
+  if(it.t==='sum')return {q:1,p:num(a[it.k])};
+  const v=num(a[it.k]),x=(d.accQ||{})[it.k];
+  if(x&&num(x.q)>0){const q=num(x.q);return {q,p:Math.abs(q*num(x.p)-v)<0.005?num(x.p):accR2(v/q)};}
+  if(x&&v<=0)return {q:0,p:num(x.p)};
+  return {q:1,p:v};}
+function accTot(w,it){const a=accDoc(w).acc||{},U=S.rates.accUnit;
+  if(it.t==='unit')return num(a[it.k])*num(U[it.k]);
+  if(it.t==='led')return num(a.ledQty)>0?num(a.ledQty)*num(U.led)+num(U.ledBase):0;
+  return num(a[it.k]);}
+const accUsed=(w,it)=>it.t==='led'?num((accDoc(w).acc||{}).ledQty)>0:num((accDoc(w).acc||{})[it.k])>0;
+const exTot=e=>num(e.qty)*num(e.price);
+function accSum(w){return ACC_ITEMS.reduce((s,it)=>s+accTot(w,it),0)+(w==='quote'?(S.quote.extras||[]).reduce((s,e)=>s+exTot(e),0):0);}
+/* a quantity box with − / +; Enter goes on to the price */
+function accStepHTML(id,v,step,on){return `<span class="ostep acc-st"><button type="button" tabindex="-1" onclick="${on}(-${step})" aria-label="−">−</button><input id="${id}" type="number" min="0" step="any" value="${accR2(v)}" inputmode="decimal"><button type="button" tabindex="-1" onclick="${on}(${step})" aria-label="+">+</button></span>`;}
+function renderAcc(w){
+  const box=document.getElementById(w==='prelim'?'plAccBox':'quoteAccBox');if(!box)return;
+  if(ACC_OPEN.s!==S){ACC_OPEN.quote.clear();ACC_OPEN.prelim.clear();ACC_OPEN.s=S;}
+  const lt=LANG==='lt',L=x=>x[lt?0:1],U=S.rates.accUnit,open=ACC_OPEN[w];
+  const rows=ACC_ITEMS.filter(it=>accUsed(w,it)||open.has(it.k)).map(it=>{const v=accQP(w,it),id=`${w}_${it.k}`;
+    const qty=it.t==='sum'?`<span class="acc-qsum">${lt?'suma':'amount'}</span>`
+      :accStepHTML('acq_'+id,v.q,it.t==='led'?0.5:1,`(d=>accStep('${w}','${it.k}',d))`)+`<span class="acc-u">${L(it.u||['',''])}</span>`;
+    const sub=it.t==='led'?`<div class="acc-sub">+ ${lt?'fiksuota':'fixed'} <input id="acb_${id}" type="number" min="0" step="any" class="cost" value="${accR2(U.ledBase)}" data-w="${w}" data-k="ledQty" data-f="base"> € <span>${lt?'— pridedama, kai yra LED':'— added when there is LED'}</span></div>`:'';
+    const rate=it.t==='unit'||it.t==='led'?` title="${lt?'Šio pasiūlymo įkainis — tas pats Pasiūlyme ir Greitame':'This offer’s rate — the same in Pasiūlymas and Greitas'}"`:'';
+    return `<div class="acc-row" data-k="${it.k}">
+      <div class="acc-n"><b>${L(it.n)}</b>${it.s?`<small>${L(it.s)}</small>`:''}</div>
+      <div class="acc-q" data-w="${w}" data-k="${it.k}" data-f="q">${qty}</div>
+      <div class="acc-x">${it.t==='sum'?'':'×'}</div>
+      <div class="acc-p"><input id="acp_${id}" type="number" min="0" step="any" class="cost" value="${accR2(v.p)}" data-w="${w}" data-k="${it.k}" data-f="p"${rate}><span>€</span></div>
+      <div class="acc-t" id="act_${id}">€ ${eur(accTot(w,it))}</div>
+      <button type="button" class="icon-btn acc-del" onclick="accDel('${w}','${it.k}')" title="${lt?'Pašalinti':'Remove'}">✕</button>${sub}</div>`;}).join('');
+  let own='';
+  if(w==='quote')own=(S.quote.extras||[]).map((e,i)=>`<div class="acc-row own">
+      <div class="acc-n"><input class="acc-name" id="exn_${i}" list="accNames" value="${escapeHtml(e.name||'')}" placeholder="${lt?'Pavadinimas, pvz. Cargo':'Name, e.g. Cargo'}" oninput="exSet(${i},'name',this.value)" onchange="exName(${i})">
+        <label class="acc-mk"><input type="checkbox" ${e.markup!==false?'checked':''} onchange="exSet(${i},'markup',this.checked)"> ${lt?'su antkainiu':'marked up'}</label></div>
+      <div class="acc-q" data-x="${i}" data-f="qty">${accStepHTML('exq_'+i,e.qty,1,`(d=>exStep(${i},d))`)}<input class="acc-uin" value="${escapeHtml(e.unit||'')}" oninput="exSet(${i},'unit',this.value)" aria-label="${lt?'Vienetai':'Unit'}"></div>
+      <div class="acc-x">×</div>
+      <div class="acc-p"><input id="exp_${i}" type="number" min="0" step="any" class="cost" value="${accR2(e.price)}" data-x="${i}" data-f="price"><span>€</span></div>
+      <div class="acc-t" id="ext_${i}">€ ${eur(exTot(e))}</div>
+      <button type="button" class="icon-btn acc-del" onclick="exDel(${i})" title="${lt?'Pašalinti':'Remove'}">✕</button></div>`).join('');
+  const free=ACC_ITEMS.filter(it=>!accUsed(w,it)&&!open.has(it.k));
+  const hint=it=>it.t==='unit'?` <i>${eur(num(U[it.k])).replace(/,00$|\.00$/,'')} €</i>`:it.t==='led'?` <i>${eur(num(U.led)).replace(/,00$|\.00$/,'')} €/m</i>`:'';
+  const chips=ACC_G.map((g,gi)=>{const its=free.filter(it=>it.g===gi);return its.length?`<div class="acc-grp"><small>${L(g)}</small><div class="acc-chips">${its.map(it=>`<button type="button" class="acc-chip" onclick="accAdd('${w}','${it.k}')">＋ ${L(it.n)}${hint(it)}</button>`).join('')}</div></div>`:'';}).join('')
+    +(w==='quote'?`<div class="acc-grp"><small>${lt?'Kita':'Other'}</small><div class="acc-chips"><button type="button" class="acc-chip own" onclick="exAdd()">＋ ${lt?'Sava eilutė':'Own line'}</button></div></div>`:'');
+  const names=w==='quote'?`<datalist id="accNames">${[...new Set(Object.keys(S.rates.hw||{}).concat((S.rates.hwCustom||[]).map(h=>h.name)).filter(n=>n&&n!=='BE FURNITŪROS'))].map(n=>`<option value="${escapeHtml(n)}">`).join('')}</datalist>`:'';
+  box.innerHTML=(rows||own?`<div class="acc-list">${rows}${own}</div>`:`<div class="acc-empty">${lt?'Priedų dar nėra — pridėkite žemiau.':'No extras yet — add them below.'}</div>`)
+    +`<div class="acc-add">${chips}</div>${names}`;
+  upgradeNum(box);   // the page's number fields now (not later), so a field focused right away keeps its selection
+  accSumShow(w);}
+function accSumShow(w){const el=document.getElementById('accSum_'+w);if(el)el.innerHTML=`${LANG==='lt'?'Viso':'Total'} <b>€ ${eur(accSum(w))}</b>`;}
+/* totals only (the fields keep the focus) */
+function accSoft(w){ACC_ITEMS.forEach(it=>{const el=document.getElementById(`act_${w}_${it.k}`);if(el)el.textContent='€ '+eur(accTot(w,it));});
+  if(w==='quote')(S.quote.extras||[]).forEach((e,i)=>{const el=document.getElementById('ext_'+i);if(el)el.textContent='€ '+eur(exTot(e));});
+  accSumShow(w);if(w==='prelim')plRecalc();else recalc();saveNow();}
+function accSet(w,k,f,v){const it=accIt(k);if(!it)return;const d=accDoc(w),a=d.acc||(d.acc={}),U=S.rates.accUnit;v=Math.max(0,num(v));
+  if(it.t==='unit'){if(f==='q')a[k]=v;else U[k]=v;}
+  else if(it.t==='led'){if(f==='q')a.ledQty=v;else if(f==='base')U.ledBase=v;else U.led=v;}
+  else if(it.t==='sum')a[k]=v;
+  else{const c=accQP(w,it),q=f==='q'?v:c.q,p=f==='p'?v:c.p;d.accQ=d.accQ||{};d.accQ[k]={q,p};a[k]=accR2(q*p);}
+  accSoft(w);
+  if(f!=='q'&&it.t!=='direct'&&it.t!=='sum'){const o=w==='quote'?'prelim':'quote';renderAcc(o);}}   // a rate: the other tab's list too
+function accStep(w,k,dl){const it=accIt(k);if(!it)return;const nq=Math.max(0,accR2(accQP(w,it).q+dl));accSet(w,k,'q',nq);const el=document.getElementById(`acq_${w}_${k}`);if(el)el.value=nq;}
+function accAdd(w,k){const it=accIt(k);if(!it)return;ACC_OPEN[w].add(k);
+  if((it.t==='unit'||it.t==='direct')&&!accUsed(w,it))accSet(w,k,'q',1);
+  renderAcc(w);if(w==='prelim')plRecalc();else recalc();
+  const el=document.getElementById((it.t==='unit'||it.t==='led'?'acq_':'acp_')+w+'_'+k);if(el){el.focus();el.select();}}
+function accDel(w,k){const it=accIt(k),d=accDoc(w);if(!it)return;if(it.t==='led')d.acc.ledQty=0;else d.acc[k]=0;if(d.accQ)delete d.accQ[k];ACC_OPEN[w].delete(k);
+  renderAcc(w);if(w==='prelim')plRecalc();else recalc();saveNow();}
+/* own lines */
+function exAdd(){(S.quote.extras=S.quote.extras||[]).push({id:uid(),name:"",qty:1,unit:LANG==='lt'?'vnt.':'pcs',price:0,markup:true});renderAcc('quote');recalc();saveNow();
+  const el=document.getElementById('exn_'+(S.quote.extras.length-1));if(el)el.focus();}
+function exDel(i){S.quote.extras.splice(i,1);renderAcc('quote');recalc();saveNow();}
+function exSet(i,f,v){const e=(S.quote.extras||[])[i];if(!e)return;e[f]=(f==='qty'||f==='price')?Math.max(0,num(v)):v;if(f==='name'||f==='unit'){saveNow();return;}accSoft('quote');}
+function exStep(i,dl){const e=(S.quote.extras||[])[i];if(!e)return;e.qty=Math.max(0,accR2(num(e.qty)+dl));const el=document.getElementById('exq_'+i);if(el)el.value=e.qty;accSoft('quote');}
+/* a name from the fittings price list brings its price, when there is none yet */
+function exName(i){const e=(S.quote.extras||[])[i];if(!e||num(e.price)>0)return;const hw=S.rates.hw||{},k=Object.keys(hw).find(n=>n.toLowerCase()===String(e.name||'').trim().toLowerCase());
+  if(k&&num(hw[k])>0){e.price=num(hw[k]);const el=document.getElementById('exp_'+i);if(el)el.value=accR2(e.price);accSoft('quote');}}
+/* typing in a quantity or price field (one listener for both lists); Enter to the next field is the page's own */
+document.addEventListener('input',e=>{const t_=e.target;if(!(t_ instanceof HTMLInputElement)||!t_.closest('.acc'))return;
+  const host=t_.dataset.f?t_:t_.closest('[data-f]');if(!host||t_.classList.contains('acc-name')||t_.classList.contains('acc-uin')||t_.type==='checkbox')return;
+  if(host.dataset.x!=null)exSet(+host.dataset.x,host.dataset.f,t_.value);else accSet(host.dataset.w,host.dataset.k,host.dataset.f,t_.value);});
+/* the old names, still called from elsewhere */
+function renderExtras(){renderAcc('quote');}
+function addExtra(){exAdd();}
+function delExtra(i){exDel(i);}
+function softAcc(){accSoft('quote');}
+function plRenderAcc(){renderAcc('prelim');}
+function plSoftAcc(){accSoft('prelim');}
 function plToLineItem(){const Q=plCompute();S.quote.lineItems.push({name:(S.projectName||(LANG==='lt'?'Virtuvės baldai (įvertinimas)':'Kitchen furniture (estimate)')),qty:1,price:Math.round(Q.offer*100)/100});renderLineItems();saveNow();toast(LANG==='lt'?'Perkelta į pasiūlymą':'Added to quote document');}
 function plFillInputs(){const P=S.prelim,set=(id,v)=>{const e=document.getElementById(id);if(e)e.value=v;},setc=(id,v)=>{const e=document.getElementById(id);if(e)e.checked=!!v;};
   plRenderRuns();
