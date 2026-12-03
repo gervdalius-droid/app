@@ -1608,7 +1608,10 @@ function moveSection(ci,si,dir){const a=S.cabinets[ci].sections;const col=num(a[
   if(j<0||j>=a.length)return;[a[si],a[j]]=[a[j],a[si]];renderCabinets();recalc();saveNow();}
 function upSec(ci,si,k,v){const n=['height','nDrawers','rail','nDoors','shelves','facadePrice'];S.cabinets[ci].sections[si][k]=n.includes(k)?num(v):v;renderCabinets();recalc();saveNow();}
 function toggleFill(ci,si,v){S.cabinets[ci].sections[si].fill=v;renderCabinets();recalc();saveNow();}
-function setKind(ci,si,kind){const s=S.cabinets[ci].sections[si];if(s.kind===kind)return;s.kind=kind;s.innerDrawers=0;renderCabinets();recalc();saveNow();}
+/* drawer runners that fit the cabinet: a longer one than the depth allows (500 in a 402 deep cabinet) becomes the longest that fits */
+function wsFitRail(c,s){if(!c||!s||s.kind!=='drawers')return;const max=num(c.D)-40;if(!(max>0)||num(s.rail)<=max)return;
+  const fit=WS_RAILS.filter(r=>r<=max);s.rail=fit.length?fit[fit.length-1]:Math.max(250,Math.floor(max/50)*50);}
+function setKind(ci,si,kind){const c=S.cabinets[ci],s=c.sections[si];if(s.kind===kind)return;s.kind=kind;s.innerDrawers=0;wsFitRail(c,s);renderCabinets();recalc();saveNow();}
 function setCols(ci,v){const c=S.cabinets[ci];const n=Math.max(1,Math.min(3,Math.floor(num(v))));c.cols=n;
   c.colW=Array(n).fill(Math.round(num(c.W)/n));                         // reset to equal widths
   c.sections.forEach(s=>{ if((num(s.col)||0)>n-1)s.col=n-1; });          // clamp section columns
@@ -2023,7 +2026,7 @@ function wsAdd(i,kind,col){const c=S.cabinets[i];if(!c)return;
     :kind==='drawers'?{fill:!hasFill,height:180,nDrawers:1}:kind==='oven'?{fill:false,height:595,shelves:1,shelfAdj:false}
     :{fill:!hasFill,height:kind==='open'?300:400,nDoors:1,shelves:kind==='open'?1:0};
   if(kind==='oven')o.shelfAdj=false;
-  const s=wsNewSection(kind,o);s.col=k;c.sections.push(s);WS.sel=c.id;WS.sec=s.id;
+  const s=wsNewSection(kind,o);s.col=k;wsFitRail(c,s);c.sections.push(s);WS.sel=c.id;WS.sec=s.id;
   document.querySelectorAll('details.ows-add[open]').forEach(d=>d.removeAttribute('open'));
   renderCabinets();recalc();saveNow();
   if(!s.fill){const si=c.sections.length-1;focusByHandler(`upSecSoft(${i},${si},'height',this.value)`,true);}}

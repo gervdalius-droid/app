@@ -502,7 +502,8 @@
         <button class="btn sm" onclick="DBBuilderSync.pick()" title="${L2('Tas pats projektas — spintelės ir jų vietos atsinaujins', 'The same project — the cabinets and their places update')}">⟳ ${L2('Įkelti naujesnį', 'Load newer')}</button>
         <button class="btn sm ghost" onclick="DBBuilderSync.unlink()">${L2('Atsieti', 'Unlink')}</button>
         ${notes.length || errs.length ? `<details class="bldnotes"${OPEN.has('bldNotes') ? ' open' : ''} ontoggle="tglOpen('bldNotes',this.open)"><summary>⚠ ${errs.length ? L2(`${errs.length} nesuskaičiuota`, `${errs.length} not counted`) + (notes.length ? ' · ' : '') : ''}${notes.length ? L2(`${notes.length} pastabos iš modelio`, `${notes.length} notes from the model`) : ''}</summary>
-          <ul>${errs.map(x => `<li class="err">${esc(x)}</li>`).join('')}${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
+          <ul>${errs.map(x => `<li class="err">${esc(x)}</li>`).join('')}${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+          ${notes.some(x => /nebraižo|neturi|nerodo|nukerpa/i.test(x)) ? `<p class="bldhint">${L2('Ko failas neperdavė — pridėkite patys: spustelėkite sekciją paveiksle ir pasirinkite Stalčiai / Durys / Lentynos („+“ prideda naują), daiktus be spintelės (pvz. pakabos strypą) — Pasiūlyme, „Priedai ir paslaugos“.', 'What the file did not bring, add yourself: click a section on the picture and choose Drawers / Doors / Shelves (“+” adds one); things outside a cabinet (e.g. a hanging rail) — in Quote, “Extras & services”.')}</p>` : ''}</details>` : ''}`;
       return;
     }
     el.innerHTML = `<span>🔗 ${L2('Susieta su Spintelių kūrėjo projektu', 'Linked to the cabinet builder project')} <b>${esc(S.bld.name || '')}</b> · ${L2('atnaujinta', 'updated')} ${ago(S.bld.at)}</span>
@@ -562,7 +563,7 @@
     tr.bldpick{cursor:pointer}tr.bldpick:hover td{background:var(--sunk)}tr.bldpick.on td{background:#eef2ff}tr.bldpick.on td:first-child{box-shadow:inset 3px 0 0 var(--accent,#2f54eb);font-weight:600}
     select.bldpm{font-size:12px;padding:3px 6px;min-height:28px;max-width:170px}select.bldpm.own{border-color:var(--accent,#2f54eb);font-weight:600}
     .bldbar .bldsrc{min-width:0;overflow-wrap:anywhere}.bldnotes{flex-basis:100%;font-size:12.5px}.bldnotes summary{cursor:pointer;color:#b54708;font-weight:600}
-    .bldnotes ul{margin:6px 0 0;padding-left:18px;color:var(--ink2)}.bldnotes li{margin:2px 0}.bldnotes li.err{color:#b42318}
+    .bldnotes ul{margin:6px 0 0;padding-left:18px;color:var(--ink2)}.bldnotes li{margin:2px 0}.bldnotes li.err{color:#b42318}.bldnotes .bldhint{margin:8px 0 0;color:var(--ink);background:#eef2ff;border-radius:8px;padding:7px 9px}
     .bldfile{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.bldfile>div{flex:1;display:flex;flex-direction:column;gap:2px;font-size:13px}`;
   document.head.appendChild(css);
   const _lang = root.setLang;
