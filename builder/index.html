@@ -3133,7 +3133,9 @@ var R = {
   feet: { d:15, h:10, fromFront:50, fromBack:50, holeD:8, holeDepth:10 },   // pėdutės: Ø15 buttons under the sides (and partitions), one Ø8 × 10 hole each, 50 from the front and the back
   legs: { fromSide:55, fromFront:95, fromBack:55, markD:5, markDepth:2, markOff:14.85, drawD:40 },
   runner: {
-    "BLUM TANDEM":    { marks:[37,165,229],          up:37, facade:null },
+    "BLUM TANDEM":    { marks:[37,165,229],          up:37, facade:null, perLen:'250: 19,37,69,133; 260: 19,37,69,133; 270: 19,37,69,133; 285: 19,37,69,165,261; 300: 19,37,69,165,261; 310: 19,37,69,165,261; 320: 19,37,69,165,261; 335: 19,37,69,165,261; 350: 19,37,69,165,261; 360: 19,37,69,165,261; 380: 19,37,69,165,261; 400: 19,37,69,165,229; 410: 19,37,69,165,229; 420: 19,37,69,165,229; 435: 19,37,69,165,261; 450: 19,37,69,165,261; 460: 19,37,69,165,261; 480: 19,37,69,165,261; 500: 19,37,69,243,261,284; 510: 19,37,69,243,261,284; 520: 19,37,69,243,261,284; 535: 19,37,69,243,261,284; 550: 19,37,69,243,261,284; 560: 19,37,69,243,261,284; 600: 19,37,69,243,261,325' },
+    /* Blum MOVENTO 760H (40 kg): screw positions per NL (catalogue); drawer as TANDEM: LW − 42 (16 mm sides), NL − 10 */
+    "BLUM MOVENTO":   { marks:[19,37,69,243,261,293], up:37, facade:null, perLen:'250: 19,37,69,197; 270: 19,37,69,197; 300: 19,37,69,261; 320: 19,37,69,261; 350: 19,37,69,261; 380: 19,37,69,243,261,293; 400: 19,37,69,243,261,293; 420: 19,37,69,243,261,293; 450: 19,37,69,243,261,293; 480: 19,37,69,243,261,293; 500: 19,37,69,243,261,293; 520: 19,37,69,243,261,293; 550: 19,37,69,243,261,293; 600: 19,37,69,243,261,293' },
     "BLUM TANDEMBOX": { marks:[19,28,37,261,293,453], up:33, fa:18, perLen:'270: 19,37,115,133; 300: 19,37,133,165; 350: 19,37,133,165; 400: 19,37,165,229; 450: 19,37,165,261',
                         facade:{d:10, depth:12, fromSide:32, ys:[65.5,97.5], yGallery:225.5} },
     /* side-mount 45 mm ball-bearing runners for simple jobs: the marks depend on the runner length (runnerMarks) and
@@ -3209,7 +3211,7 @@ var R = {
   joint3From: 550,   // a carcass joint gets its third connector (in the middle) only when longer than this   // LED profile groove: 16 wide, 8 deep, 30 from the front edge; closed ends 20 from the part's ends
   hdf: { t:3, inset:2, mat:'HDF 3 mm' }          // plaušo nugara: nailed on the back, 2 mm in from the carcass edges
 };
-var DRAWER_HW = ["BLUM TANDEM", "BLUM TANDEMBOX", "BLUM LEGRABOX", "BLUM MERIVOBOX", "GTV KULKINIAI H45", "DTC KULKINIAI H45", "DTC PASLĖPTI"];
+var DRAWER_HW = ["BLUM TANDEM", "BLUM MOVENTO", "BLUM TANDEMBOX", "BLUM LEGRABOX", "BLUM MERIVOBOX", "GTV KULKINIAI H45", "DTC KULKINIAI H45", "DTC PASLĖPTI"];
 /* where a runner of length rail is screwed to the side: positions from the front edge */
 function lenList(txt, L) {   // "450: 35,195,420; 500: …" → the positions given for runner length L, or null
   var own = null; String(txt || '').split(/[;\n]+/).forEach(function (x) { var m = x.split(':'); if (m.length === 2 && Math.abs(+m[0] - L) < 0.5) own = m[1].split(/[ ,]+/).map(Number).filter(function (v) { return v > 0 && v < L; }); });
@@ -3339,7 +3341,29 @@ function merivoParts(ctx, warnOnce) {
            hw:[{ item:'BLUM MERIVOBOX ' + pk.code + ' L=' + rail, qty:1, unit:'kompl.' }].concat(pk.ext ? [{ item:pk.ext === 'rail' ? 'BLUM MERIVOBOX galerija L=' + rail : 'BLUM MERIVOBOX BOXCAP L=' + rail, qty:1, unit:'kompl.' }] : []) };
 }
 function underDeduct(bt) { var d = R.under.ded; return d !== '' && d != null && +d > 0 ? +d : Math.round((42 + Math.max(0, bt - 16) * 7 / 3) * 2) / 2; }   // 16 → 42, 19 → 49
-var DOOR_HW   = ["BLUM LANKSTAI", "BLUM TIP-ON", "KT. LANKSTAI", "BE FURNITŪROS"];
+var DOOR_HW   = ["BLUM LANKSTAI", "BLUM TIP-ON", "BLUM AVENTOS HK top", "BLUM AVENTOS HL top", "BLUM AVENTOS HF top", "KT. LANKSTAI", "BE FURNITŪROS"];
+/* AVENTOS (Blum configurator, Dec 2026): side marks below the top panel's underside (rows: [down, [from the front edge …]]),
+   front bracket marks: first `ff` below the cabinet top's underside (= ff + front overlay over the top from the front's top
+   edge), then every 32 mm `fn` times, `fx` + side overlay in from each side edge; LF ranges → part numbers */
+var LIFT = {
+  'BLUM AVENTOS HK top': { kh:[205, 600], side:[[36, [37, 69, 133, 165]]], ff:62, fn:4, fx:12.5, n:2,
+    lf:[[420, 1610, '22K2300'], [930, 2800, '22K2500'], [1730, 5200, '22K2700'], [3200, 9000, '22K2900']], extra:['AVENTOS HK top dangteliai 22K8001 K+D', 'AVENTOS fasado laikiklis EXPANDO 20S42E1 ×2'] },
+  'BLUM AVENTOS HL top': { kh:[300, 580], side:[[37.5, [91.5, 102.5]], [100.5, [215.5, 226.5]]], ff:203, fn:4, fx:12.5, n:1, check:true, byKH:[[390, 580, '22L2500']],
+    lf:null, extra:['AVENTOS HL top svertas 22L3800 (SA 390–540)', 'AVENTOS HF/HS/HL top dangteliai 22.8000', 'AVENTOS fasado laikiklis EXPANDO 20S42E1 ×2', 'AVENTOS HL top stabilizatorius 22Q1076U (pjaunamas KB)'] },
+  'BLUM AVENTOS HF top': { kh:[480, 1200], side:null, n:2, nodrill:true,
+    lf:[[2700, 13500, '22F2500'], [10000, 19300, '22F2800']], extra:['AVENTOS HF top svertai ir dangteliai (pagal KH)', 'CLIP top 120° vidurinis lankstas 70T5590BTL / 72T5590BTL'] } };
+function liftOf(s) { return s && LIFT[s.hinge] ? s.hinge : ''; }
+/* the lift set for a front w × h (mm) on a cabinet of height KH, front thickness fT: Blum's LF, the mechanism, the hardware lines */
+function liftPick(type, KH, w, h, fT, warnOnce, lbl) {
+  var L = LIFT[type], FG = Math.round((w * h / 1e6 * (fT / 1000) * 700 + 0.4) * 10) / 10, LF = Math.round(KH * FG), hw = [], code = '';
+  if (KH < L.kh[0] || KH > L.kh[1]) warnOnce(lbl + ': ' + type.replace('BLUM ', '') + ' tinka spintelės aukščiui ' + L.kh[0] + '–' + L.kh[1] + ' mm, yra ' + num(KH));
+  if (L.lf) { var m = L.lf.filter(function (q) { return LF >= q[0] && LF <= q[1]; }); code = m.length ? m[0][2] : '';
+    if (!code) warnOnce(lbl + ': ' + type.replace('BLUM ', '') + ' — galios koeficientas LF ' + LF + ' (KH ' + num(KH) + ' × ' + FG + ' kg) už Blum ribų — tikslinkite'); }
+  if (L.byKH) { var mk = L.byKH.filter(function (q) { return KH >= q[0] && KH <= q[1]; }); code = mk.length ? mk[0][2] : ''; if (!code) warnOnce(lbl + ': ' + type.replace('BLUM ', '') + ' mechanizmas šiam aukščiui (' + num(KH) + ') — tikslinkite Blum konfigūratoriuje'); }
+  hw.push({ item:type.replace('BLUM ', 'BLUM ') + (code ? ' ' + code : '') + ' (LF ' + LF + ', fasadas ~' + FG + ' kg)', qty:L.n === 2 ? 1 : 1, unit:'kompl.' });
+  L.extra.forEach(function (x) { hw.push({ item:'BLUM ' + x, qty:1, unit:'kompl.' }); });
+  return { LF:LF, FG:FG, code:code, hw:hw };
+}
 var CARGO_HW  = ["CARGO DTC PURE PRO"];   // a cargo section's fitting (its own section kind, like doors and drawers)
 /* a cargo pull-out (section / front kind 'cargo'; a door section with a CARGO fitting from before reads the same): one front on the cargo frame (no hinge holes, no shelves — the cargo has its own
    baskets); the frame is screwed on with its own template, so nothing is drilled. Fitting = the cargo for the cabinet width. */
@@ -3763,7 +3787,7 @@ function buildCabinet(c, idx, projName) {
         /* an integrated fridge: its fronts (one, or two over each other for a fridge-freezer) are screwed to the fridge's own doors —
            no hinges, no hinge holes; the niche gets fixed shelves (below) instead of adjustable ones */
         var fridge = s.kind === 'doors' && !!s.fridge;
-        var cargoHw = cargoOf(s), cargo = !!cargoHw, hingedSec = !fridge && !cargo && s.hinge !== 'BE FURNITŪROS';
+        var cargoHw = cargoOf(s), cargo = !!cargoHw, liftT = !fridge && !cargo && s.kind === 'doors' ? liftOf(s) : '', hingedSec = !fridge && !cargo && !liftT && s.hinge !== 'BE FURNITŪROS';
         if (hingedSec && !o.hinges) warn.push(lbl(si) + ': durys — lankstų skylės išjungtos (gręžiama rankomis)');
         /* cargo: one front, no shelves — the section's door count and shelves stay saved for when it goes back to doors */
         var nd = fridge ? Math.max(1, Math.min(3, Math.round(+s.nDoors || 2))) : cargo ? 1 : Math.max(1, Math.round(+s.nDoors || 1)), horiz = fridge || (!cargo && s.doorSplit === 'h'), hs = s.hingeSide || 'auto';
@@ -3811,7 +3835,8 @@ function buildCabinet(c, idx, projName) {
           var fits = !hingedSec || (hingesFit(dh, o.hingeFix === 'press', nH) && ys.every(function (y, q) { return q === 0 || ys[q] - ys[q-1] >= hr0.cupD + 3; }));
           if (hingedSec && o.hinges && !fits) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': per žemos lankstams — lankstų skylės nepridėtos');
           if (hingedSec && o.hinges && fits && hingeYs(dh, nH).some(function (y, q) { return Math.abs(y - ys[q]) > 0.01; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': lankstas perkeltas, kad plokštelė nepatektų po viršumi/juosta');
-          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo });
+          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo || liftT ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo, lift:liftT });
+          if (liftT) { var lp = liftPick(liftT, H, dw, dh, fT, warnOnce, lbl(si)); lp.hw.forEach(function (q) { hw.push(q); }); doors[doors.length - 1].liftInfo = lp; }
           if (cargo) hw.push({ item:String(cargoHw).toUpperCase() + ' W=' + Math.round(cols > 1 ? FW + 2 * gap : W), qty:1, unit:'kompl.' });
           else if (hingedSec && s.hinge) hw.push({ item:s.hinge, qty:nH || hingesPerDoor(dh), unit:'vnt.' });
         }
@@ -4202,6 +4227,10 @@ function buildCabinet(c, idx, projName) {
         });
       });
       if (nPl) p.warnings.push('lankstų plokštelių skylės pagal Blum katalogą — NEPATIKRINTA su SWOOD modeliu');
+      doors.forEach(function (d) { var L = LIFT[d.lift]; if (!L || !L.side || d.col !== myCol) return;
+        var atSide = right ? Math.abs(d.x + d.w - fx1(myCol)) < 40 : Math.abs(d.x - fx0(myCol)) < 40; if (!atSide) return;
+        L.side.forEach(function (row) { var x = (H - t) - row[0] - t; row[1].forEach(function (yy) { if (x > 5 && x < Lside - 5) hole(p, 'A', x, Yf(yy), R.post.markD, R.post.markDepth, { op:'lift', mark:true }); }); });
+        p.warnings.push(d.lift.replace('BLUM ', '') + ' mechanizmo žymės pagal Blum konfigūratorių' + (L.check ? ' — patikrinkite su šablonu' : '')); });
     }
     /* shelf supports */
     if (o.pins && o.pins !== 'off') {
@@ -4516,7 +4545,10 @@ function buildCabinet(c, idx, projName) {
 
   /* ---- doors */
   doors.forEach(function (d, i) {
-    var drill = o.hinges && d.hinged;
+    var drill = o.hinges && d.hinged, LFT = LIFT[d.lift];
+    var liftFront = function (p) { if (!LFT || LFT.nodrill || !o.hinges) return; var k = d.col || 0, faT = d.z + d.h - (H - t), faL = ix0(k) - d.x, faR = d.x + d.w - ix1(k);
+      for (var q = 0; q < LFT.fn; q++) { var y = d.h - (LFT.ff + faT + 32 * q); if (y < 10) continue; [faL + LFT.fx, d.w - faR - LFT.fx].forEach(function (x) { hole(p, 'A', x, y, R.post.markD, R.post.markDepth, { op:'lift', mark:true }); }); }
+      p.note += '; ' + d.lift.replace('BLUM ', '') + ' ' + (d.liftInfo && d.liftInfo.code || '') + ' (LF ' + (d.liftInfo ? d.liftInfo.LF : '?') + '), laikiklių žymės ' + num(LFT.ff + faT) + ' mm nuo viršaus' + (LFT.check ? ' — PATIKRINTI' : ''); };
     var p = panel(nm('DURYS' + (i + 1)), 'DURYS', d.w, d.h, fT, d.cargo ? 'vidinė pusė viršuje, apatinis kraštas Y=0; cargo fasadas — tvirtinamas prie cargo rėmo (be gręžimo)' : drill ? 'vidinė pusė viršuje, apatinis kraštas Y=0, lankstai ' + (d.hingeLeft ? 'X=0' : 'X=DX') + ' pusėje' : d.fridge ? 'šaldytuvo fasadas — tvirtinamas prie šaldytuvo durų (be lankstų)' : 'durys be lankstų skylių');
     if (drill) {
       var hr = R.hinge, kH = d.col || 0, faH = d.hingeLeft ? ix0(kH) - d.x : d.x + d.w - ix1(kH), hA = hingeApp(faH), cupE = hr.autoTB !== false ? hA.cup : hr.cupFromEdge;
@@ -4530,8 +4562,9 @@ function buildCabinet(c, idx, projName) {
       });
       p.warnings.push('lankstų puodelių skylės pagal Blum katalogą — NEPATIKRINTA su SWOOD modeliu');
     }
+    liftFront(p);
     place(p, [d.x, 0, d.z], X, Z, Y); p.mat = mFac; p.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
-    p.hingeLeft = d.cargo ? undefined : d.hingeLeft; p.sec = d.sec; if (d.cargo) { p.cargo = true; p.drawer = true; }   // for drawings (room view): which side the door opens from, and its section (to flip it there)
+    p.hingeLeft = d.cargo ? undefined : d.hingeLeft; if (d.lift) p.lift = d.lift; p.sec = d.sec; if (d.cargo) { p.cargo = true; p.drawer = true; }   // for drawings (room view): which side the door opens from, and its section (to flip it there)
     out.push(p);
   });
   shelfPanels.forEach(function (p) { out.push(p); });
@@ -13467,7 +13500,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="8c1020cf5e"</script>
+<script>window.NV_BUILD="a583dcd302"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
