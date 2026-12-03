@@ -1126,7 +1126,7 @@ const eq=(a,b)=>String(a||"").trim().toUpperCase()===String(b||"").trim().toUppe
 function toast(m){const el=document.getElementById('toast');el.textContent=m;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),1600);}
 function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 function netM2(m){const d=(100-num(m.disc))/100;if(m.unit==='m2')return num(m.price)*d;if(m.unit==='sheet'){const a=num(m.sL)*num(m.sW)/1e6;return a>0?num(m.price)*d/a:0;}return num(m.price)*d;}
-function cheapestNet(cat){const l=S.materials.filter(m=>eq(m.cat,cat));if(!l.length)return null;return l.reduce((a,b)=>netM2(b)<netM2(a)?b:a);}
+function cheapestNet(cat){const l=S.materials.filter(m=>eq(m.cat,cat)&&m.unit!=='m');if(!l.length)return null;return l.reduce((a,b)=>netM2(b)<netM2(a)?b:a);}
 function resolvePrice(id,cat){if(id==='__cheap__'){const m=cheapestNet(cat);return m?netM2(m):0;}const m=S.materials.find(x=>x.id===id);return m?netM2(m):null;}
 function matOptions(cat,sel){const o=[`<option value="">${t('manual')}</option>`,`<option ${sel==='__cheap__'?'selected':''} value="__cheap__">${t('cheapest')}</option>`];
   S.materials.filter(m=>!cat||!m.cat||eq(m.cat,cat)).forEach(m=>o.push(`<option ${sel===m.id?'selected':''} value="${m.id}">${escapeHtml(m.name)} — €${fx(netM2(m))}/m²</option>`));return o.join("");}

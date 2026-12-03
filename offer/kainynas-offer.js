@@ -100,14 +100,15 @@
   const net = m => (typeof netM2 === 'function' ? netM2(m) : 0);
   MP.bind('input.mp-in', function (input) {
     const box = input.closest('.mpf'), hid = box && box.querySelector('.mp-val'); if (!hid) return null;
-    const cat = input.getAttribute('data-mp-cat') || '';
+    const cat = input.getAttribute('data-mp-cat') || '', edge = input.getAttribute('data-mp-unit') === 'm';
     const have = new Set(); (S.materials || []).forEach(m => { have.add('n:' + K.key(m.name)); if (m.code) have.add('c:' + K.key(m.code)); });
-    const fits = m => m.unit !== 'm' && (!cat || !m.cat || eq(m.cat, cat));
+    const fits = m => edge ? m.unit === 'm' : m.unit !== 'm' && (!cat || !m.cat || eq(m.cat, cat));
     return {
       lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: true,
-      filter: it => it.kind === 'mat' && it.type !== 'edge' && !(cat && it.type === 'top') && !have.has('n:' + K.key(it.name)) && !(it.code && have.has('c:' + K.key(it.code))) && !!asMat(it),
-      actions: [{ label: t('manual'), value: '', sub: L2('Kaina €/m² įvedama šalia', 'The €/m² is typed next to it') }, { label: t('cheapest'), value: '__cheap__', sub: cat ? L2('Pigiausia projekto ' + cat + ' medžiaga', 'The project\'s cheapest ' + cat + ' material') : '' }],
-      local: () => (S.materials || []).filter(fits).map(m => ({ label: m.name, value: m.id, code: m.code, sub: [m.code, m.supplier, m.unit === 'sheet' ? m.sL + '×' + m.sW : '', m.perM != null ? '€' + fx(m.perM) + '/m · ' + m.depth + ' mm' : ''].filter(Boolean).join(' · '), price: '€' + fx(net(m)) + '<small> /m²</small>', badge: L2('projekte', 'in project') })),
+      filter: it => it.kind === 'mat' && (edge ? it.type === 'edge' : it.type !== 'edge' && !(cat && it.type === 'top')) && !have.has('n:' + K.key(it.name)) && !(it.code && have.has('c:' + K.key(it.code))) && !!asMat(it),
+      actions: edge ? [{ label: t('manual'), value: '', sub: L2('Kaina €/m įvedama šalia', 'The €/m is typed next to it') }]
+        : [{ label: t('manual'), value: '', sub: L2('Kaina €/m² įvedama šalia', 'The €/m² is typed next to it') }, { label: t('cheapest'), value: '__cheap__', sub: cat ? L2('Pigiausia projekto ' + cat + ' medžiaga', 'The project\'s cheapest ' + cat + ' material') : '' }],
+      local: () => (S.materials || []).filter(fits).map(m => ({ label: m.name, value: m.id, code: m.code, sub: [m.code, m.supplier, m.unit === 'sheet' ? m.sL + '×' + m.sW : '', m.perM != null ? '€' + fx(m.perM) + '/m · ' + m.depth + ' mm' : ''].filter(Boolean).join(' · '), price: '€' + fx(net(m)) + (edge ? '<small> /m</small>' : '<small> /m²</small>'), badge: L2('projekte', 'in project') })),
       label: () => matLabel(hid.value),
       onPick: sel => {
         let v;

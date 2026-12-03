@@ -52,13 +52,16 @@
      the board is the material sold by the m² / sheet, the edge the one sold by the metre — an edge whose name is taken by a
      board is kept as "<name> · briauna" */
   const EDGE_SFX = ' · briauna';
+  const linked = (pre, name) => { const id = (S.bldLink || {})[pre + nkey(name)]; return id ? (S.materials || []).find(x => x.id === id) || null : null; };
   const findBoard = name => {
     const k = nkey(name); if (!k) return null;
+    const lk = linked('b:', name); if (lk && lk.unit !== 'm') return lk;
     const m = (S.materials || []).find(x => nkey(x.name) === k && x.unit !== 'm'); if (m) return m;
     const l = root.offerMatFromList ? root.offerMatFromList(name) : null; return l && l.unit !== 'm' ? l : null;
   };
   const findEdge = name => {
     const k = nkey(name); if (!k) return null; const all = S.materials || [];
+    const lk = linked('e:', name); if (lk && lk.unit === 'm') return lk;
     const m = all.find(x => x.unit === 'm' && nkey(x.name) === k) || all.find(x => x.unit === 'm' && nkey(x.name) === nkey(name + EDGE_SFX)); if (m) return m;
     if (all.some(x => nkey(x.name) === k)) return null;   // the name is a board's: not the list's board either
     const l = root.offerMatFromList ? root.offerMatFromList(name) : null; return l && l.unit === 'm' ? l : null;
@@ -174,45 +177,70 @@
       <text x="115" y="${y + h + 31}" text-anchor="middle" font-size="11" fill="var(--ink2)">${(B.parts || []).length} ${L2('detalių', 'parts')} · ${B.drawerN || 0} ${L2('stalč.', 'dr.')} · ${B.doors || 0} ${L2('dur.', 'doors')}</text></svg>`;
   }
 
+  /* a material search field (the shared price list + the project's materials, /hub/shared/matpick.js); edges search edges */
+  const qa = v => JSON.stringify(String(v == null ? '' : v)).replace(/"/g, '&quot;');
+  function pickHTML(cat, edge, sel, onSel, ph) {
+    const m = sel ? (S.materials || []).find(x => x.id === sel) : null;
+    return `<span class="mpf"><input type="text" class="mp-in" data-mp-cat="${edge ? '' : cat}"${edge ? ' data-mp-unit="m"' : ''} value="${esc(m ? m.name : '')}" placeholder="${esc(ph || L2('Rašykite ieškoti kainyne…', 'Type to search the price list…'))}" autocomplete="off" spellcheck="false"><input type="hidden" class="mp-val" value="${esc(sel || '')}" onchange="${onSel}"></span>`;
+  }
+  const linkKey = (kind, name) => (kind === 'edge' ? 'e:' : 'b:') + nkey(name);
+  const linkOf = (kind, name) => { const id = (S.bldLink || {})[linkKey(kind, name)]; return id && (S.materials || []).some(x => x.id === id) ? id : ''; };
+
   function bldMainHTML(i, c, r) {
     const B = c.bld, types = { 'PASTATOMOS': L2('Pastatoma', 'Base'), 'PAKABINAMOS': L2('Pakabinama', 'Wall'), 'ŪKINĖ': L2('Aukšta', 'Tall') };
-    const useF = root.selField(t('fUse'), [['VIRTUVĖ', t('useKitchen')], ['SPINTA', t('useWardrobe')]], c.use, `upCab(${i},'use',this.value)`);
-    const mrow = (name, kind, m2) => { const pr = kind === 'edge' ? edgePrice(name) : boardPrice(c, name, kind);
-      return `<tr class="${pr.ok ? '' : 'bldnew'}"><td>${esc(name || L2('(be pavadinimo)', '(no name)'))}${pr.ok ? '' : ` <span class="impflag" title="${L2('Kaina dar nepatikrinta — įrašykite ją čia arba Medžiagose', 'Price not checked yet — enter it here or in Materials')}">${L2('nauja', 'new')}</span>`}
-        <small class="bldwhere">${kind === 'edge' ? L2('Briauna', 'Edge') : L2(...KIND[kind])}{{X}}</small></td><td class="num mono">${fx(m2, kind === 'edge' ? 1 : 3)} ${kind === 'edge' ? 'm' : 'm²'}</td>
-        <td class="num"><input type="number" step="0.01" value="${fx(pr.p, 2)}" onchange="DBBuilderSync.setPrice('${kind}',${JSON.stringify(String(name || '')).replace(/"/g, '&quot;')},this.value,${i})" style="width:76px"></td>
-        <td class="num mono">€ ${eur(m2 * pr.p)}</td></tr>`; };
-    let mats = '';
-    (B.boards || []).forEach(b => { mats += mrow(b.mat, b.kind, num(b.m2)); });
-    mats = mats.replace(/\{\{X\}\}/g, '');
-    if (num((B.drawers || {}).n) > 0) mats += mrow(B.drawers.mat, 'drawer', num(B.drawers.m2)).replace('{{X}}', ` · ${L2('stalčių dėžės', 'drawer boxes')} ${B.drawers.n}`);
-    if (B.top) mats += mrow(B.top.mat, 'top', num(B.top.m2));
-    Object.keys(B.edges || {}).forEach(e => { mats += mrow(e, 'edge', num(B.edges[e])); });
-    if (B.top && B.top.edgeM > 0) mats += mrow(B.top.edge, 'edge', num(B.top.edgeM)).replace('{{X}}', ' · ' + L2('stalviršio', 'worktop'));
-    mats = mats.replace(/\{\{X\}\}/g, '');
+    /* one row per material of the model (same name + use merged): what it is · the material from the price list · €/m² · amount */
+    const row = (name, kind, qty, sub) => {
+      const edge = kind === 'edge', pr = edge ? edgePrice(name) : boardPrice(c, name, kind);
+      /* the material in use: a link picked here, or a real catalog / price-list material of that very name (not one typed by hand) */
+      const real = m => m && !m.bldNew && !m.byHand && !!(m.code || m.supplier || m.kn);
+      const lk = name ? (linkOf(kind, name) || (real(pr.m) ? pr.m.id : '')) : '';
+      const what = edge ? esc(name || L2('Briauna', 'Edge')) : L2(...KIND[kind]), unit = edge ? 'm' : 'm²';
+      const price = lk ? `<span class="mpr mono">€${fx(pr.p, 2)}<small>/${unit}</small></span>`
+        : `<input type="number" step="0.01" value="${fx(pr.p, 2)}" onchange="DBBuilderSync.setPrice('${kind}',${qa(name)},this.value,${i})" title="€/${unit}">`;
+      return `<div class="bmr${pr.ok ? '' : ' new'}">
+        <div class="bmh"><span><b>${what}</b>${sub ? ' · ' + sub : ''}${pr.ok ? '' : ` <span class="impflag" title="${L2('Pasirinkite medžiagą iš kainyno arba įrašykite kainą', 'Pick the material from the price list or type the price')}">${L2('be kainos', 'no price')}</span>`}</span><span class="mono">${fx(qty, edge ? 1 : 2)} ${unit} · <b>€ ${eur(qty * pr.p)}</b></span></div>
+        ${name && !edge ? `<div class="bmm muted">${L2('Modelyje', 'In the model')}: ${esc(name)}</div>` : ''}
+        <div class="matf">${name ? pickHTML('', edge, lk, `DBBuilderSync.linkMat('${kind}',${qa(name)},this.value)`, L2('Kaina ranka · rašykite ieškoti kainyne…', 'Price by hand · type to search…')) : `<span class="muted" style="flex:1;font-size:12px">${L2('be pavadinimo', 'no name')}</span>`}${price}</div></div>`;
+    };
+    const merged = {}; const order = [];
+    (B.boards || []).forEach(b => { const k = b.kind + '|' + nkey(b.mat); if (!merged[k]) { merged[k] = { mat: b.mat, kind: b.kind, m2: 0 }; order.push(k); } merged[k].m2 += num(b.m2); });
+    const rank = { facade: 0, carc: 1, drawer: 2, back: 3, top: 4 };
+    order.sort((x, y) => (rank[merged[x].kind] ?? 9) - (rank[merged[y].kind] ?? 9));
+    let mats = order.map(k => row(merged[k].mat, merged[k].kind, merged[k].m2)).join('');
+    if (num((B.drawers || {}).n) > 0) mats += row(B.drawers.mat, 'drawer', num(B.drawers.m2), L2('dėžės', 'boxes') + ' ×' + B.drawers.n);
+    if (B.top) mats += row(B.top.mat, 'top', num(B.top.m2));
+    let edges = Object.keys(B.edges || {}).map(e => row(e, 'edge', num(B.edges[e]))).join('');
+    if (B.top && B.top.edgeM > 0) edges += row(B.top.edge, 'edge', num(B.top.edgeM), L2('stalviršio', 'worktop'));
+
+    /* parts: click one (here or on the picture) — its material can be changed in the bar above the list */
     const pick = !!c.bldDef, hi = typeof WS !== 'undefined' && WS.sel === c.id ? WS.part : null;
-    const boardNames = pick ? [...new Set((S.materials || []).filter(m => m.unit !== 'm' && m.name).map(m => m.name).concat((B.parts || []).map(p => p.mat).filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'lt')) : [];
-    const matCell = p => !pick || !p.key ? esc(p.mat || '') : `<select class="bldpm${p.own ? ' own' : ''}" onclick="event.stopPropagation()" onchange="DBBuilderSync.setPartMat(${i},${JSON.stringify(p.key).replace(/"/g, '&quot;')},this.value)" title="${L2('Šios detalės medžiaga — kaina skaičiuojama pagal ją', 'This part’s material — priced by it')}">
-        <option value="">${L2('kaip modelyje', 'as in the model')}${p.own ? '' : ' (' + esc(p.mat || '—') + ')'}</option>${boardNames.map(n => `<option value="${esc(n)}"${p.own && n === p.mat ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
-    const parts = (B.parts || []).map(p => `<tr class="${p.vis ? 'bldvis' : ''}${pick && p.key ? ' bldpick' : ''}${hi && p.key === hi ? ' on' : ''}"${pick && p.key ? ` onclick="DBBuilderSync.hiPart(${i},${JSON.stringify(p.key).replace(/"/g, '&quot;')})" title="${L2('Parodyti paveiksle', 'Show on the picture')}"` : ''}><td>${esc(p.n)}${p.vis ? ` <span class="muted">· ${L2('matoma, fasado medž.', 'visible, front board')}</span>` : ''}</td><td>${matCell(p)}</td><td class="num mono">${p.L}</td><td class="num mono">${p.W}</td><td class="num mono">${p.T}</td><td class="mono">${esc(p.eb || '')}</td></tr>`).join('');
+    const selP = hi ? (B.parts || []).find(p => p.key === hi) : null;
+    const byName = n => (S.materials || []).find(m => m.unit !== 'm' && nkey(m.name) === nkey(n));
+    const selBar = pick ? (selP ? `<div class="bldsel"><div class="bmh"><span>${L2('Pažymėta', 'Selected')}: <b>${esc(selP.n)}</b> <span class="muted mono">${selP.L}×${selP.W}×${selP.T}</span></span><button type="button" class="icon-btn" onclick="DBBuilderSync.hiPart(${i},${qa(selP.key)})" title="${L2('Atžymėti', 'Clear')}">✕</button></div>
+        <div class="matf">${pickHTML('', false, selP.own ? ((byName(selP.mat) || {}).id || '') : '', `DBBuilderSync.setPartMatId(${i},${qa(selP.key)},this.value)`, L2('Kaip modelyje', 'As in the model') + ' (' + (selP.mat || '—') + ') · ' + L2('rašykite ieškoti…', 'type to search…'))}${selP.own ? `<button type="button" class="btn sm" onclick="DBBuilderSync.setPartMat(${i},${qa(selP.key)},'')">${L2('Kaip modelyje', 'As in the model')}</button>` : ''}</div></div>`
+      : `<p class="og-hint">${L2('Spustelėkite detalę sąraše ar paveiksle — galėsite pakeisti jos medžiagą.', 'Click a part in the list or on the picture to change its material.')}</p>`) : '';
+    const parts = (B.parts || []).map(p => `<tr class="${p.vis ? 'bldvis' : ''}${pick && p.key ? ' bldpick' : ''}${hi && p.key === hi ? ' on' : ''}"${pick && p.key ? ` onclick="DBBuilderSync.hiPart(${i},${qa(p.key)})"` : ''}><td>${esc(p.n)}</td><td class="${p.own ? 'bldown' : 'muted'}">${esc(p.mat || '')}</td><td class="num mono">${p.L}×${p.W}×${p.T}</td><td class="mono">${esc(p.eb || '')}</td></tr>`).join('');
     const hw = Object.keys(r.hwBreak || {}).map(k => { const e = r.hwBreak[k];
-      const nw = !e.incl && !hwPrice(k).ok; return `<tr class="${nw ? 'bldnew' : ''}"><td>${esc(k)}${nw ? ` <span class="impflag">${L2('nauja', 'new')}</span>` : ''}</td><td class="num mono">${e.n} ${esc(e.unit || '')}</td><td class="num">${e.incl ? `<span class="muted" title="${L2('Įskaičiuota į tvirtinimo €/m²', 'In the fasteners €/m²')}">${L2('tvirt. €/m²', 'fast. €/m²')}</span>` : `<input type="number" step="0.01" value="${fx(e.price, 2)}" onchange="DBBuilderSync.setHw(${JSON.stringify(k).replace(/"/g, '&quot;')},this.value)" style="width:70px">`}</td><td class="num mono">€ ${eur(e.cost)}</td></tr>`; }).join('');
-    const um = [...new Set(r.missing || [])];
-    const miss = um.length ? `<div class="note impwarn" title="${esc(um.join('\n'))}">⚠ ${L2(`${um.length} kain${um.length === 1 ? 'a dar nepatikrinta' : 'os dar nepatikrintos'} — pažymėtos „nauja“ (įrašykite kainą lentelėje; ji išsisaugos Medžiagose / Įkainiuose visiems projektams)`, `${um.length} price${um.length === 1 ? '' : 's'} not checked yet — marked “new” (enter it in the table; it is saved in Materials / Rates for every project)`)}</div>` : '';
-    const openP = OPEN.has('bldP_' + c.id) || (c.bldDef && !OPEN.has('bldP_x' + c.id)) ? 'open' : '', openH = OPEN.has('bldH_' + c.id) ? 'open' : '';
+      const nw = !e.incl && !hwPrice(k).ok; return `<tr class="${nw ? 'bldnew' : ''}"><td>${esc(k)}${nw ? ` <span class="impflag">${L2('be kainos', 'no price')}</span>` : ''}</td><td class="num mono">${e.n} ${esc(e.unit || '')}</td><td class="num">${e.incl ? `<span class="muted" title="${L2('Įskaičiuota į tvirtinimo €/m²', 'In the fasteners €/m²')}">${L2('tvirt. €/m²', 'fast. €/m²')}</span>` : `<input type="number" step="0.01" value="${fx(e.price, 2)}" onchange="DBBuilderSync.setHw(${qa(k)},this.value)" style="width:70px">`}</td><td class="num mono">€ ${eur(e.cost)}</td></tr>`; }).join('');
+    const nNew = new Set(r.missing || []).size;
+    const openP = OPEN.has('bldP_' + c.id) ? 'open' : '', openH = OPEN.has('bldH_' + c.id) ? 'open' : '';
+    const useB = (v, l) => `<button type="button" class="${c.use === v || (!c.use && v === 'VIRTUVĖ') ? 'on' : ''}" onclick="upCab(${i},'use','${v}')">${l}</button>`;
     return `
-      <div class="impsrc">${c.bldDef ? '📄 ' + esc((S.bld && S.bld.file) || L2('Failas', 'File')) : '🔗 ' + L2('Spintelių kūrėjas', 'Cabinet builder')} · SP-${B.no} · <b>${c.W}×${c.H}×${c.D}</b> mm · ${B.kind === 'panel' ? L2('Plokštė', 'Panel') : types[c.type] || esc(c.type || '')}${B.legH ? ' · ' + L2('kojelės ', 'legs ') + B.legH : ''}</div>
-      <div class="muted" style="font-size:12px;margin:4px 0 8px">${c.bldDef
-        ? L2('Detalės, briaunos ir furnitūra suskaičiuojamos Spintelių kūrėjo programa. Dydį, stulpelius ir sekcijas keiskite čia arba Balduose — perskaičiuojama iš karto. Kainos — šios programos.', 'Parts, edges and fittings are counted by the cabinet builder’s engine. Change the size, columns and sections here or in Baldai — counted again at once. Prices are this app’s.')
-        : L2('Matmenys, detalės, briaunos ir furnitūra ateina iš Spintelių kūrėjo — keiskite ten, čia atsinaujins. Kainos — šios programos.', 'Sizes, parts, edges and fittings come from the cabinet builder — change them there, this updates. Prices are this app’s.')}</div>
-      ${miss}
-      <div class="fgrid">${useF}</div>
-      <div class="tblwrap" style="margin-top:10px"><table class="imptbl bldmats"><thead><tr><th>${L2('Medžiaga / briauna', 'Material / edge')}</th><th class="num">${L2('Kiekis', 'Qty')}</th><th class="num">€/m² · €/m</th><th class="num">€</th></tr></thead><tbody>${mats}</tbody></table></div>
-      <div class="muted mono" style="font-size:11px;margin-top:6px">${L2('pjovimas', 'cutting')} ${fx(r.cutLen, 1)} m · ${L2('briaunos', 'edging')} ${fx(r.bandLen, 1)} m · ${L2('skaičiuojami m²', 'm² counted')} ${fx(r.carcM2 + r.facadeM2 + r.drawerM2, 2)}</div>
-      <details class="more" ${openP} ontoggle="tglOpen('bldP_${c.id}',this.open);tglOpen('bldP_x${c.id}',!this.open)"><summary>${L2('Detalės', 'Parts')} (${(B.parts || []).length})${c.bldDef ? ` <span class="muted" style="font-weight:400">· ${L2('spustelėkite detalę — ji pažymima paveiksle; medžiagą galima pakeisti', 'click a part to see it on the picture; its material can be changed')}</span>` : ''}</summary>
-        <div class="tblwrap"><table class="imptbl"><thead><tr><th>${L2('Detalė', 'Part')}</th><th>${L2('Medžiaga', 'Material')}</th><th class="num">L</th><th class="num">W</th><th class="num">T</th><th>${L2('Briaunos', 'Edges')}</th></tr></thead><tbody>${parts}</tbody></table></div></details>
-      <details class="more" ${openH} ontoggle="tglOpen('bldH_${c.id}',this.open)"><summary>${L2('Furnitūra', 'Fittings')} (${Object.keys(r.hwBreak || {}).length}) · € ${eur(r.hwCost)}</summary>
-        <div class="tblwrap"><table class="imptbl"><thead><tr><th>${L2('Furnitūra', 'Fitting')}</th><th class="num">${L2('Kiekis', 'Qty')}</th><th class="num">€/vnt</th><th class="num">€</th></tr></thead><tbody>${hw}</tbody></table></div></details>`;
+      <section class="og"><h4>${L2('Medžiagos ir kainos', 'Materials and prices')}</h4><p class="og-hint" style="margin:-4px 0 8px">${L2('Pasirinkta medžiaga galioja visoms spintelėms su tuo pačiu pavadinimu modelyje.', 'A material picked here is used by every cabinet with the same name in the model.')}</p>
+        ${nNew ? `<div class="note impwarn">⚠ ${L2(`${nNew} kain${nNew === 1 ? 'a' : 'os'} dar nepasirinkt${nNew === 1 ? 'a' : 'os'} — pasirinkite medžiagą iš kainyno arba įrašykite kainą (pažymėta „be kainos“)`, `${nNew} price${nNew === 1 ? '' : 's'} not set — pick the material from the price list or type the price (marked “no price”)`)}</div>` : ''}
+        <div class="bmlist">${mats}</div>
+        ${edges ? `<h5 class="bmsub">${L2('Briaunos', 'Edges')} <small>€/m</small></h5><div class="bmlist">${edges}</div>` : ''}
+        <div class="muted mono" style="font-size:11px;margin-top:8px">${L2('pjovimas', 'cutting')} ${fx(r.cutLen, 1)} m · ${L2('briaunos', 'edging')} ${fx(r.bandLen, 1)} m · ${L2('skaičiuojami m²', 'm² counted')} ${fx(r.carcM2 + r.facadeM2 + r.drawerM2, 2)}</div>
+      </section>
+      <section class="og"><h4>${L2('Detalės', 'Parts')} <small>${(B.parts || []).length}</small></h4>
+        ${selBar}
+        <details class="more" ${openP || selP ? 'open' : ''} ontoggle="tglOpen('bldP_${c.id}',this.open)"><summary>${L2('Detalių sąrašas', 'Parts list')}</summary>
+        <div class="tblwrap"><table class="imptbl bldparts"><thead><tr><th>${L2('Detalė', 'Part')}</th><th>${L2('Medžiaga', 'Material')}</th><th class="num">L×W×T</th><th>${L2('Briaunos', 'Edges')}</th></tr></thead><tbody>${parts}</tbody></table></div></details>
+      </section>
+      <section class="og"><details class="more" ${openH} ontoggle="tglOpen('bldH_${c.id}',this.open)"><summary>${L2('Furnitūra', 'Fittings')} (${Object.keys(r.hwBreak || {}).length}) · € ${eur(r.hwCost)}</summary>
+        <div class="tblwrap"><table class="imptbl"><thead><tr><th>${L2('Furnitūra', 'Fitting')}</th><th class="num">${L2('Kiekis', 'Qty')}</th><th class="num">€/vnt</th><th class="num">€</th></tr></thead><tbody>${hw}</tbody></table></div></details></section>
+      <section class="og bldfoot"><div class="bmh"><span class="muted">${L2('Projektavimas ir surinkimas kaip', 'Design and assembly as')}</span><span class="bmseg">${useB('VIRTUVĖ', t('useKitchen'))}${useB('SPINTA', t('useWardrobe'))}</span></div>
+        <div class="impsrc" style="margin-top:8px">${c.bldDef ? '📄 ' + esc((S.bld && S.bld.file) || L2('Failas', 'File')) : '🔗 ' + L2('Spintelių kūrėjas', 'Cabinet builder')} · SP-${B.no} · ${B.kind === 'panel' ? L2('Plokštė', 'Panel') : types[c.type] || esc(c.type || '')}${B.legH ? ' · ' + L2('kojelės ', 'legs ') + B.legH : ''}</div></section>`;
   }
 
   const _render = root.renderCabinets;
@@ -234,11 +262,11 @@
   function ensureMat(name, kind, price) {
     if (kind === 'edge') {
       let m = findEdge(name);
-      if (!m) { m = { id: root.uid(), name: findBoard(name) || (S.materials || []).some(x => nkey(x.name) === nkey(name)) ? name + EDGE_SFX : name, code: '', supplier: '', cat: 'KITA', unit: 'm', price: price, sL: 2800, sW: 2070, disc: 0, bldNew: true }; S.materials.push(m); }
+      if (!m) { m = { id: root.uid(), name: findBoard(name) || (S.materials || []).some(x => nkey(x.name) === nkey(name)) ? name + EDGE_SFX : name, code: '', supplier: '', cat: 'KITA', unit: 'm', price: price, sL: 2800, sW: 2070, disc: 0, bldNew: true, byHand: true }; S.materials.push(m); }
       return m;
     }
     let m = findBoard(name);
-    if (!m) { m = { id: root.uid(), name: name, code: '', supplier: '', cat: catOf(kind), unit: 'm2', price: price, sL: 2800, sW: 2070, disc: 0, bldNew: true }; S.materials.push(m); }
+    if (!m) { m = { id: root.uid(), name: name, code: '', supplier: '', cat: catOf(kind), unit: 'm2', price: price, sL: 2800, sW: 2070, disc: 0, bldNew: true, byHand: true }; S.materials.push(m); }
     return m;
   }
   const API = {};
@@ -279,7 +307,9 @@
     if (!feed || !Array.isArray(feed.cabinets)) return;
     const defs = {}; (feed.defs || []).forEach(d => { if (d && d.id) defs[d.id] = d; });
     const keep = {}; S.cabinets.forEach(c => { if (c.bldId) keep[c.bldId] = c; });
-    const out = feed.cabinets.map(fc => {
+    /* loose boards of the model (fillers, end / side panels) are not cabinets: they go to "Papildomos plokštės" */
+    const panels = feed.cabinets.filter(fc => fc && fc.kind === 'panel');
+    const out = feed.cabinets.filter(fc => !(fc && fc.kind === 'panel')).map(fc => {
       const c = keep[fc.id] || newCabinet();
       Object.assign(c, { bldId: fc.id, bld: fc, name: fc.name, W: fc.W, H: fc.H, D: fc.D, type: fc.type || c.type, dishwasher: false, cols: 1, colW: [], sections: [], hasBack: false });
       const oldPM = c.bldDef && c.bldDef.partMat;   // part materials chosen here stay when the file is loaded again
@@ -294,19 +324,39 @@
     });
     S.cabinets = out.concat(S.cabinets.filter(c => !c.bldId));
     newNames(feed.cabinets);
+    panelBoards(panels);
     S.bld = { pid: feed.pid, name: feed.name, at: feed.at, sig: feed.sig, updated: feed.updated };
     if (!S.projectName) { S.projectName = feed.name; const pn = document.getElementById('projName'); if (pn) pn.value = feed.name; }
     if (before) before();
     if (root.renderMaterials) root.renderMaterials();
     if (root.renderRates) root.renderRates();
     root.renderCabinets(); root.recalc(); root.saveNow();
-    if (!quiet) root.toast(L2(`Atnaujinta iš Spintelių kūrėjo: ${feed.cabinets.length} spint.`, `Updated from the cabinet builder: ${feed.cabinets.length} cabinets`));
+    if (!quiet) root.toast(L2(`Atnaujinta iš Spintelių kūrėjo: ${out.length} spint.`, `Updated from the cabinet builder: ${out.length} cabinets`) + (panels.length ? L2(` · ${panels.length} plokšt. → Papildomos plokštės`, ` · ${panels.length} panels → Extra boards`) : ''));
+  }
+  /* a loose board from the file as a row of the extra boards (kept by its id: what was changed there stays, the size follows the file) */
+  function panelBoards(panels) {
+    S.boards = S.boards || [];
+    const old = {}; S.boards.forEach(b => { if (b.bldId) old[b.bldId] = b; });
+    const rows = panels.map(fc => {
+      const p = (fc.parts || [])[0] || { L: fc.H, W: fc.D, T: fc.W, mat: '', eb: '' };
+      const cnt = ch => { const m = String(p.eb || '').match(new RegExp('(\\d)' + ch)); return m ? +m[1] : 0; };
+      const m = p.mat ? findBoard(p.mat) : null;
+      const b = old[fc.id] || { id: root.uid(), bldId: fc.id, qty: 1, waste: 20, markup: 5, mat: m ? m.id : '', m2price: m ? root.netM2(m) : DEF.facade };
+      Object.assign(b, { L: num(p.L), W: num(p.W), lamL: cnt('L'), lamW: cnt('W'), note: (fc.name || L2('Plokštė', 'Panel')) + ' · ' + num(p.T) + ' mm' });
+      if (!b.mat && m) { b.mat = m.id; b.m2price = root.netM2(m); }
+      return b;
+    });
+    S.boards = S.boards.filter(b => !b.bldId).concat(rows);
+    if (rows.length && root.renderBoards) root.renderBoards();
   }
   /* names the catalog / the rates do not know yet: added once, at the default price for their kind, marked "nauja" */
   function newNames(list) {
-    const cheap = cat => { const m = root.cheapestNet ? root.cheapestNet(cat) : null; return m ? root.netM2(m) : null; };
+    /* the cheapest board of that use already priced in the project (backs / worktops: their usual default) */
+    const cheap = kind => { if (kind === 'back' || kind === 'top') return null; const cat = catOf(kind);
+      const l = (S.materials || []).filter(m => m.unit !== 'm' && !m.bldNew && String(m.cat || '').trim().toUpperCase() === cat).map(m => root.netM2(m)).filter(v => v > 0);
+      return l.length ? Math.min.apply(null, l) : null; };
     list.forEach(fc => {
-      (fc.boards || []).forEach(b => { if (b.mat && !findBoard(b.mat)) ensureMat(b.mat, b.kind, cheap(catOf(b.kind)) || DEF[b.kind] || 8); });
+      (fc.boards || []).forEach(b => { if (b.mat && !findBoard(b.mat)) ensureMat(b.mat, b.kind, cheap(b.kind) || DEF[b.kind] || 8); });
       if (fc.top && fc.top.mat && !findBoard(fc.top.mat)) ensureMat(fc.top.mat, 'top', DEF.top);
       Object.keys(fc.edges || {}).concat(fc.top && fc.top.edge ? [fc.top.edge] : []).forEach(e => { if (e && !findEdge(e)) ensureMat(e, 'edge', num(S.rates.edge) || 1.7); });
       (fc.hw || []).forEach(h => {
@@ -415,7 +465,7 @@
     if (typeof root.renderTabs === 'function') root.renderTabs();
     if (typeof activeTab !== 'undefined' && activeTab === 'room' && typeof root.roomMount === 'function') root.roomMount(true);
     const nb = feed.errors.length;
-    root.toast(L2(`Įkelta iš failo: ${feed.cabinets.length} spint.`, `Loaded from the file: ${feed.cabinets.length} cabinets`) + (nb ? L2(` · ${nb} nepavyko`, ` · ${nb} failed`) : ''));
+    root.toast(L2(`Įkelta iš failo: ${feed.cabinets.filter(x => x && x.kind !== 'panel').length} spint.`, `Loaded from the file: ${feed.cabinets.filter(x => x && x.kind !== 'panel').length} cabinets`) + (feed.cabinets.some(x => x && x.kind === 'panel') ? L2(` · ${feed.cabinets.filter(x => x && x.kind === 'panel').length} plokšt. → Papildomos plokštės`, ` · ${feed.cabinets.filter(x => x && x.kind === 'panel').length} panels → Extra boards`) : '') + (nb ? L2(` · ${nb} nepavyko`, ` · ${nb} failed`) : ''));
     return true;
   };
   API.file = function (f) {
@@ -460,6 +510,16 @@
   if (typeof _soft === 'function') root.softCab = function () { bldSync(); return _soft.apply(this, arguments); };
   /* a part picked in the parts table: marked on the picture */
   API.hiPart = function (ci, key) { const c = S.cabinets[ci]; if (!c || typeof WS === 'undefined') return; WS.sel = c.id; WS.part = WS.part === key ? null : key; root.renderCabinets(); };
+  API.linkMat = function (kind, name, val) {
+    S.bldLink = S.bldLink || {}; const k = linkKey(kind, name);
+    if (val === '__cheap__') { const m = root.cheapestNet ? root.cheapestNet(catOf(kind)) : null; val = m ? m.id : ''; }
+    if (val) S.bldLink[k] = val; else delete S.bldLink[k];
+    root.renderCabinets(); root.recalc(); root.saveNow();
+  };
+  API.setPartMatId = function (ci, key, id) {
+    if (id === '__cheap__') { const m = root.cheapestNet ? root.cheapestNet('KARKASAS') : null; id = m ? m.id : ''; }
+    const m = id ? (S.materials || []).find(x => x.id === id) : null; API.setPartMat(ci, key, m ? m.name : '');
+  };
   API.setPartMat = function (ci, key, name) {
     const c = S.cabinets[ci]; if (!c || !c.bldDef) return;
     const pm = Object.assign({}, c.bldDef.partMat || {}); if (name) pm[key] = name; else delete pm[key];
@@ -564,6 +624,13 @@
     select.bldpm{font-size:12px;padding:3px 6px;min-height:28px;max-width:170px}select.bldpm.own{border-color:var(--accent,#2f54eb);font-weight:600}
     .bldbar .bldsrc{min-width:0;overflow-wrap:anywhere}.bldnotes{flex-basis:100%;font-size:12.5px}.bldnotes summary{cursor:pointer;color:#b54708;font-weight:600}
     .bldnotes ul{margin:6px 0 0;padding-left:18px;color:var(--ink2)}.bldnotes li{margin:2px 0}.bldnotes li.err{color:#b42318}.bldnotes .bldhint{margin:8px 0 0;color:var(--ink);background:#eef2ff;border-radius:8px;padding:7px 9px}
+    .bmlist{display:flex;flex-direction:column}.bmr{padding:9px 0;border-bottom:1px solid var(--line)}.bmr:last-child{border-bottom:0}
+    .bmh{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}.bmh>span:last-child{white-space:nowrap;font-size:12.5px}
+    .bmm{font-size:11.5px;margin:1px 0 6px;overflow-wrap:anywhere}.bmh b{overflow-wrap:anywhere}.bmr .matf{margin-top:4px}.bmr.new .mp-in{border-color:#fecdca}
+    .bmr .mpr small{font-weight:400;opacity:.7}.bmsub{margin:14px 0 2px;font-size:13px}.bmsub small{font-weight:400;color:var(--muted)}
+    .bldsel{padding:10px 12px;margin:0 0 10px;border:1px solid var(--accent,#2f54eb);border-radius:10px;background:#f5f7ff}.bldsel .matf{margin-top:8px}
+    .bldparts td.bldown{color:var(--accent,#2f54eb);font-weight:600}.bldparts td{font-size:12.5px}
+    .bmseg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;padding:2px;gap:2px}.bmseg button{border:0;background:transparent;font:inherit;font-size:12.5px;padding:5px 10px;border-radius:7px;cursor:pointer;color:var(--ink2)}.bmseg button.on{background:var(--paper,#fff);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
     .bldfile{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.bldfile>div{flex:1;display:flex;flex-direction:column;gap:2px;font-size:13px}`;
   document.head.appendChild(css);
   const _lang = root.setLang;
