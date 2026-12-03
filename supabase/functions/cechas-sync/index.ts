@@ -8,7 +8,8 @@
 //  (otherwise it reads again and retries).
 //
 //  A job paused by hand in ShopFlow after the person was put there on the
-//  plan stays paused (op.pausedByHand / op.pausedAt, written by ShopFlow).
+//  plan stays paused (op.pausedByHand / op.pausedAt, written by ShopFlow),
+//  and a step the parts have not reached yet is never started.
 //
 //  Secret: notices_cron_secret in Supabase Vault (same as notices-dispatch).
 //  Deploy: supabase functions deploy cechas-sync --no-verify-jwt --project-ref niveinyzkkwtreeeaziv
@@ -188,7 +189,8 @@ function reconcile(sf, plan, now) {
     if (!p.at || !items[p.at] || p.pz || !counts(p) || !p.pr) return;
     const o = orderFor(p.pr), step = stepFor(p.at);
     if (!o || !step || !Array.isArray(o.ops)) return;
-    const ops = o.ops.filter(x => x.stationId === step && x.status !== "done");
+    // only a step the parts have reached (or one already under way)
+    const ops = o.ops.filter(x => x.stationId === step && x.status !== "done" && D.ready(o, x));
     if (!ops.length) return;
     const op = ops.find(x => x.status === "running" && D.has(x, m.id)) || ops.find(x => x.status === "running") ||
       ops.find(x => x.status === "paused" && D.has(x, m.id)) || ops.find(x => x.status !== "running") || ops[0];

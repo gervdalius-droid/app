@@ -137,7 +137,9 @@ var Cechas = {
       if (!p.at || !items[p.at] || p.pz || !this.counts(p) || !p.pr) return;
       var o = this.orderFor(p.pr), step = this.stepFor(p.at);
       if (!o || !step || !Array.isArray(o.ops)) return;
-      var ops = o.ops.filter(x => x.stationId === step && x.status !== "done");
+      /* only a step the parts have reached (or one already under way) — a person
+         standing at the drill with this project doesn't start drilling before cutting */
+      var ops = o.ops.filter(x => x.stationId === step && x.status !== "done" && D.opReady(o, x));
       if (!ops.length) return;
       var op = ops.find(x => x.status === "running" && D.opAssignedTo(x, m.id)) || ops.find(x => x.status === "running") ||
         ops.find(x => x.status === "paused" && D.opAssignedTo(x, m.id)) || ops.find(x => x.status !== "running") || ops[0];
