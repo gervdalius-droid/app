@@ -2431,14 +2431,25 @@ function feed(p) {
   var out = [], notes = [], cabs = (p && p.cabinets || []).map(function (c) { return normCab(clone(c)); });
   S.proj = { cabinets: cabs, layout: p.layout };
   cabs.forEach(function (c, i) {
-    try { var r = E.buildCabinet(engineDef(c), i, p.name || ''); out.push(nvoCab(c, r, i)); }
+    try { var r = E.buildCabinet(engineDef(c), i, p.name || ''); out.push(nvoPM(c, r, i)); }
     catch (e) { notes.push((c.name || ('#' + (i + 1))) + ': ' + (e && e.message || e)); }
   });
   return { v: 1, pid: p.id || '', name: p.name || '', updated: p.updated || '', cabinets: out, defs: cabs, errors: notes,
            install: 0, delivery: 0, at: Date.now() };
 }
+/* a material chosen for one part in the offer (c.partMat[part key] = material name; 'X<n>' = the cabinet's n-th extra board):
+   the builder does not know it, the offer prices that part in it. Part keys go with the feed's parts (to choose them there). */
+function withPM(c) { var pm = c.partMat || {}; if (!Object.keys(pm).length) return c;
+  var c2 = Object.assign({}, c); c2.extras = (c.extras || []).map(function (x, j) { return pm['X' + j] ? Object.assign({}, x, { mat: pm['X' + j] }) : x; }); return c2; }
+function nvoPM(c, r, i) {
+  var pm = c.partMat || {}, orig = {};
+  (r.panels || []).forEach(function (p) { orig[p.key] = p.mat || ''; if (pm[p.key]) p.mat = pm[p.key]; });
+  var o = nvoCab(withPM(c), r, i), np = (r.panels || []).length;
+  o.parts.forEach(function (q, k) { q.key = k < np ? r.panels[k].key : 'X' + (k - np); if (pm[q.key]) q.own = true; });
+  return o;
+}
 function cab(c, i, pname) {   /* one normalised builder cabinet → its feed entry (nvoCab) */
-  var r = E.buildCabinet(engineDef(c), i || 0, pname || ''); return nvoCab(c, r, i || 0);
+  var r = E.buildCabinet(engineDef(c), i || 0, pname || ''); return nvoPM(c, r, i || 0);
 }
 function frontOf(c, o) {   /* the builder's front picture of a (normalised) builder cabinet: as frontArtOf, without the ovens' cut-outs;
                               o.noTop: without its worktop (the Baldai view draws the worktops itself) */
@@ -2451,5 +2462,5 @@ function frontOf(c, o) {   /* the builder's front picture of a (normalised) buil
   var up = vb ? Math.max(0, -vb[1] - 4 - (r.worktop ? num(r.worktop.T) : 0)) : 0;   // how far the picture reaches above the carcass (taller fronts)
   return { svg: svg, vb: vb, r: r, def: d, legH: legH, W: W, H: num(c.H), up: up };
 }
-window0.DBFeed = { feed: feed, cab: cab, front: frontOf, norm: function (c) { return normCab(clone(c)); }, engineDef: engineDef, engine: E, num: num };
+window0.DBFeed = { feed: feed, cab: cab, front: frontOf, norm: function (c) { return normCab(clone(c)); }, engineDef: engineDef, engine: E, DBFront: ROOT.DBFront, pbox: pbox, num: num };
 })(window);

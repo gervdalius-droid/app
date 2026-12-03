@@ -391,6 +391,8 @@
   .ows-insp{min-height:0;display:flex;flex-direction:column}
   .ows-insp>#bldBar{flex:none}
   #cabList{flex:1;min-height:0;display:flex;flex-direction:column}
+  .ows-phi{position:absolute;pointer-events:none;z-index:6;outline:2px solid #2f54eb;background:rgba(47,84,235,.22);border-radius:2px;display:flex;align-items:flex-start;justify-content:center}
+  .ows-phi b{font:600 11px var(--sans);color:#fff;background:#2f54eb;border-radius:4px;padding:1px 5px;margin-top:-18px;white-space:nowrap}
   #cabList>.card.cab{display:none;margin:0;flex:1;min-height:0;flex-direction:column;overflow:hidden}
   #cabList>.card.cab.sel{display:flex}
   .card.cab>.head{flex:none;padding:12px 14px 10px 16px;gap:8px;flex-wrap:nowrap}
@@ -1693,7 +1695,7 @@ function setBack(i,v){const c=S.cabinets[i];if(v==='none'){c.hasBack=false;}else
    inspector   the selected cabinet's card: Dydis · Medžiagos · Vidus (the selected section, or the list) · more
    All the cards stay on the page (only the selected one is shown) — the drawing import and the builder sync
    fill in their own cabinets' cards. WS is what is selected; it is not part of the saved project. */
-const WS={sel:null,sec:null,view:'front',pick:false,at:0};
+const WS={sel:null,sec:null,view:'front',pick:false,at:0,part:null};
 const isPartsCab=c=>!!(c&&Array.isArray(c.parts));
 const isBldCab=c=>!!(c&&c.bld&&c.bldId);
 const plainCab=c=>!!c&&!isPartsCab(c)&&!isBldCab(c);
@@ -1736,7 +1738,7 @@ function wsIdx(){
   if(i<0){i=Math.max(0,Math.min(WS.at,S.cabinets.length-1));WS.sel=S.cabinets[i].id;WS.sec=null;}
   WS.at=i;return i;
 }
-function wsSelect(i){const c=S.cabinets[i];if(!c)return;if(WS.sel!==c.id){WS.sel=c.id;WS.sec=null;}WS.pick=false;renderCabinets();
+function wsSelect(i){const c=S.cabinets[i];if(!c)return;if(WS.sel!==c.id){WS.sel=c.id;WS.sec=null;WS.part=null;}WS.pick=false;renderCabinets();
   const el=document.querySelector('#owsCards .ows-cardb.on');if(el)el.scrollIntoView({block:'nearest'});}
 const wsGo=i=>wsSelect(Math.max(0,Math.min(S.cabinets.length-1,i)));
 function wsSecIdx(c){if(!WS.sec||!c)return -1;return (c.sections||[]).findIndex(s=>s.id===WS.sec);}
@@ -1759,11 +1761,12 @@ function wsDef(c){
   return d;}
 /* the front picture of a builder cabinet from its engine result: the SVG, its viewBox, the column bounds and every section
    as a rectangle (x across, z up from the carcass bottom, as the engine stacks them) */
-function wsArt(def,r,label){
+function wsArt(def,r,label,pk){
+  const FRN=(pk&&pk.DBFront)||DBFront,ENG=(pk&&pk.engine)||DBEngine;
   const dm=r.dims||{},W=+dm.W,H=+dm.H,t_=+dm.t||18;
   const n=Math.max(1,Math.floor(num(def.cols)||1)),cw=(n>1&&Array.isArray(def.colW)&&def.colW.length===n)?def.colW.map(Number):[W];
   const bnd=[0];cw.forEach((w,k)=>bnd.push(bnd[k]+w));bnd[n]=W;
-  const R=DBEngine.R||{},top=def.cnc&&def.cnc.top==='full';
+  const R=ENG.R||{},top=def.cnc&&def.cnc.top==='full';
   const Hz=H-(top&&def.cnc.topOverFacade?t_:(top?0:((R.facade&&R.facade.zoneGapRails)||0)));
   const secs=[],zc=[],fillH=[],sum=[],nf=[];
   for(let k=0;k<n;k++){sum[k]=0;nf[k]=0;zc[k]=0;}
@@ -1773,10 +1776,15 @@ function wsArt(def,r,label){
     secs.push({i,col:k,kind:s.kind,x0:bnd[k],x1:bnd[k+1],z0:zc[k],z1:zc[k]+h,h});zc[k]+=h;});
   const ovens=secs.filter(q=>q.kind==='oven').map(q=>({x0:q.col===0?t_:q.x0+t_/2,x1:q.col===n-1?W-t_:q.x1-t_/2,z0:q.z0,z1:Math.min(q.z1,H-t_)}));
   const legs=!!(def.cnc&&def.cnc.legs);
-  const svg=DBFront.svg(def,r,{bnd,legs,legH:num(def.legH)||100,type:def.type,ovens,noHit:true,label:escapeHtml(label||'')});
+  const svg=FRN.svg(def,r,{bnd,legs,legH:num(def.legH)||100,type:def.type,ovens,noHit:true,label:escapeHtml(label||'')});
   const m=/viewBox="([-\d.e ]+)"/.exec(svg),vb=m?m[1].trim().split(/\s+/).map(Number):null;
   return vb&&vb.length===4&&vb[2]>0&&vb[3]>0&&svg.indexOf('>?</text>')<0?{svg,vb,W,H,t:t_,bnd,secs,n,Hz}:null;}
 function wsFront(c){
+  if(editBld(c)){   // a cabinet from a project file: its own definition, the builder's current engine and drawing
+    const key='b'+JSON.stringify(c.bldDef);
+    if(WS_FR.has(key))return WS_FR.get(key);
+    let out=null;try{const def=DBFeed.engineDef(DBFeed.norm(c.bldDef)),r=DBFeed.engine.buildCabinet(def,0,'OFFER');out=wsArt(def,r,c.name,DBFeed);if(out)out.r=r;}catch(e){if(window.console)console.warn('front view',e);}
+    WS_FR.set(key,out);while(WS_FR.size>80)WS_FR.delete(WS_FR.keys().next().value);return out;}
   if(!window.DBOfferBuild||!window.DBFront||!window.DBEngine)return null;
   const def=wsDef(c);if(!def)return null;
   const key=JSON.stringify(def,(k,v)=>(k==='id'||k==='name')?undefined:v);
@@ -1787,6 +1795,9 @@ function wsFront(c){
   return out;
 }
 const hasBldDef=c=>isBldCab(c)&&!!c.bldDef&&!!window.DBFeed;
+/* a file cabinet that is edited here like any other (sizes, columns, sections; builder-sync.js gives the changes to its definition) */
+const editBld=c=>hasBldDef(c)&&!c.bldDef.kind&&!c.bldDef.dishwasher;
+const editCab=c=>plainCab(c)||editBld(c);
 /* a cabinet from a project file (.json): its front picture by the builder's own engine and drawing (builder-feed.js) */
 const WS_BF=new Map();
 function wsBldFront(c,noTop){
@@ -1807,7 +1818,7 @@ function wsPicture(c,i,r){
   const X=x=>pc((x-vb[0])/vb[2]),Y=z=>pc((H-z-vb[1])/vb[3]),Wd=w=>pc(w/vb[2]),Hd=h=>pc(h/vb[3]);
   const box=(x0,x1,z0,z1)=>`left:${X(x0)};top:${Y(z1)};width:${Wd(x1-x0)};height:${Hd(z1-z0)}`;
   let lay='';
-  if(plainCab(c)&&!c.dishwasher){
+  if(editCab(c)&&!c.dishwasher){
     const cu=r.colUsed||[],nC=F.n;
     for(let k=0;k<nC;k++){const ov=cu[k]&&cu[k].over;
       lay+=`<button type="button" class="ows-colhit${ov?' over':''}" tabindex="-1" onclick="wsSec(${i},-1)" style="${box(F.bnd[k],F.bnd[k+1],0,H)}" title="${ov?escapeHtml(t('overH')):''}"></button>`;}
@@ -1823,8 +1834,11 @@ function wsPicture(c,i,r){
       if(has)lay+=`<details class="ows-add${edge}" style="left:${X(cx)}"><summary title="${escapeHtml(LL('Pridėti sekciją viršuje','Add a section on top'))}" aria-label="${escapeHtml(LL('Pridėti sekciją','Add a section'))}">+</summary>${menu(k)}</details>`;
       else lay+=`<details class="ows-add empty${edge}" style="${box(F.bnd[k]+(k?t_/2:t_),F.bnd[k+1]-(k===nC-1?t_:t_/2),t_,H-t_)}"><summary><b>+</b><span>${LL('Kas čia bus?','What goes here?')}</span></summary>${menu(k)}</details>`;}
   }
+  /* a part picked in the parts table (a file cabinet): marked where it is */
+  if(editBld(c)&&WS.part&&F.r){const p=(F.r.panels||[]).find(q=>q.key===WS.part);
+    if(p&&p.place){const e=DBFeed.pbox(p),z0=Math.max(e[2][0],-500),z1=e[2][1];lay+=`<span class="ows-phi" style="${box(e[0][0],Math.max(e[0][1],e[0][0]+4),z0,Math.max(z1,z0+4))}"><b>${escapeHtml(p.short||p.key)}</b></span>`;}}
   /* the three outer sizes: labels that are buttons */
-  if(!isBldCab(c)){
+  if(!isBldCab(c)||editBld(c)){
     const dish=!!c.dishwasher,go=(cls,style,k,title,txt)=>`<button type="button" class="ows-dim ${cls}" style="${style}" onclick="wsGoField(${i},'${k}')" title="${escapeHtml(title+' — '+LL('keisti','change'))}"><i></i><b>${txt}</b></button>`;
     lay+=(dish?'':go('ows-dim-w',`left:${X(0)};width:${Wd(W)}`,'W',t('fW'),Math.round(num(c.W))))
       +go('ows-dim-h',`top:${Y(H)};height:${Hd(H)}`,'H',t('fH'),Math.round(num(c.H)))
@@ -1832,6 +1846,8 @@ function wsPicture(c,i,r){
   }
   return {a:vb[2]/vb[3],html:F.svg+lay};
 }
+/* a file cabinet's section height, from its picture (the offer's own count is not made for it) */
+function wsBldSo(c,si){if(!editBld(c))return {info:'',secH:0};const F=wsFront(c),q=F&&F.secs.find(x=>x.i===si);return {info:'',secH:q?Math.round(q.h):0};}
 function wsColName(n,k){return n===2?(k===0?t('colLeft'):t('colRight')):`${t('colName')} ${k+1}`;}
 
 /* ---- the canvas: header, the picture (or 3D), the cabinet's sums */
@@ -1842,11 +1858,12 @@ function wsCanvas(i,r){
   const bld=isBldCab(c),parts=isPartsCab(c),v=WS.view==='3d'?'3d':'front';
   let stage;
   if(v==='3d')stage=`<div class="ows-3d"><div class="preview" id="prev_${c.id}">${cabinetSVG(c,r)}</div></div>`;
-  else if(bld&&wsBldFront(c)){const F=wsBldFront(c);stage=`<div class="ows-stage" id="owsStage"><div class="ows-pic" id="owsPic" style="--a:${(F.vb[2]/F.vb[3]).toFixed(4)}">${F.svg}</div></div>`;}
-  else if(bld)stage=`<div class="ows-3d"><div class="ows-simple">${cabinetSVG(c,r)}</div></div>`;
+  else if(bld&&!editBld(c)&&wsBldFront(c)){const F=wsBldFront(c);stage=`<div class="ows-stage" id="owsStage"><div class="ows-pic" id="owsPic" style="--a:${(F.vb[2]/F.vb[3]).toFixed(4)}">${F.svg}</div></div>`;}
+  else if(bld&&!editBld(c))stage=`<div class="ows-3d"><div class="ows-simple">${cabinetSVG(c,r)}</div></div>`;
   else{const p=wsPicture(c,i,r);stage=`<div class="ows-stage" id="owsStage"><div class="ows-pic" id="owsPic" style="--a:${p.a.toFixed(4)}">${p.html}</div></div>`;}
   const tip=v==='3d'?LL('Spustelėkite paveikslą — atsidarys 3D peržiūra','Click the picture for the 3D viewer')
-    :bld&&c.bldDef?LL('Spintelė iš projekto failo — detalės ir furnitūra pagal modelį; dydį galima keisti Balduose','A cabinet from a project file — parts and fittings as in the model; the size can be changed in Baldai')
+    :bld&&c.bldDef&&!editBld(c)?LL('Plokštė iš projekto failo','A board from a project file')
+    :editBld(c)?LL('Iš projekto failo — spustelėkite sekciją, kad ją keistumėte · „+“ prideda naują · perskaičiuojama Spintelių kūrėjo programa','From a project file — click a section to change it · “+” adds one · counted by the cabinet builder’s engine')
     :bld?LL('Spintelė iš Spintelių kūrėjo — dydžiai ir detalės keičiami ten','A cabinet from the builder — sizes and parts change there')
     :parts?LL('Spintelė iš brėžinio — detalės ir kainos dešinėje','A cabinet from a drawing — parts and prices on the right')
     :c.dishwasher?LL('Indaplovės fasadas ir lentyna viršuje','The dishwasher front and a shelf on top')
@@ -1881,7 +1898,7 @@ function wsSizeGrp(c,i){
   const dish=!!c.dishwasher,curT=dish?'__dish':c.type;
   const fld=(k,label)=>`<label class="f"><span class="l">${WS_ICON[k]}${label}</span><input type="number" value="${c[k]}" oninput="upCabSoft(${i},'${k}',this.value)" data-req="1"></label>`;
   return `<section class="og"><h4>${LL('Dydis','Size')} <small>mm</small></h4>
-    <div class="opick">${WS_TYPES.map(x=>`<button type="button" class="${curT===x[0]?'on':''}" onclick="upCab(${i},'type','${x[0]}')">${WS_ICON[x[0]]}${LL(x[1],x[2])}</button>`).join('')}</div>
+    <div class="opick">${WS_TYPES.filter(x=>!(editBld(c)&&x[0]==='__dish')).map(x=>`<button type="button" class="${curT===x[0]?'on':''}" onclick="upCab(${i},'type','${x[0]}')">${WS_ICON[x[0]]}${LL(x[1],x[2])}</button>`).join('')}</div>
     <div class="odims">${dish?`<label class="f"><span class="l">${WS_ICON.W}${t('fW')}</span>${wsSeg([[600,'600'],[450,'450']],num(c.dishWidth)||600,`upCab.bind(null,${i},'dishWidth')`)}</label>`:fld('W',LL('Plotis','Width'))}${fld('H',LL('Aukštis','Height'))}${fld('D',LL('Gylis','Depth'))}</div>
     <p class="og-hint">${LL('Galima rašyti 600-18 · Enter — kitas laukas · ↑/↓ — po 1 mm','You can type 600-18 · Enter — next field · ↑/↓ — 1 mm steps')}</p></section>`;
 }
@@ -1906,7 +1923,7 @@ function wsInsideGrp(c,i,r){
       const idx=[];c.sections.forEach((s,q)=>{if(wsColOf(c,s)===k)idx.push(q);});
       if(n>1)h+=`<div class="ocolh"><span>${escapeHtml(wsColName(n,k))}</span><span class="mono">${Math.round((r.colW&&r.colW[k])||0)}<small> mm</small></span></div>`;
       h+=`<div class="ozone${cu.over?' over':''}"><div class="ozt"><span>${LL('Sekcijos','Sections')} <b>${idx.length}</b></span><span class="mono metertxt${cu.over?' bad':''}" id="metertxt_${c.id}_${k}">${meterText(c,cu)}</span></div><div class="meter ${cu.over?'over':''}" id="meter_${c.id}_${k}"><i style="width:${pct}%"></i></div></div>`;
-      h+=`<div class="olist">${idx.slice().reverse().map(q=>{const s=c.sections[q],so=r.secOut[q]||{info:'',secH:0};
+      h+=`<div class="olist">${idx.slice().reverse().map(q=>{const s=c.sections[q],so=r.secOut[q]||wsBldSo(c,q);
         return `<button type="button" class="orow" onclick="wsSec(${i},${q})">${WS_ICON[s.kind]||WS_ICON.doors}<span class="ort"><b>${wsKindName(s.kind)} · ${escapeHtml(wsSecSum(s))}</b><small id="hint_${c.id}_${q}">${escapeHtml(so.info||'')}</small></span><span class="orh${s.fill?' fill':''}" id="wsrh_${s.id}">${s.fill?LL('likęs ','rest '):''}${Math.round(so.secH||0)} mm</span></button>`;}).join('')||`<p class="og-hint">${t('secEmpty')}</p>`}</div>`;
       h+=`<div class="oadd"><span>${LL('Pridėti viršuje:','Add on top:')}</span>${WS_KINDS.map(kd=>`<button type="button" onclick="wsAdd(${i},'${kd}',${k})">${WS_ICON[kd]}${wsKindName(kd)}</button>`).join('')}</div>`;
     }
@@ -1916,7 +1933,7 @@ function wsInsideGrp(c,i,r){
 }
 const WS_RAILS=[300,350,400,450,500,550];
 function wsSecEditor(c,i,si,r){
-  const s=c.sections[si],so=r.secOut[si]||{info:'',secH:0},k=wsColOf(c,s),n=Math.max(1,Math.floor(num(c.cols)||1));
+  const s=c.sections[si],so=r.secOut[si]||wsBldSo(c,si),k=wsColOf(c,s),n=Math.max(1,Math.floor(num(c.cols)||1));
   const inCol=c.sections.map((x,q)=>q).filter(q=>wsColOf(c,c.sections[q])===k),pos=inCol.indexOf(si);
   const where=(n>1?wsColName(n,k)+' · ':'')+(inCol.length===1?LL('vienintelė','the only one'):pos===0?LL('apačioje','at the bottom'):pos===inCol.length-1?LL('viršuje','at the top'):LL('per vidurį','in the middle'))+(inCol.length>1?` · ${pos+1} ${LL('iš','of')} ${inCol.length}`:'');
   const DHW=DRAWER_HW.concat((S.rates.hwCustom||[]).filter(h=>h.cat==='drawer').map(h=>h.name));
@@ -1965,7 +1982,8 @@ function wsAdvGrp(c,i){
 }
 function wsCardHTML(c,i,r,on){
   const last=i===S.cabinets.length-1,brkKey='brk_'+c.id;
-  const main=on&&plainCab(c)?wsSizeGrp(c,i)+wsMatsGrp(c,i)+(c.dishwasher?'':wsInsideGrp(c,i,r))+wsAdvGrp(c,i):'';
+  const main=on&&plainCab(c)?wsSizeGrp(c,i)+wsMatsGrp(c,i)+(c.dishwasher?'':wsInsideGrp(c,i,r))+wsAdvGrp(c,i)
+    :on&&editBld(c)?wsSizeGrp(c,i)+wsInsideGrp(c,i,r)+'<div class="bldmain"></div>':'';
   const side=on?`<details class="more" ${OPEN.has(brkKey)?'open':''} ontoggle="tglOpen('${brkKey}',this.open)"><summary>${LL('Kainos detalės','Cost breakdown')}</summary>
       <div class="brk" id="brk_${c.id}">${cabBreakdown(c,r)}</div><div class="brk" id="hwsplit_${c.id}" style="margin-top:12px">${hwSplitHTML(r)}</div></details>`:'';
   return `<div class="card cab${on?' sel':''}" data-id="${c.id}">
