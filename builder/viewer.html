@@ -13504,7 +13504,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="a583dcd302"</script>
+<script>window.NV_BUILD="67f45460bc"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15313,7 +15313,7 @@ function boxFrontsBlock(c, rb) {
       (mine.length > 1 ? fS(t('bxFSpan'), b + 'span', +f.span || 1, mine.slice(+f.cell || 0).map(function (o, k) { return [k + 1, String(k + 1)]; })) : '') +
       '<div class="f"><span>' + t('bxFFit') + '</span>' + seg(b + 'inset', !!f.inset, [['false', t('bxOverlay')], ['true', t('bxFInset')]]) + '</div></div><div class="row" style="margin-top:8px">';
     if (f.kind === 'drawers') {
-      var hwOpts = [['BLUM TANDEMBOX', 'Blum TANDEMBOX'], ['BLUM MERIVOBOX', 'Blum MERIVOBOX'], ['BLUM TANDEM', 'Blum TANDEM'], ['GTV KULKINIAI H45', t('rGtv')], ['DTC KULKINIAI H45', t('rDtc')], ['DTC PASLĖPTI', t('rDtcU')]];
+      var hwOpts = [['BLUM TANDEMBOX', 'Blum TANDEMBOX'], ['BLUM LEGRABOX', 'Blum LEGRABOX'], ['BLUM MERIVOBOX', 'Blum MERIVOBOX'], ['BLUM TANDEM', 'Blum TANDEM'], ['BLUM MOVENTO', 'Blum MOVENTO'], ['GTV KULKINIAI H45', t('rGtv')], ['DTC KULKINIAI H45', t('rDtc')], ['DTC PASLĖPTI', t('rDtcU')]];
       if (f.hw && !hwOpts.some(function (q) { return q[0] === f.hw; })) hwOpts.push([f.hw, f.hw]);
       h += fN(t('nDr'), b + 'nDrawers', f.nDrawers || 1, 's') + fS(t('runner'), b + 'hw', f.hw, hwOpts) +
         fS(t('rail'), b + 'rail', f.rail, railLengths(f.hw).concat(railLengths(f.hw).indexOf(num(f.rail)) < 0 ? [num(f.rail)] : []).map(function (v) { return [v, v + ' mm']; })) + mvFields(b, f);
@@ -15796,7 +15796,7 @@ function viewSection(c, s, i, z) {
     (s.fill ? '<span class="h" data-fill-h="' + i + '">' + fmt(secH) + ' mm</span>' : fN(t('secH'), b + 'height', s.height)) + '</div>';
   var body = '<div class="row">';
   if (s.kind === 'drawers') {
-    body += fN(t('nDr'), b + 'nDrawers', s.nDrawers, 's') + fS(t('runner'), b + 'hw', s.hw, [['BLUM TANDEMBOX', 'Blum TANDEMBOX'], ['BLUM MERIVOBOX', 'Blum MERIVOBOX'], ['BLUM TANDEM', 'Blum TANDEM'], ['GTV KULKINIAI H45', t('rGtv')], ['DTC KULKINIAI H45', t('rDtc')], ['DTC PASLĖPTI', t('rDtcU')]].concat(['BLUM TANDEMBOX', 'BLUM MERIVOBOX', 'BLUM TANDEM', 'GTV KULKINIAI H45', 'DTC KULKINIAI H45', 'DTC PASLĖPTI'].indexOf(s.hw) < 0 ? [[s.hw, s.hw]] : [])) +
+    body += fN(t('nDr'), b + 'nDrawers', s.nDrawers, 's') + fS(t('runner'), b + 'hw', s.hw, [['BLUM TANDEMBOX', 'Blum TANDEMBOX'], ['BLUM LEGRABOX', 'Blum LEGRABOX'], ['BLUM MERIVOBOX', 'Blum MERIVOBOX'], ['BLUM TANDEM', 'Blum TANDEM'], ['BLUM MOVENTO', 'Blum MOVENTO'], ['GTV KULKINIAI H45', t('rGtv')], ['DTC KULKINIAI H45', t('rDtc')], ['DTC PASLĖPTI', t('rDtcU')]].concat(['BLUM TANDEMBOX', 'BLUM LEGRABOX', 'BLUM MERIVOBOX', 'BLUM TANDEM', 'BLUM MOVENTO', 'GTV KULKINIAI H45', 'DTC KULKINIAI H45', 'DTC PASLĖPTI'].indexOf(s.hw) < 0 ? [[s.hw, s.hw]] : [])) +
       fS(t('rail'), b + 'rail', s.rail, railLengths(s.hw).concat(railLengths(s.hw).indexOf(num(s.rail)) < 0 ? [num(s.rail)] : []).map(function (v) { return [v, v + ' mm']; })) + mvFields(b, s) +
       (num(s.nDrawers) > 1 ? '' : '<span class="h">' + fmt(secH - E.R.facade.gap) + ' mm</span>');
   } else if (s.kind === 'doors' && s.fridge) {
@@ -19016,9 +19016,9 @@ function nveSecEditor(c, s, i, z, zoneHtml0) {
     (s.fill ? '<b class="nve-hval nv-num" data-fill-h="' + i + '" title="' + esc(t('secH')) + '">' + fmt(secH) + ' mm</b>' : fN('mm', b + 'height', s.height).replace('<input ', '<input aria-label="' + esc(t('secH')) + ', mm" ')) + '</div>' + zoneHtml0;
   var f = '';
   if (kk === 'drawers') {
-    var hws = ['BLUM TANDEMBOX', 'BLUM MERIVOBOX', 'BLUM TANDEM', 'GTV KULKINIAI H45', 'DTC KULKINIAI H45', 'DTC PASLĖPTI'], rl = railLengths(s.hw);
+    var hws = ['BLUM TANDEMBOX', 'BLUM LEGRABOX', 'BLUM MERIVOBOX', 'BLUM TANDEM', 'BLUM MOVENTO', 'GTV KULKINIAI H45', 'DTC KULKINIAI H45', 'DTC PASLĖPTI'], rl = railLengths(s.hw);
     f += nveStep(t('nDr'), b + 'nDrawers', s.nDrawers, num(s.nDrawers) > 1 ? '' : L('fasadas ', 'front ') + fmt(secH - g) + ' mm') +
-      fS(t('runner'), b + 'hw', s.hw, [['BLUM TANDEMBOX', 'Blum TANDEMBOX'], ['BLUM MERIVOBOX', 'Blum MERIVOBOX'], ['BLUM TANDEM', 'Blum TANDEM'], ['GTV KULKINIAI H45', t('rGtv')], ['DTC KULKINIAI H45', t('rDtc')], ['DTC PASLĖPTI', t('rDtcU')]].concat(hws.indexOf(s.hw) < 0 ? [[s.hw, s.hw]] : [])) +
+      fS(t('runner'), b + 'hw', s.hw, [['BLUM TANDEMBOX', 'Blum TANDEMBOX'], ['BLUM LEGRABOX', 'Blum LEGRABOX'], ['BLUM MERIVOBOX', 'Blum MERIVOBOX'], ['BLUM TANDEM', 'Blum TANDEM'], ['BLUM MOVENTO', 'Blum MOVENTO'], ['GTV KULKINIAI H45', t('rGtv')], ['DTC KULKINIAI H45', t('rDtc')], ['DTC PASLĖPTI', t('rDtcU')]].concat(hws.indexOf(s.hw) < 0 ? [[s.hw, s.hw]] : [])) +
       fS(t('rail'), b + 'rail', s.rail, rl.concat(rl.indexOf(num(s.rail)) < 0 ? [num(s.rail)] : []).map(function (v) { return [v, v + ' mm']; })) + mvFields(b, s);
   } else if (kk === 'fridge') {
     var th0 = num(c.thick) || 18;
