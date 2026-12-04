@@ -285,7 +285,7 @@
       const it = { wall: i, x: r1(a + (q.c.xshift || 0)) };
       if (q.c.def.hang) { it.z = r1(q.c.bbw[1] - floor); hung.push(it.z); }
       items[q.c.key] = it; });
-    const tops = cabs.map(c => c.bbw[4] - floor);
+    const tops = cabs.map(c => c.bbw[4] - floor).concat((extra || []).map(b => b[4] - floor));   // a loose board above the cabinets (a filler to the ceiling) is in the room too
     const cnt = {}; hung.forEach(z => { cnt[z] = (cnt[z] || 0) + 1; });
     const wallZ = hung.length ? +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] : 1450;
     return { walls, wallZ, roomH: Math.max(2600, Math.round(Math.max(...tops) + 100)), worktop: true, items, openings: [], points: [] };
@@ -345,6 +345,24 @@
       pieces.push({ name: String(it.short || 'STALVIRŠIS').slice(0, 40), ids: cs.map(c => c.key), cab: cabs.indexOf(cs[0]) + 1, mat: w0.mat, L: r1(d[0]), W: r1(d[1]), T: r1(d[2]), qty: 1, worktop: true,
         eb: { eb1: w0.edge !== w0.mat ? w0.edge : '', eb2: '', eb3: '', eb4: '' } });
     });
+    // every other loose board (a wall panel between the worktop and the wall cabinets, fillers, imitation fronts, covers, end strips):
+    // drawn where the model has it, with the cabinet nearest to it (DBEngine.sidePanels → the room views and the drawings' room sheets)
+    const taken = new Set(); cabs.forEach(c => { if (c.wtp) taken.add(c.wtp); (c.plinthOf || []).forEach(q => taken.add(q[0])); });
+    const gap = (a, b) => Math.hypot(...[0, 1, 2].map(k => Math.max(0, a[k] - b[k + 3], b[k] - a[k + 3])));
+    loose.filter(it => !taken.has(it)).forEach(it => {
+      const d3 = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]], ds = d3.slice().sort((a, b) => b - a);
+      if (ds[2] < 2 || ds[2] > 60 || ds[1] < 20) return;
+      let host = null, best = Infinity;
+      cabs.forEach(c => { const g = gap(it.bb, c.bbAll); if (g < best - 0.5) { best = g; host = c; } });
+      if (!host || best > 1500) return;
+      const b = toCab(host, it.bb), e = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], th = e.indexOf(Math.min(...e));
+      const pk = picks.get(keyOf(it)) || {}, eg = pk.edges || ['', '', '', ''];
+      (host.loose = host.loose || []).push({ name: String(it.short || it.name || 'PLOKŠTĖ').slice(0, 40), key: keyOf(it),
+        x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: r1(b.z0), z1: r1(b.z1),
+        L: r1(ds[0]), W: r1(ds[1]), T: r1(ds[2]), g: [0, 1, 2].filter(k => k !== th).sort((p, q) => e[q] - e[p])[0],   // its grain: its length
+        mat: pk.mat || pk.code || '', code: pk.code || '', eb: { y0: eg[0] || '', y1: eg[1] || '', x0: eg[2] || '', x1: eg[3] || '' } });
+    });
+    cabs.forEach(c => { if (c.loose) c.loose.sort((p, q) => q.y1 - p.y1); });   // the farthest from the front first: a front view paints the nearest last
     cabs.forEach(c => { c.def.extras.forEach(x => { delete x._full; }); delete c.plinthOf; delete c.wtp; delete c.picks; });
     return { cabs, layout: lay, worktops: pieces };
   }

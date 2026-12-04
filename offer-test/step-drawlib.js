@@ -3962,7 +3962,7 @@ function cabBoxes(r, o) {
     var pe = [[pl.x0, pl.x1], [pl.y0, pl.y0 + pl.t], [pl.z0, pl.z1]];
     (r.panels || []).forEach(function (p) { if (!p.place || isFront(p)) return; var e = pbox(p);
       if (e[0][0] < pe[0][1] - 0.01 && e[0][1] > pe[0][0] + 0.01 && e[1][0] < pe[1][1] - 0.01 && e[1][1] > pe[1][0] + 0.01 && e[2][0] < pe[2][1]) pe[2][1] = Math.min(pe[2][1], Math.max(pe[2][0], e[2][0])); });
-    if (pe[2][1] - pe[2][0] > 1) out.push({ e:pe, fill:lookFill(pl.mat, COL.front), plinth:true });
+    if (pe[2][1] - pe[2][0] > 1) out.push({ e:pe, fill:lookFill(pl.mat, COL.front), plinth:true, tm:pl.mat });
   }
   if (o.worktop && r.worktop) { var w = r.worktop; out.push({ e:[[w.x0, w.x1], [w.y0, w.y1], [w.z0, w.z1]], fill:COL.top, worktop:true }); }   // only when asked: views of one cabinet
   if (o.fit) { var cb = out.filter(function (b) { return b.p && !b.front; }); if (o.fronts === false && !cb.length) cb = cabBoxes(r, { fronts:false, legs:false, plinth:false });
@@ -4117,7 +4117,7 @@ function solve(boxes, V) {
     } else
     FACES.forEach(function (f) { if (dot(f.n, V.d) > -1e-9) return; var pts = f.c.map(function (i) { return V.pr(corner(b.e, i)); });
       var area = 0; for (var k = 0; k < 4; k++) { var a = pts[k], c = pts[(k + 1) % 4]; area += a[0] * c[1] - c[0] * a[1]; }
-      if (Math.abs(area) < 1e-6) return; b.faces.push({ pts:pts, n:f.n, area:Math.abs(area) / 2 }); pts.forEach(function (q) { xs.push(q[0]); ys.push(q[1]); }); });
+      if (Math.abs(area) < 1e-6) return; b.faces.push({ pts:pts, n:f.n, area:Math.abs(area) / 2, c3:f.c.map(function (i) { return corner(b.e, i); }) }); pts.forEach(function (q) { xs.push(q[0]); ys.push(q[1]); }); });
     var all8 = []; for (var i = 0; i < 8; i++) all8.push(V.pr(corner(b.e, i)));
     if (!xs.length) all8.forEach(function (q) { xs.push(q[0]); ys.push(q[1]); });
     b.hull = b.polys && xs.length ? hull2(xs.map(function (x, k) { return [x, ys[k]]; })) : hull2(all8);   // a maker's part: its own outline
@@ -4186,6 +4186,30 @@ function overlap2(P, Q) {
 }
 /* picture → sheet: s = sheet mm per model mm, (ox, oy) sheet point of picture (0, 0) */
 function M(s, ox, oy) { return function (q) { return [ox + q[0] * s, oy - q[1] * s]; }; }
+var TEXN = 0, TEXUSED = null;
+function texOf(b) { var T = root.DBDrawTex, nm = b.tm != null ? b.tm : b.p && b.p.mat; if (!T || !TEXUSED || !nm) return null;
+  var t = T[String(nm).trim()]; return t && t.href && t.w > 0 && t.h > 0 ? { t:t, name:String(nm).trim() } : null; }
+function texFill(b, f, pts, k) {   // a pattern: the photo mapped onto this face (sheet = O + du·(s − s0)/kp + dv·(t − t0)/kp)
+  var X = texOf(b); if (!X || !f.c3) return null; var t = X.t, e = b.e, ext = [0, 1, 2].map(function (i) { return e[i][1] - e[i][0]; });
+  var area = 0; for (var i = 0; i < pts.length; i++) { var a = pts[i], c = pts[(i + 1) % pts.length]; area += a[0] * c[1] - c[0] * a[1]; } if (Math.abs(area) / 2 < 0.6) return null;
+  var nk = f.n[0] ? 0 : f.n[1] ? 1 : 2, inPl = [0, 1, 2].filter(function (i) { return i !== nk; });
+  var ga = [0, 1, 2].sort(function (p, q) { return ext[q] - ext[p]; })[0], Lg = ext[ga], Lw = Math.max.apply(null, [0, 1, 2].filter(function (i) { return i !== ga; }).map(function (i) { return ext[i]; }));
+  var u = inPl.indexOf(ga) >= 0 ? ga : inPl[0], v = inPl[0] === u ? inPl[1] : inPl[0]; if (t.rot) { var tmp = u; u = v; v = tmp; }
+  var Lu = t.rot ? Lw : Lg, Lv = t.rot ? Lg : Lw, kp, s0 = 0, t0 = 0;
+  if (t.fit !== false && Lu > 0 && Lv > 0) { kp = Math.min(t.w / Lu, t.h / Lv); s0 = (t.w - Lu * kp) / 2; t0 = (t.h - Lv * kp) / 2; } else kp = t.w / Math.max(20, +t.mm || 1000);
+  var c3 = f.c3, along = function (ax) { for (var j = 1; j < 4; j++) { var d = c3[j][ax] - c3[0][ax]; if (Math.abs(d) > 1e-6 && [0, 1, 2].every(function (q) { return q === ax || Math.abs(c3[j][q] - c3[0][q]) < 1e-6; })) return [(pts[j][0] - pts[0][0]) / d, (pts[j][1] - pts[0][1]) / d]; } return null; };
+  var du = along(u), dv = along(v); if (!du || !dv) return null;
+  var O = [pts[0][0] + du[0] * (e[u][0] - c3[0][u]) + dv[0] * (e[v][0] - c3[0][v]), pts[0][1] + du[1] * (e[u][0] - c3[0][u]) + dv[1] * (e[v][0] - c3[0][v])];
+  var img = TEXUSED[X.name] || (TEXUSED[X.name] = { id:'txi' + (TEXN++), t:t }), id = 'txc' + (TEXN++);
+  var mx = [du[0] / kp, du[1] / kp, dv[0] / kp, dv[1] / kp, O[0] - (du[0] * s0 + dv[0] * t0) / kp, O[1] - (du[1] * s0 + dv[1] * t0) / kp].map(function (q) { return +q.toFixed(5); });
+  var poly = pts.map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ');   // the photo clipped to the face (a pattern fill is not read by every SVG reader)
+  return { svg:'<clipPath id="' + id + '"><polygon points="' + poly + '"/></clipPath><g clip-path="url(#' + id + ')"><use href="#' + img.id + '" transform="matrix(' + mx.join(' ') + ')"/></g>',
+    fill:k < 0.999 ? '#000000" fill-opacity="' + (1 - k).toFixed(3) : 'none' };
+}
+function texDefs(svg) {   // the photos a sheet uses, once, at its start
+  var ks = TEXUSED ? Object.keys(TEXUSED) : []; if (!ks.length) return svg; var i = svg.indexOf('>', svg.indexOf('<svg')); if (i < 0) return svg;
+  return svg.slice(0, i + 1) + '<defs>' + ks.map(function (n) { var q = TEXUSED[n]; return '<image id="' + q.id + '" x="0" y="0" width="' + q.t.w + '" height="' + q.t.h + '" preserveAspectRatio="none" href="' + q.t.href + '"/>'; }).join('') + '</defs>' + svg.slice(i + 1);
+}
 function drawBoxes(order, m, o) {
   o = o || {}; var out = '', lw = o.lw || 0.3, extra = o.after || {};
   order.forEach(function (b, bi) {
@@ -4195,7 +4219,9 @@ function drawBoxes(order, m, o) {
       if (b.polys) fill = shadeOf(fill, 0.8 + 0.2 * Math.max(0, f.n[2] * 0.7 - f.n[0] * 0.4 - f.n[1] * 0.3));
       else if (o.shade && f.n[2] > 0.5) fill = shadeOf(fill, 0.96); else if (o.shade && (f.n[0] !== 0)) fill = shadeOf(fill, 0.9);
       var see = o.see && o.see(b), stc = darkFill(fill) && !see ? '#c3cac6' : COL.line;
-      out += '<polygon points="' + pts.map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="' + fill + '"' + (see ? ' fill-opacity="0.14" stroke-dasharray="1.6 1"' : '') + ' stroke="' + stc + '" stroke-width="' + f2(b.thin ? lw * 0.6 : lw) + '" stroke-linejoin="round"/>';
+      var tx = !see && !b.polys ? texFill(b, f, pts, o.shade && f.n[2] > 0.5 ? 0.96 : o.shade && f.n[0] !== 0 ? 0.9 : 1) : null;
+      if (tx) out += tx.svg;
+      out += '<polygon points="' + pts.map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="' + (tx ? tx.fill : fill) + '"' + (see ? ' fill-opacity="0.14" stroke-dasharray="1.6 1"' : '') + ' stroke="' + stc + '" stroke-width="' + f2(b.thin ? lw * 0.6 : lw) + '" stroke-linejoin="round"/>';
     });
     if (b.p && b.p.name) out += '</g>';
     if (extra[bi]) out += extra[bi];
@@ -4920,9 +4946,9 @@ function roomScene(proj, infos, RM) {
       out.push(Object.assign({ e:ee, cab:o.i, wall:it.wall }, extra)); };
     var bx = inf && inf.r && inf.r.panels && inf.r.panels.length ? cabBoxes(inf.r, {}) : [];
     if (!bx.some(function (b) { return !b.leg; })) bx = bx.concat([{ e:[[0, RM.cabW(c)], [0, D0], [0, RM.cabH(c)]], fill:lookFill(c.mat && c.mat.facade, COL.front), front:true }]);   // a cabinet without placed parts (dishwasher): its outline
-    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg }); });
-    var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt && wt.room !== null) { var we = wt.room || wt; add([[we.x0, we.x1], [we.y0, we.y1], [we.z0, we.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true }); }
-    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true }); });   // side panels (extra parts set beside it)
+    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm }); });
+    var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt && wt.room !== null) { var we = wt.room || wt; add([[we.x0, we.x1], [we.y0, we.y1], [we.z0, we.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true, tm:wt.mat }); }
+    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat }); });   // side panels (extra parts set beside it)
   });
   return out;
 }
@@ -4984,7 +5010,7 @@ function sheetLayout(proj, infos, RM, meta) {
     boxes.push({ e:[ex, ey, [0, H]], fill:COL.wall, wallBox:true }); });
   var order = solve(boxes, V), x3 = FR + 210, fp = fitPic(order, x3, FR + 16, SW - FR - 6 - x3, 140);
   svg += viewTitle(x3, FR + 9, '3D', L.nts) + drawBoxes(order, fp.m, { lw:0.22, shade:true });
-  var seen = {}; order.forEach(function (b) { if (b.cab == null || seen[b.cab] || b.wallBox) return; var bb = boxes.filter(function (q) { return q.cab === b.cab && !q.leg; }), e3 = boundsOf(bb);
+  var seen = {}; order.forEach(function (b) { if (b.cab == null || seen[b.cab] || b.wallBox) return; var bb = boxes.filter(function (q) { return q.cab === b.cab && !q.leg && !q.loose && !(q.worktop && boxes.some(function (w) { return w !== q && w.cab === b.cab && !w.leg && !w.worktop && !w.loose; })); }), e3 = boundsOf(bb);
     seen[b.cab] = 1; var c3 = [(e3[0][0] + e3[0][1]) / 2, (e3[1][0] + e3[1][1]) / 2, (e3[2][0] + e3[2][1]) / 2], q = fp.m(V.pr(c3)); svg += balloon(q, b.cab + 1, 2.6); });
   /* cabinet list */
   var rows = ps.slice().sort(function (p, q) { return p.i - q.i; }).map(function (o) { var inf = infos[o.i];
@@ -5055,7 +5081,7 @@ function sheetWall(proj, infos, RM, wi, meta) {
   svg += dimChain(lv.map(function (z) { var q = P(g.len, z); return [q[0], q[1], z]; }), [1, 0], 9, { size:2.2 });
   svg += dim(P(g.len, 0), P(g.len, roomH0), [1, 0], 20, nm(roomH0));
   /* numbers */
-  var seen = {}; mine.forEach(function (b) { if (seen[b.cab]) return; seen[b.cab] = 1; var own = mine.filter(function (q) { return q.cab === b.cab && !q.leg && !q.worktop; }); if (!own.length) return; var e3 = boundsOf(own);
+  var seen = {}; mine.forEach(function (b) { if (seen[b.cab]) return; seen[b.cab] = 1; var own = mine.filter(function (q) { return q.cab === b.cab && !q.leg && !q.worktop && !q.loose; }); if (!own.length) return; var e3 = boundsOf(own);
     var body = own.filter(function (x) { return !x.front; }); if (body.length) { var eb = boundsOf(body); if (e3[2][1] > eb[2][1] + 30) e3 = eb; }
     var q = P((e3[0][0] + e3[0][1]) / 2, e3[2][1] - Math.min(70, (e3[2][1] - e3[2][0]) * 0.18));
     for (var k9 = 0; k9 < 30 && (seen.q || []).some(function (o) { return Math.hypot(o[0] - q[0], o[1] - q[1]) < 6.4; }); k9++) q = [q[0], q[1] + 7];
@@ -5107,7 +5133,7 @@ function sheets(proj, infos, opts) {
     if (root.DBPartDrw && opts.parts) { try { root.DBPartDrw.add(kit(), list, c, inf.r, i, nm2); } catch (e) { if (root.console) console.error('part drawings', e); } }
   });
   if (opts.parts) list = list.filter(function (sh) { return sh.part; });   // the part drawings alone, numbered on their own
-  return list.map(function (sh, k) { var svg; try { svg = sh.make(Object.assign({}, meta, { no:k + 1, of:list.length })); } catch (e) { svg = sheetOpen() + txt(30, 40, 'Error: ' + (e && e.message), 5) + '</svg>'; sh.error = String(e && e.stack || e); }
+  return list.map(function (sh, k) { var svg; try { TEXUSED = root.DBDrawTex ? {} : null; svg = texDefs(sh.make(Object.assign({}, meta, { no:k + 1, of:list.length }))); TEXUSED = null; } catch (e) { svg = sheetOpen() + txt(30, 40, 'Error: ' + (e && e.message), 5) + '</svg>'; sh.error = String(e && e.stack || e); }
     return { id:sh.id, cab:sh.cab, cont:!!sh.cont, part:!!sh.part, names:sh.names, title:sh.title, svg:svg, error:sh.error }; });
 }
 

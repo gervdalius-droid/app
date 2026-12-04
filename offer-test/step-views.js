@@ -26,9 +26,22 @@
   const API = {};
 
   function defOf(c) {
-    const d = clone(geoOf(c).def); d.id = c.id; d.name = c.name || d.name;
+    const G = geoOf(c), d = clone(G.def); d.id = c.id; d.name = c.name || d.name;
     if (c.hang != null) d.hang = !!c.hang;
+    if (G.loose && G.loose.length) d.stepLoose = clone(G.loose);
     return d;
+  }
+  /* the model's loose boards by this cabinet (wall panel, fillers, imitation fronts, covers) as "side panels": every room view
+     (front, plan, 3-D, the realistic picture) and the drawings' room sheets draw DBEngine.sidePanels(c) in the cabinet's place */
+  function looseOf(c) {
+    const L = (c && c.stepLoose) || ((G => G && G.loose)(geoOf(c && c.id != null ? byId(c.id) : null))) || [];
+    return L.map(q => ({ side: 'X', loose: true, name: q.name, x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, z0: q.z0, z1: q.z1,
+      T: q.T, H: q.z1 - q.z0, D: q.y1 - q.y0, g: q.g, mat: q.mat || '' }));
+  }
+  function withLoose(E) {
+    if (!E || E._stepLoose) return; E._stepLoose = 1;
+    const sp = E.sidePanels;
+    E.sidePanels = function (c) { const out = sp ? sp.apply(this, arguments) : [], add = looseOf(c); return add.length ? out.concat(add) : out; };
   }
 
   /* ------------------------------------------------------------------ looks: colour / photo per model material */
@@ -115,6 +128,7 @@
       OB.toBuilder = function (c) { return geoOf(c) ? defOf(c) : tb.apply(this, arguments); };
       OB.build = function (c) { return geoOf(c) ? { def: defOf(c), r: clone(geoOf(c).r) } : bd.apply(this, arguments); }; }
     const E = root.DBEngine;
+    withLoose(E);
     if (E && !E._step) { E._step = 1; const bc = E.buildCabinet;
       E.buildCabinet = function (def) { const c = def && byId(def.id), G = geoOf(c);
         if (G && Math.abs((+def.W || 0) - G.def.W) < 1 && Math.abs((+def.H || 0) - G.def.H) < 1) return clone(G.r);
@@ -145,17 +159,43 @@
   let libP = null;
   function lib() {
     if (root.DBStepLib) return Promise.resolve(root.DBStepLib);
-    if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261204';
+    if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261204b';
       s.onload = () => (root.DBStepLib ? res(root.DBStepLib) : rej(new Error('DBStepLib'))); s.onerror = () => { libP = null; rej(new Error('step-drawlib.js')); }; document.head.appendChild(s); });
     return libP;
   }
+  /* the looks' photos with their sizes, for real-life textures on the drawings (drawings.js texFill: window.DBDrawTex) */
+  const SZ = new Map();
+  function imgSize(src) {
+    const k = src.length + ':' + src.slice(-48); if (SZ.has(k)) return SZ.get(k);
+    const p = new Promise(res => { const im = new Image(); im.onerror = () => res(null);
+      im.onload = () => { const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; let avg = null;
+        try { const cv = document.createElement('canvas'); cv.width = cv.height = 16; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, 16, 16);
+          const d = g.getImageData(0, 0, 16, 16).data, t = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { t[0] += d[i]; t[1] += d[i + 1]; t[2] += d[i + 2]; }
+          avg = '#' + t.map(v => Math.round(v / 256).toString(16).padStart(2, '0')).join(''); } catch (e) {}
+        res({ w, h, avg }); };
+      im.src = src; });
+    SZ.set(k, p); return p;
+  }
+  function texMap() {
+    const L = lookMap(), out = {};
+    return Promise.all(Object.keys(L).filter(n => L[n] && L[n].tex).map(n => imgSize(L[n].tex).then(sz => {
+      if (sz && sz.w > 0 && sz.h > 0) out[String(n).trim()] = { href: L[n].tex, w: sz.w, h: sz.h, avg: sz.avg, mm: +L[n].mm || 1000, rot: !!L[n].rot, fit: L[n].fit !== false }; })))
+      .then(() => out);
+  }
   API.sheets = function (paper) {
     const cs = stepCabs(); if (!cs.length) return Promise.resolve(null);
-    return lib().then(LIB => {
+    return Promise.all([lib(), texMap()]).then(([LIB, TX]) => {
+      LIB.DBDrawTex = Object.keys(TX).length ? TX : null;
       const ids = new Set(cs.map(c => c.id)), lay = S.layout ? clone(S.layout) : null;
       if (lay && lay.items) Object.keys(lay.items).forEach(k => { if (!ids.has(k)) delete lay.items[k]; });
       const name = S.projectName || (S.bld && S.bld.name) || 'Projektas';
-      const proj = { name, cabinets: cs.map(defOf), layout: lay, look: lookMap() };
+      const look = {}, LM = lookMap();   // a photo's own colour where a flat fill is drawn (the drawings do not wait for it to decode)
+      Object.keys(LM).forEach(n => { const t = TX[String(n).trim()]; look[n] = t && t.avg ? { color: t.avg } : { color: LM[n].color }; });
+      const proj = { name, cabinets: cs.map(defOf), layout: lay, look };
+      withLoose(LIB.DBEngine);
+      proj.cabinets.forEach(d => {   // the loose boards in the list of the cabinet they are drawn with
+        (d.stepLoose || []).forEach(q => { const e = q.eb || {}; (d.extras = d.extras || []).push({ kind: 'loose', name: q.name, L: q.L, W: q.W, T: q.T, qty: 1, mat: q.mat || '',
+          e1: !!e.y0, e2: !!e.y1, e3: !!e.x0, e4: !!e.x1 }); }); });
       const infos = cs.map(c => ({ r: clone(geoOf(c).r) }));
       if (LIB.DBLook) LIB.DBLook.set(proj.look);
       const wts = ((S.bld && S.bld.stepWorktops) || []).map(p => Object.assign({}, p, { cab: cs.findIndex(c => c.id === p.ids[0]) + 1 })).filter(p => p.cab > 0);

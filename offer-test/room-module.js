@@ -245,13 +245,14 @@ function wtRect(c, it, G, L) {   // the cabinet's own worktop in plan and its he
 function problems(proj) {
   var L = proj.layout, G = geo(L), ps = placed(proj), out = [], bad = {}, roomH = +L.roomH > 0 ? +L.roomH : 2600;
   var cross = function (a, b) { return Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1; };
+  var own = function (q) { return !(q.q && q.q.loose); };   // a loose board of a STEP model (offer: DBEngine.sidePanels) stands where the model has it — not checked
   ps.forEach(function (a, k) {
     if (fx0(a.c, a.it.x) < -0.5 || fx1(a.c, a.it.x) > G[a.it.wall].len + 0.5) { out.push({ kind:'out', a:a.i }); bad[a.c.id] = 1; }
-    var ra = planRect(a.c, a.it, G), va = vRange(a.c, a.it, L), wa = wtRect(a.c, a.it, G, L), sa = sideRects(a.c, a.it, G, L);
+    var ra = planRect(a.c, a.it, G), va = vRange(a.c, a.it, L), wa = wtRect(a.c, a.it, G, L), sa = sideRects(a.c, a.it, G, L).filter(own);
     if (va[1] > roomH + 0.5 || (wa && wa.v[1] > roomH + 0.5) || sa.some(function (q) { return q.v[1] > roomH + 0.5; })) { out.push({ kind:'ceil', a:a.i }); bad[a.c.id] = 1; }
     if (va[0] < -0.5 || sa.some(function (q) { return q.v[0] < -0.5; })) { out.push({ kind:'floor', a:a.i }); bad[a.c.id] = 1; }
     for (var j = k + 1; j < ps.length; j++) {
-      var b = ps[j], rb = planRect(b.c, b.it, G), vb = vRange(b.c, b.it, L), wb = wtRect(b.c, b.it, G, L), sb = sideRects(b.c, b.it, G, L);
+      var b = ps[j], rb = planRect(b.c, b.it, G), vb = vRange(b.c, b.it, L), wb = wtRect(b.c, b.it, G, L), sb = sideRects(b.c, b.it, G, L).filter(own);
       var hit = cross(ra, rb) && vOverlap(va, vb);
       if (!hit) hit = sa.some(function (q) { return (cross(q, rb) && vOverlap(q.v, vb)) || sb.some(function (q2) { return cross(q, q2) && vOverlap(q.v, q2.v); }); }) || sb.some(function (q) { return cross(q, ra) && vOverlap(q.v, va); });   // side panels
       if (!hit && wa && cross(wa, rb) && vOverlap(wa.v, vb)) hit = true;   // a's worktop runs into b
@@ -269,7 +270,7 @@ function problems(proj) {
     if ((isDoor(op) ? op.h : op.z + op.h) > roomH + 0.5) { out.push({ kind:'opceil', op:op.id }); badOp[op.id] = 1; }
     for (var j = k + 1; j < OPS.length; j++) { var o2 = OPS[j], r2 = opRange(o2, L); if (o2.wall === op.wall && Math.min(r.b, r2.b) - Math.max(r.a, r2.a) > 1 && vOverlap([r.z0, r.z1], [r2.z0, r2.z1])) { out.push({ kind:'ophit', op:op.id, op2:o2.id }); badOp[op.id] = badOp[o2.id] = 1; } }
     var strip = rect(r.a, r.b, 0, 40), lw = op.w - 2 * OP_JAMB, sweep = isDoor(op) && op.swing !== 'out' ? rect(op.x + OP_JAMB, op.x + op.w - OP_JAMB, 0, lw) : null;   // just in front of it; the floor a door sweeps
-    ps.forEach(function (a) { var ra = planRect(a.c, a.it, G), va = vRange(a.c, a.it, L), wa = wtRect(a.c, a.it, G, L), sa = sideRects(a.c, a.it, G, L), top = Math.max(va[1], wa ? wa.v[1] : -1);
+    ps.forEach(function (a) { var ra = planRect(a.c, a.it, G), va = vRange(a.c, a.it, L), wa = wtRect(a.c, a.it, G, L), sa = sideRects(a.c, a.it, G, L).filter(own), top = Math.max(va[1], wa ? wa.v[1] : -1);
       var inFront = (cross(ra, strip) && vOverlap([va[0], top], [r.z0, r.z1])) || sa.some(function (s2) { return cross(s2, strip) && vOverlap(s2.v, [r.z0, r.z1]); });
       if (inFront) { out.push({ kind:'opblock', op:op.id, a:a.i }); badOp[op.id] = 1; bad[a.c.id] = 1; return; }
       if (sweep && ((cross(ra, sweep) && vOverlap([va[0], top], [0, op.h])) || sa.some(function (s2) { return cross(s2, sweep) && vOverlap(s2.v, [0, op.h]); }))) { out.push({ kind:'opswing', op:op.id, a:a.i }); badOp[op.id] = 1; bad[a.c.id] = 1; }
@@ -673,7 +674,7 @@ function items3d(proj, infos) {
     var pl = inf && inf.r && inf.r.visual && inf.r.visual.plinth;
     if (pl) add(tr, pl.x0, pl.x1, pl.y0, pl.y0 + pl.t, pl.z0, pl.z1, r3mat(pl.mat, fac), { cab:o.i, front:true, wood:R3WOOD.test(pl.mat || ''), tex:{ name:pl.mat, g:0 } }, 'front');
     else if (c.dishwasher && legH(c)) add(tr, 0, cabW(c), 40, D0, -legH(c), 0, fac, opt);
-    sideP(c).forEach(function (q) { add(tr, q.x0, q.x1, q.y0, q.y1, q.z0, q.z1, r3mat(q.mat, fac), { cab:o.i, front:true, wood:R3WOOD.test(q.mat || ''), tex:{ name:q.mat, g:2 } }, 'front'); });   // side panels: the grain up
+    sideP(c).forEach(function (q) { add(tr, q.x0, q.x1, q.y0, q.y1, q.z0, q.z1, r3mat(q.mat, fac), { cab:o.i, front:true, wood:R3WOOD.test(q.mat || ''), tex:{ name:q.mat, g:q.g != null ? q.g : 2 } }, 'front'); });   // side panels: the grain up (a loose board: along its length)
     var wt = L.worktop && wtOf(c); if (wt) add(tr, wt.x0, wt.x1, wt.y0, wt.y1, wt.z0, wt.z1, r3mat(wt.mat, '#b98a55'), { cab:o.i, wood:!wt.mat || R3WOOD.test(wt.mat), tex:{ name:wt.mat, g:0 } }, 'top');
   });
   return out;

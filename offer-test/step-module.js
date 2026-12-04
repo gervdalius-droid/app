@@ -156,7 +156,7 @@
     /* each cabinet's exact boards in their places (views, Baldai, drawings), where the cabinets stand, the worktop pieces */
     if (root.DBStepCab) try {
       const G = root.DBStepCab.build(ST.cls, ST.picks, { project: S.projectName || ST.cls.root || ST.key }), sig = Date.now(), fid = k => 'step-' + ST.key + '-' + k;
-      G.cabs.forEach(c => { const fc = feed.cabinets.find(f => f.id === fid(c.key)); if (fc) { fc.geo = { def: c.def, r: c.r }; fc.geoSig = sig; } });
+      G.cabs.forEach(c => { const fc = feed.cabinets.find(f => f.id === fid(c.key)); if (fc) { fc.geo = { def: c.def, r: c.r }; if (c.loose && c.loose.length) fc.geo.loose = c.loose; fc.geoSig = sig; } });
       if (G.layout) { const items = {}; Object.keys(G.layout.items).forEach(k => { items[fid(k)] = G.layout.items[k]; }); feed.stepLayout = Object.assign({}, G.layout, { items }); }
       feed.stepWorktops = (G.worktops || []).map(p => Object.assign({}, p, { ids: p.ids.map(fid) }));
     } catch (e) { console.warn('STEP geometry', e); }
