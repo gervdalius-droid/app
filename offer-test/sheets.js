@@ -191,6 +191,7 @@
         const B = c.bld, bp = (name, kind) => BS().boardPrice(c, name, kind);
         let topG = null;
         (B.parts || []).forEach(p => {
+          if (/NEPJAUT/i.test(p.mat || '') || p.kind === 'appliance') return;   // a stand-in (the oven's place): not cut, not bought
           const kind = kindOfPart(p, B), pr = bp(p.mat, kind);
           const g = add({ m: pr.m || null, kind, cls: kind === 'top' ? 'top' : undefined, p: pr.p, T: p.T, L: p.L, W: p.W, n: p.q || 1, label: tag + ' · ' + (p.n || ''), name: p.mat || '', cab: c.id });
           if (kind === 'top' && !topG) topG = g;
