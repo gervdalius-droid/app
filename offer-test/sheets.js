@@ -31,6 +31,7 @@
   const TOP_RE = /stalvir|worktop|arbeitsplatte/i, WALL_RE = /sienel|sienin|skydas|backsplash|fartuk/i;
   const KL = { facade: ['Fasadai', 'Fronts'], carc: ['Karkasas', 'Carcass'], drawer: ['Stalčiai', 'Drawers'], back: ['Nugarėlės', 'Backs'], top: ['Stalviršis', 'Worktop'], board: ['Plokštė', 'Board'], wall: ['Sienelė', 'Wall panel'] };
   const kl = k => L2((KL[k] || KL.board)[0], (KL[k] || KL.board)[1]);
+  const pctS = () => String(Math.round(num(S.quote.waste) * 100) / 100);   // the scrap % as typed: 25, 22.5
 
   function cfg() {
     const q = S.quote || (S.quote = {}), c = q.sheet = q.sheet || {};
@@ -216,11 +217,20 @@
     return [...groups.values()];
   }
 
+  /* per material: 'full' — the full sheets bought, the offcuts charged; 'pct' — the parts' material + the scrap % (Kaštai "Medž. atlieka %"):
+     a board used all the time, its offcuts go to the next job. Kept on a price-list material (it goes with it to the next offers),
+     else on the offer (S.quote.sheet.per[group]) */
+  function scrapOf(g) {
+    if (g.cls !== 'board') return 'full';
+    if (g.m && !g.m.bldNew && (g.m.scrap === 'pct' || g.m.scrap === 'full')) return g.m.scrap;
+    const p = cfg().per || {}; return p[g.key] === 'pct' ? 'pct' : 'full';
+  }
   /* ------------------------------------------------------------------ the plan: sheets per material, what they cost */
   let LAST = null;
   function plan() {
     const C = cfg(), groups = collect(), out = [];
-    const sum = { board: { n: 0, cost: 0, used: 0, left: 0, total: 0 }, top: { n: 0, cost: 0, used: 0, left: 0, extra: 0, total: 0 }, wall: { n: 0, cost: 0, used: 0, left: 0, extra: 0, total: 0 } };
+    const pctW = num(S.quote.waste) / 100;
+    const sum = { board: { n: 0, cost: 0, used: 0, left: 0, total: 0, npct: 0, lpct: 0, lfull: 0 }, top: { n: 0, cost: 0, used: 0, left: 0, extra: 0, total: 0 }, wall: { n: 0, cost: 0, used: 0, left: 0, extra: 0, total: 0 } };
     groups.forEach(g => {
       const [SL, SW] = sizeOf(g.m, g.cls), area = SL * SW / 1e6, piece = r2(g.p * area);
       const side = g.cls === 'board', kerf = num(side ? C.kerf : C.kerfTop), trim = side ? num(C.trim) : 0;
@@ -240,8 +250,10 @@
       }
       const usedM2 = g.parts.reduce((s, p) => s + num(p.L) * num(p.W) * num(p.n) / 1e6, 0);
       const cost = r2(sheets.reduce((s, sh) => s + sh.price, 0)), usedCost = usedM2 * g.p, stockM2 = sheets.reduce((s, sh) => s + sh.L * sh.W / 1e6, 0);
-      const row = Object.assign(g, { SL, SW, piece, kerf, trim, rot, sheets, n: sheets.length, cost, usedM2, usedCost, left: cost - usedCost, stockM2, eff: stockM2 > 0 ? usedM2 / stockM2 : 0, warn: res.warn });
-      const t = sum[g.cls]; t.n += row.n; t.cost += cost; t.used += usedCost; t.left += row.left; if (t.extra != null) t.extra += g.extra;
+      const scrap = scrapOf(g), left = scrap === 'pct' ? usedCost * pctW : cost - usedCost, total = scrap === 'pct' ? usedCost + left : cost;
+      const row = Object.assign(g, { SL, SW, piece, kerf, trim, rot, sheets, n: sheets.length, scrap, sheetCost: cost, cost: total, usedM2, usedCost, left, stockM2, eff: stockM2 > 0 ? usedM2 / stockM2 : 0, warn: res.warn });
+      const t = sum[g.cls]; t.n += scrap === 'pct' ? 0 : row.n; t.cost += total; t.used += usedCost; t.left += left; if (t.extra != null) t.extra += g.extra;
+      if (g.cls === 'board') { if (scrap === 'pct') { t.npct++; t.lpct += left; } else t.lfull += left; }
       out.push(row);
     });
     Object.keys(sum).forEach(k => { const t = sum[k]; t.total = t.cost + (t.extra || 0); });
@@ -289,7 +301,8 @@
     const inp = (key, lab, v, t) => `<label title="${t}">${lab} <input type="number" min="0" step="1" value="${v}" data-k="${key}" onchange="DBSheets.set(this.dataset.k,this.value)"> mm</label>`;
     const cfgRow = `<div class="shcfg">${inp('kerf', L2('Pjūvis', 'Kerf'), C.kerf, L2('Tarp detalių (CNC freza su atsarga, kaip Nesting programoje)', 'Between the parts (CNC bit + margin, as the Nesting app)'))}
       ${inp('trim', L2('Apipjovimas', 'Trim'), C.trim, L2('Nuo kiekvieno lakšto krašto', 'Off every sheet edge'))}
-      ${inp('kerfTop', L2('Stalviršių pjūvis', 'Worktop kerf'), C.kerfTop, L2('Stalviršiams ir sienelėms (be apipjovimo)', 'For worktops and wall panels (no trim)'))}</div>`;
+      ${inp('kerfTop', L2('Stalviršių pjūvis', 'Worktop kerf'), C.kerfTop, L2('Stalviršiams ir sienelėms (be apipjovimo)', 'For worktops and wall panels (no trim)'))}
+      <label title="${L2('Medžiagoms su „%“: atlieka nuo detalių medžiagos (tas pats kaip Kaštai → Medž. atlieka %)', 'Materials set to "%": the scrap on the parts\' material (the same as Costs → Material waste %)')}">${L2('Atlieka', 'Scrap')} <input type="number" min="0" step="1" value="${pctS()}" data-k="waste" onchange="DBSheets.set(this.dataset.k,this.value)"> %</label></div>`;
     const TH = `<thead><tr><th>${L2('Medžiaga', 'Material')}</th><th>${L2('Lakštas', 'Sheet')}</th><th class="num">€ / ${L2('vnt.', 'pc')}</th><th class="num">${L2('Detalių m²', 'Parts m²')}</th><th class="num">${L2('Pirkti', 'Buy')}</th><th class="num">${L2('Išnaud.', 'Used')}</th><th class="num">${L2('Suma €', 'Total €')}</th><th class="num">${L2('Likutis €', 'Offcut €')}</th></tr></thead>`;
     const sec = (cls, title, note) => {
       const gs = P.groups.filter(g => g.cls === cls); if (!gs.length) return '';
@@ -299,19 +312,21 @@
         const src = [g.cabs.size ? g.cabs.size + ' ' + L2('spint.', 'cab.') : '', g.rows.size ? g.rows.size + ' ' + L2('plokšt. eil.', 'board rows') : ''].filter(Boolean).join(' · ');
         h += `<tr class="shrow${open ? ' open' : ''}" onclick="DBSheets.toggle(event,${esc(JSON.stringify(g.key))})">
           <td><div class="shname">${nameOf(g)}</div><div class="shsub">${g.m && g.m.supplier ? esc(g.m.supplier) + ' · ' : ''}${src}${g.parts.length ? ' · ' + g.parts.reduce((s, p) => s + num(p.n), 0) + ' ' + L2('det.', 'parts') : ''}
+            ${cls === 'board' ? ` · <span class="shscrap" onclick="event.stopPropagation()" title="${L2('Atlieka: pilnų lakštų likutis arba % nuo detalių medžiagos (kai likučiai naudojami kituose darbuose)', 'Scrap: the full sheets\' offcuts, or a % of the parts\' material (when the offcuts go to other jobs)')}"><button class="${g.scrap !== 'pct' ? 'on' : ''}" onclick="DBSheets.scrap(${esc(JSON.stringify(g.key))},'full')">${L2('pilni lakštai', 'full sheets')}</button><button class="${g.scrap === 'pct' ? 'on' : ''}" onclick="DBSheets.scrap(${esc(JSON.stringify(g.key))},'pct')">${pctS()} %</button></span>` : ''}
             ${cls === 'board' && g.m ? ` · <button class="shgrain" onclick="event.stopPropagation();DBSheets.grain(${esc(JSON.stringify(g.m.id))})" title="${L2('Raštas: detalių nesukti', 'Grain: parts not turned')}">${g.m.grain ? '⇅ ' + L2('raštas', 'grain') : '↻ ' + L2('sukama', 'turns')}</button>` : ''}</div>
             ${pick ? `<input class="shpick" data-key="${esc(g.key)}" placeholder="${L2('keisti medžiagą — rašykite ieškoti kainyne…', 'change material — type to search the list…')}" autocomplete="off" spellcheck="false" onclick="event.stopPropagation()">` : g.native ? `<div class="shsub">${L2('medžiaga — spintelės nustatymuose', 'material — in the cabinet\'s settings')}</div>` : ''}
             ${g.warn.length ? `<div class="shwarn">⚠ ${g.warn.map(esc).join('<br>')}</div>` : ''}</td>
-          <td class="mono">${sizes(g)}</td><td class="num">${eur(g.piece)}</td><td class="num">${fx(g.usedM2, 2)}</td><td class="num"><b>${g.n}</b></td><td class="num">${Math.round(g.eff * 100)} %</td>
-          <td class="num"><b>${eur(g.cost)}</b></td><td class="num">${cls === 'board' ? eur(g.left) : '<span class="muted">—</span>'}</td></tr>`;
+          <td class="mono${g.scrap === 'pct' ? ' muted' : ''}">${sizes(g)}</td><td class="num">${eur(g.piece)}</td><td class="num">${fx(g.usedM2, 2)}</td>
+          <td class="num">${g.scrap === 'pct' ? `<span class="muted" title="${L2('Lakštų tiek reikėtų — skaičiuojama % atlieka', 'Sheets it would take — counted with the scrap %')}">(${g.n})</span>` : `<b>${g.n}</b>`}</td><td class="num${g.scrap === 'pct' ? ' muted' : ''}">${Math.round(g.eff * 100)} %</td>
+          <td class="num"><b>${eur(g.cost)}</b></td><td class="num">${cls === 'board' ? eur(g.left) + (g.scrap === 'pct' ? `<small class="shpct">${pctS()} %</small>` : '') : '<span class="muted">—</span>'}</td></tr>`;
         if (open) h += `<tr class="shlay"><td colspan="8">${g.sheets.map((sh, i) => sheetSVG(sh, i, g.sheets.length, g)).join('')}</td></tr>`;
       });
       return h;
     };
     const b = P.board, t = P.top, w = P.wall;
-    const foot = `<tfoot><tr><td colspan="4" class="right">${L2('Plokštės', 'Boards')}: ${b.n} ${L2('lakšt.', 'sheets')}</td><td></td><td></td><td class="num">${eur(b.cost)}</td><td class="num"><b>${eur(b.left)}</b></td></tr></tfoot>`;
+    const foot = `<tfoot><tr><td colspan="4" class="right">${L2('Plokštės', 'Boards')}: ${b.n} ${L2('lakšt.', 'sheets')}${b.npct ? ` + ${b.npct} ${L2('medž. su', 'mat. at')} ${pctS()} %` : ''}</td><td></td><td></td><td class="num">${eur(b.cost)}</td><td class="num"><b>${eur(b.left)}</b></td></tr></tfoot>`;
     const notes = full
-      ? `<p class="shnote">${L2(`Plokščių likutis <b>€ ${eur(b.left)}</b> — kainodaros eilutė „Medžiagos atlieka“ (vietoje ${fx(num(S.quote.waste))} % nuo spintelių).`, `Boards' offcuts <b>€ ${eur(b.left)}</b> — the ladder's "Material waste" (in place of ${fx(num(S.quote.waste))} % of the cabinets).`)}
+      ? `<p class="shnote">${L2(`Plokščių atlieka <b>€ ${eur(b.left)}</b> — kainodaros eilutė „Medžiagos atlieka“: pilnų lakštų likutis € ${eur(b.lfull)}${b.npct ? `, ${pctS()} % nuo detalių medžiagos € ${eur(b.lpct)}` : ''}.`, `Boards' scrap <b>€ ${eur(b.left)}</b> — the ladder's "Material waste": the full sheets' offcuts € ${eur(b.lfull)}${b.npct ? `, ${pctS()} % of the parts' material € ${eur(b.lpct)}` : ''}.`)}
          ${t.n ? L2(` Stalviršiai: ${t.n} vnt. € ${eur(t.cost)} + pjovimas, briaunos € ${eur(t.extra)} → „Stalviršis“.`, ` Worktops: ${t.n} pcs € ${eur(t.cost)} + cutting, edges € ${eur(t.extra)} → "Countertop".`) : ''}
          ${w.n ? L2(` Sienelės: ${w.n} vnt. € ${eur(w.cost)} + pjovimas € ${eur(w.extra)} → „HPL“.`, ` Wall panels: ${w.n} pcs € ${eur(w.cost)} + cutting € ${eur(w.extra)} → "HPL".`) : ''}</p>`
       : `<p class="shnote">${L2('Skaičiuojama kaip kaštų lentelėje: medžiagos m² × kaina, atlieka % nuo spintelių; stalviršis — m². Lakštų skaičius rodomas tik informacijai.', 'Counted as the cost sheet: material m² × price, waste % of the cabinets; the worktop by the m². The sheet counts are for information only.')}</p>`;
@@ -344,7 +359,12 @@
     plan, rowCls, clsOf, render, pack,
     last: () => LAST,
     mode(v) { cfg().mode = v === 'pct' ? 'pct' : 'full'; refresh(); },
-    set(k, v) { const c = cfg(); if (['kerf', 'trim', 'kerfTop'].includes(k)) c[k] = Math.max(0, num(v)); refresh(); },
+    set(k, v) { const c = cfg(); if (['kerf', 'trim', 'kerfTop'].includes(k)) c[k] = Math.max(0, num(v)); if (k === 'waste') S.quote.waste = Math.max(0, num(v)); refresh(); },
+    scrap(key, mode) {
+      const g = (LAST && LAST.groups || []).find(x => x.key === key); if (!g) return; mode = mode === 'pct' ? 'pct' : 'full';
+      if (g.m && !g.m.bldNew) g.m.scrap = mode; else { const c = cfg(); c.per = c.per || {}; c.per[key] = mode; }
+      refresh();
+    },
     grain(id) { const m = matOf(id); if (m) { m.grain = !m.grain; refresh(); } },
     toggle(ev, key) { if (ev && ev.target && /INPUT|BUTTON/.test(ev.target.tagName)) return; if (OPEN.has(key)) OPEN.delete(key); else OPEN.add(key); render(); },
     /* a material for every part of the group: the model's names linked to it, the unnamed parts' default, the board rows */
@@ -383,6 +403,10 @@
     #sheetCard .shname{font-weight:600}#sheetCard .shsub{font-size:11.5px;color:var(--ink2,#667)}
     #sheetCard .shtag{font-weight:400;font-size:11px;color:#a15c00;background:#fff4e0;border-radius:4px;padding:0 5px;margin-left:4px}
     #sheetCard .shpick{margin-top:4px;width:100%;max-width:360px;font-size:12px;padding:3px 6px}
+    #sheetCard .shscrap{display:inline-flex;border:1px solid var(--line,#d9dde3);border-radius:6px;overflow:hidden;vertical-align:middle}
+    #sheetCard .shscrap button{border:0;background:#fff;font:inherit;font-size:11px;padding:1px 7px;cursor:pointer;color:var(--ink2,#555)}
+    #sheetCard .shscrap button.on{background:var(--accent,#2f54eb);color:#fff}
+    #sheetCard .shpct{display:block;font-size:10.5px;color:var(--ink2,#667)}#sheetCard td.muted{color:var(--ink2,#8a93a0)}
     #sheetCard .shgrain{border:1px solid var(--line,#d9dde3);background:#fff;border-radius:5px;font-size:11px;padding:0 5px;cursor:pointer}
     #sheetCard .shwarn{font-size:11.5px;color:#b42318;margin-top:3px}
     #sheetCard .shlay td{background:#fafbfc}#sheetCard .shfig{display:inline-block;margin:6px 12px 6px 0;vertical-align:top}
