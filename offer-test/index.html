@@ -2360,7 +2360,7 @@ function renderLadder(){const Q=computeQuote(),q=S.quote,a=Q.acc;
     if(a[k]>0)r+=L(mv>0?lab+` <span style="opacity:.55;font-weight:400">${Q.T.full&&nn?(LANG==='lt'?`pilni: ${nn} vnt. ·`:`whole: ${nn} pcs ·`):(LANG==='lt'?'modelio':'model')} € ${eur(mv)}${num(q.acc[k])>0?(LANG==='lt'?' + įvesta':' + typed'):''}</span>`:lab,a[k]);});
   r+=L(LANG==='lt'?'Medžiagos antkainis':'Material markup',a.matMarkup);r+=L(LANG==='lt'?'Pakavimas':'Packing',a.packing);
   r+=L(LANG==='lt'?'Brokas':'Defects',a.defects);r+=L(LANG==='lt'?'Tvirtinimai':'Fasteners',a.fasteners);
-  r+=L((LANG==='lt'?'Medžiagos atlieka':'Material waste')+(Q.T.full&&Q.T.sheets?` <span style="opacity:.55;font-weight:400">${LANG==='lt'?'pilni lakštai':'full sheets'} · ${Q.T.sheets.board.n} ${LANG==='lt'?'lakšt.':'sheets'}${Q.T.sheets.board.npct?` + ${Math.round(num(q.waste)*100)/100} %`:''}</span>`:''),a.matWaste);r+=L(LANG==='lt'?'Nusidėvėjimas':'Depreciation',a.depreciation);
+  r+=L((LANG==='lt'?'Medžiagos atlieka':'Material waste')+(Q.T.full&&Q.T.sheets?` <span style="opacity:.55;font-weight:400">${LANG==='lt'?'pilni lakštai':'full sheets'} · ${Q.T.sheets.board.n} ${LANG==='lt'?'lakšt.':'sheets'}${Q.T.sheets.board.npct?' + %':''}</span>`:''),a.matWaste);r+=L(LANG==='lt'?'Nusidėvėjimas':'Depreciation',a.depreciation);
   const mixNote=(Q.T.m2K>0&&Q.T.m2W>0)?` <span style="opacity:.55;font-weight:400">${fx(Q.T.m2K)} m² ${LANG==='lt'?'virtuvė':'kitchen'} · ${fx(Q.T.m2W)} m² ${LANG==='lt'?'spinta':'wardrobe'}</span>`:'';
   r+=L((LANG==='lt'?'Projektavimas':'Design')+mixNote,a.design);r+=L(LANG==='lt'?'GAMYBA':'PRODUCTION',Q.production,'tot');
   r+=L((LANG==='lt'?'Surinkimas':'Assembly')+mixNote,Q.assembly);r+=L(LANG==='lt'?'Administracija':'Admin',Q.admin);
