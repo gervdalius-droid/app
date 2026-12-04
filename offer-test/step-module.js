@@ -77,7 +77,7 @@
     if (!ST.cls) return;
     S.stepPicks = S.stepPicks || {};
     const list = [];
-    boards().forEach(it => { const p = ST.picks.get(keyOf(it)); if (p && (p.mat || (p.edges || []).some(Boolean))) list.push({ bb: it.bb, mat: p.mat || '', edges: (p.edges || ['', '', '', '']).slice(0, 4), code: p.code || '' }); });
+    boards().forEach(it => { const p = ST.picks.get(keyOf(it)); if (p && (p.mat || (p.edges || []).some(Boolean))) list.push({ bb: it.raw || it.bb, mat: p.mat || '', edges: (p.edges || ['', '', '', '']).slice(0, 4), code: p.code || '' }); });
     S.stepPicks[ST.key] = list;
     if (typeof root.saveNow === 'function') root.saveNow();
   }

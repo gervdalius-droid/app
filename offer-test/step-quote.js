@@ -62,6 +62,29 @@
     return n.replace(/_D[ÉE]FAUT$/i, '').replace(/_+$/, '') || nm;
   }
 
+  /* which way is up: each bottom board votes for the side of it its cabinet's body lies on (as db_drawings _make_y_up) */
+  function upAxis(items) {
+    const body = items.filter(it => it.kind === 'board' && BODY.includes(it.role)); if (!body.length) return null;
+    const votes = {};
+    items.filter(it => it.kind === 'board' && it.role === 'bottom').forEach(p => {
+      const d = dims(p.bb), k = d.indexOf(Math.min(d[0], d[1], d[2])), g0 = (p.inst || [])[0];
+      let grp = g0 == null ? [] : body.filter(q => (q.inst || [])[0] === g0); if (grp.length < 2) grp = body;
+      const gb = union(grp.map(q => q.bb)), cg = (gb[k] + gb[k + 3]) / 2, cb = (p.bb[k] + p.bb[k + 3]) / 2;
+      if (Math.abs(cg - cb) < 1) return; const key = k + ':' + (cg > cb ? 1 : -1); votes[key] = (votes[key] || 0) + 1;
+    });
+    let best = null; Object.keys(votes).forEach(key => { if (!best || votes[key] > votes[best]) best = key; });
+    if (!best || best === '1:1') return null;
+    const [k, s] = best.split(':').map(Number); return { k, s };
+  }
+  /* a box turned so that up becomes +Y (the same turns as db_drawings) */
+  function turn(b, u) {
+    if (u.k === 2 && u.s > 0) return [b[0], b[2], -b[4], b[3], b[5], -b[1]];     // +Z up: (x, z, -y)
+    if (u.k === 2) return [b[0], -b[5], b[1], b[3], -b[2], b[4]];                // -Z up: (x, -z, y)
+    if (u.k === 0 && u.s > 0) return [-b[4], b[0], b[2], -b[1], b[3], b[5]];     // +X up: (-y, x, z)
+    if (u.k === 0) return [b[1], -b[3], b[2], b[4], -b[0], b[5]];                // -X up: (y, -x, z)
+    return [b[0], -b[4], -b[5], b[3], -b[1], -b[2]];                             // -Y up: (x, -y, -z)
+  }
+
   /* ------------------------------------------------------------------ classify */
   function classify(model) {
     const rootName = model.root || '';
@@ -81,6 +104,11 @@
       if (role === 'back' && it.T <= 6) it.role = 'hdf';
       return it;
     });
+    // up axis: the Offer works Y-up like the drawings; a SWOOD cabinet saved on its own is Z-up — its bottoms (DUGNAS)
+    // tell which way is up.  The boxes are turned; it.raw keeps the STEP's own box (panels.txt is in those coordinates).
+    const up = upAxis(items);
+    if (up) items.forEach(it => { if (!it.bb) return; it.raw = it.bb; it.bb = turn(it.bb, up);
+      if (it.kind === 'board') { const d = dims(it.bb); it.thin = d.indexOf(Math.min(d[0], d[1], d[2])); } });
     // first-level groups (one per instance under the root): a cabinet when it has ≥ 2 carcass boards
     const byInst = new Map();
     items.forEach(it => { if (it.kind === 'room' || it.kind === 'skip') return; const k = it.inst.length >= 2 || (it.inst.length === 1 && it.path.length >= 2) ? String(it.inst[0]) : null;
@@ -235,7 +263,8 @@
     let n = 0;
     cls.items.forEach(it => {
       if (it.kind !== 'board') return; let best = null, bd = 1e9, second = 1e9;
-      list.forEach(q => { const d = Math.max(...q.bb.map((v, k) => Math.abs(v - it.bb[k]))); if (d < bd) { second = bd; bd = d; best = q; } else if (d < second) second = d; });
+      const ib = it.raw || it.bb;
+      list.forEach(q => { const d = Math.max(...q.bb.map((v, k) => Math.abs(v - ib[k]))); if (d < bd) { second = bd; bd = d; best = q; } else if (d < second) second = d; });
       if (best && (bd <= 2.5 || (bd <= 8 && second > 3 * bd + 5))) {
         const k = keyOf(it), cur = picks.get(k) || {};
         picks.set(k, { mat: best.mat || cur.mat || '', edges: best.edges.some(Boolean) ? best.edges.slice() : (cur.edges || ['', '', '', '']), code: best.code || '' }); n++;
@@ -249,7 +278,7 @@
       if (it.kind !== 'board') return; const pk = picks.get(keyOf(it)); if (!pk || !(pk.mat || (pk.edges || []).some(Boolean))) return;
       const comp = (it.path.slice(1).concat([it.name])).join('/');
       L.push([comp, it.name, pk.code || '', pk.mat || ''].concat((pk.edges || ['', '', '', '']).slice(0, 4).map(e => e || ''))
-        .concat(it.bb.map(v => (Math.round(v * 1000) / 1000).toString())).join('\t'));
+        .concat((it.raw || it.bb).map(v => (Math.round(v * 1000) / 1000).toString())).join('\t'));
     });
     return L.join('\r\n') + '\r\n';
   }
