@@ -18,6 +18,7 @@
   const L2 = (lt, en) => (typeof LANG !== 'undefined' && LANG === 'en' ? en : lt);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const Q = () => root.DBStepQ, R = () => root.DBStep;
+  const nkey = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   const ST = { file: '', key: '', model: null, cls: null, picks: new Map(), sel: new Set(), last: null, hideFronts: false, showHw: false,
     edgeOn: [true, true, false, false], mat: '', edgeMat: '', busy: '', open: {} };
@@ -59,8 +60,12 @@
       res();
     }, 30)));
   }
+  /* panels.txt: UTF-8 from the newer DB_STEP, the Windows code page (Lithuanian cp1257) from the older one */
+  function decodeTxt(buf) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { try { return new TextDecoder('windows-1257').decode(buf); } catch (e2) { return new TextDecoder().decode(buf); } }
+  }
   function loadPanels(f) {
-    return f.text().then(text => {
+    return f.arrayBuffer().then(decodeTxt).then(text => {
       if (!ST.cls) { root.toast(L2('Pirma atidarykite STEP, tada panels.txt', 'Open the STEP first, then panels.txt')); return; }
       const list = Q().readPanels(text);
       const n = Q().matchPanels(ST.cls, list, ST.picks);
@@ -148,6 +153,13 @@
     const miss = boards().filter(it => !pickOf(it).mat).length;
     if (miss && !confirm(L2(`${miss} detalės dar be medžiagos — jos bus skaičiuojamos numatyta kaina. Tęsti?`, `${miss} parts have no material yet — they are priced at the default. Continue?`))) return;
     const feed = Q().feed(ST.cls, ST.picks, { pid: ST.key, name: ST.cls.root || ST.key });
+    /* each cabinet's exact boards in their places (views, Baldai, drawings), where the cabinets stand, the worktop pieces */
+    if (root.DBStepCab) try {
+      const G = root.DBStepCab.build(ST.cls, ST.picks, { project: S.projectName || ST.cls.root || ST.key }), sig = Date.now(), fid = k => 'step-' + ST.key + '-' + k;
+      G.cabs.forEach(c => { const fc = feed.cabinets.find(f => f.id === fid(c.key)); if (fc) { fc.geo = { def: c.def, r: c.r }; fc.geoSig = sig; } });
+      if (G.layout) { const items = {}; Object.keys(G.layout.items).forEach(k => { items[fid(k)] = G.layout.items[k]; }); feed.stepLayout = Object.assign({}, G.layout, { items }); }
+      feed.stepWorktops = (G.worktops || []).map(p => Object.assign({}, p, { ids: p.ids.map(fid) }));
+    } catch (e) { console.warn('STEP geometry', e); }
     const notes = [];
     const other = ST.cls.items.filter(it => it.kind === 'other'); if (other.length) notes.push(L2('Ne plokštės (neskaičiuojama): ', 'Not boards (not counted): ') + [...new Set(other.map(it => it.name))].slice(0, 12).join(', '));
     if (miss) notes.push(L2(`${miss} detalių be medžiagos — numatyta kaina`, `${miss} parts without a material — default price`));
@@ -155,6 +167,8 @@
     if (root.DBBuilderSync && root.DBBuilderSync.importFeed(feed, ST.file, notes)) API.close();
   };
   API.close = function () { const m = document.getElementById('stepModal'); if (m) m.classList.remove('on'); };
+  API.rerender = function () { render(); };
+  API.matsOpen = function (on) { ST.matsOpen = !!on; };
 
   /* ------------------------------------------------------------------ UI */
   function ensureModal() {
@@ -164,7 +178,7 @@
     m.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); const fs = [...(e.dataTransfer && e.dataTransfer.files || [])]; if (fs.length) API.open(fs); });
     document.body.appendChild(m); return m;
   }
-  const colorOf = name => { if (!name) return '#e4e1d8'; let h = 2166136261; for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const colorOf = name => { if (!name) return '#e4e1d8'; const lk = root.DBLook && root.DBLook.color(name); if (lk) return lk; let h = 2166136261; for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 16777619); }
     const hue = (h >>> 0) % 360; return `hsl(${hue},42%,${66 + ((h >>> 9) % 3) * 6}%)`; };
   const edgeTxt = p => { const e = p.edges || []; const n = { L: 0, W: 0 }; e.forEach((x, k) => { if (x) n[k < 2 ? 'L' : 'W']++; });
     const names = [...new Set(e.filter(Boolean))]; return (n.L || n.W) ? `${n.L ? n.L + 'L' : ''}${n.W ? (n.L ? ' ' : '') + n.W + 'W' : ''} · ${names.join(', ')}` : ''; };
@@ -213,6 +227,7 @@
             <button class="btn sm" onclick="DBStepImport.fit()">⤢ ${L2('Visas', 'Fit')}</button>
             <span class="muted">${L2('Spustelėkite detalę · Shift / ⌘ — kelios · tempkite — sukti · dešinys / Shift — slinkti · ratukas — artinti', 'Click a part · Shift / ⌘ — several · drag — rotate · right / Shift — pan · wheel — zoom')}</span></div></div>
         <div class="stepside">
+          ${matsHTML()}
           <div class="stepquick"><span class="muted">${L2('Pažymėti', 'Select')}:</span>
             <button class="chip" onclick="DBStepImport.quick('carc')">${L2('Korpusai', 'Carcasses')}</button><button class="chip" onclick="DBStepImport.quick('front')">${L2('Fasadai', 'Fronts')}</button>
             <button class="chip" onclick="DBStepImport.quick('back')">${L2('Nugaros', 'Backs')}</button><button class="chip" onclick="DBStepImport.quick('hdf')">${L2('Plaušas', 'Fibreboard')}</button><button class="chip" onclick="DBStepImport.quick('drawer')">${L2('Stalčių dėžės', 'Drawer boxes')}</button>
@@ -240,6 +255,17 @@
     if (focusIn) { const el = m.querySelector('.' + focusIn.split(' ')[0]); if (el && el.focus) el.focus(); }
     mount3D();
   }
+  /* every material name of the model (panels.txt / picked here): its look and its price-list material — for every part with it */
+  function matsHTML() {
+    const mats = new Map(); boards().forEach(it => { const m = pickOf(it).mat; if (m) mats.set(m, (mats.get(m) || 0) + 1); });
+    if (!mats.size) return '';
+    const linkName = n => { const id = (S.bldLink || {})['b:' + nkey(n)], m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
+    const V = root.DBStepViews;
+    return `<details class="stepmats"${ST.matsOpen ? ' open' : ''} ontoggle="DBStepImport.matsOpen(this.open)"><summary>${L2('Medžiagos modelyje', 'Materials in the model')} (${mats.size})
+      <span class="muted" style="font-weight:400">— ${L2('išvaizda ir kaina visoms detalėms su ta medžiaga', 'the look and the price of every part with it')}</span></summary>
+      ${[...mats.entries()].sort((a, b) => b[1] - a[1]).map(([n, k]) => `<div class="smr">${V ? V.lookBtn(n) : ''}<span>${esc(n)}<small>${k} ${L2('det.', 'parts')}</small></span>
+        <input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — rašykite ieškoti kainyne…', 'price — type to search the list…')}" autocomplete="off" spellcheck="false"></div>`).join('')}</details>`;
+  }
   /* the names offered: the offer's own materials, the ones already picked; the full price list through MatPick */
   function matNames(edge) {
     const s = new Set();
@@ -249,6 +275,17 @@
   }
   function bindPickers(m) {
     const MP = root.MatPick; if (!MP) return;
+    m.querySelectorAll('.smlink').forEach(inp => inp.addEventListener('focus', () => MP.open(inp, {
+      lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: true, free: false,
+      filter: it => it.kind === 'mat' && it.type !== 'edge',
+      local: () => (S.materials || []).filter(x => x.unit !== 'm' && x.name).map(x => ({ label: x.name, value: x.id, badge: L2('projekte', 'in project') })),
+      onPick: sel => {
+        let id = '';
+        if (sel.local) id = sel.local.value;
+        else if (sel.item) { const mm = root.offerMatFromList ? root.offerMatFromList(sel.item.name) : null; id = mm ? mm.id : ''; }
+        if (id && root.DBBuilderSync) { root.DBBuilderSync.linkMat('carc', inp.dataset.name, id); if (root.DBStepViews) root.DBStepViews.applyLooks(); render(); }
+      }
+    })));
     [['.stepmat', false], ['.stepedge', true]].forEach(([sel, edge]) => {
       const inp = m.querySelector(sel); if (!inp) return; inp.removeAttribute('list');
       inp.addEventListener('focus', () => MP.open(inp, {

@@ -34,6 +34,7 @@
   const APPLIANCE = ['ŠALDYTUV', 'SALDYTUV', 'INDAPLOV', 'KAITLENT', 'PLAUTUV', 'GARTRAUK', 'ORKAIT', 'MIKROBANG', 'SKALBYKL', 'DŽIOVYKL', 'DZIOVYKL', 'BUITINE'];
   const SMALL = 60;
   const BODY = ['side', 'top', 'bottom', 'back', 'hdf', 'shelf', 'other'];
+  const CARC = ['side', 'top', 'bottom', 'back', 'hdf', 'shelf'];     // the carcass: what the cabinet's size is measured on (not an imitation front or a filler)
   const LBL = { plinth: 'Cokolis', front: 'Fasadas', side: 'Šonas', top: 'Viršus', bottom: 'Dugnas', back: 'Nugara', hdf: 'Plaušas', shelf: 'Lentyna', drawer_wood: 'Stalčiaus dėžė', worktop: 'Stalviršis', other: 'Kita' };
 
   const dims = b => [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
@@ -140,6 +141,7 @@
       if (best) { best.items.push(it); owner.set(it, best); }
     });
     const rest = loose.filter(it => !owner.has(it) && (it.kind === 'board' || it.kind === 'hw'));
+    groups.forEach(g => { const cb = g.items.filter(it => it.kind === 'board' && CARC.includes(it.role)); if (cb.length) g.bb = union(cb.map(it => it.bb)); });
     // order as the drawings number them: standing first, then hung; each left to right
     const minY = Math.min(...groups.map(g => g.bb[1]), Infinity);
     groups.forEach(g => {
@@ -179,16 +181,20 @@
   function hwList(g) {
     const out = new Map(), add = (item, q, unit) => { const e = out.get(item) || { item, qty: 0, unit }; e.qty += q; out.set(item, e); };
     const sets = {};
+    // a drawer set is counted on its runners (a pair at one height) when the model has them — not on every side / cap / element
+    const runs = { TANDEMBOX: g.items.some(it => it.kind === 'hw' && /TANDEMBOX RUNNER/i.test(it.name)), MERIVOBOX: g.items.some(it => it.kind === 'hw' && /MERIVOBOX RUNNER/i.test(it.name)) };
     g.items.filter(it => it.kind === 'hw').forEach(it => {
       const n = it.name, u = n.toUpperCase(), d = dims(it.bb), cy = (it.bb[1] + it.bb[4]) / 2;
       if (it.role === 'legs' || /^REG\. ?KOJ|KOJEL/.test(u)) { add('Kojelės', 1, 'vnt.'); return; }
+      if (/TANDEMBOX|MERIVOBOX|LONGSIDE/.test(u) && /CONNECTOR|LOCKING|COVER|LONGSIDE/.test(u)) return;     // a piece of the drawer set
       if (/TANDEMBOX/.test(u) && !/CONNECTOR|LOCKING/.test(u)) {
+        if (runs.TANDEMBOX && !/RUNNER/.test(u)) return;
         const L = (/(\d{3})/.exec(n) || [])[1] || String(Math.round(Math.max(...d) / 50) * 50); const k = 'BLUM TANDEMBOX L=' + L;
         const zs = sets[k] = sets[k] || []; if (!zs.some(z => Math.abs(z - cy) < 40)) { zs.push(cy); add(k, 1, 'kompl.'); } return; }
       if (/^TANDEM\b/.test(u) || /^TANDEM /.test(u)) {
         const L = (/TANDEM\s*(\d{3})/.exec(u) || /(\d{3})/.exec(n) || [])[1] || String(Math.round(Math.max(...d) / 50) * 50); const k = 'BLUM TANDEM L=' + L;
         const zs = sets[k] = sets[k] || []; if (!zs.some(z => Math.abs(z - cy) < 30)) { zs.push(cy); add(k, 1, 'kompl.'); } return; }
-      if (/MERIVOBOX/.test(u)) { const L = (/(\d{3})/.exec(n) || [])[1] || ''; const k = 'BLUM MERIVOBOX' + (L ? ' L=' + L : '');
+      if (/MERIVOBOX/.test(u)) { if (runs.MERIVOBOX && !/RUNNER/.test(u)) return; const L = (/(\d{3})/.exec(n) || [])[1] || ''; const k = 'BLUM MERIVOBOX' + (L ? ' L=' + L : '');
         const zs = sets[k] = sets[k] || []; if (!zs.some(z => Math.abs(z - cy) < 40)) { zs.push(cy); add(k, 1, 'kompl.'); } return; }
       if (/173H|PLOK[SŠ]TEL|MOUNTING ?PLATE|\bPLATES?\b/.test(u)) return;                // hinge plate: with the hinge ("NICKEL PLATED" is a hinge)
       if (/CLIP|HINGE|LANKST|MODUL|SENSYS/.test(u)) { add('BLUM LANKSTAI', 1, 'vnt.'); return; }
@@ -238,7 +244,7 @@
       out.boards = Object.values(bmap).map(b => { b.m2 = n3(b.m2); return b; });
       out.cutM = n3(out.cutM); Object.keys(out.edges).forEach(k => { out.edges[k] = n3(out.edges[k]); });
       const fronts = g.items.filter(it => it.kind === 'board' && it.role === 'front');
-      out.drawerN = out.hw.filter(h => /TANDEM|MERIVO|BĖGEL|BEGEL/.test(h.item)).reduce((s, h) => s + h.qty, 0);
+      out.drawerN = out.hw.filter(h => /^BLUM (TANDEM|MERIVO)|BĖGEL|BEGEL/.test(h.item)).reduce((s, h) => s + h.qty, 0);
       out.doors = out.hw.some(h => h.item === 'BLUM LANKSTAI') ? Math.max(0, fronts.length - out.drawerN) : 0;
       return out;
     });
