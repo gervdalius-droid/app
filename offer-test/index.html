@@ -2197,11 +2197,17 @@ function rmProxy(){
     return d;});
   return {cabinets:cabs,layout:S.layout||null};
 }
-function rmArt(i){
+/* "Be fasadų" (Baldai): the same picture from the parts without the doors and drawer fronts — the inside seen */
+const rmNoFr=r=>Object.assign({},r,{panels:(r.panels||[]).filter(p=>!/^(FASADAS|DURYS)$/.test(p.role))});
+function rmArt(i,nofr){
   const d=RMS.P&&RMS.P.cabinets[i],inf=RMS.infos[i];if(!d||!inf||!inf.r||!inf.r.panels||!inf.r.panels.length||!window.DBFront)return null;
   const c=S.cabinets[i];
-  if(c&&c.id===d.id&&hasBldDef(c)){const F=wsBldFront(Object.assign({},c,{bldDef:d}),true);return F?{svg:F.svg,vbH:F.vb[3],legH:F.legH,up:F.up||0}:null;}   // up: fronts reaching above the carcass
-  let a=null;try{a=wsArt(d,Object.assign({},inf.r,{worktop:null}),d.name);}catch(e){return null;}   // the worktop is the view's own
+  if(c&&c.id===d.id&&hasBldDef(c)){
+    if(nofr){try{const FD=window.DBFeed,def=FD.engineDef(FD.norm(d)),r=rmNoFr(Object.assign({},inf.r,{worktop:null})),legH=def.cnc&&def.cnc.legs?(+def.legH||100):0;
+      const svg=(FD.DBFront||DBFront).svg(def,r,{bnd:[0,+def.W],sel:-1,over:[],ovens:[],legs:legH>0,legH,type:def.hang?'PAKABINAMOS':(+def.H>1000?'ŪKINĖ':def.type),label:d.name||'',noHit:true});
+      const m=/viewBox="([-\d.e ]+)"/.exec(svg),vb=m?m[1].trim().split(/\s+/).map(Number):null;return vb&&vb[3]>0?{svg,vbH:vb[3],legH,up:0}:null;}catch(e){return null;}}
+    const F=wsBldFront(Object.assign({},c,{bldDef:d}),true);return F?{svg:F.svg,vbH:F.vb[3],legH:F.legH,up:F.up||0}:null;}   // up: fronts reaching above the carcass
+  let a=null;try{const r0=Object.assign({},inf.r,{worktop:null});a=wsArt(d,nofr?rmNoFr(r0):r0,d.name);}catch(e){return null;}   // the worktop is the view's own
   return a?{svg:a.svg,vbH:a.vb[3],legH:d.cnc&&d.cnc.legs?num(d.legH)||100:0}:null;}
 const WS_PRE_IC={drw:'drawers',door:'doors',drdoor:'PASTATOMOS',open:'open',dish:'__dish',wall:'PAKABINAMOS',wopen:'open',oven:'oven',fridge:'ŪKINĖ',tdoor:'ŪKINĖ'};
 function rmPresets(){const src=S.cabinets[S.cabinets.length-1]||null;
@@ -2975,6 +2981,7 @@ window.addEventListener('beforeunload',()=>saveNow());
 <script src="/hub/shared/kainynas.js"></script>
 <script src="kainynas-offer.js"></script>
 <script src="sheets.js"></script>
+<script src="ws3d.js"></script>
 <script>window.WORKSHOP_CLOUD={slot:"office"}</script>
 <script src="workshop-auth.js"></script>
 <script src="/hub/shared/notices.js" defer></script>

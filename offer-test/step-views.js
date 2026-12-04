@@ -104,13 +104,14 @@
 
   /* ------------------------------------------------------------------ the cabinet's front picture (the builder's drawing) */
   const FR = new Map();
-  function front(c, noTop) {
-    const G = geoOf(c), key = (noTop ? 't' : 'f') + c.id + ':' + (c.bld.geoSig || '') + ':' + (root.DBLook && root.DBLook.version ? root.DBLook.version() : 0);
+  function front(c, noTop, nofr) {
+    const G = geoOf(c), key = (noTop ? 't' : 'f') + (nofr ? 'n' : '') + c.id + ':' + (c.bld.geoSig || '') + ':' + (root.DBLook && root.DBLook.version ? root.DBLook.version() : 0);
     if (FR.has(key)) return FR.get(key);
     let out = null;
     try {
       const FD = root.DBFeed, d = defOf(c), r = clone(G.r);
       if (noTop) { d.worktop = Object.assign({}, d.worktop, { on: false }); delete r.worktop; }
+      if (nofr) r.panels = (r.panels || []).filter(p => !/^(FASADAS|DURYS)$/.test(p.role));   // "Be fasadų": the inside seen
       const legH = d.cnc && d.cnc.legs ? (+d.legH || 100) : 0;
       const svg = FD.DBFront.svg(d, r, { bnd: [0, +d.W], sel: -1, over: [], ovens: [], legs: legH > 0, legH, type: d.hang ? 'PAKABINAMOS' : (+d.H > 1000 ? 'ŪKINĖ' : d.type), label: c.name || '', noHit: true });
       const m = /viewBox="([-\d.e ]+)"/.exec(svg), vb = m ? m[1].trim().split(/\s+/).map(Number) : null;
@@ -136,7 +137,7 @@
     if (typeof root.wsBldFront === 'function' && !root.wsBldFront._step) { const f = root.wsBldFront;
       root.wsBldFront = function (c, noTop) { return geoOf(c) ? front(c, noTop) : f.apply(this, arguments); }; root.wsBldFront._step = 1; }
     if (typeof root.rmArt === 'function' && !root.rmArt._step) { const f = root.rmArt;
-      root.rmArt = function (i) { const c = S.cabinets[i]; if (geoOf(c)) { const F = front(c, true); return F ? { svg: F.svg, vbH: F.vb[3], legH: F.legH, up: F.up || 0 } : null; } return f.apply(this, arguments); };
+      root.rmArt = function (i, nofr) { const c = S.cabinets[i]; if (geoOf(c)) { const F = front(c, true, nofr); return F ? { svg: F.svg, vbH: F.vb[3], legH: F.legH, up: F.up || 0 } : null; } return f.apply(this, arguments); };
       root.rmArt._step = 1; }
     if (typeof root.renderCabinets === 'function' && !root.renderCabinets._stepLook) { const rc = root.renderCabinets;   // a project opened again: its looks
       root.renderCabinets = function () { if (root.DBLook && hasS() && root.DBLook.set(lookMap())) FR.clear(); return rc.apply(this, arguments); }; root.renderCabinets._stepLook = 1; }
