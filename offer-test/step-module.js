@@ -21,18 +21,21 @@
   const nkey = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   const ST = { file: '', key: '', model: null, cls: null, picks: new Map(), sel: new Set(), last: null, hideFronts: false, showHw: false,
-    edgeOn: [true, true, false, false], mat: '', edgeMat: '', busy: '', open: {} };
+    edgeOn: [true, true, false, false], mat: '', edgeMat: '', busy: '', open: {},
+    queue: [], lists: [], mode: 'add', done: [] };   // several STEP files (one project's assemblies): each with its panels.txt, one after another
   const API = {};
 
   /* ------------------------------------------------------------------ files */
   API.open = function (files) {
     ensureModal(); document.getElementById('stepModal').classList.add('on');
     files = [...(files || [])];
-    const st = files.find(f => /\.(step|stp)$/i.test(f.name)), pt = files.filter(f => /\.txt$/i.test(f.name));
+    const sts = files.filter(f => /\.(step|stp)$/i.test(f.name)), pt = files.filter(f => /\.txt$/i.test(f.name));
     let p = Promise.resolve();
-    if (st) p = p.then(() => loadStep(st));
-    pt.forEach(f => { p = p.then(() => loadPanels(f)); });
-    if (!st && !pt.length && !ST.model && S.bld && S.bld.step) ST.busy = L2('Atidarykite tą patį STEP failą — medžiagos, kurias jau parinkote, atsiras pačios.', 'Open the same STEP file — the materials you already picked come back by themselves.');
+    if (sts.length) {   // several STEP files: the first now, the others after it goes to the offer; each panels.txt goes with the STEP it fits
+      ST.queue = sts.slice(1); ST.done = [];
+      p = p.then(() => readLists(pt)).then(() => loadStep(sts[0])).then(pairLists);
+    } else pt.forEach(f => { p = p.then(() => loadPanels(f)); });
+    if (!sts.length && !pt.length && !ST.model && S.bld && S.bld.step) ST.busy = L2('Atidarykite tą patį STEP failą — medžiagos, kurias jau parinkote, atsiras pačios.', 'Open the same STEP file — the materials you already picked come back by themselves.');
     render();
     return p.then(() => { ST.busy = ''; render(); });
   };
@@ -54,6 +57,12 @@
       ST.file = f.name; ST.key = f.name.replace(/\.(step|stp)$/i, ''); ST.model = model; ST.cls = Q().classify(model);
       ST.picks = new Map(); ST.sel = new Set(); ST.last = null;
       ST.open = {}; ST.cls.groups.forEach((g, k) => { ST.open[g.key] = k < 3; });
+      /* the same cabinets as those from another file already in the offer (a newer copy of that assembly): in their place;
+         other cabinets (another assembly of the project): added to them */
+      const sig = c => [nkey(c.name || c.short), Math.round(+c.W || 0), Math.round(+c.H || 0), Math.round(+c.D || 0)].join('|');
+      const there = new Set((S.cabinets || []).filter(c => c.bldId && /^step-/.test(c.bldId) && !c.bldId.startsWith('step-' + ST.key + '-')).map(sig));
+      const mine = ST.cls.groups.filter(g => !g.loose), same = mine.filter(g => there.has(sig({ name: g.short || g.name, W: g.W, H: g.H, D: g.D }))).length;
+      ST.mode = mine.length && same >= Math.max(1, mine.length * 0.5) ? 'replace' : 'add';
       const saved = (S.stepPicks || {})[ST.key];
       if (saved && saved.length) Q().matchPanels(ST.cls, saved, ST.picks);
       dispose3D();
@@ -64,6 +73,25 @@
   function decodeTxt(buf) {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { try { return new TextDecoder('windows-1257').decode(buf); } catch (e2) { return new TextDecoder().decode(buf); } }
   }
+  /* panels.txt files dropped with several STEPs: read once, each given to the STEP whose parts it fits best */
+  function readLists(files) {
+    ST.lists = [];
+    return files.reduce((p, f) => p.then(() => f.arrayBuffer().then(decodeTxt).then(text => { ST.lists.push({ name: f.name, list: Q().readPanels(text) }); })), Promise.resolve());
+  }
+  function pairLists() {
+    if (!ST.cls || !ST.lists.length) return;
+    if (!ST.queue.length && !ST.done.length) {   // one STEP: every panels.txt given with it is its own
+      ST.lists.forEach(L => { const n = Q().matchPanels(ST.cls, L.list, ST.picks); root.toast(L2(`panels.txt: ${n} detalių gavo medžiagą`, `panels.txt: ${n} parts got their material`)); });
+      ST.lists = []; savePicks(); return; }
+    const nb = boards().length || 1;
+    const scored = ST.lists.map(L => ({ L, n: Q().matchPanels(ST.cls, L.list, new Map()) })).sort((a, b) => b.n - a.n);
+    const best = scored[0]; if (!best || best.n < Math.max(3, nb * 0.3)) return;
+    const n = Q().matchPanels(ST.cls, best.L.list, ST.picks); ST.lists = ST.lists.filter(L => L !== best.L); savePicks();
+    root.toast(L2(`${best.L.name}: ${n} detalių gavo medžiagą (${ST.file})`, `${best.L.name}: ${n} parts got their material (${ST.file})`));
+  }
+  /* which way a STEP goes to the offer: added to the cabinets already there (another assembly of the project), or in place of them */
+  API.mode = function (m) { ST.mode = m === 'replace' ? 'replace' : 'add'; render(); };
+  const otherStep = () => (S.cabinets || []).filter(c => c.bldId && /^step-/.test(c.bldId) && !c.bldId.startsWith('step-' + ST.key + '-')).length;
   function loadPanels(f) {
     return f.arrayBuffer().then(decodeTxt).then(text => {
       if (!ST.cls) { root.toast(L2('Pirma atidarykite STEP, tada panels.txt', 'Open the STEP first, then panels.txt')); return; }
@@ -159,12 +187,33 @@
       G.cabs.forEach(c => { const fc = feed.cabinets.find(f => f.id === fid(c.key)); if (fc) { fc.geo = { def: c.def, r: c.r }; if (c.loose && c.loose.length) fc.geo.loose = c.loose; fc.geoSig = sig; } });
       if (G.layout) { const items = {}; Object.keys(G.layout.items).forEach(k => { items[fid(k)] = G.layout.items[k]; }); feed.stepLayout = Object.assign({}, G.layout, { items }); }
       feed.stepWorktops = (G.worktops || []).map(p => Object.assign({}, p, { ids: p.ids.map(fid) }));
+      /* doors and their fittings as the cabinet is built: a door the model has no hinges on (a sink cabinet's) gets them by the shop's
+         rule (2 up to 900 mm, 3 up to 1500 …); a cargo pull-out has none — its mechanism is a fitting of its own ("CARGO", Įkainiai) */
+      const hpd = h => h <= 900 ? 2 : h <= 1500 ? 3 : h <= 2000 ? 4 : 5, DOOR = /^(BLUM LANKSTAI|BLUM TIP-ON|KT\. LANKSTAI|KT\. TIP-ON)$/i;
+      G.cabs.forEach(c => { const fc = feed.cabinets.find(f => f.id === fid(c.key)); if (!fc) return;
+        const doors = ((c.r && c.r.visual && c.r.visual.doors) || []).filter(d => !d.cargo);
+        if (/CARGO/i.test(fc.name || '') || (fc.hw || []).some(h => /CARGO/i.test(h.item))) {
+          fc.hw = (fc.hw || []).filter(h => !DOOR.test(h.item)); if (!fc.hw.some(h => /CARGO/i.test(h.item))) fc.hw.push({ item: 'CARGO', qty: 1, unit: 'kompl.' }); fc.doors = 0; return; }
+        fc.doors = doors.length;
+        if (doors.length && !(fc.hw || []).some(h => DOOR.test(h.item))) (fc.hw = fc.hw || []).push({ item: 'BLUM LANKSTAI', qty: doors.reduce((n, d) => n + hpd(+d.h || 0), 0), unit: 'vnt.', rule: true });
+      });
+      /* the worktop standing loose in the model: priced with the cabinet it lies on first (as a builder project's worktop) */
+      const lf = feed.cabinets.find(f => f.kind === 'panel' && f.top), w0 = (G.worktops || [])[0];
+      const host = lf && w0 ? feed.cabinets.find(f => f.id === fid(w0.ids[0])) : null;
+      if (host && !host.top) { host.top = lf.top; lf.top = null; }
     } catch (e) { console.warn('STEP geometry', e); }
     const notes = [];
     const other = ST.cls.items.filter(it => it.kind === 'other'); if (other.length) notes.push(L2('Ne plokštės (neskaičiuojama): ', 'Not boards (not counted): ') + [...new Set(other.map(it => it.name))].slice(0, 12).join(', '));
     if (miss) notes.push(L2(`${miss} detalių be medžiagos — numatyta kaina`, `${miss} parts without a material — default price`));
     savePicks();
-    if (root.DBBuilderSync && root.DBBuilderSync.importFeed(feed, ST.file, notes)) API.close();
+    const add = ST.mode !== 'replace' && otherStep() > 0;
+    if (root.DBBuilderSync && root.DBBuilderSync.importFeed(feed, ST.file, notes, { add, key: ST.key })) {
+      ST.done.push(ST.file);
+      if (ST.queue.length) {   // the next STEP of the project, with its own panels.txt
+        const f = ST.queue.shift(); ST.mode = 'add'; ST.busy = L2('Kitas STEP: ', 'Next STEP: ') + f.name; render();
+        loadStep(f).then(pairLists).then(() => { ST.busy = ''; render(); });
+      } else API.close();
+    }
   };
   API.close = function () { const m = document.getElementById('stepModal'); if (m) m.classList.remove('on'); };
   API.rerender = function () { render(); };
@@ -217,7 +266,9 @@
         <div style="flex:1"></div>
         <button class="btn sm" onclick="DBStepImport.pick()" title="${L2('Kitas STEP arba panels.txt iš DB_STEP makro', 'Another STEP or panels.txt from the DB_STEP macro')}">📂 ${L2('Atidaryti', 'Open')}</button>
         <button class="btn sm" onclick="DBStepImport.download()" title="${L2('Medžiagos brėžiniams: padėkite šalia STEP ir STEP užtempkite ant „DB Breziniai“', 'Materials for the drawings: put it next to the STEP and drop the STEP on “DB Breziniai”')}">⬇ panels.txt</button>
-        <button class="btn sm primary" onclick="DBStepImport.toOffer()">✓ ${L2('Skaičiuoti pasiūlyme', 'Price in the offer')}</button>
+        ${ST.queue.length ? `<span class="muted stepcount">${L2('dar', 'then')} ${ST.queue.length} STEP: ${esc(ST.queue.map(f => f.name).join(', '))}</span>` : ''}
+        ${otherStep() ? `<span class="seg stepmode"><button type="button" class="${ST.mode !== 'replace' ? 'on' : ''}" onclick="DBStepImport.mode('add')" title="${L2('Kitas to paties projekto surinkimas: spintelės pridedamos prie esamų', 'Another assembly of the project: its cabinets are added to the ones there')}">＋ ${L2('Pridėti prie pasiūlymo', 'Add to the offer')} (${otherStep()} ${L2('jau yra', 'there')})</button><button type="button" class="${ST.mode === 'replace' ? 'on' : ''}" onclick="DBStepImport.mode('replace')">${L2('Pakeisti esamas', 'Replace them')}</button></span>` : ''}
+        <button class="btn sm primary" onclick="DBStepImport.toOffer()">✓ ${ST.queue.length ? L2('Į pasiūlymą ir kitas', 'To the offer, then the next') : L2('Skaičiuoti pasiūlyme', 'Price in the offer')}</button>
         <button class="icon-btn" onclick="DBStepImport.close()">✕</button></div>
       <div class="stepbody">
         <div class="stepview"><div id="step3d"><div class="step3dmsg">${L2('Kraunamas 3D vaizdas…', 'Loading the 3D view…')}</div></div>
@@ -260,10 +311,16 @@
     const mats = new Map(); boards().forEach(it => { const m = pickOf(it).mat; if (m) mats.set(m, (mats.get(m) || 0) + 1); });
     if (!mats.size) return '';
     const linkName = n => { const id = (S.bldLink || {})['b:' + nkey(n)], m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
-    const V = root.DBStepViews;
+    const V = root.DBStepViews, BS = root.DBBuilderSync, MP = root.MatPick;
+    /* what the price list has for it (by the decor's code and the thickness) — taken when the cabinets go to the offer */
+    const auto = n => { if (linkName(n) || !BS || !BS.listMatch) return '';
+      const bs = boards().filter(it => pickOf(it).mat === n), fr = bs.some(it => it.role === 'front'), ts = {}; bs.forEach(it => { const k = Math.round(it.T * 10) / 10; ts[k] = (ts[k] || 0) + it.L * it.W; });
+      const t = +(Object.keys(ts).sort((x, y) => ts[y] - ts[x])[0] || 0), it = BS.listMatch(n, fr ? 'facade' : 'carc', t); if (!it) return '';
+      const net = +it.netM2 || +it.net || +it.price || 0;
+      return `<small class="smauto">${L2('kainyne', 'price list')}: ${esc(it.name)} · ${net.toFixed(2)} €/m²</small>`; };
     return `<details class="stepmats"${ST.matsOpen ? ' open' : ''} ontoggle="DBStepImport.matsOpen(this.open)"><summary>${L2('Medžiagos modelyje', 'Materials in the model')} (${mats.size})
       <span class="muted" style="font-weight:400">— ${L2('išvaizda ir kaina visoms detalėms su ta medžiaga', 'the look and the price of every part with it')}</span></summary>
-      ${[...mats.entries()].sort((a, b) => b[1] - a[1]).map(([n, k]) => `<div class="smr">${V ? V.lookBtn(n) : ''}<span>${esc(n)}<small>${k} ${L2('det.', 'parts')}</small></span>
+      ${[...mats.entries()].sort((a, b) => b[1] - a[1]).map(([n, k]) => `<div class="smr">${V ? V.lookBtn(n) : ''}<span>${esc(n)}<small>${k} ${L2('det.', 'parts')}</small>${auto(n)}</span>
         <input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — rašykite ieškoti kainyne…', 'price — type to search the list…')}" autocomplete="off" spellcheck="false"></div>`).join('')}</details>`;
   }
   /* the names offered: the offer's own materials, the ones already picked; the full price list through MatPick */
@@ -426,7 +483,7 @@
   setTimeout(addButtons, 300);
   const css = document.createElement('style');
   css.textContent = `.stepmodal{padding:12px}.stepmodal .box.stepbox{max-width:none;width:min(1500px,98vw);height:94vh;max-height:none;display:flex;flex-direction:column;overflow:hidden}
-    .stepbox .mh{flex-wrap:wrap}.stepbox .mh h2{max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stepcount{font-size:12.5px}
+    .stepbox .mh{flex-wrap:wrap}.stepmode{display:inline-flex}.stepmode button{font-size:12px;padding:5px 9px}.stepbox .mh h2{max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stepcount{font-size:12.5px}
     .stepbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(360px,1fr)}
     .stepview{position:relative;min-height:0;border-right:1px solid var(--line);display:flex;flex-direction:column}
     #step3d{flex:1;min-height:0;position:relative;background:#f4f2ed;cursor:grab}#step3d canvas{display:block;touch-action:none}

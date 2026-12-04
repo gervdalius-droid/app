@@ -148,10 +148,29 @@
   function place(feed) {
     const L = feed.stepLayout, map = {}; S.cabinets.forEach(c => { if (c.bldId) map[c.bldId] = c.id; });
     const items = {}; Object.keys(L.items || {}).forEach(k => { if (map[k]) items[map[k]] = L.items[k]; });
-    const fresh = !S.layout || S.layout.fromStep || !Object.keys(S.layout.items || {}).length;
-    if (fresh) S.layout = { walls: L.walls, wallZ: L.wallZ, roomH: L.roomH, worktop: true, items, openings: (S.layout && S.layout.openings) || [], points: (S.layout && S.layout.points) || [], fromStep: true };
-    else Object.assign(S.layout.items = S.layout.items || {}, items);
-    S.bld.stepWorktops = (feed.stepWorktops || []).map(p => Object.assign({}, p, { ids: p.ids.map(k => map[k]).filter(Boolean) })).filter(p => p.ids.length);
+    const mineIds = new Set(Object.values(map).filter(id => Object.keys(L.items || {}).some(k => map[k] === id)));
+    const newTops = (feed.stepWorktops || []).map(p => Object.assign({}, p, { ids: p.ids.map(k => map[k]).filter(Boolean) })).filter(p => p.ids.length);
+    const others = S.layout && S.layout.items ? Object.keys(S.layout.items).filter(id => !mineIds.has(id) && S.cabinets.some(c => c.id === id && c.bldId)) : [];
+    if (feed.stepAdd && S.layout && Array.isArray(S.layout.walls) && others.length) {
+      /* another assembly of the project (its own origin in SolidWorks): its walls go on after the room's (an L / U), its cabinets
+         past what stands in the corner — drag them in Baldai where they really stand */
+      const W0 = S.layout.walls.length, lastW = W0 - 1, len = +S.layout.walls[lastW].len || 0, cabs = S.cabinets;
+      const placedBefore = [...mineIds].some(id => S.layout.items[id]);   // this file again: its cabinets keep the places they have
+      let corner = 0; Object.keys(S.layout.items).forEach(id => { const it = S.layout.items[id], c = cabs.find(q => q.id === id); if (!c || !it || +it.wall !== lastW) return;
+        if ((+it.x || 0) + (+c.W || 0) >= len - 1200) corner = Math.max(corner, (+c.D || 0) + 60); });   // the depth taken in the corner: carcass, fronts, worktop
+      if (!placedBefore && W0 + L.walls.length <= 4) {
+        L.walls.forEach((w, k) => S.layout.walls.push({ len: Math.round((+w.len || 0) + (k === 0 ? corner + 50 : 0)) }));
+        Object.keys(items).forEach(id => { const it = Object.assign({}, items[id]); it.wall = (+it.wall || 0) + W0; if (+it.wall === W0) it.x = Math.round((+it.x || 0) + corner + 50); S.layout.items[id] = it; });
+      }   // no wall left for it: its cabinets wait in "Nepastatytos"
+      S.layout.roomH = Math.max(+S.layout.roomH || 0, +L.roomH || 0);
+      const keepTops = ((S.bld && S.bld.stepWorktops) || []).filter(p => p.ids.every(id => !mineIds.has(id) && cabs.some(c => c.id === id)));
+      S.bld.stepWorktops = keepTops.concat(newTops);
+    } else {
+      const fresh = !S.layout || S.layout.fromStep || !Object.keys(S.layout.items || {}).length;
+      if (fresh) S.layout = { walls: L.walls, wallZ: L.wallZ, roomH: L.roomH, worktop: true, items, openings: (S.layout && S.layout.openings) || [], points: (S.layout && S.layout.points) || [], fromStep: true };
+      else Object.assign(S.layout.items = S.layout.items || {}, items);
+      S.bld.stepWorktops = newTops;
+    }
     if (typeof root.saveNow === 'function') root.saveNow();
   }
 
@@ -229,7 +248,7 @@
 .lkpop .lkf{display:flex;gap:8px;margin-top:10px}
 .stepmats{border:1px solid var(--line,#ddd);border-radius:10px;margin:0 0 8px;background:var(--panel,#fff)}.stepmats summary{padding:7px 10px;cursor:pointer;font-weight:600;font-size:13px}
 .stepmats .smr{display:grid;grid-template-columns:22px 1fr minmax(150px,1.2fr);gap:6px;align-items:center;padding:5px 10px;border-top:1px solid var(--line,#eee);font-size:12.5px}
-.stepmats .smr .lkbtn{margin:0}.stepmats .smr small{color:var(--ink2,#777);display:block}.stepmats .smr input{width:100%;font-size:12.5px;padding:4px 6px}`;
+.stepmats .smr .lkbtn{margin:0}.stepmats .smr small{color:var(--ink2,#777);display:block}.stepmats .smr small.smauto{color:#2f7a4a}.stepmats .smr input{width:100%;font-size:12.5px;padding:4px 6px}`;
   document.head.appendChild(st);
 
   hook();

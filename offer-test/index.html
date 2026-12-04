@@ -912,7 +912,7 @@ let LANG='lt'; const t=k=>(I18N[LANG][k]!==undefined?I18N[LANG][k]:(I18N.lt[k]||
 const TYPES=["PASTATOMOS","PAKABINAMOS","ŪKINĖ"];
 const DRAWER_HW=["BLUM TANDEM","BLUM TANDEMBOX","GUOLINIAI","KT. PASLĖPTO MONTAVIMO"];
 const DOOR_HW=["BLUM LANKSTAI","BLUM TIP-ON","KT. LANKSTAI","KT. TIP-ON","BE FURNITŪROS"];
-const HARDWARE=["BLUM TANDEM","BLUM TANDEMBOX","GUOLINIAI","KT. PASLĖPTO MONTAVIMO","BLUM LANKSTAI","BLUM TIP-ON","KT. LANKSTAI","KT. TIP-ON","BE FURNITŪROS"];
+const HARDWARE=["BLUM TANDEM","BLUM TANDEMBOX","GUOLINIAI","KT. PASLĖPTO MONTAVIMO","BLUM LANKSTAI","BLUM TIP-ON","KT. LANKSTAI","KT. TIP-ON","BE FURNITŪROS","CARGO"];
 const LAM=["KAS BŪTINA","PILNAI"];
 
 /* ===================== state ===================== */
@@ -928,7 +928,7 @@ const newCabinet=()=>({id:uid(),name:"",W:600,D:560,H:760,type:"PASTATOMOS",use:
   carcMat:"",carcPrice:8, defFacadeMat:"",defFacadePrice:29, hasBack:true, backType:'hdf', backPrice:5,
   sections:[Object.assign(newSection('doors'),{fill:true,nDoors:1,shelves:1})]});
 const DEFAULT_STATE=()=>({v:2,projectName:"",
-  rates:{cut:0.6,edge:1.7,hw:{"BLUM TANDEM":26,"BLUM TANDEMBOX":40,"GUOLINIAI":8,"KT. PASLĖPTO MONTAVIMO":12,"BLUM LANKSTAI":13,"BLUM TIP-ON":16,"KT. LANKSTAI":6,"KT. TIP-ON":9,"BE FURNITŪROS":0},
+  rates:{cut:0.6,edge:1.7,hw:{"BLUM TANDEM":26,"BLUM TANDEMBOX":40,"GUOLINIAI":8,"KT. PASLĖPTO MONTAVIMO":12,"BLUM LANKSTAI":13,"BLUM TIP-ON":16,"KT. LANKSTAI":6,"KT. TIP-ON":9,"BE FURNITŪROS":0,"CARGO":50},
     hwCustom:[], accUnit:{led:30,ledBase:30,hk:70,hl:100,hf:110,tandem:40,accDrawer:80,shoeDrawer:80,holes:30}},
   materials:[
     {id:uid(),name:"LMDP fasadas",code:"",supplier:"",cat:"FASADAS",unit:"m2",price:29,sL:2800,sW:2070,disc:0},
@@ -994,6 +994,7 @@ async function beforeSwitch(why){
 function normalizeState(){
   // bring any loaded/saved state up to the current schema (defaults + migrations)
   S.rates=S.rates||{};S.rates.hwCustom=S.rates.hwCustom||[];
+  {const dh=DEFAULT_STATE().rates.hw;S.rates.hw=S.rates.hw||{};Object.keys(dh).forEach(k=>{if(S.rates.hw[k]==null||S.rates.hw[k]==='')S.rates.hw[k]=dh[k];});}   // a fitting added to the defaults (CARGO) gets its price in older projects
   S.rates.accUnit=Object.assign({led:30,ledBase:30,hk:70,hl:100,hf:110,tandem:40,accDrawer:80,shoeDrawer:80,holes:30},S.rates.accUnit||{});
   S.quote=S.quote||{};if(!Array.isArray(S.quote.lineItems))S.quote.lineItems=[];if(!Array.isArray(S.quote.pdfImages))S.quote.pdfImages=[];
   const _plRaw=S.prelim||{}; const _plHadRuns=Array.isArray(_plRaw.runs)&&_plRaw.runs.length>0; const _plOldDim=(!_plHadRuns&&_plRaw.dim)?_plRaw.dim:null;
@@ -1182,7 +1183,7 @@ function calcCabinet(c){
   let hwCost=0;
   const hwBreak={};   // name -> {n, cost, cat}
   const catOf=name=>{const cu=(S.rates.hwCustom||[]).find(h=>eq(h.name,name));if(cu)return cu.cat;return DOOR_HW.some(h=>eq(h,name))?'door':DRAWER_HW.some(h=>eq(h,name))?'drawer':'other';};
-  const addHw=(name,count)=>{count=Math.round(count);if(!name||count<=0)return;const price=hwP(name);hwBreak[name]=hwBreak[name]||{n:0,cost:0,cat:catOf(name)};hwBreak[name].n+=count;hwBreak[name].cost+=count*price;};
+  const addHw=(name,count,cost)=>{count=Math.round(count);if(!name||count<=0)return;const price=hwP(name);hwBreak[name]=hwBreak[name]||{n:0,cost:0,cat:catOf(name)};hwBreak[name].n+=count;hwBreak[name].cost+=(cost!=null?cost:count*price);};
   // generic part: area (mm²), cut perimeter (mm), banded edge length (mm), €/m²
   const part=(g,areaMM2,cutMM,bandMM,price)=>{const a=Math.max(0,safe(areaMM2))/1e6; g.m2+=a; g.mat+=price*a; g.cut+=Math.max(0,safe(cutMM))/1000; g.band+=Math.max(0,safe(bandMM))/1000;};
 
@@ -1222,7 +1223,7 @@ function calcCabinet(c){
       if(s.kind==='doors'){
         const n=Math.max(1,num(s.nDoors)), horiz=(s.doorSplit==='h');
         part(G.facade, cw*secH, horiz?(2*n*cw+2*secH):(2*cw+2*n*secH), horiz?(2*n*cw+2*secH):(2*cw+2*n*secH), facP);
-        hwCost+=hwP(s.hinge)*n*hingesPerDoor(horiz?(secH/n):secH);addHw(s.hinge,n*hingesPerDoor(horiz?(secH/n):secH));
+        hwCost+=hwP(s.hinge)*n;addHw(s.hinge,n*hingesPerDoor(horiz?(secH/n):secH),hwP(s.hinge)*n);   // a door fitting's price is per door (cost sheet: × the fronts), its hinges are listed
         const idn=Math.max(0,Math.floor(num(s.innerDrawers)));
         if(idn>0){const zoneH=(num(s.innerH)>0)?Math.min(num(s.innerH),secH):secH;
           const db=drawerBox(openIn,zoneH,idn,s.innerHw,num(s.innerRail)||500);
@@ -1576,7 +1577,7 @@ function renderRates(){
   const ocb=document.getElementById('opCostBox');if(ocb)ocb.innerHTML=OC.map(r=>`<label class="f"><span class="l">${r[1]}</span><input type="number" step="0.5" value="${S.quote[r[0]]}" oninput="S.quote['${r[0]}']=num(this.value);recalc();saveNow()"></label>`).join('');
   const hw=document.getElementById('hwRatesBox');hw.innerHTML="";
   S.rates.hwCustom=S.rates.hwCustom||[];
-  HARDWARE.forEach(h=>{const l=document.createElement('label');l.className="f";l.innerHTML=`<span class="l">${h}</span><input type="number" class="cost" step="0.5" value="${S.rates.hw[h]!==undefined?S.rates.hw[h]:0}" oninput="S.rates.hw['${h.replace(/'/g,"\\'")}']=num(this.value);renderCabinets();recalc();saveNow()">`;hw.appendChild(l);});
+  HARDWARE.forEach(h=>{const l=document.createElement('label');l.className="f";const per=DOOR_HW.includes(h)&&h!=='BE FURNITŪROS'?(LANG==='lt'?'€ / durims':'€ / door'):DRAWER_HW.includes(h)?(LANG==='lt'?'€ / stalčiui':'€ / drawer'):h==='CARGO'?(LANG==='lt'?'€ / kompl.':'€ / set'):'';l.innerHTML=`<span class="l">${h}${per?` <small style="opacity:.6">${per}</small>`:''}</span><input type="number" class="cost" step="0.5" value="${S.rates.hw[h]!==undefined?S.rates.hw[h]:0}" oninput="S.rates.hw['${h.replace(/'/g,"\\'")}']=num(this.value);renderCabinets();recalc();saveNow()">`;hw.appendChild(l);});
   S.rates.hwCustom.forEach((h,i)=>{const catL=h.cat==='door'?(LANG==='lt'?'vyriai':'hinge'):h.cat==='drawer'?(LANG==='lt'?'bėgeliai':'slide'):(LANG==='lt'?'kita':'other');
     const l=document.createElement('label');l.className="f";l.innerHTML=`<span class="l">${escapeHtml(h.name)} · ${catL} <a href="#" onclick="delHardware(${i});return false" style="color:var(--bad);text-decoration:none">✕</a></span><input type="number" class="cost" step="0.5" value="${num(S.rates.hw[h.name])}" oninput="S.rates.hw['${h.name.replace(/'/g,"\\'")}']=num(this.value);renderCabinets();recalc();saveNow()">`;hw.appendChild(l);});
   const add=document.createElement('div');add.className="addbar";add.style.cssText="grid-column:1/-1;margin-top:6px";
@@ -2273,12 +2274,12 @@ function upBoardSoft(i,k,v){const n=['L','W','qty','m2price','lamL','lamW','wast
 /* ===================== EXTRA ITEMS ===================== */
 
 /* ===================== QUOTE ===================== */
-function totals(){let H2=0,H4=0,H6=0,cabSum=0,aeSum=0,run=0,m2K=0,m2W=0;
-  S.cabinets.forEach(c=>{const r=calcCabinet(c);H2+=r.carcM2;H4+=r.facadeM2;H6+=r.drawerM2;cabSum+=r.withHw;aeSum+=r.withLam;run+=num(c.W)/1000;
+function totals(){let H2=0,H4=0,H6=0,cabSum=0,aeSum=0,run=0,m2K=0,m2W=0,topSum=0;
+  S.cabinets.forEach(c=>{const r=calcCabinet(c);H2+=r.carcM2;H4+=r.facadeM2;H6+=r.drawerM2;cabSum+=r.withHw;aeSum+=r.withLam;run+=num(c.W)/1000;topSum+=num(r.topCost);   // a model's worktop: the "Stalviršis" line
     const cm2=r.carcM2+r.facadeM2+r.drawerM2; if(c.use==='SPINTA')m2W+=cm2; else m2K+=cm2;});   // design/assembly rates follow each cabinet
   let bSum=0,bM2=0;S.boards.forEach(b=>{const r=calcBoard(b);bSum+=r.total;bM2+=r.totM2;});
   if(((S.quote&&S.quote.projType)||'')==='SPINTA')m2W+=bM2; else m2K+=bM2;                      // loose boards follow the project default
-  const H7=bM2,H8=H2+H4+H6+H7;return {H2,H4,H6,H7,H8,cabSum,boardSum:bSum,aeSum,run,m2K,m2W};}
+  const H7=bM2,H8=H2+H4+H6+H7;return {H2,H4,H6,H7,H8,cabSum,boardSum:bSum,aeSum,run,m2K,m2W,topSum};}
 function renderQuoteControls(){const q=S.quote;
   document.getElementById('q_projType').value=q.projType;document.getElementById('q_country').value=q.country;
   const rem=document.getElementById('q_remarks');if(rem)rem.value=q.remarks||"";
@@ -2296,7 +2297,7 @@ function computeQuote(){const q=S.quote,T=totals(),a=q.acc,m2=T.H8;
   const acc={cabinets:T.cabSum,boards:T.boardSum,dishDryer:num(a.dishDryer),cutlery:num(a.cutlery),
     led:num(a.ledQty)>0?num(a.ledQty)*num(U.led)+num(U.ledBase):0,handles:num(a.handles),curvedCorner:num(a.curvedCorner),
     hk:num(a.hk)*num(U.hk),hl:num(a.hl)*num(U.hl),hf:num(a.hf)*num(U.hf),tandem:num(a.tandem)*num(U.tandem),hangRails:num(a.hangRails),
-    accDrawer:num(a.accDrawer)*num(U.accDrawer),shoeDrawer:num(a.shoeDrawer)*num(U.shoeDrawer),countertop:num(a.countertop),backsplash:num(a.backsplash),holes:num(a.holes)*num(U.holes),
+    accDrawer:num(a.accDrawer)*num(U.accDrawer),shoeDrawer:num(a.shoeDrawer)*num(U.shoeDrawer),countertop:num(a.countertop)+num(T.topSum),backsplash:num(a.backsplash),holes:num(a.holes)*num(U.holes),
     extras:exMark,
     matMarkup:(num(q.matMarkup)/100)*(T.cabSum+T.boardSum),packing:num(q.packing)*m2,
     defects:(num(q.defects)/100)*T.cabSum+(num(q.defects)/100)*T.boardSum,fasteners:num(q.fasteners)*m2,
@@ -2310,7 +2311,7 @@ function computeQuote(){const q=S.quote,T=totals(),a=q.acc,m2=T.H8;
 function renderLadder(){const Q=computeQuote(),q=S.quote,a=Q.acc;
   const L=(l,v,cls="")=>`<div class="lr ${cls}"><div class="ll">${l}</div><div class="lv">€ ${eur(v)}</div></div>`;
   let r="";r+=L(LANG==='lt'?'Spintelės':'Cabinets',a.cabinets);r+=L(LANG==='lt'?'Papildomos plokštės':'Extra boards',a.boards);
-  [['dishDryer',LANG==='lt'?'Indų džiovykla':'Dish dryer'],['cutlery',LANG==='lt'?'Įrankinė':'Cutlery'],['led','LED'],['handles',LANG==='lt'?'Rankenėlės':'Handles'],['curvedCorner',LANG==='lt'?'Lenktas kampas':'Curved corner'],['hk','HK'],['hl','HL'],['hf','HF'],['tandem','Tandem'],['hangRails',LANG==='lt'?'Pakabos vamzdžiai':'Hanging rails'],['accDrawer',LANG==='lt'?'Aksesuarų stalčius':'Accessory drawer'],['shoeDrawer',LANG==='lt'?'Batų stalčius':'Shoe drawer'],['countertop',LANG==='lt'?'Stalviršis':'Countertop'],['backsplash','HPL'],['holes',LANG==='lt'?'Skylės':'Holes'],['extras',LANG==='lt'?'Papildomos eilutės':'Extra items']].forEach(([k,lab])=>{if(a[k]>0)r+=L(lab,a[k]);});
+  [['dishDryer',LANG==='lt'?'Indų džiovykla':'Dish dryer'],['cutlery',LANG==='lt'?'Įrankinė':'Cutlery'],['led','LED'],['handles',LANG==='lt'?'Rankenėlės':'Handles'],['curvedCorner',LANG==='lt'?'Lenktas kampas':'Curved corner'],['hk','HK'],['hl','HL'],['hf','HF'],['tandem','Tandem'],['hangRails',LANG==='lt'?'Pakabos vamzdžiai':'Hanging rails'],['accDrawer',LANG==='lt'?'Aksesuarų stalčius':'Accessory drawer'],['shoeDrawer',LANG==='lt'?'Batų stalčius':'Shoe drawer'],['countertop',LANG==='lt'?'Stalviršis':'Countertop'],['backsplash','HPL'],['holes',LANG==='lt'?'Skylės':'Holes'],['extras',LANG==='lt'?'Papildomos eilutės':'Extra items']].forEach(([k,lab])=>{if(a[k]>0)r+=L(k==='countertop'&&Q.T.topSum>0?lab+` <span style="opacity:.55;font-weight:400">${LANG==='lt'?'modelio':'model'} € ${eur(Q.T.topSum)}${num(q.acc.countertop)>0?(LANG==='lt'?' + įvesta':' + typed'):''}</span>`:lab,a[k]);});
   r+=L(LANG==='lt'?'Medžiagos antkainis':'Material markup',a.matMarkup);r+=L(LANG==='lt'?'Pakavimas':'Packing',a.packing);
   r+=L(LANG==='lt'?'Brokas':'Defects',a.defects);r+=L(LANG==='lt'?'Tvirtinimai':'Fasteners',a.fasteners);
   r+=L(LANG==='lt'?'Medžiagos atlieka':'Material waste',a.matWaste);r+=L(LANG==='lt'?'Nusidėvėjimas':'Depreciation',a.depreciation);

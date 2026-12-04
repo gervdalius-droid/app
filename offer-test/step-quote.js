@@ -47,6 +47,7 @@
   function roleOf(nm, rootName, topLevel) {
     const u = nm.toUpperCase();
     if (u.startsWith('KOM_') || u.startsWith('KOLIZIJ')) return 'skip';
+    if (u.includes('NEPJAUT')) return 'appliance';     // "not cut": a stand-in for an appliance (an oven's face in its niche) — not a board to price or draw
     if (HW_PREFIX.some(p => nm.startsWith(p))) return 'hw';
     for (const [k, pref] of ROLES) if (pref.some(p => nm.startsWith(p) || u.startsWith(p.toUpperCase()))) return k;
     const bare = rootName ? u.split('_' + rootName.toUpperCase()).join('') : u;
@@ -222,10 +223,12 @@
         W: g.W, H: g.H, D: g.D, legH: g.legH || 0, mats: { carc: '', facade: '', back: '', drawer: '' }, edgesDef: { carc: '', facade: '' },
         boards: [], cutM: 0, edges: {}, drawers: { n: 0, m2: 0, cutM: 0, bandM: 0, mat: '' }, top: null, hw: hwList(g), parts: [], doors: 0, drawerN: 0, step: true };
       const bmap = {};
-      const board = (mat, kind, m2, basis) => { const k = mat + '|' + kind + '|' + (basis ? 1 : 0); const b = bmap[k] || (bmap[k] = { mat, kind, m2: 0, basis: !!basis }); b.m2 += m2; };
+      const board = (mat, kind, m2, basis, T) => { const k = mat + '|' + kind + '|' + (basis ? 1 : 0); const b = bmap[k] || (bmap[k] = { mat, kind, m2: 0, basis: !!basis, t: {} }); b.m2 += m2;
+        if (T > 0) { const tk = String(Math.round(T * 10) / 10); b.t[tk] = (b.t[tk] || 0) + m2; } };
       const facMats = new Set(g.items.filter(it => it.role === 'front').map(it => (picks.get(keyOf(it)) || {}).mat).filter(Boolean));
       g.items.filter(it => it.kind === 'board').sort((a, b) => ROLE_ORDER(a) - ROLE_ORDER(b) || a.bb[1] - b.bb[1]).forEach(it => {
         const pk = picks.get(keyOf(it)) || {}, mat = pk.mat || '';
+        if (/NEPJAUT/i.test(mat)) return;     // the material says "not cut": an appliance's stand-in
         const kind = it.role === 'front' || (it.role === 'plinth' && facMats.has(mat)) ? 'facade' : it.role === 'hdf' ? 'back' : it.role === 'drawer_wood' ? 'drawer' : it.role === 'worktop' ? 'top' : 'carc';
         const m2 = it.L * it.W / 1e6, cut = 2 * (it.L + it.W) / 1000;
         if (kind === 'top') {
@@ -233,15 +236,15 @@
           if (!out.top) out.top = { mat, L: it.L, W: it.W, m2: 0, cutM: 0, edge: ed, edgeM: 0 };
           out.top.m2 = n3(out.top.m2 + m2); out.top.cutM = n3(out.top.cutM + cut); out.top.edgeM = n3(out.top.edgeM + em);
         } else {
-          board(mat, kind, m2, kind !== 'back');
+          board(mat, kind, m2, kind !== 'back', it.T);
           out.cutM += cut;
           (pk.edges || []).forEach((e, k) => { if (!e) return; out.edges[e] = (out.edges[e] || 0) + (k < 2 ? it.L : it.W) / 1000; });
         }
         const cnt = { L: 0, W: 0 }; (pk.edges || []).forEach((e, k) => { if (e) cnt[k < 2 ? 'L' : 'W']++; });
-        out.parts.push({ n: it.short, role: LBL[it.role] || it.role, mat, L: it.L, W: it.W, T: it.T, eb: (cnt.L ? cnt.L + 'L ' : '') + (cnt.W ? cnt.W + 'W' : ''), vis: false, key: keyOf(it) });
+        out.parts.push({ n: it.short, role: LBL[it.role] || it.role, kind, mat, L: it.L, W: it.W, T: it.T, eb: (cnt.L ? cnt.L + 'L ' : '') + (cnt.W ? cnt.W + 'W' : ''), vis: false, key: keyOf(it), front: it.role === 'front' || /IMITAC|FASAD/i.test(it.name || '') });
         if (kind === 'facade') out.mats.facade = out.mats.facade || mat; else if (kind === 'carc') out.mats.carc = out.mats.carc || mat; else if (kind === 'back') out.mats.back = out.mats.back || mat;
       });
-      out.boards = Object.values(bmap).map(b => { b.m2 = n3(b.m2); return b; });
+      out.boards = Object.values(bmap).map(b => { b.m2 = n3(b.m2); const ts = Object.keys(b.t); b.t = ts.length ? +ts.sort((x, y) => b.t[y] - b.t[x])[0] : 0; return b; });   // t: the thickness most of it has
       out.cutM = n3(out.cutM); Object.keys(out.edges).forEach(k => { out.edges[k] = n3(out.edges[k]); });
       const fronts = g.items.filter(it => it.kind === 'board' && it.role === 'front');
       out.drawerN = out.hw.filter(h => /^BLUM (TANDEM|MERIVO)|BĖGEL|BEGEL/.test(h.item)).reduce((s, h) => s + h.qty, 0);
