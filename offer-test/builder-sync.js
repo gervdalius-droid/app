@@ -44,7 +44,7 @@
   /* door fittings are priced per door, as the cost sheet (Excel INFO: "BLUM LANKSTAI 13" × the fronts): the hinges are counted for the list */
   const DOOR_HW_RE = /^(BLUM LANKSTAI|BLUM TIP-ON|KT\. LANKSTAI|KT\. TIP-ON)$/i;
   const KIND = { facade: ['Fasadas', 'Front'], carc: ['Karkasas', 'Carcass'], drawer: ['Stalčiai', 'Drawers'], back: ['Nugara', 'Back'], top: ['Stalviršis', 'Worktop'] };
-  const DEF = { facade: 29, carc: 8, drawer: 8, back: 5, top: 60 };
+  const DEF = { facade: 29, carc: 8, drawer: 8, back: 5, top: 60, wall: 42 };   // wall: a 4100×640 HPL panel ≈ 110 € (sheets.js)
   const nkey = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const r3 = v => Math.round((+v || 0) * 1000) / 1000;
 
@@ -87,8 +87,11 @@
     const net = it => num(it.netM2) || num(it.net) || num(it.price), p0 = net(cand[0]);
     return cand.every(it => Math.abs(net(it) - p0) < 0.005) ? cand[0] : null;
   }
+  /* a part with no material name: the material picked for that use in "Medžiagų pirkimas" (sheets.js), else the cabinet's default */
+  const defMat = (name, kind) => { if (String(name || '').trim()) return null; const id = (((S.quote || {}).sheet || {}).def || {})[kind];
+    return id ? (S.materials || []).find(x => x.id === id) || null : null; };
   function boardPrice(c, name, kind) {
-    const m = findBoard(name);
+    const m = findBoard(name) || defMat(name, kind);
     if (m && m.unit !== 'm') return { p: root.netM2(m), ok: !m.bldNew, m };
     const d = kind === 'facade' ? +c.defFacadePrice : kind === 'back' ? +c.backPrice : kind === 'top' ? DEF.top : +c.carcPrice;
     return { p: isFinite(d) && d > 0 ? d : DEF[kind] || 0, ok: false };
@@ -138,12 +141,13 @@
     }
     /* the worktop: its own line of the offer ("Stalviršis", as the cost sheet) — not in the cabinet's price, so the cabinets'
        markup, defects and material waste are not counted on it */
-    let topCost = 0, topM2 = 0;
+    let topCost = 0, topM2 = 0, topExtra = 0;
     if (B.top) {
       const pr = boardPrice(c, B.top.mat, 'top'), m2 = num(B.top.m2);
       if (!pr.ok) missing.push(L2('stalviršis „', 'worktop “') + (B.top.mat || '—') + L2('“ — kaina numatyta', '” — default price'));
       G.top.m2 += m2; G.top.mat += m2 * pr.p; G.top.cut += num(B.top.cutM); topM2 = m2; topCost = m2 * pr.p + num(B.top.cutM) * cut;
       if (num(B.top.edgeM) > 0) { const ep = edgePrice(B.top.edge); G.top.edge += num(B.top.edgeM) * ep.p; topCost += num(B.top.edgeM) * ep.p; }
+      topExtra = topCost - m2 * pr.p;   // its cutting and edges (sheets.js buys the whole pieces)
     }
     const hwBreak = {}; let hwCost = 0;
     const doorHw = (B.hw || []).filter(h => num(h.qty) > 0 && DOOR_HW_RE.test(hwPrice(h.item).key));
@@ -158,7 +162,7 @@
       e.n = r3(e.n + q); e.cost += cost; hwCost += cost;
     });
     const net = mat + cutLen * cut, withLam = net + edgeCost;
-    return { G, hwCost, hwBreak, secOut: [], cols: 1, colW: [W], colUsed: [], perPart: [], bld: true, missing, edgeCost, cutCost: cutLen * cut, matCost: mat, topCost, topM2,
+    return { G, hwCost, hwBreak, secOut: [], cols: 1, colW: [W], colUsed: [], perPart: [], bld: true, missing, edgeCost, cutCost: cutLen * cut, matCost: mat, topCost, topM2, topExtra,
       coverM2: 0, facadeM2, carcM2, drawerM2, cutLen, bandLen, net, withLam, withHw: withLam + hwCost, valid: true, over: false };
   }
 
@@ -295,11 +299,12 @@
       return m;
     }
     let m = findBoard(name);
-    if (!m) { m = { id: root.uid(), name: name, code: '', supplier: '', cat: catOf(kind), unit: 'm2', price: price, sL: 2800, sW: 2070, disc: 0, bldNew: true, byHand: true }; S.materials.push(m); }
+    if (!m) { m = { id: root.uid(), name: name, code: '', supplier: '', cat: catOf(kind), unit: 'm2', price: price, sL: kind === 'top' ? 4100 : 2800, sW: kind === 'top' ? 600 : 2070, sz: 1, disc: 0, bldNew: true, byHand: true }; if (kind === 'top') m.type = 'top'; S.materials.push(m); }
     return m;
   }
   const API = {};
   API.listMatch = listMatch;
+  API.boardPrice = boardPrice; API.nkey = nkey;   // sheets.js: the price / material of a model part
   API.setPrice = function (kind, name, v, ci) {
     const p = num(v);
     if (!name) {   // a board without a material name: the cabinet's own default for that kind
@@ -375,8 +380,9 @@
         const id = all.length === 1 ? fc.id : fc.id + '#' + (p.key || k);
         const cnt = ch => { const m = String(p.eb || '').match(new RegExp('(\\d)' + ch)); return m ? +m[1] : 0; };
         const m = p.mat ? findBoard(p.mat) : null, fac = !!p.front || p.kind === 'facade' || !!(m && String(m.cat || '').toUpperCase() === 'FASADAS');
-        const b = old[id] || { id: root.uid(), bldId: id, qty: 1, waste: 20, markup: 5, mat: m ? m.id : '', m2price: m ? root.netM2(m) : (fac ? DEF.facade : DEF.carc) };
-        Object.assign(b, { L: num(p.L), W: num(p.W), lamL: cnt('L'), lamW: cnt('W'), note: (all.length > 1 ? (p.n || L2('Plokštė', 'Panel')) : (fc.name || p.n || L2('Plokštė', 'Panel'))) + ' · ' + num(p.T) + ' mm' });
+        const wall = !m && !fac && num(p.T) >= 6 && num(p.T) <= 13;   // a thin board with no material: the HPL wall panel (sheets.js: bought whole)
+        const b = old[id] || { id: root.uid(), bldId: id, qty: 1, waste: 20, markup: 5, mat: m ? m.id : '', m2price: m ? root.netM2(m) : (fac ? DEF.facade : wall ? DEF.wall : DEF.carc) };
+        Object.assign(b, { T: num(p.T), L: num(p.L), W: num(p.W), lamL: cnt('L'), lamW: cnt('W'), note: (all.length > 1 ? (p.n || L2('Plokštė', 'Panel')) : (fc.name || p.n || L2('Plokštė', 'Panel'))) + ' · ' + num(p.T) + ' mm' });
         if (!b.mat && m) { b.mat = m.id; b.m2price = root.netM2(m); }
         rows.push(b);
       });

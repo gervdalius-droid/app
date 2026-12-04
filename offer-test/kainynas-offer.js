@@ -9,9 +9,11 @@
 
    How a price-list row becomes a material here:
      plokštė / kita  €/m² → m² · €/lakštas → lakštas (with the sheet size)
-     stalviršis      €/m (per running metre) → €/m² over its depth (Plotis) — the offer prices boards by m²
+     stalviršis      €/m (per running metre) → €/m² over its depth (Plotis); the piece (L × W) is what is bought
+     vnt (a wall panel, a laminate sheet with its size) → € per piece (as €/lakštas)
+     every board keeps the size it is sold in (sL × sW, sz: 1) — sheets.js counts the full sheets / pieces to buy
      briauna         €/m → m (used by the cabinets that come from the builder)
-     per piece (vnt) → not a material here (furnitūra goes to Įkainiai)
+     per piece without a size → not a material here (furnitūra goes to Įkainiai)
    Paskirtis → category (Fasadas → FASADAS, Karkasas / Stalčiai → KARKASAS, others → KITA).
 
    "⤓ Importuoti kainyną": the list goes to this browser's search; materials already in the project
@@ -34,10 +36,11 @@
   function asMat(it) {
     if (!it || it.kind === 'hw' || !(it.price >= 0)) return null;
     const o = { name: it.name, code: it.code || '', supplier: it.supplier || '', disc: it.disc || 0, type: it.type, kn: 1 };
+    const sz = it.L > 0 && it.W > 0;   // the size it is sold in: a full sheet / a whole worktop or wall panel is what is bought (sheets.js)
     if (it.type === 'edge') { if (it.unit !== 'm') return null; o.unit = 'm'; o.price = it.price; }
-    else if (it.unit === 'm2') { o.unit = 'm2'; o.price = it.price; }
-    else if (it.unit === 'sheet' && it.L > 0 && it.W > 0) { o.unit = 'sheet'; o.price = it.price; o.sL = it.L; o.sW = it.W; }
-    else if (it.unit === 'm' && it.W >= 100) { o.unit = 'm2'; o.price = r4(it.price / (it.W / 1000)); o.perM = it.price; o.depth = it.W; }   // worktop by the metre → €/m²
+    else if (it.unit === 'm2') { o.unit = 'm2'; o.price = it.price; if (sz) { o.sL = it.L; o.sW = it.W; } }
+    else if ((it.unit === 'sheet' || it.unit === 'pcs') && sz) { o.unit = 'sheet'; o.price = it.price; o.sL = it.L; o.sW = it.W; }   // € per piece (a wall panel 4100×640 …)
+    else if (it.unit === 'm' && it.W >= 100) { o.unit = 'm2'; o.price = r4(it.price / (it.W / 1000)); o.perM = it.price; o.depth = it.W; if (it.L > 0) { o.sL = it.L; o.sW = it.W; } }   // worktop by the metre → €/m² (the piece: € /m × its length)
     else return null;
     o.cat = it.type === 'edge' ? 'KITA' : it.use ? CAT[it.use] || 'KITA' : it.type === 'top' ? 'KITA' : '';
     return o;
@@ -45,7 +48,7 @@
   function fillMat(m, o) {
     m.name = o.name; if (o.code) m.code = o.code; if (o.supplier) m.supplier = o.supplier;
     m.unit = o.unit; m.price = o.price; m.disc = o.disc || 0; m.type = o.type; m.kn = 1;
-    if (o.unit === 'sheet') { m.sL = o.sL; m.sW = o.sW; }
+    if (o.sL > 0 && o.sW > 0) { m.sL = o.sL; m.sW = o.sW; m.sz = 1; }
     if (o.perM != null) { m.perM = o.perM; m.depth = o.depth; } else { delete m.perM; delete m.depth; }
     if (o.cat && !m.cat) m.cat = o.cat;
     delete m.bldNew;
