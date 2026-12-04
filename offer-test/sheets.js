@@ -64,7 +64,10 @@
       if (it && +it.L > 0 && +it.W > 0) { m.sL = +it.L; m.sW = +it.W; m.sz = 1; return [m.sL, m.sW]; }
     }
     const d = DEFSZ[cls].slice();
-    if (m) { m.sL = d[0]; m.sW = d[1]; m.sz = 1; }   // the size used, shown (and editable) in Medžiagos
+    /* a material of our own (the model's name, typed by hand): the size used is kept, shown (and editable) in Medžiagos; a
+       price-list one waits for the list (MatPick may still be loading) — never locked to a default */
+    const listed = m && !m.bldNew && (m.kn || m.code || m.supplier);
+    if (m && !listed) { m.sL = d[0]; m.sW = d[1]; m.sz = 1; }
     return d;
   }
   /* the same worktop / wall panel in its other sizes (one price-list row each: … 4200x600, … 2100x600, … 1050x600) */
@@ -361,6 +364,8 @@
   function refresh() { try { root.renderBoards(); root.renderRates(); } catch (e) {} root.recalc(); root.saveNow(); }
   root.DBSheets = API;
 
+  /* the price list arriving (sheet sizes of the materials from it): count again */
+  try { if (root.MatPick && root.MatPick.ready) root.MatPick.ready().then(() => { try { root.recalc(); } catch (e) {} }); } catch (e) {}
   /* every recalculation redraws the card (the plan itself is memoised per material) */
   const _recalc = root.recalc;
   if (typeof _recalc === 'function') root.recalc = function () { const v = _recalc.apply(this, arguments); try { render(); } catch (e) { console.warn('[sheets]', e); } return v; };

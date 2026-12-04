@@ -618,8 +618,8 @@
       <div class="card"><div class="head"><span class="eyebrow" data-i="qSetEy">Nustatymai</span><h2 data-i="qSetTitle">Projektas ir įkainiai</h2></div>
         <div class="body">
           <div class="grid2">
-            <label class="f"><span class="l" data-i="qProjType">Projekto tipas</span><select id="q_projType" onchange="recalc()"><option value="VIRTUVĖ">VIRTUVĖ</option><option value="SPINTA">SPINTA</option></select></label>
-            <label class="f"><span class="l" data-i="qCountry">PVM zona</span><select id="q_country" onchange="recalc()"><option value="LIETUVA">LIETUVA (21%)</option><option value="EXPORT">Eksportas (0%)</option></select></label>
+            <label class="f"><span class="l" data-i="qProjType">Projekto tipas</span><select id="q_projType" onchange="setProjType(this.value)"><option value="VIRTUVĖ">VIRTUVĖ</option><option value="SPINTA">SPINTA</option></select></label>
+            <label class="f"><span class="l" data-i="qCountry">PVM zona</span><select id="q_country" onchange="S.quote.country=this.value;recalc();saveNow()"><option value="LIETUVA">LIETUVA (21%)</option><option value="EXPORT">Eksportas (0%)</option></select></label>
           </div>
           <div class="qgroup qg-op"><div class="qgh" data-i="marginT">📈 Antkainis (marža)</div><div class="grid3" id="quoteRatesBox"></div></div>
         </div></div>
@@ -2313,6 +2313,12 @@ function totals(){let H2=0,H4=0,H6=0,cabSum=0,aeSum=0,run=0,m2K=0,m2W=0,topSum=0
   if(full)topSum=P.top.total;
   if(((S.quote&&S.quote.projType)||'')==='SPINTA')m2W+=bM2; else m2K+=bM2;                      // loose boards follow the project default
   const H7=bM2,H8=H2+H4+H6+H7;return {H2,H4,H6,H7,H8,cabSum,boardSum:bSum,aeSum,run,m2K,m2W,topSum,wallSum:full?P.wall.total:0,sheetLeft:full?P.board.left:0,sheets:P,full};}
+/* the project type: the cabinets that followed it (their use = the old type) follow the new one — design and assembly €/m²
+   are by each cabinet's use; the loose boards and "Greitas" follow the project type */
+function setProjType(v){const q=S.quote,old=q.projType||'VIRTUVĖ';v=v==='SPINTA'?'SPINTA':'VIRTUVĖ';if(v===old)return;
+  let n=0;S.cabinets.forEach(c=>{if((c.use||old)===old&&!c.dishwasher){c.use=v;n++;}});
+  q.projType=v;renderCabinets();try{plRecalc();}catch(e){}recalc();saveNow();
+  toast((LANG==='lt'?'Projekto tipas: ':'Project type: ')+v+(n?(LANG==='lt'?` · spintelių: ${n}`:` · cabinets: ${n}`):''));}
 function renderQuoteControls(){const q=S.quote;
   document.getElementById('q_projType').value=q.projType;document.getElementById('q_country').value=q.country;
   const rem=document.getElementById('q_remarks');if(rem)rem.value=q.remarks||"";

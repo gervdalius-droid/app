@@ -55,7 +55,7 @@
       try { model = R().read(text); } catch (e) { console.error(e); root.toast(L2('STEP failo perskaityti nepavyko: ', 'The STEP could not be read: ') + e.message); res(); return; }
       if (!model.solids.length) { root.toast(L2('STEP faile detalių nerasta', 'No parts in the STEP')); res(); return; }
       ST.file = f.name; ST.key = f.name.replace(/\.(step|stp)$/i, ''); ST.model = model; ST.cls = Q().classify(model);
-      ST.picks = new Map(); ST.sel = new Set(); ST.last = null;
+      ST.picks = new Map(); ST.sel = new Set(); ST.last = null; ST.filter = '';
       ST.open = {}; ST.cls.groups.forEach((g, k) => { ST.open[g.key] = k < 3; });
       /* the same cabinets as those from another file already in the offer (a newer copy of that assembly): in their place;
          other cabinets (another assembly of the project): added to them */
@@ -154,6 +154,7 @@
     render();
   };
   API.quick = function (what) {
+    ST.filter = '';
     const f = { carc: it => !['front', 'plinth', 'hdf', 'drawer_wood', 'worktop'].includes(it.role), front: it => it.role === 'front', back: it => it.role === 'back', hdf: it => it.role === 'hdf',
       drawer: it => it.role === 'drawer_wood', plinth: it => it.role === 'plinth', none: it => !pickOf(it).mat, same: null }[what];
     if (what === 'clear') ST.sel = new Set();
@@ -166,6 +167,54 @@
   API.toggleGroup = function (gk) { ST.open[gk] = !ST.open[gk]; render(); };
   API.hideFronts = function () { ST.hideFronts = !ST.hideFronts; update3D(); render(); };
   API.showHw = function () { ST.showHw = !ST.showHw; build3D(); render(); };
+  /* ------------------------------------------------------------------ by use: every board's category, a material for a whole category */
+  const CATS = [['carc', 'Karkasai', 'Carcasses'], ['front', 'Fasadai', 'Fronts'], ['back', 'Nugaros', 'Backs'], ['hdf', 'Plaušas', 'Fibreboard'],
+    ['drawer', 'Stalčių dėžės', 'Drawer boxes'], ['plinth', 'Cokoliai', 'Plinths'], ['worktop', 'Stalviršiai', 'Worktops'], ['loose', 'Atskiros plokštės', 'Loose boards']];
+  const catName = c => { const x = CATS.find(q => q[0] === c); return x ? L2(x[1], x[2]) : c; };
+  const looseKeys = () => { const k = new Set(); (ST.cls ? ST.cls.groups : []).forEach(g => { if (g.loose) g.items.forEach(it => k.add(keyOf(it))); }); return k; };
+  function catOf(it, LK) {
+    const r = it.role, loose = (LK || looseKeys()).has(keyOf(it));
+    if (r === 'appliance') return '';
+    if (r === 'worktop') return 'worktop';
+    if (r === 'plinth' || (loose && /PLINT|COKOL/i.test((it.short || '') + ' ' + (it.name || '')))) return 'plinth';
+    if (loose) return 'loose';   // the model's own boards beside the cabinets: wall panel, covers, imitation fronts, fillers
+    if (r === 'front') return 'front'; if (r === 'back') return 'back'; if (r === 'hdf') return 'hdf'; if (r === 'drawer_wood') return 'drawer';
+    return 'carc';   // sides, bottoms, tops, shelves, partitions, rails…
+  }
+  const LASTK = 'db_step_typeMats';
+  const lastMats = () => { try { return JSON.parse(localStorage.getItem(LASTK) || '{}') || {}; } catch (e) { return {}; } };
+  /* show (and select) only the parts of one use — the list, the 3D and "Priskirti" below work on them */
+  API.typeFilter = function (cat) {
+    if (ST.filter === cat) { ST.filter = ''; ST.sel = new Set(); render(); return; }
+    const LK = looseKeys(); ST.filter = cat; ST.sel = new Set(boards().filter(it => catOf(it, LK) === cat).map(keyOf)); render();
+  };
+  /* one material for every part of that use (their edges stay) */
+  API.applyType = function (cat, v) {
+    v = String(v || '').trim(); if (!v) return;
+    const LK = looseKeys(), its = boards().filter(it => catOf(it, LK) === cat); if (!its.length) return;
+    its.forEach(it => { const k = keyOf(it), p = ST.picks.get(k) || { mat: '', edges: ['', '', '', ''] }; p.mat = v; ST.picks.set(k, p); });
+    try { const l = lastMats(); l[cat] = v; localStorage.setItem(LASTK, JSON.stringify(l)); } catch (e) {}
+    savePicks(); render();
+    root.toast(L2(`${catName(cat)}: „${v}“ — ${its.length} det.`, `${catName(cat)}: “${v}” — ${its.length} parts`));
+  };
+  function typesHTML() {
+    const LK = looseKeys(), by = new Map(); boards().forEach(it => { const c = catOf(it, LK); if (!c) return; if (!by.has(c)) by.set(c, []); by.get(c).push(it); });
+    if (!by.size) return '';
+    const last = lastMats();
+    const rows = CATS.filter(c => by.has(c[0])).map(([c]) => {
+      const its = by.get(c), miss = its.filter(it => !pickOf(it).mat).length, cnt = new Map();
+      its.forEach(it => { const m = pickOf(it).mat; if (m) cnt.set(m, (cnt.get(m) || 0) + 1); });
+      const top = [...cnt.entries()].sort((a, b) => b[1] - a[1]), now = top.length === 1 && !miss ? top[0][0] : '';
+      const has = top.slice(0, 2).map(([n, k]) => esc(n) + (top.length > 1 ? ' ×' + k : '')).join(', ') + (top.length > 2 ? ' +' + (top.length - 2) : '');
+      const sug = last[c] && last[c] !== now ? `<button class="chip sttsug" onclick="DBStepImport.applyType('${c}',this.dataset.v)" data-v="${esc(last[c])}" title="${L2('Kaip praeitą kartą — visoms šios paskirties detalėms', 'As last time — for every part of this use')}">↺ ${esc(last[c])}</button>` : '';
+      return `<div class="sttr${ST.filter === c ? ' on' : ''}">
+        <button class="sttf" onclick="DBStepImport.typeFilter('${c}')" title="${L2('Rodyti ir pažymėti tik šias detales', 'Show and select only these parts')}${has && !now ? ' · ' + has.replace(/<[^>]+>/g, '') : ''}"><b>${catName(c)}</b><small>${its.length}${miss ? ` · <span class="stepmiss">${miss} ${L2('be', 'no')}</span>` : ''}</small></button>
+        <div class="sttin"><input class="sttype" data-cat="${c}" value="${esc(now)}" placeholder="${has && !now ? L2('mišrios', 'mixed') + ': ' + has.replace(/<[^>]+>/g, '') : L2('medžiaga visoms — rašykite ieškoti…', 'a material for all — type to search…')}" autocomplete="off" spellcheck="false">${sug}</div></div>`;
+    }).join('');
+    return `<details class="sttypes"${ST.typesOpen === false ? '' : ' open'} ontoggle="DBStepImport.typesOpen(this.open)"><summary>${L2('Medžiagos pagal paskirtį', 'Materials by use')}
+      <span class="muted" style="font-weight:400">— ${L2('pasirinkite — priskiriama visoms tos paskirties detalėms', 'pick one — it goes to every part of that use')}</span></summary>${rows}</details>`;
+  }
+  API.typesOpen = function (on) { ST.typesOpen = !!on; };
   const listOrder = () => { const o = []; ST.cls.groups.forEach(g => g.items.filter(it => it.kind === 'board').forEach(it => o.push(keyOf(it)))); return o; };
 
   /* ------------------------------------------------------------------ outputs */
@@ -244,8 +293,11 @@
     const B = boards(), noMat = B.filter(it => !pickOf(it).mat).length, nSel = ST.sel.size;
     const selItems = B.filter(it => ST.sel.has(keyOf(it)));
     let list = '';
+    const LKf = ST.filter ? looseKeys() : null;
+    if (ST.filter) list += `<div class="stepfilt">${L2('Rodoma', 'Showing')}: <b>${esc(catName(ST.filter))}</b> <button class="chip" onclick="DBStepImport.typeFilter('${ST.filter}')">✕ ${L2('visos', 'all')}</button></div>`;
     ST.cls.groups.forEach(g => {
-      const bs = g.items.filter(it => it.kind === 'board'), miss = bs.filter(it => !pickOf(it).mat).length, open = !!ST.open[g.key];
+      const bs = g.items.filter(it => it.kind === 'board' && (!ST.filter || catOf(it, LKf) === ST.filter)), miss = bs.filter(it => !pickOf(it).mat).length, open = !!ST.open[g.key] || !!ST.filter;
+      if (ST.filter && !bs.length) return;
       const allSel = bs.length && bs.every(it => ST.sel.has(keyOf(it)));
       list += `<div class="stepg${allSel ? ' on' : ''}"><button class="stepcar" onclick="DBStepImport.toggleGroup('${g.key}')">${open ? '▾' : '▸'}</button>
         <div class="stepgh" onclick="DBStepImport.selGroup('${g.key}',event)" title="${L2('Pažymėti visas šios spintelės detales', 'Select all parts of this cabinet')}">
@@ -278,11 +330,10 @@
             <button class="btn sm" onclick="DBStepImport.fit()">⤢ ${L2('Visas', 'Fit')}</button>
             <span class="muted">${L2('Spustelėkite detalę · Shift / ⌘ — kelios · tempkite — sukti · dešinys / Shift — slinkti · ratukas — artinti', 'Click a part · Shift / ⌘ — several · drag — rotate · right / Shift — pan · wheel — zoom')}</span></div></div>
         <div class="stepside">
+          ${typesHTML()}
           ${matsHTML()}
           <div class="stepquick"><span class="muted">${L2('Pažymėti', 'Select')}:</span>
-            <button class="chip" onclick="DBStepImport.quick('carc')">${L2('Korpusai', 'Carcasses')}</button><button class="chip" onclick="DBStepImport.quick('front')">${L2('Fasadai', 'Fronts')}</button>
-            <button class="chip" onclick="DBStepImport.quick('back')">${L2('Nugaros', 'Backs')}</button><button class="chip" onclick="DBStepImport.quick('hdf')">${L2('Plaušas', 'Fibreboard')}</button><button class="chip" onclick="DBStepImport.quick('drawer')">${L2('Stalčių dėžės', 'Drawer boxes')}</button>
-            <button class="chip" onclick="DBStepImport.quick('plinth')">${L2('Cokoliai', 'Plinths')}</button><button class="chip" onclick="DBStepImport.quick('none')">${L2('Be medžiagos', 'No material')}</button>
+            <button class="chip" onclick="DBStepImport.quick('none')">${L2('Be medžiagos', 'No material')}</button>
             <button class="chip" onclick="DBStepImport.quick('same')" title="${L2('Tos pačios detalės kitose spintelėse / to paties dydžio', 'The same part in the other cabinets / the same size')}">${L2('+ tokios pat', '+ the same')}</button>
             <button class="chip" onclick="DBStepImport.quick('clear')">✕</button></div>
           <div class="steplist">${list}</div>
@@ -343,6 +394,22 @@
         if (id && root.DBBuilderSync) { root.DBBuilderSync.linkMat('carc', inp.dataset.name, id); if (root.DBStepViews) root.DBStepViews.applyLooks(); render(); }
       }
     })));
+    m.querySelectorAll('.sttype').forEach(inp => {
+      inp.addEventListener('focus', () => MP.open(inp, {
+        lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: true, free: true,
+        freeNote: L2('Pavadinimas paliekamas — kainą įrašysite pasiūlyme', 'The name stays — set its price in the offer'),
+        filter: it => it.kind === 'mat' && it.type !== 'edge' && (inp.dataset.cat === 'worktop' ? it.type === 'top' : it.type !== 'top'),
+        local: () => matNames(false).map(n => ({ label: n, value: n, badge: L2('projekte', 'in project') })),
+        onPick: sel => {
+          let v = '';
+          if (sel.local) v = sel.local.value;
+          else if (sel.item) { const mm = root.offerMatFromList ? root.offerMatFromList(sel.item.name) : null; v = mm ? mm.name : sel.item.name; }
+          else if (sel.text != null) v = sel.text;
+          if (v) API.applyType(inp.dataset.cat, v);
+        }
+      }));
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('.mp-pop')) { e.preventDefault(); API.applyType(inp.dataset.cat, inp.value); } });
+    });
     [['.stepmat', false], ['.stepedge', true]].forEach(([sel, edge]) => {
       const inp = m.querySelector(sel); if (!inp) return; inp.removeAttribute('list');
       inp.addEventListener('focus', () => MP.open(inp, {
@@ -492,6 +559,13 @@
     .steptools .btn.on,.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
     .stepside{display:flex;flex-direction:column;min-height:0}
     .stepquick{display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12px}
+    .sttypes{border-bottom:1px solid var(--line);padding:8px 12px;font-size:12.5px}.sttypes summary{cursor:pointer;font-weight:600;margin-bottom:4px}
+    .sttr{display:grid;grid-template-columns:minmax(0,168px) minmax(0,1fr);gap:8px;align-items:center;padding:2px 0}
+    .sttr.on .sttf{border-color:var(--accent,#2f54eb);background:#eef2ff}
+    .sttf{display:flex;align-items:baseline;justify-content:space-between;gap:6px;text-align:left;border:1px solid var(--line2);border-radius:7px;background:var(--panel);padding:5px 8px;cursor:pointer;font:inherit;color:var(--ink);min-width:0}
+    .sttf:hover{border-color:var(--accent,#2f54eb)}.sttf b{font-size:12.5px}.sttf small{font-size:11px;color:var(--muted)}.sttf small.sttnow{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+    .sttin{display:flex;gap:5px;align-items:center;min-width:0}.sttin input{flex:1;min-width:0;font-size:12.5px;padding:5px 8px}.sttsug{flex:0 1 auto;font-size:11px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .stepfilt{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12.5px;background:#eef2ff;border-bottom:1px solid var(--line)}
     .stepbox .chip{font:inherit;font-size:12px;padding:3px 9px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer}
     .stepbox .chip:hover{border-color:var(--accent)}
     .steplist{flex:1;min-height:0;overflow:auto;padding:4px 0}
