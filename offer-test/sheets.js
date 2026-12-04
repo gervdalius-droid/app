@@ -203,7 +203,7 @@
         add({ m, kind: q.kind, cls: 'board', p: q.p, T: q.T, L: q.L, W: q.W, n: q.n, label: tag + (q.lbl ? ' · ' + q.lbl : ''), native: true, cab: c.id });
       });
     });
-    const cut = num(S.rates.cut), edge = num(S.rates.edge);
+    const cut = num(S.rates.cut), edge = num(S.rates.edge) + (root.tapeRate ? root.tapeRate() : 0.5);   // edging work + tape
     (S.boards || []).forEach(b => {
       const q = Math.max(0, Math.round(num(b.qty))), L = num(b.L), W = num(b.W); if (!q || !(L > 0 && W > 0)) return;
       const m = matOf(b.mat), cls = rowCls(b);

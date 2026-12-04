@@ -928,7 +928,7 @@ const newCabinet=()=>({id:uid(),name:"",W:600,D:560,H:760,type:"PASTATOMOS",use:
   carcMat:"",carcPrice:8, defFacadeMat:"",defFacadePrice:29, hasBack:true, backType:'hdf', backPrice:5,
   sections:[Object.assign(newSection('doors'),{fill:true,nDoors:1,shelves:1})]});
 const DEFAULT_STATE=()=>({v:2,projectName:"",
-  rates:{cut:0.6,edge:1.7,hw:{"BLUM TANDEM":26,"BLUM TANDEMBOX":40,"GUOLINIAI":8,"KT. PASLĖPTO MONTAVIMO":12,"BLUM LANKSTAI":13,"BLUM TIP-ON":16,"KT. LANKSTAI":6,"KT. TIP-ON":9,"BE FURNITŪROS":0,"CARGO":50},
+  rates:{cut:0.6,edge:1.7,edgeTape:0.5,hw:{"BLUM TANDEM":26,"BLUM TANDEMBOX":40,"GUOLINIAI":8,"KT. PASLĖPTO MONTAVIMO":12,"BLUM LANKSTAI":13,"BLUM TIP-ON":16,"KT. LANKSTAI":6,"KT. TIP-ON":9,"BE FURNITŪROS":0,"CARGO":50},
     hwCustom:[], accUnit:{led:30,ledBase:30,hk:70,hl:100,hf:110,tandem:40,accDrawer:80,shoeDrawer:80,holes:30}},
   materials:[
     {id:uid(),name:"LMDP fasadas",code:"",supplier:"",cat:"FASADAS",unit:"m2",price:29,sL:2800,sW:2070,disc:0},
@@ -993,7 +993,7 @@ async function beforeSwitch(why){
   return true;}
 function normalizeState(){
   // bring any loaded/saved state up to the current schema (defaults + migrations)
-  S.rates=S.rates||{};S.rates.hwCustom=S.rates.hwCustom||[];
+  S.rates=S.rates||{};S.rates.hwCustom=S.rates.hwCustom||[];if(S.rates.edgeTape==null||S.rates.edgeTape==='')S.rates.edgeTape=0.5;
   {const dh=DEFAULT_STATE().rates.hw;S.rates.hw=S.rates.hw||{};Object.keys(dh).forEach(k=>{if(S.rates.hw[k]==null||S.rates.hw[k]==='')S.rates.hw[k]=dh[k];});}   // a fitting added to the defaults (CARGO) gets its price in older projects
   S.rates.accUnit=Object.assign({led:30,ledBase:30,hk:70,hl:100,hf:110,tandem:40,accDrawer:80,shoeDrawer:80,holes:30},S.rates.accUnit||{});
   S.quote=S.quote||{};if(!Array.isArray(S.quote.lineItems))S.quote.lineItems=[];if(!Array.isArray(S.quote.pdfImages))S.quote.pdfImages=[];
@@ -1173,6 +1173,9 @@ function shelfYs(sec,secH){
   const ys=[];for(let q=1;q<=sh;q++)ys.push(secH*q/(sh+1));return ys;
 }
 function edgeFacRate(){const v=S.rates&&S.rates.edgeFac;return (v==null||v==='')?num(S.rates.edge):num(v);}
+/* an edge = the edging WORK (Laminavimas €/m, the cost sheet's DARBAS) + the edge TAPE (material €/m): the tape picked from the
+   price list for a model's edge, else this default — the app's own cabinets and the board rows use it too */
+function tapeRate(){const v=S.rates&&S.rates.edgeTape;return (v==null||v==='')?0.5:num(v);}
 function calcCabinet(c){
   const t_=num(c.thick)||18,D=num(c.D),H=num(c.H);
   const W=c.dishwasher?(num(c.dishWidth)||600):num(c.W);
@@ -1201,7 +1204,7 @@ function calcCabinet(c){
     part(G.shelf, W*(D-SETBACK), 2*(W+(D-SETBACK)), W, carcP);
     pc(facDefId,'facade',facP,H,W,1,t_,LANG==='lt'?'fasadas':'front');pc(carcId,'carc',carcP,W,D-SETBACK,1,t_,LANG==='lt'?'lentyna':'shelf');
     const mat=G.facade.mat+G.shelf.mat, cutLen=G.facade.cut+G.shelf.cut, bandLen=G.facade.band+G.shelf.band;
-    const net=mat+cutLen*cut, withLam=net+(bandLen-G.facade.band)*edge+G.facade.band*edgeFacRate();
+    const net=mat+cutLen*cut, withLam=net+(bandLen-G.facade.band)*(edge+tapeRate())+G.facade.band*(edgeFacRate()+tapeRate());
     return {G,hwCost:0,secOut:[],sumExplicit:H,nFill:0,fillH:0,usedH:H,dish:true,dishW:W,pcs,
       facadeM2:G.facade.m2,carcM2:G.shelf.m2,drawerM2:0,cutLen,bandLen,net,withLam,withHw:withLam,
       valid:(W>0&&D>0&&H>0),over:false};
@@ -1295,7 +1298,7 @@ function calcCabinet(c){
   const mat=G.facade.mat+G.box.mat+G.part.mat+G.drawer.mat+G.shelf.mat+G.back.mat;
   const cutLen=G.facade.cut+G.box.cut+G.part.cut+G.drawer.cut+G.shelf.cut+G.back.cut;
   const bandLen=G.facade.band+G.box.band+G.part.band+G.drawer.band+G.shelf.band+G.back.band;
-  const net=mat+cutLen*cut, withLam=net+(bandLen-G.facade.band)*edge+G.facade.band*edgeFacRate(), withHw=withLam+hwCost;
+  const net=mat+cutLen*cut, withLam=net+(bandLen-G.facade.band)*(edge+tapeRate())+G.facade.band*(edgeFacRate()+tapeRate()), withHw=withLam+hwCost;
   const anyOver=colUsed.some(u=>u.over);
   return {G,hwCost,hwBreak,secOut,cols,colW,colUsed,pcs,
     facadeM2:G.facade.m2,carcM2:G.box.m2+G.shelf.m2+G.part.m2,drawerM2:G.drawer.m2,
@@ -1307,7 +1310,7 @@ const fullSheets=()=>!(S.quote&&S.quote.sheet&&S.quote.sheet.mode==='pct');   //
 const rowCls=b=>(typeof DBSheets!=='undefined'&&DBSheets.rowCls)?DBSheets.rowCls(b):'board';
 function calcBoard(b){
   const L=num(b.L),Wd=num(b.W),qty=num(b.qty)||0,lamL=num(b.lamL),lamW=num(b.lamW),waste=fullSheets()?0:num(b.waste),markup=num(b.markup),m2p=num(b.m2price);
-  const cut=num(S.rates.cut),edge=num(S.rates.edge);
+  const cut=num(S.rates.cut),edge=num(S.rates.edge)+tapeRate();   // edging work + tape
   const detM2=L*Wd/1e6,totM2=detM2*qty,pvc=((L*lamL)+(Wd*lamW))*qty/1000,perim=L*2+Wd*2;
   const matCost=qty>0?m2p*detM2*((waste+100)/100)*((markup+100)/100):0;
   const unitNet=(perim/1000)*cut+matCost, unitLam=unitNet+edge*(qty>0?pvc/qty:0);
@@ -1588,9 +1591,10 @@ function delMat(i){S.materials.splice(i,1);renderMaterials();renderCabinets();re
 /* ===================== RATES ===================== */
 function renderRates(){
   document.getElementById('opRatesBox').innerHTML=`
-    <label class="f"><span class="l">${LANG==='lt'?'Pjovimas':'Cutting'} (€/m)</span><input type="number" step="0.05" value="${S.rates.cut}" oninput="S.rates.cut=num(this.value);renderCabinets();renderBoards();recalc();saveNow()"></label>
-    <label class="f"><span class="l">${LANG==='lt'?'Laminavimas':'Edgebanding'} (€/m)</span><input type="number" step="0.05" value="${S.rates.edge}" oninput="S.rates.edge=num(this.value);const ef=document.getElementById('rEdgeFac');if(ef)ef.placeholder=this.value;renderCabinets();renderBoards();recalc();saveNow()"></label>
-    <label class="f" title="${LANG==='lt'?'Tuščia — kaip karkaso laminavimas':'Empty — same as carcass edgebanding'}"><span class="l">${LANG==='lt'?'Fasadų laminavimas':'Front edgebanding'} (€/m)</span><input id="rEdgeFac" type="number" step="0.05" value="${S.rates.edgeFac==null?'':S.rates.edgeFac}" placeholder="${S.rates.edge}" oninput="S.rates.edgeFac=this.value===''?'':num(this.value);renderCabinets();recalc();saveNow()"></label>`;
+    <label class="f"><span class="l" title="${LANG==='lt'?'Darbas: kiekvienos detalės perimetras (CNC). Plokštė skaičiuojama atskirai — lakštais.':'Work: every part\'s perimeter (CNC). The board itself is counted separately — in sheets.'}">${LANG==='lt'?'Pjovimas — darbas':'Cutting — work'} (€/m)</span><input type="number" step="0.05" value="${S.rates.cut}" oninput="S.rates.cut=num(this.value);renderCabinets();renderBoards();recalc();saveNow()"></label>
+    <label class="f"><span class="l" title="${LANG==='lt'?'Darbas: briaunos klijavimas, už metrą. Briaunos juosta pridedama atskirai.':'Work: gluing the edge, per metre. The edge tape is added on top.'}">${LANG==='lt'?'Laminavimas — darbas':'Edgebanding — work'} (€/m)</span><input type="number" step="0.05" value="${S.rates.edge}" oninput="S.rates.edge=num(this.value);const ef=document.getElementById('rEdgeFac');if(ef)ef.placeholder=this.value;renderCabinets();renderBoards();recalc();saveNow()"></label>
+    <label class="f" title="${LANG==='lt'?'Tuščia — kaip karkaso laminavimas':'Empty — same as carcass edgebanding'}"><span class="l">${LANG==='lt'?'Fasadų laminavimas — darbas':'Front edgebanding — work'} (€/m)</span><input id="rEdgeFac" type="number" step="0.05" value="${S.rates.edgeFac==null?'':S.rates.edgeFac}" placeholder="${S.rates.edge}" oninput="S.rates.edgeFac=this.value===''?'':num(this.value);renderCabinets();recalc();saveNow()"></label>
+    <label class="f" title="${LANG==='lt'?'Medžiaga: briaunos juostos kaina, kai modelio briaunai nepasirinkta juosta iš kainyno; ir programoje kurtoms spintelėms bei plokštėms':'Material: the edge tape\'s price when no tape is picked for a model\'s edge; and for the app\'s own cabinets and boards'}"><span class="l">${LANG==='lt'?'Briaunos juosta — medžiaga':'Edge tape — material'} (€/m)</span><input type="number" step="0.05" value="${tapeRate()}" oninput="S.rates.edgeTape=num(this.value);renderCabinets();renderBoards();recalc();saveNow()"></label>`;
   const OC=[['matMarkup',LANG==='lt'?'Medž. antkainis %':'Material markup %'],['packing',LANG==='lt'?'Pakavimas €/m²':'Packing €/m²'],['fasteners',LANG==='lt'?'Tvirtinimai €/m²':'Fasteners €/m²'],['waste',(LANG==='lt'?'Medž. atlieka %':'Material waste %')+(fullSheets()?(LANG==='lt'?' — tik „% atlieka“ režime':' — "% waste" mode only'):'')],['depreciation',LANG==='lt'?'Nusidėvėjimas €/m²':'Depreciation €/m²'],['defects',LANG==='lt'?'Brokas %':'Defects %'],['admin',LANG==='lt'?'Administracija %':'Admin %'],['designKitchen',LANG==='lt'?'Projekt. virtuvė €/m²':'Design kitchen €/m²'],['designWardrobe',LANG==='lt'?'Projekt. spinta €/m²':'Design wardrobe €/m²'],['assemblyKitchen',LANG==='lt'?'Surinkimas virtuvė €/m²':'Assembly kitchen €/m²'],['assemblyWardrobe',LANG==='lt'?'Surinkimas spinta €/m²':'Assembly wardrobe €/m²']];
   const ocb=document.getElementById('opCostBox');if(ocb)ocb.innerHTML=OC.map(r=>`<label class="f"><span class="l">${r[1]}</span><input type="number" step="0.5" value="${S.quote[r[0]]}" oninput="S.quote['${r[0]}']=num(this.value);recalc();saveNow()"></label>`).join('');
   const hw=document.getElementById('hwRatesBox');hw.innerHTML="";
@@ -1688,7 +1692,7 @@ function hwSplitHTML(r){
   return `<div class="eyebrow" style="margin:2px 0 6px">${t('hwSplitT')}</div>${rows}<div class="br" style="border-top:1px solid var(--line2);font-weight:650"><div class="bl">${LANG==='lt'?'Furnitūra viso':'Hardware total'}</div><div class="bm"></div><div class="bv">€ ${eur(total)}</div></div>`;
 }
 function cabBreakdown(c,r){
-  const G=r.G,cut=num(S.rates.cut),edge=num(S.rates.edge),edgeF=edgeFacRate();
+  const G=r.G,cut=num(S.rates.cut),edge=num(S.rates.edge)+tapeRate(),edgeF=edgeFacRate()+tapeRate();
   const grp=(label,g)=>`<div class="br"><div class="bl">${label}</div><div class="bm">${g.m2>0?fx(g.m2,3)+' m²':''}</div><div class="bv">€ ${eur(g.mat+g.cut*cut+g.band*(g===G.facade?edgeF:edge))}</div></div>`;
   return `${grp(t('grpFacade'),G.facade)}${G.box.m2>0?grp(t('grpBox'),G.box):''}${G.back.m2>0?grp(t('grpBack'),G.back):''}${G.part.m2>0?grp(t('grpPart'),G.part):''}${G.drawer.m2>0?grp(t('grpDrawer'),G.drawer):''}${G.shelf.m2>0?grp(t('grpShelf'),G.shelf):''}`
     +`<div class="br"><div class="bl">${t('grpHw')}</div><div class="bm"></div><div class="bv">€ ${eur(r.hwCost)}</div></div>`
@@ -2234,6 +2238,7 @@ function roomMount(focus){
   if(RMS.selId!=null){const k=S.cabinets.findIndex(c=>c.id===RMS.selId);RMS.sel=k>=0?k:null;if(k<0)RMS.selId=null;}
   DBRoom.attach(el,{proj:P,infos:RMS.infos,sel:RMS.sel,t:rmT,toast:m=>toast(m),presets:rmPresets(),canUndo:RMS.undo.length>0,focusStage:!!focus,confirmDel:RMS.confirm==='rmdel'+RMS.sel,
     frontArt:rmArt,
+    priceOf:i=>{const c=S.cabinets[i];if(!c)return '';try{return '€ '+eur(calcCabinet(c).withHw);}catch(e){return '';}},   // the list of what is in the offer
     onSelect:i=>{rmSetSel(i);RMS.confirm=null;roomMount(true);},
     onLayout:(fn,o)=>{o=o||{};rmUndoPush();fn(RMS.P);rmSyncBack(RMS.P);if(o.sel!==undefined)rmSetSel(o.sel);rmAfter(!!o.focus);if(o.msg)toast(o.msg);},
     onCab:(i,patch,after)=>{const d=RMS.P.cabinets[i];if(!d)return;rmUndoPush();Object.assign(d,patch);if(patch.W&&d.dishwasher)d.dishWidth=patch.W;if(after)after(RMS.P);rmSyncBack(RMS.P);rmAfter();},
@@ -2464,7 +2469,7 @@ function plGeom(){
 function plCompute(){
   const P=S.prelim,g=plGeom(),m=P.mat,hw=P.hw,sys=P.sys,U=S.rates.accUnit,a=P.acc,q=S.quote,qr=k=>num(q[k]);
   const matCost=g.carcM2*num(m.carc)+g.facM2*num(m.facade)+g.backM2*num(m.back);
-  const cutCost=g.cutLen*num(S.rates.cut),bandCost=g.bandLen*num(S.rates.edge);
+  const cutCost=g.cutLen*num(S.rates.cut),bandCost=g.bandLen*(num(S.rates.edge)+tapeRate());
   const nDoors=Math.max(0,Math.round(num(sys.doors)))+(g.tallDoors||0),nDr=Math.max(0,Math.round(num(sys.drawers)))+(g.tallDrawers||0),nIn=Math.max(0,Math.round(num(sys.innerDrawers))),hpd=Math.max(0,num(sys.hingesPerDoor));
   const hwHinges=nDoors*hpd*num(hw.hinge),hwSlides=nDr*num(hw.slide),hwInner=nIn*num(hw.innerSlide),hwCost=hwHinges+hwSlides+hwInner;
   const accUnitC=(num(a.ledQty)>0?num(a.ledQty)*num(U.led)+num(U.ledBase):0)+num(a.hk)*num(U.hk)+num(a.hl)*num(U.hl)+num(a.hf)*num(U.hf)+num(a.tandem)*num(U.tandem)+num(a.accDrawer)*num(U.accDrawer)+num(a.shoeDrawer)*num(U.shoeDrawer)+num(a.holes)*num(U.holes);
