@@ -1452,9 +1452,10 @@ var SwoodImport = {
     });
     return chain.then(() => {
       old.forEach(f => { if (Files.remove) Files.remove(f.id, App.me.id); else M.removeFile(f.id, App.me.id); });
-      if (typeof OneDrive !== "undefined" && OneDrive.signedIn() && OneDrive.can(o)) {
-        return OneDrive.exportOrder(o.id, false).then(() => {
-          Toast.show(I18N.lang === "lt" ? "Reportlist įkeltas į projekto OneDrive aplanką (Reportlist)" : "Report list copied to the project's OneDrive folder (Reportlist)", { emoji: "cloud", ms: 4500 });
+      var P = typeof OneDrive !== "undefined" ? OneDrive._prov(o) : null;
+      if (P && P.usable() && P.can(o)) {
+        return P.exportOrder(o.id, false).then(() => {
+          Toast.show(I18N.lang === "lt" ? `Reportlist įkeltas į projekto ${P.label} aplanką (Reportlist)` : `Report list copied to the project's ${P.label} folder (Reportlist)`, { emoji: "cloud", ms: 4500 });
         }, e => console.warn("[onedrive] reportlist", e));
       }
     });

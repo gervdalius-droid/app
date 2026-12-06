@@ -2236,6 +2236,7 @@ Confirm.del('team member','darbuotoją',m.name,'They will no longer be able to s
             </details>
           </div>
         </div>` : ""}
+        ${typeof GDrive !== "undefined" ? GDrive.settingsHtml() : ""}
       </div>
 
       ${typeof Machines !== "undefined" ? `<div class="panel">
@@ -2576,6 +2577,7 @@ Confirm.del('team member','darbuotoją',m.name,'They will no longer be able to s
     }).catch(e => Toast.show(e && e.message || String(e), { emoji: "alert", ms: 8000 }));
     var odOut = $("#set-od-out", root);
     if (odOut) odOut.onclick = () => OneDrive.signOut().then(() => App.render());
+    if (typeof GDrive !== "undefined") GDrive.bindSettings(root);
 
     /* Scan stations */
     $$("[data-scan-prefix]", root).forEach(inp => inp.onchange = () => {
@@ -6140,7 +6142,7 @@ Confirm.ask({title:Confirm.L('Delete project?','Ištrinti projektą?'),name:[o.n
             ${o.swood ? `<span class="t-caption">Comes from the SWOOD part list — change it by re-importing.</span>` : o.items.length > 1 ? `<span class="t-caption">Spread across ${o.items.length} lines, in proportion.</span>` : ""}</div>
           <div class="field"><label>Unit</label><input class="input" id="eo-unit" value="${esc(o.unit)}"></div>
         </div>
-        <div class="field"><label>OneDrive folder link ${D.projectLinkIsAuto(o) ? `<span class="t-caption">— leave blank to use the auto link</span>` : ""}</label>
+        <div class="field"><label>OneDrive / Google Drive folder link ${D.projectLinkIsAuto(o) ? `<span class="t-caption">— leave blank to use the auto link</span>` : ""}</label>
           <input class="input" id="eo-onedrive" value="${esc(o.oneDriveUrl || "")}" placeholder="${esc(D.projectLink(o) || "https://onedrive.live.com/…")}">
           ${D.projectLinkIsAuto(o) ? `<span class="t-caption">Auto: ${esc(D.projectLink(o))}</span>` : ""}
         </div>
@@ -6234,7 +6236,7 @@ Confirm.ask({title:Confirm.L('Delete project?','Ištrinti projektą?'),name:[o.n
     Modal.open(`
       <header><h2>Link project files</h2><button class="icon-btn" data-close>${icon("x", 15)}</button></header>
       <div class="modal-body">
-        <div class="field"><label>OneDrive / SharePoint folder for ${esc(o.num)}</label>
+        <div class="field"><label>OneDrive / SharePoint / Google Drive folder for ${esc(o.num)}</label>
           <input class="input" id="ld-url" placeholder="https://onedrive.live.com/…" value="${esc(o.oneDriveUrl || "")}">
         </div>
         ${!String(o.oneDriveUrl || "").trim() && D.projectLink(o) ? `<div class="t-caption">Now opens the automatic folder: <a href="${esc(D.projectLink(o))}" target="_blank" rel="noopener">${esc(D.projectLink(o))}</a></div>` : ""}

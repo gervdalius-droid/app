@@ -788,6 +788,24 @@ var OneDrive = {
   SUB: "Projekto kortelė",
   ATT: "Priedai",
   RL: "Reportlist",
+  label: "OneDrive",
+  /* a project whose folder is on Google Drive is written by gdrive.js the same way */
+  _prov(o) {
+    var g = typeof GDrive !== "undefined" && o && GDrive.handles(o) ? GDrive.sync() : null;
+    return g || this;
+  },
+  usable() {
+    return this.signedIn();
+  },
+  anyUsable() {
+    return this.signedIn() || typeof GDrive !== "undefined" && GDrive.usable();
+  },
+  remove(driveId, id) {
+    return this.api("DELETE", "/drives/" + driveId + "/items/" + id);
+  },
+  notReady() {
+    return !this.signedIn() ? _pfLt("this computer is not signed in to Microsoft", "šis kompiuteris neprisijungęs prie Microsoft") : "";
+  },
   KEY: "shopflow.od.account",
   WAIT_MS: 20000,
   _app: null,
@@ -932,6 +950,7 @@ var OneDrive = {
     return this.resolve(base, interactive).then(b => this.child(b.driveId, b.id, name, true));
   },
   can(o) {
+    if (o && typeof GDrive !== "undefined" && GDrive.handles(o)) return false;
     return !!(o && (String(o.oneDriveUrl || "").trim() || String(this.cfg().baseShare || "").trim()));
   },
   /* what counts as "the project changed" */
@@ -960,6 +979,8 @@ var OneDrive = {
   exportOrder(orderId, interactive) {
     var o = D.order(orderId);
     if (!o) return Promise.resolve(null);
+    var P = this._prov(o);
+    if (P !== this) return P.exportOrder(orderId, interactive);
     var h = this.hash(o);
     var prev = o.odSync || {};
     this._status[o.id] = { busy: true };
@@ -1012,7 +1033,7 @@ var OneDrive = {
           if (!Object.keys(mapped).some(k => k !== id && mapped[k].id === mapped[id].id)) return;
           delete mapped[id];
           return "kept";
-        }).then(kept => kept || !mapped[id] ? null : this.api("DELETE", "/drives/" + sub.driveId + "/items/" + mapped[id].id).catch(() => null)).then(() => { delete mapped[id]; });
+        }).then(kept => kept || !mapped[id] ? null : this.remove(sub.driveId, mapped[id].id).catch(() => null)).then(() => { delete mapped[id]; });
       });
       return chain;
     }).then(() => {
@@ -1035,19 +1056,20 @@ var OneDrive = {
   },
   /* ---------- automatic rewrite ---------- */
   start() {
-    if (this._timer || !this.signedIn()) return;
+    if (this._timer || !this.anyUsable()) return;
     this._seen = {};
     this._timer = setInterval(() => this.tick(), 7000);
     setTimeout(() => this.tick(), 3000);
   },
   tick() {
-    if (this._busy || !this.signedIn() || this.cfg().auto === false || !navigator.onLine) return;
+    if (this._busy || !this.anyUsable() || this.cfg().auto === false || !navigator.onLine) return;
     var now = Date.now();
     var list = Store.state.orders || [];
     var due = null;
     for (var i = 0; i < list.length; i++) {
       var o = list[i];
-      if (!this.can(o)) continue;
+      var P = this._prov(o);
+      if (!P.can(o) || !P.usable()) continue;
       if (o.archived && !(o.archivedAt && now - o.archivedAt < 2 * 86400000)) continue;
       var sync = o.odSync || {};
       var own = !!String(o.oneDriveUrl || "").trim();
@@ -1071,24 +1093,30 @@ var OneDrive = {
   },
   /* ---------- the line on the project sheet ---------- */
   sheetHtml(o) {
+    var P = this._prov(o);
+    if (P !== this) return P.sheetHtml(o);
     if (!this.can(o) && !this.signedIn()) return "";
+    var L = this.label;
     var s = o.odSync || {};
     var st = this.state(o);
     var txt, cls = "";
-    if (!this.can(o)) { txt = _pfLt("Add the project's OneDrive link to keep a copy of this card there", "Pridėkite projekto OneDrive nuorodą — kortelės kopija bus saugoma ten"); cls = "muted"; }
-    else if (!this.clientId()) { txt = _pfLt("OneDrive copy is not set up — Settings → OneDrive", "OneDrive kopija nenustatyta — Nustatymai → OneDrive"); cls = "muted"; }
-    else if (st && st.busy) txt = _pfLt("Writing to OneDrive…", "Rašoma į OneDrive…");
-    else if (s.err) { txt = _pfLt("OneDrive: ", "OneDrive: ") + s.err; cls = "bad"; }
-    else if (s.at) txt = _pfLt("Copy in OneDrive updated ", "Kopija OneDrive atnaujinta ") + fmtAgo(s.at) + (s.hash === this.hash(o) ? "" : _pfLt(" — changes waiting", " — laukia pakeitimų"));
-    else txt = _pfLt("Not written to OneDrive yet", "Į OneDrive dar neįrašyta");
+    if (!this.can(o)) { txt = _pfLt("Add the project's OneDrive or Google Drive link to keep a copy of this card there", "Pridėkite projekto OneDrive ar Google Drive nuorodą — kortelės kopija bus saugoma ten"); cls = "muted"; }
+    else if (!this.clientId()) { txt = _pfLt(L + " copy is not set up — Settings → " + L, L + " kopija nenustatyta — Nustatymai → " + L); cls = "muted"; }
+    else if (st && st.busy) txt = _pfLt("Writing to " + L + "…", "Rašoma į " + L + "…");
+    else if (s.err) { txt = L + ": " + s.err; cls = "bad"; }
+    else if (s.at) txt = _pfLt("Copy in " + L + " updated ", "Kopija " + L + " atnaujinta ") + fmtAgo(s.at) + (s.hash === this.hash(o) ? "" : _pfLt(" — changes waiting", " — laukia pakeitimų"));
+    else txt = _pfLt("Not written to " + L + " yet", "Į " + L + " dar neįrašyta");
+    var note = this.can(o) && this.clientId() ? this.notReady() : "";
     return `<div class="od-sync ${cls}">
       <span class="od-sync-ico">${icon("cloud", 14)}</span>
-      <span class="grow">${esc(txt)}${!this.signedIn() && this.can(o) && this.clientId() ? ` <span class="t-caption">· ${esc(_pfLt("this computer is not signed in to Microsoft", "šis kompiuteris neprisijungęs prie Microsoft"))}</span>` : ""}</span>
+      <span class="grow">${esc(txt)}${note ? ` <span class="t-caption">· ${esc(note)}</span>` : ""}</span>
       ${s.folderUrl ? `<a class="mini-act" href="${esc(s.folderUrl)}" target="_blank" rel="noopener">${icon("external", 12)} ${esc(_pfLt("Open folder", "Atidaryti aplanką"))}</a>` : ""}
       ${this.can(o) && this.clientId() ? `<button class="mini-act" id="od-sync-now" ${st && st.busy ? "disabled" : ""}>${esc(this.signedIn() ? _pfLt("Update now", "Atnaujinti dabar") : _pfLt("Sign in & write", "Prisijungti ir įrašyti"))}</button>` : ""}
     </div>`;
   },
   bindSheet(root, o) {
+    var P = this._prov(o);
+    if (P !== this) return P.bindSheet(root, o);
     var b = $("#od-sync-now", root);
     if (!b) return;
     b.onclick = () => {
@@ -1099,8 +1127,9 @@ var OneDrive = {
         return this.exportOrder(o.id, true);
       };
       (this.signedIn() ? go() : this.signIn().then(go)).then(r => {
-        if (r) Toast.show(_pfLt("Written to OneDrive", "Įrašyta į OneDrive"), { emoji: "cloud", ms: 4000 });
+        if (r) Toast.show(_pfLt("Written to " + this.label, "Įrašyta į " + this.label), { emoji: "cloud", ms: 4000 });
       }).catch(e => {
+        this._status[o.id] = null;
         Toast.show(e && e.message || String(e), { emoji: "alert", ms: 7000 });
         this._repaint(o.id);
       });

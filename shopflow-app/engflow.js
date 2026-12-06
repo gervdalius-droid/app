@@ -294,7 +294,7 @@ var EngFlow = {
     var pre = prefs && prefs.length ? prefs : people.filter(m => /^donatas/i.test(m.name)).map(m => m.id);
     var checks = {};
     /* the report list attached next is written into OneDrive by ShopFlow itself */
-    var autoRl = typeof OneDrive !== "undefined" && !!OneDrive.clientId();
+    var autoRl = typeof OneDrive !== "undefined" && !!OneDrive._prov(eng).clientId();
     if (autoRl) checks.list = true;
     var notify = new Set(pre.filter(id => people.some(m => m.id === id)));
     var override = false;
