@@ -2569,6 +2569,7 @@ function r1(v) { return Math.round(v * 10) / 10; }
 function fm(v) { v = r1(v); return String(v); }
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 var LETTER = 'ABCDEFGH';
+function RMM() { return typeof window !== 'undefined' && window.DBRoomM ? window.DBRoomM : null; }   // the measured room (41-survey.js)
 
 /* ---------------------------------------------------------------- model */
 function cabW(c) { return +(c.dishwasher ? c.dishWidth : c.W) || 600; }
@@ -2607,6 +2608,7 @@ function refit(proj) {
 function vRange(c, it, L) { var z0 = z0Of(c, it, L); return level(c) === 'wall' ? [z0, z0 + cabH(c)] : [0, z0 + cabH(c)]; }
 function defLayout() { return { walls:[{ len:3600 }], wallZ:1450, roomH:2600, worktop:true, items:{} }; }
 function geo(L) {   // wall start points, direction along the wall, normal into the room (plan coords: x right, y down)
+  if (RMM()) return RMM().geo(L);   // with the measured inside angles
   var out = [], P = [0, 0], dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   L.walls.forEach(function (w, i) { var d = dirs[i % 4]; out.push({ P:P.slice(), d:d, n:[-d[1], d[0]], len:+w.len || 0 }); P = [P[0] + d[0] * (+w.len || 0), P[1] + d[1] * (+w.len || 0)]; });
   return out;
@@ -2713,7 +2715,7 @@ function opParts(op, t, L) {
 
 /* free space for a cabinet of width w at level of c on wall wi: ends of what stands there, corners included */
 function closedRoom(L) {   // four walls that meet again where wall A starts: wall D and wall A share a corner too
-  var G = geo(L); if (G.length < 4) return false; var lg = G[G.length - 1], e = [lg.P[0] + lg.d[0] * lg.len, lg.P[1] + lg.d[1] * lg.len];
+  var G = geo(L); if (G.length < 3) return false; var lg = G[G.length - 1], e = [lg.P[0] + lg.d[0] * lg.len, lg.P[1] + lg.d[1] * lg.len];
   return Math.abs(e[0] - G[0].P[0]) < 1 && Math.abs(e[1] - G[0].P[1]) < 1;
 }
 function prevWall(L, wi) { return wi > 0 ? wi - 1 : closedRoom(L) ? L.walls.length - 1 : -1; }
@@ -2822,6 +2824,7 @@ function problems(proj) {
       if (wa && vOverlap(wa.v, zr) && Math.min(fx1(c, x0), bx.b) - Math.max(fx0(c, x0), bx.a) > 0) { out.push({ kind:'ptwt', pt:pt.id, a:a.i }); badPt[pt.id] = 1; }
     });
   });
+  if (RMM()) RMM().problems(proj, L, G, ps, out, bad, { fx0:fx0, fx1:fx1, vRange:vRange, depthF:depthF, level:level });
   return { list:out, bad:bad, badOp:badOp, badPt:badPt };
 }
 /* first free place for a cabinet: after the last one at its height on the first wall with room, else at the end of wall A */
@@ -2839,7 +2842,7 @@ function autoSpot(proj, c) {
 function ensure(proj) {
   var fresh = !proj.layout;
   if (fresh) proj.layout = defLayout();
-  var L = proj.layout; L.walls = (L.walls && L.walls.length ? L.walls : [{ len:3600 }]).slice(0, 4); L.items = L.items || {};
+  var L = proj.layout; L.walls = (L.walls && L.walls.length ? L.walls : [{ len:3600 }]).slice(0, 8); L.items = L.items || {};
   if (L.wallZ == null) L.wallZ = 1450; if (L.roomH == null) L.roomH = 2600; if (L.worktop == null) L.worktop = true;
   if (fresh && proj.cabinets.length) {   // one long wall that takes the floor cabinets in project order
     var run = proj.cabinets.filter(function (c) { return level(c) !== 'wall'; }).reduce(function (a, c) { return a + cabW(c); }, 0);
@@ -2851,6 +2854,7 @@ function ensure(proj) {
   if (refit(proj)) changed = true;
   if (normOps(L)) changed = true;
   if (normPts(L)) changed = true;
+  if (RMM() && RMM().norm(L)) changed = true;
   return changed;
 }
 
@@ -2872,7 +2876,8 @@ function fronts(i) {   // fronts of cabinet i from the engine: rectangles in cab
 function frontLayout() {
   var L = C.o.proj.layout, G = geo(L), ws = V.wall >= 0 && V.wall < G.length ? [V.wall] : G.map(function (g, i) { return i; });
   var off = {}, x = 0; ws.forEach(function (wi) { off[wi] = x; x += G[wi].len + GAP; });
-  var roomH = +L.roomH > 0 ? +L.roomH : 2600, top = 0;   // the picture is as tall as the room, or as what stands higher than the ceiling
+  var roomH = +L.roomH > 0 ? +L.roomH : 2600, top = 0;
+  if (RMM()) ws.forEach(function (wi) { var mm = RMM().M(L, wi); top = Math.max(top, mm.hS, mm.hE); });   // the picture is as tall as the room, or as what stands higher than the ceiling
   placed(C.o.proj).forEach(function (o) { if (ws.indexOf(o.it.wall) < 0) return; var wt = wtOf(o.c); top = Math.max(top, z0Of(o.c, o.it, L) + cabH(o.c) + (wt && L.worktop ? wt.T : 0)); });
   var total = x - GAP, H = Math.max(roomH, top + 100, 1200), w = C.w, k = (w - 40) / Math.max(total, 1200);
   k = Math.min(k, (C.h - 110) / H);
@@ -2886,7 +2891,7 @@ function drawFront() {
   var proj = C.o.proj, L = proj.layout, G = geo(L), F = C.fr, k = F.k, s = '', prob = problems(proj);
   F.ws.forEach(function (wi) {
     var g = G[wi], x0 = fX(wi, 0), x1 = fX(wi, g.len);
-    s += '<rect class="rm-wall" x="' + x0.toFixed(1) + '" y="' + fY(F.roomH).toFixed(1) + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (F.roomH * k).toFixed(1) + '"/>';
+    s += RMM() && RMM().has(L, wi) ? RMM().frontWall(L, wi, g, fX, fY, k, esc) : '<rect class="rm-wall" x="' + x0.toFixed(1) + '" y="' + fY(F.roomH).toFixed(1) + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (F.roomH * k).toFixed(1) + '"/>';
     if (F.H > F.roomH + 1) s += '<line class="rm-floor" x1="' + (x0 - 6).toFixed(1) + '" y1="' + fY(F.roomH).toFixed(1) + '" x2="' + (x1 + 6).toFixed(1) + '" y2="' + fY(F.roomH).toFixed(1) + '" stroke-dasharray="4 3"/>';   // the ceiling
     s += '<line class="rm-floor" x1="' + (x0 - 6).toFixed(1) + '" y1="' + fY(0).toFixed(1) + '" x2="' + (x1 + 6).toFixed(1) + '" y2="' + fY(0).toFixed(1) + '"/>';
     s += '<text class="rm-wt" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (fY(F.H) - 8).toFixed(1) + '" text-anchor="middle">' + esc(T('rmWall')) + ' ' + LETTER[wi] + ' · ' + fm(g.len) + '</text>';
@@ -2924,6 +2929,7 @@ function drawFront() {
     marks.forEach(function (m, i) { s += '<line class="rm-dim" x1="' + fX(wi, m).toFixed(1) + '" y1="' + (y - 4) + '" x2="' + fX(wi, m).toFixed(1) + '" y2="' + (y + 4) + '"/>';
       if (i) { var d = marks[i] - marks[i - 1], px = d * k; if (px > 22) s += '<text class="rm-dt" x="' + ((fX(wi, marks[i]) + fX(wi, marks[i - 1])) / 2).toFixed(1) + '" y="' + (y + 14) + '" text-anchor="middle">' + fm(d) + '</text>'; } });
   });
+  if (RMM()) s += RMM().frontObst(L, F.ws, fX, fY, k, esc);   // obstacles: seen through the cabinets
   if (D && D.tip) s += tip(D.tip);
   return s;
 }
@@ -3114,6 +3120,7 @@ function drawPlan() {
     var cd = D.cand, g2 = G[cd.wall], q = function (a, b) { return [g2.P[0] + g2.d[0] * a + g2.n[0] * b, g2.P[1] + g2.d[1] * a + g2.n[1] * b]; };
     s += '<polygon class="rm-ghost' + (cd.bad ? ' bad' : '') + '" points="' + [q(cd.x, 0), q(cd.x + cd.W, 0), q(cd.x + cd.W, cd.D), q(cd.x, cd.D)].map(function (p) { return pX(p[0]).toFixed(1) + ',' + pY(p[1]).toFixed(1); }).join(' ') + '"/>';
   }
+  if (RMM()) s += RMM().planMarks(L, G, pX, pY, esc);
   s += '<text class="rm-legend" x="10" y="' + (C.h - 6) + '">' + esc(T('rmPlanLeg')) + '</text>';
   if (D && D.tip) s += tip(D.tip);
   return s;
@@ -3241,6 +3248,7 @@ function faces3d() {
       opParts(op, t, L).forEach(function (q) { var e = q.e; box(tr, e[0], e[1], e[2], e[3], e[4], e[5], q.color, { op:k, alpha:q.kind === 'glass' ? 0.38 : 0, metal:q.kind === 'metal' }); }); });
     ptsOf(L).forEach(function (pt, k) { if (pt.wall !== wi) return; ptParts(pt).forEach(function (q) { var e = q.e; box(tr, e[0], e[1], e[2], e[3], e[4], e[5], q.color, { pt:k, metal:q.kind === 'pipe' }); }); });
   });
+  if (RMM()) RMM().obst3d(L, G, box);
   items3d(proj, C.o.infos).forEach(function (q) { box(q.tr, q.e[0], q.e[1], q.e[2], q.e[3], q.e[4], q.e[5], q.color, q.o); });
   return { faces:F, depthDir:depthDir, H:H, G:G };
 }
@@ -3769,6 +3777,7 @@ function inspector() {
   var pr = problems(proj), osel = !c && V.osel ? opById(L, V.osel) : null, psel = !c && V.psel ? ptById(L, V.psel) : null;
   if (osel) return opInspector(osel, L, pr);
   if (psel) return ptInspector(psel, L, pr);
+  if (!c && V.wsel != null && RMM()) { var wsv = RMM().inspector(proj, L, G, V.wsel); if (wsv) return wsv; }
   if (c && it && it.wall >= 0 && it.wall < G.length) {
     var g = gapAround(proj, c), wOpts = L.walls.map(function (w, k) { return '<option value="' + k + '"' + (k === it.wall ? ' selected' : '') + '>' + esc(T('rmWall')) + ' ' + LETTER[k] + ' · ' + fm(w.len) + '</option>'; }).join('');
     var my = pr.list.filter(function (p) { return p.a === i || p.b === i; });
@@ -3791,11 +3800,11 @@ function inspector() {
   }
   var rows = G.map(function (gw, k) {
     var used = placed(proj).filter(function (o) { return o.it.wall === k && level(o.c) !== 'wall'; }).reduce(function (a, o) { return a + cabW(o.c); }, 0);
-    return '<div class="rm-wrow"><b>' + LETTER[k] + '</b><span><input type="text" inputmode="decimal" id="rm-len-' + k + '" data-rmwall="' + k + '" value="' + fm(gw.len) + '" aria-label="' + esc(T('rmWall') + ' ' + LETTER[k]) + '"> mm</span><small>' + esc(T('rmUsed').replace('{u}', fm(used))) + '</small>' +
+    return '<div class="rm-wrow"><b>' + LETTER[k] + '</b><span><input type="text" inputmode="decimal" id="rm-len-' + k + '" data-rmwall="' + k + '" value="' + fm(gw.len) + '" aria-label="' + esc(T('rmWall') + ' ' + LETTER[k]) + '"> mm</span><small>' + esc(T('rmUsed').replace('{u}', fm(used))) + (RMM() ? RMM().rowBtn(k, L) : '') + '</small>' +
       (k === G.length - 1 && k > 0 ? '<button type="button" class="btn ghost" data-rm="wdel" title="' + esc(T('rmWallDel')) + '">✕</button>' : '<span></span>') + '</div>';
   }).join('');
   return '<aside class="rm-ins"><div class="lbl">' + esc(T('rmRoom')) + '</div><p class="note">' + esc(T('rmRoomL')) + '</p>' +
-    '<div class="rm-walls">' + rows + '</div>' + (G.length < 4 ? '<button type="button" class="btn" data-rm="wadd">＋ ' + esc(T('rmWallAdd')) + '</button>' : '') +
+    '<div class="rm-walls">' + rows + '</div>' + (G.length < 8 ? '<button type="button" class="btn" data-rm="wadd">＋ ' + esc(T('rmWallAdd')) + '</button>' : '') + (RMM() ? RMM().roomBlock(L, G) : '') +
     '<div class="rm-f" style="margin-top:10px"><label for="rm-wz">' + esc(T('rmWallZ')) + '</label><span><input id="rm-wz" type="text" inputmode="decimal" data-rml="wallZ" value="' + fm(L.wallZ) + '"> mm</span>' +
     '<label for="rm-rh">' + esc(T('rmRoomH')) + '</label><span><input id="rm-rh" type="text" inputmode="decimal" data-rml="roomH" value="' + fm(L.roomH) + '"> mm</span>' +
     '<label for="rm-wt">' + esc(T('rmWorktop')) + '</label><span><input id="rm-wt" type="checkbox" data-rml="worktop"' + (L.worktop ? ' checked' : '') + '></span></div>' +
@@ -3806,7 +3815,7 @@ function inspector() {
         return '<button type="button" class="rm-prob" data-rm="ptsel" data-v="' + esc(p.pt) + '">' + esc(T({ ptout:'rmProbPtOut', pthit:'rmProbPtHit', ptside:'rmProbPtSide', ptwt:'rmProbPtWt' }[p.kind]).replace('{o}', pn).replace('{p}', po ? opName(L, po) : '').replace('{a}', p.a + 1)) + '</button>'; }
       if (p.op) { var o1 = opById(L, p.op), o2 = p.op2 ? opById(L, p.op2) : null, on = o1 ? opName(L, o1) : '', on2 = o2 ? opName(L, o2) : '';
         return '<button type="button" class="rm-prob" data-rm="opsel" data-v="' + esc(p.op) + '">' + esc(T({ opout:'rmProbOpOut', opceil:'rmProbOpCeil', ophit:'rmProbOpHit', opblock:'rmProbOpBlock', opswing:'rmProbOpSwing' }[p.kind]).replace('{o}', on).replace('{p}', on2).replace('{a}', p.a + 1)) + '</button>'; }
-      return '<button type="button" class="rm-prob" data-rm="sel" data-i="' + p.a + '">' + esc(p.kind === 'out' ? T('rmProbOut').replace('{a}', p.a + 1) : p.kind === 'ceil' ? T('rmProbCeil').replace('{a}', p.a + 1) : p.kind === 'floor' ? T('rmProbFloor').replace('{a}', p.a + 1) : T('rmProbHit').replace('{a}', p.a + 1).replace('{b}', p.b + 1)) + '</button>'; }).join('') + '</div>'
+      return '<button type="button" class="rm-prob" data-rm="sel" data-i="' + p.a + '">' + esc(p.msg ? p.msg : p.kind === 'out' ? T('rmProbOut').replace('{a}', p.a + 1) : p.kind === 'ceil' ? T('rmProbCeil').replace('{a}', p.a + 1) : p.kind === 'floor' ? T('rmProbFloor').replace('{a}', p.a + 1) : T('rmProbHit').replace('{a}', p.a + 1).replace('{b}', p.b + 1)) + '</button>'; }).join('') + '</div>'
       : '<p class="note ok">✓ ' + esc(T('rmNoProbs')) + '</p>') +
     '<p class="note">' + esc(T('rmHint')) + '</p>' + (spareSides(proj).n ? '<p class="note">' + esc(T('rmSideSpare').replace('{n}', spareSides(proj).n).replace('{s}', spareSides(proj).size)) + '</p>' : '') + (C.o.lookHTML ? C.o.lookHTML(null) : '') + '</aside>';
 }
@@ -5217,9 +5226,9 @@ function roomScene(proj, infos, RM) {
       out.push(Object.assign({ e:ee, cab:o.i, wall:it.wall }, extra)); };
     var bx = inf && inf.r && inf.r.panels && inf.r.panels.length ? cabBoxes(inf.r, {}) : [];
     if (!bx.some(function (b) { return !b.leg; })) bx = bx.concat([{ e:[[0, RM.cabW(c)], [0, D0], [0, RM.cabH(c)]], fill:lookFill(c.mat && c.mat.facade, COL.front), front:true }]);   // a cabinet without placed parts (dishwasher): its outline
-    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg }); });
-    var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt) add([[wt.x0, wt.x1], [wt.y0, wt.y1], [wt.z0, wt.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true });
-    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true }); });   // side panels (extra parts set beside it)
+    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm }); });
+    var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt && wt.room !== null) { var we = wt.room || wt; add([[we.x0, we.x1], [we.y0, we.y1], [we.z0, we.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true, wtRoom:!!wt.room, tm:wt.mat }); }
+    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat }); });   // side panels (extra parts set beside it)
   });
   return out;
 }
@@ -5281,13 +5290,13 @@ function sheetLayout(proj, infos, RM, meta) {
     boxes.push({ e:[ex, ey, [0, H]], fill:COL.wall, wallBox:true }); });
   var order = solve(boxes, V), x3 = FR + 210, fp = fitPic(order, x3, FR + 16, SW - FR - 6 - x3, 140);
   svg += viewTitle(x3, FR + 9, '3D', L.nts) + drawBoxes(order, fp.m, { lw:0.22, shade:true });
-  var seen = {}; order.forEach(function (b) { if (b.cab == null || seen[b.cab] || b.wallBox) return; var bb = boxes.filter(function (q) { return q.cab === b.cab && !q.leg; }), e3 = boundsOf(bb);
+  var seen = {}; order.forEach(function (b) { if (b.cab == null || seen[b.cab] || b.wallBox) return; var bb = boxes.filter(function (q) { return q.cab === b.cab && !q.leg && !q.loose && !(q.worktop && q.wtRoom && boxes.some(function (w) { return w !== q && w.cab === b.cab && !w.leg && !w.worktop && !w.loose; })); }), e3 = boundsOf(bb);
     seen[b.cab] = 1; var c3 = [(e3[0][0] + e3[0][1]) / 2, (e3[1][0] + e3[1][1]) / 2, (e3[2][0] + e3[2][1]) / 2], q = fp.m(V.pr(c3)); svg += balloon(q, b.cab + 1, 2.6); });
   /* cabinet list */
   var rows = ps.slice().sort(function (p, q) { return p.i - q.i; }).map(function (o) { var inf = infos[o.i];
-    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(RM.cabD(o.c)), L.wall + ' ' + 'ABCDEFGH'.charAt(o.it.wall) + ', ' + nm(o.it.x) + ' mm', String(inf && inf.r ? inf.r.panels.length : 0)]; });
+    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(o.c._D || RM.cabD(o.c)), L.wall + ' ' + 'ABCDEFGH'.charAt(o.it.wall) + ', ' + nm(o.it.x) + ' mm', String(inf && inf.r ? inf.r.panels.length : 0)]; });
   var unplaced = proj.cabinets.map(function (c, i) { return i; }).filter(function (i) { return !ps.some(function (o) { return o.i === i; }); });
-  unplaced.forEach(function (i) { var c = proj.cabinets[i], inf = infos[i]; rows.push([String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(RM.cabD(c)), '—', String(inf && inf.r ? inf.r.panels.length : 0)]); });
+  unplaced.forEach(function (i) { var c = proj.cabinets[i], inf = infos[i]; rows.push([String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(c._D || RM.cabD(c)), '—', String(inf && inf.r ? inf.r.panels.length : 0)]); });
   var yL = Math.max(FR + 172, yLeg + 7);
   svg += txt(FR + 6, yL - 2, L.list, 3, { bold:true }) + fitTables(FR + 6, yL, SW - 2 * FR - TB.w - 12, SH - FR - 6 - yL, [{ w:10, label:'Nr' }, { w:44, label:L.name }, { w:30, label:L.type }, { w:40, label:'W × H × D' }, { w:40, label:L.place }, { w:16, label:L.nParts, align:'end' }], rows);
   svg += titleBlock(Object.assign({}, meta, { title:L.layout, scale:sc.label }));
@@ -5319,6 +5328,7 @@ function sheetWall(proj, infos, RM, wi, meta) {
       (op.w > 1000 ? [[x0 + f, (x0 + x1) / 2 - 40], [(x0 + x1) / 2 + 40, x1 - f]] : [[x0 + f, x1 - f]]).forEach(function (qq) { svg += R2(qq[0], qq[1], z0 + f, z1 - f, { w:0.2, fill:'#e6eff3', stroke:COL.dim }); }); }
   });
   var order = solve(boxes, V); svg += drawBoxes(order, m, { lw:0.3 }) + frontMarks(order, m, V, { sizes:false });
+  if (typeof window !== 'undefined' && window.DBRoomM) svg += window.DBRoomM.sheetWall(Lo, wi, P, s, { txt:txt });   // the wall as measured (41-survey.js)
   var PTS = (RM.ptsOf ? RM.ptsOf(Lo) : []).filter(function (pt) { return pt.wall === wi; }).sort(function (a, b) { return a.x - b.x; });
   PTS.forEach(function (pt) {   // sockets and pipes over the cabinets (they are in the wall behind): a symbol, its code and height
     var c = P(pt.x, pt.z), d = RM.PT_DEF[pt.type] || { w:80, h:80 }, sym = '';
@@ -5352,11 +5362,14 @@ function sheetWall(proj, infos, RM, wi, meta) {
   svg += dimChain(lv.map(function (z) { var q = P(g.len, z); return [q[0], q[1], z]; }), [1, 0], 9, { size:2.2 });
   svg += dim(P(g.len, 0), P(g.len, roomH0), [1, 0], 20, nm(roomH0));
   /* numbers */
-  var seen = {}; mine.forEach(function (b) { if (seen[b.cab]) return; seen[b.cab] = 1; var own = mine.filter(function (q) { return q.cab === b.cab && !q.leg && !q.worktop; }); if (!own.length) return; var e3 = boundsOf(own);
-    var q = P((e3[0][0] + e3[0][1]) / 2, e3[2][1] - Math.min(70, (e3[2][1] - e3[2][0]) * 0.18)); svg += balloon(q, b.cab + 1, 3); });
+  var seen = {}; mine.forEach(function (b) { if (seen[b.cab]) return; seen[b.cab] = 1; var own = mine.filter(function (q) { return q.cab === b.cab && !q.leg && !q.worktop && !q.loose; }); if (!own.length) return; var e3 = boundsOf(own);
+    var body = own.filter(function (x) { return !x.front; }); if (body.length) { var eb = boundsOf(body); if (e3[2][1] > eb[2][1] + 30) e3 = eb; }
+    var q = P((e3[0][0] + e3[0][1]) / 2, e3[2][1] - Math.min(70, (e3[2][1] - e3[2][0]) * 0.18));
+    for (var k9 = 0; k9 < 30 && (seen.q || []).some(function (o) { return Math.hypot(o[0] - q[0], o[1] - q[1]) < 6.4; }); k9++) q = [q[0], q[1] + 7];
+    (seen.q = seen.q || []).push(q); svg += balloon(q, b.cab + 1, 3); });
   /* list of the cabinets on this wall */
   var rows = RM.placed(proj).filter(function (o) { return o.it.wall === wi; }).sort(function (p, q) { return p.it.x - q.it.x; }).map(function (o) {
-    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(RM.cabD(o.c)), nm(o.it.x) + ' mm']; });
+    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(o.c._D || RM.cabD(o.c)), nm(o.it.x) + ' mm']; });
   svg += fitTables(FR + 6, SH - FR - TB.h, SW - 2 * FR - TB.w - 12, TB.h, [{ w:10, label:'Nr' }, { w:44, label:L.name }, { w:28, label:L.type }, { w:38, label:'W × H × D' }, { w:30, label:L.fromS }], rows);
   svg += titleBlock(Object.assign({}, meta, { title:L.elev + ' ' + 'ABCDEFGH'.charAt(wi), scale:sc.label }));
   return svg + '</svg>';
@@ -5372,7 +5385,7 @@ function sheetAllFronts(proj, infos, RM, meta) {   // nothing placed: every cabi
     svg += balloon(m([(it.b[0][0] + it.b[0][1]) / 2, it.b[2][1] + 120]), it.i + 1, 3);
     x += (it.b[0][1] - it.b[0][0] + gapM) * s; });
   svg += txt(FR + 6, yF + 24, L.noLayout, 2.3, { fill:'#6b736e' });
-  var rows = proj.cabinets.map(function (c, i) { var inf = infos[i]; return [String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(RM.cabD(c)), String(inf && inf.r ? inf.r.panels.length : 0)]; });
+  var rows = proj.cabinets.map(function (c, i) { var inf = infos[i]; return [String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(c._D || RM.cabD(c)), String(inf && inf.r ? inf.r.panels.length : 0)]; });
   var yL = yF + 32;
   svg += txt(FR + 6, yL - 2, L.list, 3, { bold:true }) + fitTables(FR + 6, yL, SW - 2 * FR - TB.w - 12, SH - FR - 6 - yL, [{ w:10, label:'Nr' }, { w:50, label:L.name }, { w:32, label:L.type }, { w:42, label:'W × H × D' }, { w:18, label:L.nParts, align:'end' }], rows);
   svg += titleBlock(Object.assign({}, meta, { title:L.allFronts, scale:sc.label }));

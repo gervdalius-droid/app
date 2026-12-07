@@ -43,6 +43,13 @@ if 'TABLE_FS' not in mods[5]:
         assert mods[5].count(old) == 1, 'textPt patch no longer fits: ' + old[:80]
         mods[5] = mods[5].replace(old, new)
 
+# STEP models (drawlib_step.json, from the drawings program): their worktop pieces as cut in the model (r.worktop.room — the piece
+#   drawn once, at the cabinet it starts at), loose panels beside cabinets, the model's depth (c._D) in the lists
+if 'wt.room' not in mods[5]:
+    for old, new in json.load(open(os.path.join(R, 'drawlib_step.json'), encoding='utf-8')):
+        assert mods[5].count(old) == 1, 'STEP patch no longer fits: ' + old[:80]
+        mods[5] = mods[5].replace(old, new)
+
 app = [s for s in scripts if 'app.js — Dėdės Baldai spintelių kūrėjas' in s[:800]]
 assert len(app) == 1, 'app.js block'
 app = app[0]

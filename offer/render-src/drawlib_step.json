@@ -1,0 +1,30 @@
+[
+[
+"    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg }); });\n    var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt) add([[wt.x0, wt.x1], [wt.y0, wt.y1], [wt.z0, wt.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true });\n    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true }); });   // side panels (extra parts set beside it)",
+"    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm }); });\n    var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt && wt.room !== null) { var we = wt.room || wt; add([[we.x0, we.x1], [we.y0, we.y1], [we.z0, we.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true, wtRoom:!!wt.room, tm:wt.mat }); }\n    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat }); });   // side panels (extra parts set beside it)"
+],
+[
+"  var seen = {}; order.forEach(function (b) { if (b.cab == null || seen[b.cab] || b.wallBox) return; var bb = boxes.filter(function (q) { return q.cab === b.cab && !q.leg; }), e3 = boundsOf(bb);",
+"  var seen = {}; order.forEach(function (b) { if (b.cab == null || seen[b.cab] || b.wallBox) return; var bb = boxes.filter(function (q) { return q.cab === b.cab && !q.leg && !q.loose && !(q.worktop && q.wtRoom && boxes.some(function (w) { return w !== q && w.cab === b.cab && !w.leg && !w.worktop && !w.loose; })); }), e3 = boundsOf(bb);"
+],
+[
+"    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(RM.cabD(o.c)), L.wall + ' ' + 'ABCDEFGH'.charAt(o.it.wall) + ', ' + nm(o.it.x) + ' mm', String(inf && inf.r ? inf.r.panels.length : 0)]; });",
+"    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(o.c._D || RM.cabD(o.c)), L.wall + ' ' + 'ABCDEFGH'.charAt(o.it.wall) + ', ' + nm(o.it.x) + ' mm', String(inf && inf.r ? inf.r.panels.length : 0)]; });"
+],
+[
+"  unplaced.forEach(function (i) { var c = proj.cabinets[i], inf = infos[i]; rows.push([String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(RM.cabD(c)), '—', String(inf && inf.r ? inf.r.panels.length : 0)]); });",
+"  unplaced.forEach(function (i) { var c = proj.cabinets[i], inf = infos[i]; rows.push([String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(c._D || RM.cabD(c)), '—', String(inf && inf.r ? inf.r.panels.length : 0)]); });"
+],
+[
+"  var seen = {}; mine.forEach(function (b) { if (seen[b.cab]) return; seen[b.cab] = 1; var own = mine.filter(function (q) { return q.cab === b.cab && !q.leg && !q.worktop; }); if (!own.length) return; var e3 = boundsOf(own);\n    var q = P((e3[0][0] + e3[0][1]) / 2, e3[2][1] - Math.min(70, (e3[2][1] - e3[2][0]) * 0.18)); svg += balloon(q, b.cab + 1, 3); });",
+"  var seen = {}; mine.forEach(function (b) { if (seen[b.cab]) return; seen[b.cab] = 1; var own = mine.filter(function (q) { return q.cab === b.cab && !q.leg && !q.worktop && !q.loose; }); if (!own.length) return; var e3 = boundsOf(own);\n    var body = own.filter(function (x) { return !x.front; }); if (body.length) { var eb = boundsOf(body); if (e3[2][1] > eb[2][1] + 30) e3 = eb; }\n    var q = P((e3[0][0] + e3[0][1]) / 2, e3[2][1] - Math.min(70, (e3[2][1] - e3[2][0]) * 0.18));\n    for (var k9 = 0; k9 < 30 && (seen.q || []).some(function (o) { return Math.hypot(o[0] - q[0], o[1] - q[1]) < 6.4; }); k9++) q = [q[0], q[1] + 7];\n    (seen.q = seen.q || []).push(q); svg += balloon(q, b.cab + 1, 3); });"
+],
+[
+"    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(RM.cabD(o.c)), nm(o.it.x) + ' mm']; });",
+"    return [String(o.i + 1), o.c.name || '', kindOf(o.c, RM), nm(RM.cabW(o.c)) + ' × ' + nm(RM.cabH(o.c)) + ' × ' + nm(o.c._D || RM.cabD(o.c)), nm(o.it.x) + ' mm']; });"
+],
+[
+"  var rows = proj.cabinets.map(function (c, i) { var inf = infos[i]; return [String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(RM.cabD(c)), String(inf && inf.r ? inf.r.panels.length : 0)]; });",
+"  var rows = proj.cabinets.map(function (c, i) { var inf = infos[i]; return [String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(c._D || RM.cabD(c)), String(inf && inf.r ? inf.r.panels.length : 0)]; });"
+]
+]
