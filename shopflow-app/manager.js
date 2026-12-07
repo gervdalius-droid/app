@@ -4737,6 +4737,7 @@ var OrderDetail = {
           <div class="sheet-col">${this.appliancesHtml(o, canEdit)}${this.detailsHtml(o, canEdit)}</div>
           <div class="sheet-col">
             ${this.remarksHtml(o)}
+            ${typeof ProdDrawings !== "undefined" && o.type !== "eng" ? `<div style="margin-top:18px">${ProdDrawings.html(o, canEdit)}</div>` : ""}
             <div style="margin-top:18px">${typeof ProjectFiles !== "undefined" ? ProjectFiles.html(o, canEdit) : ""}</div>
             <div style="margin-top:18px">
               <div class="t-label" style="margin-bottom:8px">History — every change, by whom</div>
@@ -4782,6 +4783,7 @@ var OrderDetail = {
         App.render();
       };
       if (typeof ProjectFiles !== "undefined") ProjectFiles.bind(m, o, () => this.refreshSheet());
+      if (typeof ProdDrawings !== "undefined") ProdDrawings.bind(m, o, () => this.refreshSheet());
       if (typeof OneDrive !== "undefined") OneDrive.bindSheet(m, o);
       Files.bindChips(m, {
         onRemove: () => {

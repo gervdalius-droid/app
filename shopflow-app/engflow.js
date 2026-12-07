@@ -298,6 +298,9 @@ var EngFlow = {
     if (autoRl) checks.list = true;
     var notify = new Set(pre.filter(id => people.some(m => m.id === id)));
     var override = false;
+    /* the drawings that go with this piece to production — the assembly tablet shows only these */
+    var dfiles = D.engDrawingFiles(eng);
+    var dpick = new Set(D.guessDrawings(eng, dfiles, true));
     var html = () => `
       <header><h2>${esc(this._lt("Hand off to production", "Perduoti į gamybą"))} · ${esc(eng.num)}</h2><button class="icon-btn" data-close>${icon("x", 15)}</button></header>
       <div class="modal-body">
@@ -309,6 +312,11 @@ var EngFlow = {
           <div class="ef-checks">
             ${this.CHECKS.map(c => `<label class="ef-check ${checks[c[0]] ? "on" : ""}"><input type="checkbox" data-chk="${c[0]}" ${checks[c[0]] ? "checked" : ""}> <span><b>${esc(this._lt(c[1], c[2]))}</b> <span class="t-caption">→ ${esc(c[3])}${autoRl && c[0] === "list" ? esc(this._lt(" — ShopFlow puts it there itself", " — ShopFlow įkels pats")) : ""}</span></span></label>`).join("")}
           </div>
+        </div>
+        <div class="field"><label>${esc(this._lt("Drawings for production", "Brėžiniai gamybai"))}</label>
+          ${dfiles.length ? `<div class="ef-checks">${dfiles.map(f => `<label class="ef-check ${dpick.has(f.id) ? "on" : ""}"><input type="checkbox" data-draw="${f.id}" ${dpick.has(f.id) ? "checked" : ""}> <span><b>${esc(f.name)}</b>${f.orderId !== eng.id ? ` <span class="t-caption">· ${esc((D.order(f.orderId) || {}).num || "")}</span>` : ""}</span></label>`).join("")}</div>
+            <div class="t-caption">${esc(this._lt("Only the ticked ones go to the production order and the assembly tablet. If a drawing changes later, upload the new version on the production order.", "Tik pažymėti keliauja į gamybos projektą ir surinkimo planšetę. Jei brėžinys vėliau pasikeis — naują versiją įkelkite gamybos projekte."))}</div>`
+          : `<div class="ef-warn">${icon("alert", 15)} <span>${esc(this._lt("No drawing PDF on this project — the assembly tablet will have nothing to show. Add the drawings to the project first, or upload them on the production order afterwards.", "Šiame projekte nėra brėžinių PDF — surinkimo planšetė neturės ką rodyti. Pirmiausia pridėkite brėžinius prie projekto arba įkelkite juos gamybos projekte vėliau."))}</span></div>`}
         </div>
         <div class="field"><label>${esc(this._lt("Tell when it is ready to start", "Pranešti, kad galima pradėti"))}</label>
           <div class="ef-people">${people.map(m => `<button class="ef-person ${notify.has(m.id) ? "on" : ""}" data-person="${m.id}">${avatarHtml(m, "sm")} ${esc(m.name)}</button>`).join("")}</div>
@@ -332,6 +340,10 @@ var EngFlow = {
       });
       var ov = $("#ef-override", modal);
       if (ov) ov.onchange = () => { override = ov.checked; };
+      $$("[data-draw]", modal).forEach(c => c.onchange = () => {
+        if (c.checked) dpick.add(c.dataset.draw); else dpick.delete(c.dataset.draw);
+        c.closest(".ef-check").classList.toggle("on", c.checked);
+      });
       $("#ef-next", modal).onclick = () => {
         /* only a drawings check that is under way holds the handoff up: sent and not answered yet, or returned
            with remarks and not sent again. A project that never used the check (older ones, checked another way) goes. */
@@ -344,11 +356,15 @@ var EngFlow = {
           Toast.show(this._lt("Tick what is in OneDrive: ", "Pažymėkite, kas yra OneDrive: ") + missing.map(c => this._lt(c[1], c[2])).join(", "), { emoji: "alert", ms: 6000 });
           return;
         }
+        if (dfiles.length && !dpick.size) {
+          Toast.show(this._lt("Tick the drawings that go to production", "Pažymėkite brėžinius, kurie keliauja į gamybą"), { emoji: "alert", ms: 5000 });
+          return;
+        }
         if (!notify.size) {
           Toast.show(this._lt("Choose who to tell", "Pasirinkite, kam pranešti"), { emoji: "alert" });
           return;
         }
-        var h = { checks: this.CHECKS.map(c => c[0]), notifyIds: [...notify] };
+        var h = { checks: this.CHECKS.map(c => c[0]), notifyIds: [...notify], drawIds: [...dpick] };
         Modal.close(true);
         SwoodImport.openHandoff(engId, h);
       };

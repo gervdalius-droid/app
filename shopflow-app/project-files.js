@@ -491,6 +491,94 @@ var ProjectFiles = {
 };
 
 /* ============================================================
+   Drawings for production (Brėžiniai gamybai) — on the production order's
+   sheet. These, and only these, are what the assembly tablet opens. They come
+   with the handoff; a drawing changed afterwards is uploaded here as a new
+   version, which takes the old one's place (the old one stays in the history).
+   ============================================================ */
+var ProdDrawings = {
+  html(o, canEdit) {
+    if (!o || o.type === "eng") return "";
+    var cur = D.prodDrawings(o), all = D.prodDrawings(o, true);
+    var old = all.filter(d => d.replaced && D.file(d.fileId));
+    var engFiles = D.engDrawingFiles(o);
+    var who = id => { var m = D.member(id); return m ? m.name.split(" ")[0] : ""; };
+    var row = d => {
+      var f = D.file(d.fileId);
+      return `<div class="pd-row">
+        <button class="pd-name" data-pd-open="${f.id}" title="${esc(f.name)}">${icon(/pdf/i.test(f.type) ? "ruler" : "eye", 14)} <span>${esc(f.name)}</span></button>
+        <span class="t-caption pd-meta">${d.v > 1 ? "v" + d.v + " · " : ""}${fmtDate(d.at)}${d.by ? " · " + esc(who(d.by)) : ""}</span>
+        ${canEdit ? `<button class="btn ghost sm" data-pd-ver="${d.id}">${icon("import", 13)} ${_pfLt("New version", "Nauja versija")}</button>
+        <button class="icon-btn sm" data-pd-rm="${d.id}" title="${_pfLt("Take off the list", "Išimti iš sąrašo")}">${icon("x", 12)}</button>` : ""}
+      </div>`;
+    };
+    return `<div class="pd-panel">
+      <div class="t-label pf-title"><span class="grow">${_pfLt("Drawings for production", "Brėžiniai gamybai")}</span>${cur.length ? `<span class="t-caption">${cur.length}</span>` : ""}</div>
+      ${cur.length ? cur.map(row).join("") : `<div class="t-caption pd-empty">${_pfLt("None yet — the assembly tablet guesses from the file names until drawings are added here.", "Dar nėra — kol čia nepridėta brėžinių, surinkimo planšetė spėja pagal failų pavadinimus.")}</div>`}
+      ${old.length ? `<details class="pd-old"><summary class="t-caption">${_pfLt("Earlier versions", "Ankstesnės versijos")} (${old.length})</summary>
+        ${old.map(d => { var f = D.file(d.fileId); return `<button class="pd-name old" data-pd-open="${f.id}">${icon("clock", 12)} <span>${esc(f.name)}</span> <span class="t-caption">· v${d.v || 1} · ${_pfLt("replaced", "pakeista")} ${fmtDate(d.replaced.at)}</span></button>`; }).join("")}</details>` : ""}
+      ${canEdit ? `<div class="pf-actions">
+        <button class="add-inline" id="pd-add">${icon("plus", 12)} ${_pfLt("Upload a drawing", "Įkelti brėžinį")}</button>
+        ${engFiles.length ? `<button class="add-inline" id="pd-pick">${icon("ruler", 12)} ${_pfLt("Choose from engineering…", "Pasirinkti iš projektavimo…")}</button>` : ""}
+        <input type="file" id="pd-in" accept="application/pdf,image/*" multiple hidden>
+      </div>` : ""}
+    </div>`;
+  },
+  _upload(o, files) {
+    var list = [].slice.call(files || []), ids = [];
+    var next = () => {
+      if (!list.length) return Promise.resolve(ids);
+      return Files.attach(list.shift(), { orderId: o.id }, App.me.id).then(f => { if (f && f.id) ids.push(f.id); }).catch(e => Toast.show(e.message || String(e), { emoji: "alert", ms: 6000 })).then(next);
+    };
+    return next();
+  },
+  bind(root, o, redraw) {
+    var self = this, input = $("#pd-in", root), mode = null;
+    $$("[data-pd-open]", root).forEach(b => b.onclick = () => Files.viewer(b.dataset.pdOpen));
+    $$("[data-pd-ver]", root).forEach(b => b.onclick = () => { mode = b.dataset.pdVer; input.multiple = false; input.click(); });
+    var add = $("#pd-add", root);
+    if (add) add.onclick = () => { mode = null; input.multiple = true; input.click(); };
+    if (input) input.onchange = () => {
+      var fl = [].slice.call(input.files), was = mode;
+      input.value = "";
+      if (!fl.length) return;
+      self._upload(o, fl).then(ids => {
+        if (!ids.length) return;
+        if (was) { M.replaceProdDrawing(o.id, was, ids[0], App.me.id); Toast.show(_pfLt("New version — the assembly tablet shows it from now on", "Nauja versija — surinkimo planšetė nuo dabar rodo ją"), { emoji: "check" }); }
+        else { M.addProdDrawings(o.id, ids, App.me.id, "upload"); Toast.show(_pfLt("Added for production", "Pridėta gamybai"), { emoji: "check" }); }
+        App.render(); redraw();
+      });
+    };
+    $$("[data-pd-rm]", root).forEach(b => b.onclick = () => {
+      var d = D.prodDrawings(o).find(x => x.id === b.dataset.pdRm), f = d && D.file(d.fileId);
+      if (!d) return;
+      Confirm.ask({ title: _pfLt("Take this drawing off production?", "Išimti brėžinį iš gamybos?"), name: f ? f.name : "", ok: _pfLt("Take off", "Išimti") }).then(ok => {
+        if (ok) { M.removeProdDrawing(o.id, d.id, App.me.id); App.render(); redraw(); }
+      });
+    });
+    var pick = $("#pd-pick", root);
+    if (pick) pick.onclick = () => self.pickModal(o);
+  },
+  /* drawings from the engineering project, ticked: the ones named for this order */
+  pickModal(o) {
+    var files = D.engDrawingFiles(o), have = {};
+    D.prodDrawings(o).forEach(d => { have[d.fileId] = 1; });
+    var sel = new Set(D.prodDrawings(o).length ? [] : D.guessDrawings(o, files, true));
+    var back = () => { if (typeof OrderDetail !== "undefined") OrderDetail.sheetModal(o.id); };
+    Modal.open(`
+      <header><h2>${_pfLt("Drawings for production", "Brėžiniai gamybai")} · ${esc(o.num)}</h2><button class="icon-btn" data-close>${icon("x", 15)}</button></header>
+      <div class="modal-body"><div class="ef-checks">
+        ${files.map(f => `<label class="ef-check ${have[f.id] || sel.has(f.id) ? "on" : ""}"><input type="checkbox" data-pk="${f.id}" ${have[f.id] ? "checked disabled" : sel.has(f.id) ? "checked" : ""}> <span><b>${esc(f.name)}</b> <span class="t-caption">· ${esc((D.order(f.orderId) || {}).num || "")}</span></span></label>`).join("")}
+      </div></div>
+      <footer><button class="btn ghost" data-close>${_pfLt("Cancel", "Atšaukti")}</button><button class="btn primary" id="pk-ok">${_pfLt("Add", "Pridėti")}</button></footer>`, m => {
+      $$("[data-close]", m).forEach(b => b.onclick = () => { Modal.close(); back(); });
+      $$("[data-pk]", m).forEach(c => c.onchange = () => { if (c.checked) sel.add(c.dataset.pk); else sel.delete(c.dataset.pk); c.closest(".ef-check").classList.toggle("on", c.checked); });
+      $("#pk-ok", m).onclick = () => { M.addProdDrawings(o.id, [...sel], App.me.id, "pick"); Modal.close(); App.render(); back(); };
+    });
+  }
+};
+
+/* ============================================================
    ProjectDoc — the whole project as one clear A4 PDF.
    The same file is shown in the app and written to OneDrive.
    ============================================================ */

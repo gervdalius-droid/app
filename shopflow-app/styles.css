@@ -3392,3 +3392,13 @@ button.qty-edit:hover { border-style: solid; background: var(--surface-3); color
 @media (max-width: 560px) { .ep-rows-head, .ep-row { grid-template-columns: 1fr 120px; } .ep-piece .ep-stage { min-width: 0; } }
 .ep-now .select { width: auto; flex: 0 0 auto; min-width: 160px; }
 .mach-warn { color: var(--orange); }
+
+/* drawings for production (project sheet) */
+.pd-panel .pd-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.pd-panel .pd-name { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.pd-panel .pd-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-panel .pd-name.old { color: var(--text-2, #666); padding: 4px 0; width: 100%; }
+.pd-panel .pd-meta { white-space: nowrap; }
+.pd-panel .pd-empty { padding: 6px 0; }
+.pd-panel .pd-old { margin-top: 6px; }
+.pd-panel .pd-old summary { cursor: pointer; }

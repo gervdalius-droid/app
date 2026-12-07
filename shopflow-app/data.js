@@ -1964,6 +1964,14 @@ var Store = {
     }
     /* cabinets of STEP / panels-converter jobs were grouped by panel name — regroup the untouched ones */
     (s.orders || []).forEach(o => { try { D.fixCabinets(o); } catch (e) { console.warn("[cabinets]", o && o.num, e); } });
+    /* production orders handed off before drawings travelled with them: once, the ones named for them */
+    (s.orders || []).forEach(o => {
+      if (o.drawings || o.type === "eng" || o.archived || !o.fromEngId) return;
+      try {
+        var ids = D.guessDrawings(o, D.engDrawingFiles(o), false);
+        o.drawings = ids.map(id => ({ id: uid("dr"), fileId: id, v: 1, at: Date.now(), by: null, from: "handoff" }));
+      } catch (e) { console.warn("[drawings]", o.num, e); }
+    });
     this.save();
   },
   /* The cloud is a mirror, not the live store: every change is written here
@@ -4988,6 +4996,70 @@ var D = {
     if (!type) type = before && toks.length === 1 ? toks[0] : name; // a single piece such as PLINTUSAS
     return (type ? type + "_" : "") + proj + (inst ? "_" + inst[1] : "");
   },
+  /* ---------- the drawings a production order is made from ----------
+     Handed over with the order (the engineer ticks them at handoff) or uploaded
+     on it. A drawing changed after handoff is uploaded again as a new version:
+     the old one stays in the history, and the assembly tablet shows only the
+     current ones. Entries: {id, fileId, v, at, by, from, prev?, replaced?} */
+  prodDrawings(o, withOld) {
+    var list = o && o.drawings || [];
+    return withOld ? list : list.filter(d => !d.replaced && this.file(d.fileId));
+  },
+  /* every file that was replaced by a newer version, on any order */
+  replacedFileIds() {
+    var out = {};
+    (Store.state.orders || []).forEach(o => (o.drawings || []).forEach(d => { if (d.replaced) out[d.fileId] = 1; }));
+    return out;
+  },
+  /* name words, with a short number joined to the word before it: VIRT_1 → VIRT1 */
+  drawKeys(s) {
+    var raw = String(s || "").toUpperCase().split(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/).filter(Boolean), out = [];
+    raw.forEach(t => { if (/^\d{1,2}$/.test(t) && out.length && /[A-ZĄČĘĖĮŠŲŪŽ]$/.test(out[out.length - 1])) out[out.length - 1] += t; else out.push(t); });
+    return out.filter(t => t.length >= 3);
+  },
+  _drawStem(t) { return String(t).replace(/\d+$/, ""); },
+  DRAW_GEN: /^(GAMYBA|GAMYBOS|BREZINIAI|BREŽINIAI|BRĖŽINIAI|BREZINYS|BRĖŽINYS|PDF|DWG|PROJEKTAS|ESKIZAS|SKETCH|DRAWING|DRAWINGS|GALUTINIS|FINAL|NAUJAS|NEW)$/,
+  /* what tells an order's drawings apart from its siblings':
+     Antanas_Virt1 (client Antanas2) → want ANTANAS, VIRT1 · specific VIRT1 */
+  drawNames(o) {
+    var src = [o.product, o.swood && o.swood.project];
+    this.swoodLists(o).forEach(l => src.push(l.project));
+    var want = [];
+    src.forEach(x => this.drawKeys(x).forEach(t => { if (want.indexOf(t) < 0) want.push(t); }));
+    var cl = {};
+    this.drawKeys(o.client).forEach(t => { cl[this._drawStem(t)] = 1; });
+    var spec = want.filter(t => { var st = this._drawStem(t); return st.length >= 3 && !cl[st] && !this.DRAW_GEN.test(st); });
+    return { want: want, spec: spec };
+  },
+  /* a file for a sibling: VIRT2 when this is VIRT1, ANTANAS2 when this is ANTANAS */
+  drawSibling(fileKeys, nm) {
+    return fileKeys.some(t => {
+      if (nm.want.indexOf(t) >= 0) return false;
+      var st = this._drawStem(t);
+      if (st.length < 3 || this.DRAW_GEN.test(st)) return false;
+      return nm.want.some(w => this._drawStem(w) === st && (/\d/.test(w) || /\d/.test(t)));
+    });
+  },
+  /* the engineering side's drawing files an order could take: the piece, its project */
+  engDrawingFiles(o) {
+    var ids = [], add = x => { if (x && ids.indexOf(x.id) < 0) ids.push(x.id); };
+    var eng = o.type === "eng" ? o : o.fromEngId ? this.order(o.fromEngId) : null;
+    if (!eng) (Store.state.orders || []).forEach(x => { if (x.handedOffTo === o.id) eng = x; });
+    add(eng);
+    if (eng && eng.parentId) add(this.order(eng.parentId));
+    var old = this.replacedFileIds();
+    return this.files().filter(f => ids.indexOf(f.orderId) >= 0 && f.kind !== "email" && !f.draftId && !old[f.id] && /pdf|image/i.test(f.type || ""))
+      .sort((a, b) => ids.indexOf(a.orderId) - ids.indexOf(b.orderId) || (b.at || 0) - (a.at || 0));
+  },
+  /* which of them are this order's: named for it (…_VIRT1_GAMYBA), never a sibling's.
+     loose = with nothing named for it, the production drawings (…GAMYBA / BREZINIAI) */
+  guessDrawings(o, files, loose) {
+    var nm = this.drawNames(o);
+    var rows = files.map(f => { var k = this.drawKeys(String(f.name || "").replace(/\.[a-z0-9]{2,5}$/i, "")); return { f: f, sib: this.drawSibling(k, nm), spec: nm.spec.some(t => k.indexOf(t) >= 0) }; });
+    var spec = rows.filter(r => r.spec && !r.sib);
+    if (spec.length || !loose) return spec.map(r => r.f.id);
+    return rows.filter(r => !r.sib && /GAMYB|BR[EĖ][ZŽ]|DRAW/i.test(r.f.name) && !/ESKIZ|SKETCH/i.test(r.f.name)).map(r => r.f.id);
+  },
   /* every report list a project was built from — older projects have one */
   swoodLists(o) {
     if (!o || !o.swood) return [];
@@ -7200,6 +7272,44 @@ var M = {
     Store.save();
     return f;
   },
+  /* ---------- drawings for production ---------- */
+  addProdDrawings(orderId, fileIds, byId, from) {
+    var o = D.order(orderId);
+    if (!o) return [];
+    o.drawings = o.drawings || [];
+    var have = {};
+    D.prodDrawings(o).forEach(d => { have[d.fileId] = 1; });
+    var added = (fileIds || []).filter(id => D.file(id) && !have[id]).map(id => ({ id: uid("dr"), fileId: id, v: 1, at: Date.now(), by: byId || null, from: from || "add" }));
+    if (!added.length) return [];
+    o.drawings = o.drawings.concat(added);
+    this.log(byId, `added drawing${added.length > 1 ? "s" : ""} for production to ${o.num}: ${added.map(d => "**" + esc0(D.file(d.fileId).name) + "**").join(", ")}`, { orderId: o.id });
+    Store.save();
+    return added;
+  },
+  /* a drawing changed after handoff: the new upload takes the old one's place */
+  replaceProdDrawing(orderId, drawId, newFileId, byId) {
+    var o = D.order(orderId);
+    var old = o && (o.drawings || []).find(d => d.id === drawId && !d.replaced);
+    if (!old || !D.file(newFileId)) return null;
+    var nd = { id: uid("dr"), fileId: newFileId, v: (old.v || 1) + 1, at: Date.now(), by: byId || null, from: "version", prev: old.id };
+    old.replaced = { at: nd.at, by: byId || null, to: nd.id };
+    o.drawings.push(nd);
+    var of = D.file(old.fileId), nf = D.file(newFileId);
+    this.log(byId, `uploaded a new version of **${esc0(of ? of.name : "a drawing")}** on ${o.num} → **${esc0(nf.name)}** (v${nd.v})`, { orderId: o.id });
+    Store.save();
+    return nd;
+  },
+  /* off the production list — the file itself stays where it was */
+  removeProdDrawing(orderId, drawId, byId) {
+    var o = D.order(orderId);
+    var d = o && (o.drawings || []).find(x => x.id === drawId && !x.replaced);
+    if (!d) return false;
+    o.drawings = o.drawings.filter(x => x !== d);
+    var f = D.file(d.fileId);
+    this.log(byId, `took **${esc0(f ? f.name : "a drawing")}** off ${o.num}'s production drawings`, { orderId: o.id });
+    Store.save();
+    return true;
+  },
   removeFile(id, byId) {
     var f = D.file(id);
     if (!f) return false;
@@ -8388,10 +8498,11 @@ var M = {
     return r;
   },
   /* the engineering project became a manufacturing one (made from its report list) */
-  finishHandoff(engId, prodId, { checks, notifyIds }, byId) {
+  finishHandoff(engId, prodId, { checks, notifyIds, drawIds }, byId) {
     var eng = D.order(engId), prod = D.order(prodId);
     if (!eng || !prod) return null;
     prod.fromEngId = eng.id;
+    if (drawIds && drawIds.length) this.addProdDrawings(prod.id, drawIds, byId, "handoff");
     eng.handedOffTo = prod.id;
     eng.handoff = { at: Date.now(), by: byId, checks: checks || [], prodId: prod.id };
     ["oneDriveUrl", "portfolioId", "notes"].forEach(k => { if (eng[k] && !prod[k]) prod[k] = eng[k]; });

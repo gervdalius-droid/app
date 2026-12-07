@@ -1430,7 +1430,7 @@ var SwoodImport = {
     var h = this.handoff;
     this.handoff = null;
     if (!h || !h.engId) return;
-    M.finishHandoff(h.engId, prod.id, { checks: h.checks, notifyIds: h.notifyIds }, App.me.id);
+    M.finishHandoff(h.engId, prod.id, { checks: h.checks, notifyIds: h.notifyIds, drawIds: h.drawIds }, App.me.id);
     var names = (h.notifyIds || []).map(id => (D.member(id) || {}).name).filter(Boolean);
     setTimeout(() => Toast.show((typeof I18N !== "undefined" && I18N.lang === "lt" ? "Perduota į gamybą" : "Handed off to production") + (names.length ? " — " + (typeof I18N !== "undefined" && I18N.lang === "lt" ? "pranešta: " : "notified ") + names.join(", ") : ""), { emoji: "factory", ms: 5000 }), 600);
   },

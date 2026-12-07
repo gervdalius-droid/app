@@ -162,36 +162,9 @@ var Assembly = {
   _base(n) { return String(n || "").replace(/\.[a-z0-9]{2,5}$/i, ""); },
   _norm(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/g, ""); },
   _toks(s) { return String(s || "").toUpperCase().split(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/).filter(t => t.length >= 3 && !/^(GAMYBA|BREZINIAI|PDF|DWG|PROJEKTAS)$/.test(t)); },
-  /* name words, with a short number joined to the word before it: VIRT_1 → VIRT1 */
-  _keys(s) {
-    var raw = String(s || "").toUpperCase().split(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/).filter(Boolean), out = [];
-    raw.forEach(t => { if (/^\d{1,2}$/.test(t) && out.length && /[A-ZĄČĘĖĮŠŲŪŽ]$/.test(out[out.length - 1])) out[out.length - 1] += t; else out.push(t); });
-    return out.filter(t => t.length >= 3);
-  },
-  _stem(t) { return String(t).replace(/\d+$/, ""); },
-  _GEN: /^(GAMYBA|GAMYBOS|BREZINIAI|BREŽINIAI|BRĖŽINIAI|BREZINYS|BRĖŽINYS|PDF|DWG|PROJEKTAS|ESKIZAS|SKETCH|DRAWING|DRAWINGS|GALUTINIS|FINAL|NAUJAS|NEW)$/,
-  /* what tells this production order's drawings apart from its siblings':
-     Antanas_Virt1 (client Antanas2) → want ANTANAS, VIRT1 · specific VIRT1 */
-  _names(o) {
-    var self = this, src = [o.product, o.swood && o.swood.project];
-    D.swoodLists(o).forEach(l => src.push(l.project));
-    var want = [];
-    src.forEach(x => self._keys(x).forEach(t => { if (want.indexOf(t) < 0) want.push(t); }));
-    var cl = {};
-    this._keys(o.client).forEach(t => { cl[self._stem(t)] = 1; });
-    var spec = want.filter(t => { var st = self._stem(t); return st.length >= 3 && !cl[st] && !self._GEN.test(st); });
-    return { want: want, spec: spec };
-  },
-  /* a file for a sibling: VIRT2 when this is VIRT1, ANTANAS2 when this is ANTANAS */
-  _sibling(fileKeys, nm) {
-    var self = this;
-    return fileKeys.some(t => {
-      if (nm.want.indexOf(t) >= 0) return false;
-      var st = self._stem(t);
-      if (st.length < 3 || self._GEN.test(st)) return false;
-      return nm.want.some(w => self._stem(w) === st && (/\d/.test(w) || /\d/.test(t)));
-    });
-  },
+  _keys(s) { return D.drawKeys(s); },
+  _names(o) { return D.drawNames(o); },
+  _sibling(k, nm) { return D.drawSibling(k, nm); },
   /* all = also the files that only share the client's name (behind the "other drawings" tab) */
   drawings(o, key, m, all) {
     var self = this, list = [];
@@ -202,8 +175,17 @@ var Assembly = {
     var mine = {};                                                         // this cabinet's parts (their SolidWorks / builder names)
     this.partsOf(o, key).forEach(p => { if (p.solid) mine[String(p.solid).toUpperCase()] = 1; });
     var mineN = Object.keys(mine).length;
-    this.related(o).forEach(r => {
-      D.files().filter(f => f.orderId === r.o.id && f.kind !== "email" && /pdf|image/i.test(f.type || "") ).forEach(f => {
+    var old = D.replacedFileIds();                                         // an earlier version never reaches the bench
+    var cur = {}, curN = 0;                                                // the production order's own drawings (handoff / uploaded)
+    D.prodDrawings(o).forEach(d => { cur[d.fileId] = 1; curN++; });
+    var seen = {};
+    var srcs = this.related(o).map(r => ({ r: r, files: D.files().filter(f => f.orderId === r.o.id) }));
+    var extra = D.files().filter(f => cur[f.id] && !srcs.some(x => x.r.o.id === f.orderId));
+    if (extra.length) srcs.unshift({ r: { o: o, src: "own" }, files: extra });
+    srcs.forEach(x => {
+      var r = x.r;
+      x.files.filter(f => f.kind !== "email" && !old[f.id] && !seen[f.id] && /pdf|image/i.test(f.type || "") ).forEach(f => {
+        seen[f.id] = 1;
         var b = self._norm(self._base(f.name));
         var s = { own: 100, eng: 80, client: 0 }[r.src];
         if (f.drw) {                                                       // a sheet from the cabinet builder's own drawings
@@ -217,7 +199,9 @@ var Assembly = {
         else if (nk && b.length > 6 && nk.indexOf(b) >= 0) s += 300;
         var fk = self._keys(self._base(f.name));
         var sib = !cab && self._sibling(fk, nm);                            // ANTANAS_VIRT2_GAMYBA on the Virt1 order
-        var spec = cab || nm.spec.some(t => fk.indexOf(t) >= 0);
+        var mineF = !!cur[f.id];
+        var spec = cab || mineF || nm.spec.some(t => fk.indexOf(t) >= 0);
+        if (mineF) s += 600;
         if (spec) s += 200;
         if (sib) s -= 500;
         var overlap = self._toks(f.name).filter(t => want.indexOf(t) >= 0 && client.indexOf(t) < 0).length;
@@ -226,14 +210,16 @@ var Assembly = {
         if (/GAMYB|BR[EĖ][ZŽ]|DRAW/i.test(f.name)) s += 40;
         if (/ESKIZ|SKETCH/i.test(f.name)) s += 5;
         if (/pdf/i.test(f.type)) s += 5;
-        list.push({ f: f, score: s, cab: cab, spec: spec, sib: sib, src: r.src, from: r.o });
+        list.push({ f: f, score: s, cab: cab, spec: spec, sib: sib && !mineF, cur: mineF, src: r.src, from: r.o });
       });
     });
     list.sort((a, b) => b.score - a.score || (a.drw && b.drw ? (a.f.drw.cab == null ? -1 : a.f.drw.cab) - (b.f.drw.cab == null ? -1 : b.f.drw.cab) : b.f.at - a.f.at));
-    /* only this order's drawings: never a sibling's, and when a file names this
+    /* only this order's drawings: the ones handed off / uploaded for production
+       when it has them; otherwise never a sibling's, and when a file names this
        order (…_VIRT1_GAMYBA) the ones that only carry the client's name step back */
     var anySpec = list.some(d => !d.drw && d.spec);
-    var keep = list.filter(d => d.drw || (!d.sib && (!anySpec || d.spec)));
+    var keep = curN ? list.filter(d => d.drw || d.cur)                       // drawings chosen for production: only those
+      : list.filter(d => d.drw || (!d.sib && (!anySpec || d.spec)));
     var out = all ? keep.concat(list.filter(d => keep.indexOf(d) < 0)) : keep;
     out.hidden = list.length - keep.length;
     return out;
