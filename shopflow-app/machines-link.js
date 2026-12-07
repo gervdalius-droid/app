@@ -318,8 +318,14 @@ var Machines = {
       var d = x.d, type = d.type || x.id.slice(this.PREFIX.length), st = this.status(type), stId = this.stationFor(type, true), stn = stId && D.station(stId);
       return `<div class="mach-card">
         <div class="mach-head"><b>${esc(d.name || type)}</b>
-          <span class="mach-dot ${st && st.online ? "on" : ""}"></span><span class="t-caption">${st && st.online ? L("helper online", "pagalbininkas veikia") : L("helper offline", "pagalbininkas neprisijungęs") + (d.agentAt ? " · " + fmtAgo(d.agentAt) : "")}${d.host ? " · " + esc(d.host) : ""}</span>
+          <span class="mach-dot ${st && st.online ? "on" : ""}"></span><span class="t-caption">${st && st.online ? L("helper online", "pagalbininkas veikia") : L("helper offline", "pagalbininkas neprisijungęs") + (d.agentAt ? " · " + fmtAgo(d.agentAt) : "")}${d.host ? " · " + esc(d.host) : ""}${d.version ? " · v" + esc(d.version) : ""}</span>
         </div>
+        ${(() => {
+          /* the helper can be online and still see no scans (scanner moved to another USB port) — say so */
+          var last = +d.lastAt || 0, old = st && st.online && (!last || Date.now() - last > 2 * 864e5);
+          var ign = +d.ignoredAt && Date.now() - d.ignoredAt < 864e5 ? +d.ignored || 0 : 0;
+          return `<div class="t-caption ${old ? "mach-warn" : ""}">${L("Last scan", "Paskutinis skenavimas")}: <b>${last ? fmtAgo(last) : "—"}</b>${old ? " — " + L("the helper is running but sees no scans. On the machine's PC: right-click the ShopFlow tray icon → “Išmokti skenerį iš naujo” and scan a label.", "pagalbininkas veikia, bet skenavimų nemato. Staklių kompiuteryje: dešiniu pelės mygtuku ant ShopFlow piktogramos → „Išmokti skenerį iš naujo“ ir nuskenuokite lipduką.") : ""}${ign ? " · " + L("input ignored from another device: ", "neįskaityta iš kito įrenginio: ") + ign : ""}</div>`;
+        })()}
         <div class="mach-form">
           <label class="mach-field"><span class="t-caption">${L("Who scans (gets the questions and the credit)", "Kas skenuoja (gauna klausimus ir darbą)")}</span>
             <select class="select" data-mach-who="${esc(type)}"><option value="">${L("— whoever is at it on the floor plan —", "— kas pažymėtas cecho plane —")}</option>${(Store.state.members || []).filter(m => m && m.name && !m.archived).map(m => `<option value="${esc(m.id)}" ${this.cfgOf(type).memberId === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
@@ -327,7 +333,7 @@ var Machines = {
             <select class="select" data-mach-st="${esc(type)}">${(Store.state.stations || []).filter(s0 => s0.kind !== "eng").map(s0 => `<option value="${esc(s0.id)}" ${stId === s0.id ? "selected" : ""}>${esc(s0.name)}</option>`).join("")}</select></label>
         </div>
         ${(() => { var pl = this.placeOf(type), ps = pl && pl.step && D.station(pl.step); return pl ? `<div class="mach-row"><span>${L("Now at", "Dabar")}: <b>${esc(pl.name)}</b>${ps ? " · " + esc(ps.name) : ""} <span class="t-caption">${L("since", "nuo")} ${new Date(+pl.at).toLocaleTimeString("lt-LT", { hour: "2-digit", minute: "2-digit" })}</span></span><span class="grow"></span><button class="btn" data-mach-home="${esc(type)}">${L("Back to the machine", "Grąžinti prie staklių")}</button></div>` : ""; })()}
-        <div class="mach-list">${this.recent.length ? this.recent.map(r => `<div class="mach-row ${r.status === "notfound" ? "bad" : ""}"><span class="t-num">${new Date(r.at).toLocaleTimeString("lt-LT", { hour: "2-digit", minute: "2-digit" })}</span><code>${esc(r.code)}</code><span>→ ${esc(stLbl[r.status] || r.status)}${r.order ? " · <b>" + esc(r.order) + "</b>" : ""}</span></div>`).join("") : `<div class="t-caption">${L("Scans handled by this screen appear here. Today on the machine: ", "Čia matysis šio ekrano apdoroti skenavimai. Šiandien staklėse: ")}${d.today || 0}${d.last ? " · " + L("last", "paskutinis") + ": " + esc(d.last.code) : ""}</div>`}</div>
+        <div class="mach-list">${this.recent.length ? this.recent.map(r => `<div class="mach-row ${r.status === "notfound" ? "bad" : ""}"><span class="t-num">${new Date(r.at).toLocaleTimeString("lt-LT", { hour: "2-digit", minute: "2-digit" })}</span><code>${esc(r.code)}</code><span>→ ${esc(stLbl[r.status] || r.status)}${r.order ? " · <b>" + esc(r.order) + "</b>" : ""}</span></div>`).join("") : `<div class="t-caption">${L("Scans handled by this screen appear here. Today on the machine: ", "Čia matysis šio ekrano apdoroti skenavimai. Šiandien staklėse: ")}${d.day === new Date().toLocaleDateString("sv-SE") ? d.today || 0 : 0}${d.last ? " · " + L("last", "paskutinis") + ": " + esc(d.last.code) : ""}</div>`}</div>
       </div>`;
     }).join("") + this.placesHtml(L) + nest;
   },

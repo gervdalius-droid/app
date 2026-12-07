@@ -21,7 +21,7 @@
 param([switch]$Setup, [switch]$Test, [switch]$Relearn)
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.0'
+$Version = '1.1'
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $CfgPath = Join-Path $Dir 'startech-agent.json'
 $PwPath = Join-Path $Dir 'startech-agent.key'
@@ -123,7 +123,7 @@ function Push-State {
 }
 
 # ---------------- what is sent: the last scans, kept between restarts ----------------
-$S = [ordered]@{ type = $Cfg.machine; name = $Cfg.name; version = $Version; host = $env:COMPUTERNAME; seq = 0; lastAt = $null; last = $null; scans = @(); agentAt = $null; today = 0; day = '' }
+$S = [ordered]@{ type = $Cfg.machine; name = $Cfg.name; version = $Version; host = $env:COMPUTERNAME; seq = 0; lastAt = $null; last = $null; scans = @(); agentAt = $null; today = 0; day = ''; ignored = 0; ignoredAt = $null }
 if (Test-Path $StatePath) {
   try {
     $old = Get-Content $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -335,7 +335,17 @@ $timer.add_Tick({
   while ($Scanner.Scans.Count -gt 0) {
     $sc = $Scanner.Scans.Dequeue()
     $mine = $false
-    if ($Cfg.scanner) { $mine = ($sc.Device -eq $Cfg.scanner) }
+    if ($Cfg.scanner -and $sc.Device -eq $Cfg.scanner) { $mine = $true }
+    elseif ($Cfg.scanner -and $sc.Fast) {
+      # a scanner-speed code from another device: the scanner was plugged into another
+      # USB port or replaced (its device name changes) - follow it. A person can't type this fast.
+      $mine = $true
+      Log "scanner changed: $($Cfg.scanner) -> $($sc.Device)"
+      $Cfg.scanner = $sc.Device; Save-Cfg
+    }
+    elseif ($Cfg.scanner) {
+      $S.ignored = [int]$S.ignored + 1; $S.ignoredAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $script:Dirty = $true
+    }
     elseif ($sc.Fast) {
       $mine = $true
       $Cfg.scanner = $sc.Device; Save-Cfg; $script:Learning = $false

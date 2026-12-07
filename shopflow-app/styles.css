@@ -3391,3 +3391,4 @@ button.qty-edit:hover { border-style: solid; background: var(--surface-3); color
 .ep-row { margin-bottom: 6px; }
 @media (max-width: 560px) { .ep-rows-head, .ep-row { grid-template-columns: 1fr 120px; } .ep-piece .ep-stage { min-width: 0; } }
 .ep-now .select { width: auto; flex: 0 0 auto; min-width: 160px; }
+.mach-warn { color: var(--orange); }
