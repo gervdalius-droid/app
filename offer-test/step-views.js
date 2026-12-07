@@ -180,7 +180,11 @@
   function lib() {
     if (root.DBStepLib) return Promise.resolve(root.DBStepLib);
     if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261204b';
-      s.onload = () => (root.DBStepLib ? res(root.DBStepLib) : rej(new Error('DBStepLib'))); s.onerror = () => { libP = null; rej(new Error('step-drawlib.js')); }; document.head.appendChild(s); });
+      s.onload = () => {
+        if (!root.DBStepLib) return rej(new Error('DBStepLib'));
+        const q = document.createElement('script'); q.src = 'partdrw.js?v=20261207';   // the part drawings (Detalių brėžiniai), as the cabinet builder makes them
+        q.onload = q.onerror = () => res(root.DBStepLib); document.head.appendChild(q);
+      }; s.onerror = () => { libP = null; rej(new Error('step-drawlib.js')); }; document.head.appendChild(s); });
     return libP;
   }
   /* the looks' photos with their sizes, for real-life textures on the drawings (drawings.js texFill: window.DBDrawTex) */
@@ -202,30 +206,64 @@
       if (sz && sz.w > 0 && sz.h > 0) out[String(n).trim()] = { href: L[n].tex, w: sz.w, h: sz.h, avg: sz.avg, mm: +L[n].mm || 1000, rot: !!L[n].rot, fit: L[n].fit !== false }; })))
       .then(() => out);
   }
-  API.sheets = function (paper) {
-    const cs = stepCabs(); if (!cs.length) return Promise.resolve(null);
+  /* every cabinet of the offer as the Builder's drawings take it: a STEP cabinet its exact boards, a file / builder cabinet its builder
+     definition (the part materials picked in the offer on its parts), a cabinet made in the offer a builder definition from its sizes and sections */
+  const numv = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; };
+  const matName = id => { const m = id && hasS() && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
+  function ownDef(c, E) {
+    const d = E.newCabinet();
+    Object.assign(d, { id: c.id, name: c.name || '', W: numv(c.W), H: numv(c.H), D: numv(c.D), type: c.type || d.type, thick: numv(c.thick) || 18,
+      cols: Math.max(1, numv(c.cols) || 1), colW: (c.colW || []).slice(), sections: clone(c.sections || []), dishwasher: !!c.dishwasher, dishWidth: numv(c.dishWidth) || 600 });
+    ['cnc', 'edge', 'extras', 'worktop', 'leds', 'vis', 'legH', 'hang', 'shelfSb'].forEach(k => { if (c[k] != null) d[k] = clone(c[k]); });
+    d.mat = Object.assign({}, d.mat || {}, c.mat || {});
+    if (!c.mat || !c.mat.carc) { const n = matName(c.carcMat); if (n) d.mat.carc = n; }
+    if (!c.mat || !c.mat.facade) { const n = matName(c.defFacadeMat); if (n) d.mat.facade = n; }
+    if (c.hasBack === false && !c.cnc) d.cnc.back = 'none';
+    return d;
+  }
+  function anyDef(c, E) {
+    if (geoOf(c)) return { d: defOf(c), r: clone(geoOf(c).r) };
+    if (c.dishwasher && !c.bldDef) return null;
+    let d;
+    if (c.bldDef) { d = clone(c.bldDef); d.id = c.id; d.name = c.name || d.name; } else d = ownDef(c, E);
+    if (d.kind === 'panel') return null;
+    try {
+      const r = d.kind === 'box' ? E.buildBox(d, 0, S.projectName || '') : E.buildCabinet(d, 0, S.projectName || '');
+      const pm = d.partMat || {}; (r.panels || []).forEach(p => { if (p.key && pm[p.key]) p.mat = pm[p.key]; });
+      return { d, r };
+    } catch (e) { if (root.console) console.error('drawing', c.name, e); return null; }
+  }
+  API.count = () => (hasS() && S.cabinets || []).filter(c => !c.dishwasher || c.bldDef || geoOf(c)).length;
+  API.sheets = function (paper, opt) {
+    opt = opt || {};
+    if (!API.count()) return Promise.resolve(null);
     return Promise.all([lib(), texMap()]).then(([LIB, TX]) => {
+      const all = [], infos = [];
+      (S.cabinets || []).forEach(c => { const o = anyDef(c, LIB.DBEngine); if (o) { all.push({ c, d: o.d }); infos.push({ r: o.r }); } });
+      const cs = all.map(o => o.c);
+      if (!cs.length) return null;
       LIB.DBDrawTex = Object.keys(TX).length ? TX : null;
       const ids = new Set(cs.map(c => c.id)), lay = S.layout ? clone(S.layout) : null;
       if (lay && lay.items) Object.keys(lay.items).forEach(k => { if (!ids.has(k)) delete lay.items[k]; });
       const name = S.projectName || (S.bld && S.bld.name) || 'Projektas';
       const look = {}, LM = lookMap();   // a photo's own colour where a flat fill is drawn (the drawings do not wait for it to decode)
       Object.keys(LM).forEach(n => { const t = TX[String(n).trim()]; look[n] = t && t.avg ? { color: t.avg } : { color: LM[n].color }; });
-      const proj = { name, cabinets: cs.map(defOf), layout: lay, look };
+      const proj = { name, cabinets: all.map(o => o.d), layout: lay, look };
       withLoose(LIB.DBEngine);
       proj.cabinets.forEach(d => {   // the loose boards in the list of the cabinet they are drawn with
         (d.stepLoose || []).forEach(q => { const e = q.eb || {}; (d.extras = d.extras || []).push({ kind: 'loose', name: q.name, L: q.L, W: q.W, T: q.T, qty: 1, mat: q.mat || '',
           e1: !!e.y0, e2: !!e.y1, e3: !!e.x0, e4: !!e.x1 }); }); });
-      const infos = cs.map(c => ({ r: clone(geoOf(c).r) }));
       if (LIB.DBLook) LIB.DBLook.set(proj.look);
       const wts = ((S.bld && S.bld.stepWorktops) || []).map(p => Object.assign({}, p, { cab: cs.findIndex(c => c.id === p.ids[0]) + 1 })).filter(p => p.cab > 0);
       const list = LIB.DBDraw.sheets(proj, infos, { lang: typeof LANG !== 'undefined' && LANG === 'en' ? 'en' : 'lt', project: name, date: new Date().toISOString().slice(0, 10),
-        paper: paper || 'A4', only: null, worktops: wts.length ? wts : null, RM: LIB.DBRoom, textPt: 11 });
-      return { LIB, list, name };
+        paper: paper || 'A4', only: opt.only == null ? null : opt.only, worktops: wts.length ? wts : null, RM: LIB.DBRoom, parts: !!opt.parts, textPt: opt.textPt === undefined ? 11 : opt.textPt });
+      let out = list;
+      if (opt.furn) { out = list.filter(x => x.cab == null); out.forEach((x, k) => { x.svg = x.svg.replace(/>\d+ \/ \d+</, '>' + (k + 1) + ' / ' + out.length + '<'); }); }
+      return { LIB, list: out, name, cabs: cs };
     });
   };
   API.drawings = function (paper) {
-    if (!stepCabs().length) { toast(L2('Brėžiniai daromi spintelėms iš STEP — įkelkite STEP failą', 'Drawings are made for cabinets from a STEP — load a STEP file')); return; }
+    if (!API.count()) { toast(L2('Nėra spintelių brėžiniams', 'No cabinets to draw')); return; }
     toast(L2('Ruošiami brėžiniai…', 'Making the drawings…'));
     API.sheets(paper).then(o => {
       if (!o || !o.list.length) { toast(L2('Brėžinių nėra', 'No drawings')); return; }
@@ -237,9 +275,76 @@
     }).catch(e => { if (root.console) console.error(e); toast(L2('Brėžinių sukurti nepavyko: ', 'The drawings failed: ') + (e && e.message || e)); });
   };
 
+  /* ------------------------------------------------------------------ the drawings tab (as the Builder's Brėžiniai) */
+  const DW = { only: 'all', paper: (() => { try { return localStorage.getItem('dbBrez.paper') || 'A3'; } catch (e) { return 'A3'; } })(), set: 'asm', open: null, list: null, key: null, busy: false, cabs: [] };
+  const fileName = (sfx) => String(S.projectName || (S.bld && S.bld.name) || 'Projektas').replace(/[\\/:*?"<>|]+/g, '_') + sfx;
+  function dwKey() { return JSON.stringify([S.cabinets, S.layout, S.looks, S.bldLink, S.materials && S.materials.map(m => m.id + m.name), DW.only, DW.paper, DW.set, typeof LANG !== 'undefined' && LANG]); }
+  function dwOnlyIdx() { if (String(DW.only).indexOf('c:') !== 0) return null; const id = DW.only.slice(2), i = DW.cabs.findIndex(c => c.id === id); return i >= 0 ? i : null; }
+  function dwBuild() {
+    const k = dwKey(); if (DW.list && DW.key === k) return Promise.resolve(DW.list);
+    DW.cabs = (S.cabinets || []).filter(c => (!c.dishwasher || c.bldDef || geoOf(c)) && !(c.bldDef && c.bldDef.kind === 'panel'));
+    if (DW.only !== 'all' && DW.only !== 'furn' && dwOnlyIdx() == null) DW.only = 'all';
+    DW.busy = true;
+    return API.sheets(DW.paper, { only: dwOnlyIdx(), parts: DW.set === 'parts', furn: DW.only === 'furn', textPt: null }).then(o => {
+      DW.busy = false; DW.list = o ? o.list : []; DW.key = k; DW.lib = o && o.LIB; return DW.list; });
+  }
+  const thumb = x => x._uri || (x._uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg));
+  function savePdf(list, sfx) {
+    if (!list || !list.length || !DW.lib) return;
+    toast(L2('Ruošiamas PDF…', 'Making the PDF…'));
+    DW.lib.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF: lapas ${i} iš ${n}…`, `PDF: sheet ${i} of ${n}…`)) }).then(bytes => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = fileName(sfx + '.pdf');
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      toast(L2(`PDF atsisiųstas: ${list.length} lap.`, `PDF downloaded: ${list.length} sheets`));
+    }).catch(e => toast(L2('PDF nepavyko: ', 'The PDF failed: ') + (e && e.message || e)));
+  }
+  API.tab = function (el) {
+    el = el || document.getElementById('drwTab'); if (!el) return;
+    if (!API.count()) { el.innerHTML = `<div class="card drwempty"><h2>${L2('Brėžiniai', 'Drawings')}</h2><p class="muted">${L2('Dar nėra spintelių. Įkelkite failą (JSON, STEP) arba sukurkite spinteles skiltyje „Spintelės“.', 'No cabinets yet. Load a file (JSON, STEP) or make cabinets in “Cabinets”.')}</p></div>`; return; }
+    if (!DW.list || DW.key !== dwKey()) el.innerHTML = `<div class="card drwempty"><p class="muted">${L2('Braižoma…', 'Drawing…')}</p></div>`;
+    dwBuild().then(list => {
+      const T = (lt, en) => L2(lt, en), RMp = S.layout && S.layout.items && Object.keys(S.layout.items).length;
+      const opts = [['all', T('Visi lapai', 'All sheets')]].concat(RMp ? [['furn', T('Tik baldų išdėstymas', 'Furniture layout only')]] : []).concat(DW.cabs.map((c, i) => ['c:' + c.id, (i + 1) + ' · ' + (c.name || T('Spintelė', 'Cabinet'))]));
+      const seg = (v, l) => `<button type="button" class="btn${DW.set === v ? ' on' : ''}" onclick="DBStepViews.dwSet('${v}')">${l}</button>`;
+      let h = `<div class="drw"><div class="card drwhead"><div><h2>${DW.set === 'parts' ? T('Detalių brėžiniai', 'Part drawings') : T('Brėžiniai', 'Drawings')} <span class="muted">· ${list.length} ${T('lap.', 'sheets')}</span></h2>
+        <p class="muted" style="margin:4px 0 10px;max-width:760px">${DW.set === 'parts' ? T('Kiekviena detalė atskirai — matmenys, kraštai, skylės. Tik tikrinimui ir gamybai.', 'Every part on its own — sizes, edges, holes. For checking and production.') : T('Baldų išdėstymas, sienų vaizdai ir kiekvienos spintelės lapas: vaizdai su matmenimis, detalių sąrašas, surinkimo schema, furnitūra — kaip Spintelių kūrėjo brėžiniai.', 'Furniture layout, wall elevations and a sheet per cabinet: dimensioned views, parts list, assembly scheme, fittings — as the cabinet builder draws them.')}</p>
+        <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}</div></div>
+        <div class="drwctl"><label class="f"><span>${T('Rodyti', 'Show')}</span><select onchange="DBStepViews.dwOnly(this.value)">${opts.map(o => `<option value="${esc(o[0])}"${String(DW.only) === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
+          <div class="f"><span>${T('Lapas', 'Paper')}</span><div>${['A3', 'A4'].map(pp => `<button type="button" class="btn${DW.paper === pp ? ' on' : ''}" onclick="DBStepViews.dwPaper('${pp}')">${pp}</button>`).join('')}</div></div>
+          <button type="button" class="btn primary big" onclick="DBStepViews.dwPdf()"${list.length ? '' : ' disabled'}>⬇ ${T('PDF', 'PDF')} · ${list.length} ${T('lap.', 'sheets')}</button></div></div>
+        <div class="drwgrid">${list.map((x, i) => `<figure class="drwcard"><button type="button" class="drwthumb" onclick="DBStepViews.dwOpen(${i})"><img src="${thumb(x)}" alt="" loading="lazy" decoding="async"></button>
+          <figcaption><span><b>${i + 1}</b> · ${esc(x.title)}</span><button type="button" class="btn sm" onclick="DBStepViews.dwPdf(${i})">PDF</button></figcaption></figure>`).join('')}</div></div>`;
+      if (DW.open != null && list[DW.open]) { const x = list[DW.open];
+        h += `<div class="drwover" onclick="if(event.target===this)DBStepViews.dwOpen(null)"><div class="drwbox"><div class="drwbar"><b>${DW.open + 1} / ${list.length} · ${esc(x.title)}</b><span>
+          <button type="button" class="btn" onclick="DBStepViews.dwOpen(${DW.open - 1})"${DW.open ? '' : ' disabled'}>‹ ${T('Ankstesnis', 'Previous')}</button><button type="button" class="btn" onclick="DBStepViews.dwOpen(${DW.open + 1})"${DW.open < list.length - 1 ? '' : ' disabled'}>${T('Kitas', 'Next')} ›</button>
+          <button type="button" class="btn" onclick="DBStepViews.dwPdf(${DW.open})">PDF</button><button type="button" class="btn primary" onclick="DBStepViews.dwOpen(null)">${T('Uždaryti', 'Close')} ✕</button></span></div>
+          <div class="drwbig">${x.svg.replace(/width="[\d.]+mm" height="[\d.]+mm"/, 'width="100%"')}</div></div></div>`; }
+      el.innerHTML = h;
+    }).catch(e => { DW.busy = false; if (root.console) console.error(e); el.innerHTML = `<div class="card drwempty"><p class="err">${L2('Brėžinių nubraižyti nepavyko: ', 'The drawings failed: ')}${esc(e && e.message || e)}</p></div>`; });
+  };
+  API.dwSet = v => { DW.set = v === 'parts' ? 'parts' : 'asm'; DW.open = null; API.tab(); };
+  API.dwOnly = v => { DW.only = v; DW.open = null; API.tab(); };
+  API.dwPaper = v => { DW.paper = v === 'A4' ? 'A4' : 'A3'; try { localStorage.setItem('dbBrez.paper', DW.paper); } catch (e) {} API.tab(); };
+  API.dwOpen = i => { DW.open = i == null || i < 0 ? null : i; API.tab(); };
+  API.dwPdf = i => { const l = DW.list || []; if (i == null) savePdf(l, DW.set === 'parts' ? '_detaliu_breziniai' : DW.only === 'furn' ? '_baldai' : '_breziniai'); else if (l[i]) savePdf([l[i]], '_lapas_' + (i + 1)); };
+  document.addEventListener('keydown', e => { if (DW.open == null || !document.querySelector('.drwover')) return;
+    if (e.key === 'Escape') API.dwOpen(null); else if (e.key === 'ArrowRight' && DW.list && DW.open < DW.list.length - 1) API.dwOpen(DW.open + 1); else if (e.key === 'ArrowLeft' && DW.open > 0) API.dwOpen(DW.open - 1); });
+
   /* ------------------------------------------------------------------ style */
   const st = document.createElement('style');
-  st.textContent = `.lkbtn{width:18px;height:18px;border-radius:5px;border:1px solid var(--line2,#c9c6bd);vertical-align:-4px;margin-left:6px;cursor:pointer;padding:0;background:#fff}
+  st.textContent = `.drw{display:grid;gap:16px}.drwhead{display:grid;gap:12px}.drwhead h2{margin:0;font-size:22px}.drwempty{padding:28px}.drwhead{padding:20px 22px}
+.drwseg{display:inline-flex;gap:6px}.drwctl{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}.drwctl .f{display:flex;flex-direction:column;gap:4px;margin:0}.drwctl .f>span{font-size:12px;color:var(--muted)}
+.drwctl .f>div{display:flex;gap:6px}.drwctl select{padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel,#fff);font:inherit;min-width:240px}
+.drw .btn.on{background:var(--ink,#1c1c1a);color:#fff;border-color:var(--ink,#1c1c1a)}
+.drwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.drwcard{margin:0;background:var(--panel,#fff);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.drwthumb{border:0;padding:8px;background:#f4f4f1;cursor:zoom-in;display:block}.drwthumb img{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.drwcard figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;font-size:13px;border-top:1px solid var(--line)}
+.drwover{position:fixed;inset:0;z-index:200;background:rgba(10,14,12,.6);display:flex;align-items:center;justify-content:center;padding:14px}
+.drwbox{background:var(--panel,#fff);border-radius:12px;max-width:min(1500px,100%);width:100%;max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.drwbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}.drwbar span{display:flex;gap:6px;flex-wrap:wrap}
+.drwbig{overflow:auto;padding:10px;background:#e9ebe8}.drwbig svg{display:block;width:min(100%,calc((100vh - 120px) * 1.4142));min-width:560px;height:auto;background:#fff;margin:auto}
+.lkbtn{width:18px;height:18px;border-radius:5px;border:1px solid var(--line2,#c9c6bd);vertical-align:-4px;margin-left:6px;cursor:pointer;padding:0;background:#fff}
 .lkbtn.none{background:repeating-linear-gradient(45deg,#fff 0 4px,#ece9e1 4px 8px)}
 .lkpop{position:fixed;z-index:120;width:320px;background:var(--panel,#fff);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 12px 36px #0002;padding:12px 14px;font-size:13px}
 .lkpop .lkh{display:flex;align-items:center;gap:8px;margin-bottom:4px}.lkpop .lkh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -1,0 +1,371 @@
+/* =====================================================================
+   Dėdės Baldai · STEP → Builder cabinets with their exact boards (pure logic)
+   ---------------------------------------------------------------------
+   DBStepCab.build(cls, picks, o) → { cabs: [{ key, def, r }], layout, looks }
+     cls   — DBStepQ.classify(model): the STEP's parts by cabinet, Y up
+     picks — Map(keyOf(item) → { mat, edges:[front, back, left, right], code })
+   Each cabinet as the Builder engine would give it (def = its definition, r = buildCabinet's result:
+   panels with their place, doors / drawers, legs, fittings), but every board is the STEP's own board
+   in its own place — the same thing the drawings program (db_drawings builder_sheets.py) feeds the
+   Builder's drawings.js. Used for the offer's front / 3-D / room views and for the drawings PDF.
+   Cabinet axes (the engine's): x right from the carcass left side, y from the carcass front to the
+   back, z up from the underside of the carcass bottom.
+   ===================================================================== */
+(function (root) {
+  'use strict';
+  const CARC = ['side', 'top', 'bottom', 'back', 'hdf', 'shelf'];
+  const DRAWER_WORDS = ['TANDEMBOX', 'MERIVOBOX', 'TANDEM', 'RUNNER', 'LEGRABOX', 'MOVENTO', 'KULKIN', 'BEGEL', 'BĖGEL'];
+  const HINGE_WORDS = ['CLIP', 'HINGE', 'LANKST', 'MODUL', 'SENSYS', 'VYRIS', 'VYRIAI', 'SALICE'];
+  const isHinge = nm => { const u = String(nm || '').toUpperCase(); return HINGE_WORDS.some(w => u.includes(w)) || /(^|[^0-9])7[15-9][BTMZ]\d{3}/.test(u); };
+  const r1 = v => Math.round(v * 10) / 10;
+  const keyOf = it => it.bb.map(v => Math.round(v)).join(',');
+  const union = bs => bs.reduce((u, b) => [Math.min(u[0], b[0]), Math.min(u[1], b[1]), Math.min(u[2], b[2]), Math.max(u[3], b[3]), Math.max(u[4], b[4]), Math.max(u[5], b[5])],
+    [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+  const uid = () => Math.random().toString(36).slice(2, 10);
+
+  /* which way the cabinet looks: its fronts lie on that side of the carcass (else away from its back); world, Y up */
+  function normalOf(g) {
+    const carc = g.items.filter(it => it.kind === 'board' && CARC.includes(it.role));
+    const cb = union((carc.length ? carc : g.items.filter(it => it.kind === 'board')).map(it => it.bb));
+    const votes = {}, vote = (k, s, w) => { const key = k + ':' + s; votes[key] = (votes[key] || 0) + w; };
+    const thinH = b => { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]]; return d[0] <= d[2] ? 0 : 2; };
+    g.items.filter(it => it.kind === 'board' && it.role === 'front').forEach(it => {
+      const d = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]]; if (d[1] < d[0] && d[1] < d[2]) return;   // lying flat
+      const k = thinH(it.bb), c = (it.bb[k] + it.bb[k + 3]) / 2, cc = (cb[k] + cb[k + 3]) / 2; if (Math.abs(c - cc) < 1) return;
+      vote(k, c > cc ? 1 : -1, d[1] * (k === 0 ? d[2] : d[0]));
+    });
+    if (!Object.keys(votes).length) g.items.filter(it => it.kind === 'board' && (it.role === 'back' || it.role === 'hdf')).forEach(it => {
+      const k = thinH(it.bb), c = (it.bb[k] + it.bb[k + 3]) / 2, cc = (cb[k] + cb[k + 3]) / 2; if (Math.abs(c - cc) < 1) return;
+      vote(k, c > cc ? -1 : 1, 1);
+    });
+    let best = null; Object.keys(votes).forEach(k => { if (!best || votes[k] > votes[best]) best = k; });
+    if (!best) return (cb[3] - cb[0]) >= (cb[5] - cb[2]) ? [0, 0, 1] : [1, 0, 0];
+    const [k, s] = best.split(':').map(Number); return k === 0 ? [s, 0, 0] : [0, 0, s];
+  }
+  /* a world box turned so the cabinet's front faces +z (x right as seen from the front) */
+  function turner(n) {
+    if (n[2] === 1) return b => b.slice();
+    if (n[2] === -1) return b => [-b[3], b[1], -b[5], -b[0], b[4], -b[2]];
+    if (n[0] === 1) return b => [-b[5], b[1], b[0], -b[2], b[4], b[3]];
+    return b => [b[2], b[1], -b[3], b[5], b[4], -b[0]];
+  }
+  /* a part in cabinet axes */
+  function Box(it, cb, X0, ZF, Y0) {
+    this.it = it; this.role = it.role; this.nm = String(it.name || '').toUpperCase();
+    this.x0 = cb[0] - X0; this.x1 = cb[3] - X0; this.y0 = ZF - cb[5]; this.y1 = ZF - cb[2]; this.z0 = cb[1] - Y0; this.z1 = cb[4] - Y0;
+  }
+  Box.prototype.dx = function () { return this.x1 - this.x0; };
+  Box.prototype.dy = function () { return this.y1 - this.y0; };
+  Box.prototype.dz = function () { return this.z1 - this.z0; };
+  Box.prototype.thin = function () { const d = [this.dx(), this.dy(), this.dz()]; return d.indexOf(Math.min(d[0], d[1], d[2])); };
+  Box.prototype.t = function () { return Math.min(this.dx(), this.dy(), this.dz()); };
+  Box.prototype.cx = function () { return (this.x0 + this.x1) / 2; };
+  Box.prototype.cz = function () { return (this.z0 + this.z1) / 2; };
+  /* a box → L, W, T and the engine's place: point = o + a·u + b·v − c·n */
+  function place(b) {
+    const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], d = [0, 1, 2].map(k => hi[k] - lo[k]);
+    const kt = d.indexOf(Math.min(d[0], d[1], d[2])), rest = [0, 1, 2].filter(k => k !== kt).sort((a, c) => d[c] - d[a]);
+    const ax = k => [0, 1, 2].map(i => i === k ? 1 : 0), o = lo.slice(); o[kt] = hi[kt];
+    return { L: r1(d[rest[0]]), W: r1(d[rest[1]]), T: r1(d[kt]), place: { o: o.map(r1), u: ax(rest[0]), v: ax(rest[1]), n: ax(kt) } };
+  }
+  function drawerHw(names) {
+    const s = names.join(' ');
+    if (s.includes('MERIVOBOX')) return 'BLUM MERIVOBOX'; if (s.includes('TANDEMBOX')) return 'BLUM TANDEMBOX';
+    if (s.includes('TANDEM') || s.includes('MOVENTO')) return 'BLUM TANDEM'; if (s.includes('KULKIN')) return 'GTV KULKINIAI H45';
+    return 'BLUM TANDEMBOX';
+  }
+  const RAILS = { 'BLUM MERIVOBOX': [270, 300, 350, 400, 450, 500, 550, 600], 'BLUM TANDEMBOX': [270, 300, 350, 400, 450, 500, 550, 600, 650],
+    'BLUM TANDEM': [250, 270, 300, 350, 400, 450, 500, 550, 600], 'GTV KULKINIAI H45': [300, 350, 400, 450, 500, 550] };
+  function railLen(names, hw, depth) {
+    for (const n of names) { const m = /(?:^|[^\d])(2[5-9]0|[3-6][05]0)(?!\d)/.exec(n); if (m) return +m[1]; }
+    const opts = RAILS[hw] || [500], fit = opts.filter(v => v <= depth - 10); return fit.length ? fit[fit.length - 1] : opts[0];
+  }
+  /* a fitting's line in the drawings' list (as the SolidWorks BOM names it; db_drawings sheets.hw_item) */
+  function hwItem(it) {
+    const n = String(it.name || ''), u = n.toUpperCase();
+    if (u.startsWith('OVAL TUBE SUPPORT')) return ['Vamzdžio laikiklis', 1];
+    if (u.startsWith('OVAL TUBE')) return ['Drabužių vamzdis ' + Math.round(Math.max(it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2])) + ' mm', 1];
+    if (it.role === 'legs') return ['Reg. kojelė 100 mm', 1];
+    if (n.startsWith('TANDEMBOX Runner')) return ['TANDEMBOX stalčių komplektas', 0.5];
+    if (n.startsWith('TANDEMBOX') || n.startsWith('Longside')) return null;
+    if (u.startsWith('MERIVOBOX RUNNER')) return ['MERIVOBOX stalčių komplektas', 0.5];
+    if (u.startsWith('MERIVOBOX')) return null;
+    if (n.startsWith('Konfirmatas')) return ['Konfirmatas 5x40', 1];
+    if (n.startsWith('WoodScrew') || n.startsWith('MEDSRAIGTIS')) return ['Medsraigčiai', 1];
+    if (/^(DU232T|15_18|Hettich|Rastex)/.test(n)) return ['Ekscentrikas Rastex 15/18 + DU232T', 0.5];
+    if (n.startsWith('Dowel')) return ['Kaištis 8x30', 1];
+    if (u.startsWith('CLIP TOP')) return ['Lankstas Blum CLIP top', 1];
+    if (u.startsWith('CLIP')) return ['Plokštelė Blum CLIP', 1];
+    if (n.startsWith('MODUL')) return null;
+    if (/^LENT_DIGIS|LENT.*HOLES/i.test(n)) return ['Lentynų laikikliai', 1];
+    return [it.short || n.split('_')[0], 1];
+  }
+
+  /* ------------------------------------------------------------------ one cabinet */
+  function cabinet(g, ci, picks, o) {
+    const n = normalOf(g), T = turner(n);
+    const items = g.items.filter(it => it.kind !== 'room' && it.kind !== 'skip' && it.bb);
+    const tb = new Map(items.map(it => [it, T(it.bb)]));
+    const body = items.filter(it => it.kind === 'board' && CARC.includes(it.role));
+    if (body.length < 2) return null;
+    const bb = union(body.map(it => tb.get(it)));
+    let X0 = bb[0], ZF = bb[5]; const Y0 = bb[1];
+    const nt = body.filter(it => it.role !== 'top');
+    if (nt.length) { const zf2 = Math.max(...nt.map(it => tb.get(it)[5])); if (zf2 < ZF - 1) ZF = zf2; bb[2] = Math.min(...nt.map(it => tb.get(it)[2])); bb[5] = ZF; }
+    let B = items.map(it => new Box(it, tb.get(it), X0, ZF, Y0));
+    let W = bb[3] - bb[0]; const H = bb[4] - bb[1], D = bb[5] - bb[2];
+    let xshift = 0;
+    const tall = B.filter(b => b.role === 'side' && b.thin() === 0 && b.dz() > 0.5 * H);
+    if (tall.length >= 2) { const xs0 = Math.min(...tall.map(b => b.x0)), xs1 = Math.max(...tall.map(b => b.x1));
+      if ((xs0 > 1 || xs1 < W - 1) && xs1 - xs0 > 0.6 * W) { B.forEach(b => { b.x0 -= xs0; b.x1 -= xs0; }); W = xs1 - xs0; xshift = xs0; } }
+    const sides = B.filter(b => b.role === 'side' && b.thin() === 0);
+    const t = sides.length ? Math.min(...sides.map(b => b.t())) : 18;
+    const xl = sides.length ? Math.min(...sides.map(b => b.x0)) : 0, xr = sides.length ? Math.max(...sides.map(b => b.x1)) : W;
+    const legsB = B.filter(b => b.role === 'legs');
+    const legH = legsB.length ? r1(-Math.min(...legsB.map(b => b.z0))) : 0;
+    const hang = !legsB.length && !!g.hung;
+    const type = hang ? 'PAKABINAMOS' : H > 1000 ? 'ŪKINĖ' : 'PASTATOMOS';
+    const matOf = it => { const pk = picks.get(keyOf(it)) || {}; return pk.mat || pk.code || ''; };
+    const pick = it => picks.get(keyOf(it)) || {};
+    const cname = String(g.short || g.name || 'SP').replace(/[^A-Za-z0-9_\-ĄČĘĖĮŠŲŪŽąčęėįšųūž]+/g, '_').replace(/^_+|_+$/g, '');
+    const pname = o.project || 'STEP', base = pname + '_' + (ci + 1) + '_' + cname;
+
+    const fronts = B.filter(b => b.role === 'front');
+    const gear = B.filter(b => (b.role === 'drawer_wood' || ((b.role === 'metal' || b.role === 'other') && DRAWER_WORDS.some(w => b.nm.includes(w)))) && !b.nm.includes('CARGO'));
+    const hparts = B.filter(b => (b.role === 'hw' || b.role === 'metal') && isHinge(b.nm));
+    const hinges = [];
+    hparts.slice().sort((a, b) => a.cx() - b.cx() || a.cz() - b.cz()).forEach(h => { if (!hinges.some(q => Math.abs(q[0] - h.cx()) < 45 && Math.abs(q[1] - h.cz()) < 45)) hinges.push([h.cx(), h.cz()]); });
+    const gearOf = b => gear.filter(q => q.z0 < b.z1 - 5 && q.z1 > b.z0 + 5 && q.x1 > b.x0 && q.x0 < b.x1 && (q.y1 > 50 || q.role === 'drawer_wood') && q.y0 >= b.y1 - 2);
+    const hingesOf = b => hinges.filter(h => b.x0 - 8 <= h[0] && h[0] <= b.x1 + 8 && b.z0 - 8 <= h[1] && h[1] <= b.z1 + 8);
+    // doors with no hinges modelled (none in the cabinet): the Builder's 'auto' rule — a row left → right hinged on the left but the last
+    const auto = new Map();
+    const free = fronts.filter(b => !hinges.length && b.dz() > 250 && !gearOf(b).length && !(b.y1 > 2)).sort((a, b) => a.x0 - b.x0), rows = [];
+    free.forEach(b => { const row = rows.find(rw => { const a = rw[rw.length - 1]; return b.x0 - a.x1 < 12 && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 0.5 * Math.min(a.dz(), b.dz()); });
+      if (row) row.push(b); else rows.push([b]); });
+    rows.forEach(rw => rw.forEach((b, k) => auto.set(b, k < rw.length - 1 ? 'left' : 'right')));
+
+    const panels = [], names = new Set();
+    const add = (b, role, key, extra) => {
+      const pl = place(b); let name = base + '_' + key; while (names.has(name)) name += '_'; names.add(name);
+      const pk = pick(b.it), e = pk.edges || ['', '', '', ''];
+      const p = { name, role, L: pl.L, W: pl.W, T: pl.T, mat: matOf(b.it), place: pl.place, holes: [], edges: [], warnings: [],
+        eb: { y0: e[0] || '', y1: e[1] || '', x0: e[2] || '', x1: e[3] || '' }, key, cab: ci + 1, short: (ci + 1) + '-' + key.replace(/_/g, '-'), stepKey: keyOf(b.it), code: pk.code || '' };
+      if (extra) Object.assign(p, extra);
+      panels.push(p); b.panel = p; return p;
+    };
+    const roleOrder = { back: 1, bottom: 2, hdf: 3, other: 4, shelf: 5, side: 6, top: 7 };
+    const used = {};
+    B.slice().sort((a, b) => (roleOrder[a.role] || 9) - (roleOrder[b.role] || 9) || a.z0 - b.z0 || a.x0 - b.x0).forEach(b => {
+      const r_ = b.role; let role;
+      if (b.it.kind !== 'board') return;
+      if (r_ === 'side') {
+        if (b.thin() === 0) role = b.x0 <= xl + 1 && !sides.some(q => q.x0 < b.x0 - 1) ? 'KAIRE' : b.x1 >= xr - 1 ? 'DESINE' : 'PERTVARA';
+        else role = b.y0 > D / 2 ? 'NUGARA' : 'PRIEKIS';
+      } else if (r_ === 'bottom') role = b.z0 < t + 5 ? 'DUGNAS' : 'LENTYNA';
+      else if (r_ === 'top') {
+        if (b.thin() === 2 && b.dy() > 0.5 * D) role = b.z1 > H - t - 5 ? 'VIRSUS' : 'LENTYNA';
+        else if (b.z1 < H / 2) role = 'JUOSTA_APACIA_V';
+        else if (b.y0 < D / 2) role = 'JUOSTA_PRIEKIS';
+        else role = b.thin() === 2 ? 'JUOSTA_GALAS_H' : 'JUOSTA_GALAS_V';
+      } else if (r_ === 'shelf') role = ['PERTVARA', 'NUGARA', 'LENTYNA'][b.thin()];
+      else if (r_ === 'back') role = b.t() <= 6 ? 'PLAUSAS' : 'NUGARA';
+      else if (r_ === 'hdf') role = 'PLAUSAS';
+      else if (r_ === 'other' && !DRAWER_WORDS.some(w => b.nm.includes(w)) && b.t() <= 40 && !b.nm.includes('IMITAC') && !b.nm.includes('DONAR')) role = ['PERTVARA', 'NUGARA', 'LENTYNA'][b.thin()];
+      else return;
+      used[role] = (used[role] || 0) + 1;
+      add(b, role, used[role] === 1 ? role : role + used[role]);
+    });
+    const cnt = {}; panels.forEach(p => { cnt[p.role] = (cnt[p.role] || 0) + 1; });
+    const seen = {};
+    panels.forEach(p => { if (cnt[p.role] > 1 && p.role !== 'KAIRE' && p.role !== 'DESINE') { seen[p.role] = (seen[p.role] || 0) + 1; p.key = p.role + seen[p.role]; p.short = (ci + 1) + '-' + p.key.replace(/_/g, '-'); p.name = base + '_' + p.key; } });
+
+    // fronts: drawers (a drawer box / runners behind), doors (hinges, or the Builder's rule), inner fronts
+    const doors = [], drawers = [], fT = 18; let nf = 0;
+    fronts.slice().sort((a, b) => b.z1 - a.z1 || a.x0 - b.x0).forEach(b => {
+      const gq = gearOf(b), hs = hingesOf(b); let inner = b.y1 > 2;
+      if (inner && gq.length && !hs.length && b.y0 > -2 && b.y1 <= fT + 4) inner = false;
+      nf++;
+      if (gq.length && !hs.length && !inner) {
+        const p = add(b, 'FASADAS', 'FASADAS' + nf, { drawer: true }), nms = gq.map(q => q.nm), hw = drawerHw(nms);
+        drawers.push({ w: r1(b.dx()), h: r1(b.dz()), bottom: r1(b.z0), x: r1(b.x0), hw, sec: 0, idx: drawers.length, col: 0, pname: p.name, box: true, rail: railLen(nms, hw, D) });
+        gq.forEach(q => { if ((q.role === 'drawer_wood' || q.role === 'other') && q.it.kind === 'board' && q.t() >= 8 && !q.panel) {
+          const role = q.thin() === 2 ? 'STALC_DUGNAS' : q.thin() === 1 && q.y0 > 50 ? 'STALC_GALAS' : q.thin() === 1 ? 'STALC_PRIEKIS' : 'STALC_SONAS';
+          add(q, role, 'STALC' + drawers.length + '_' + role.slice(6), { drawerOf: p.name }); } });
+      } else if (inner) add(b, 'PRIEKIS', 'PRIEKIS' + nf);
+      else {
+        let side = null;
+        if (hs.length) { const hx = hs.reduce((s, h) => s + h[0], 0) / hs.length, hz = hs.reduce((s, h) => s + h[1], 0) / hs.length;
+          side = Math.abs(hz - b.cz()) / Math.max(b.dz(), 1) > Math.abs(hx - b.cx()) / Math.max(b.dx(), 1) + 0.15 ? null : hx < b.cx() ? 'left' : 'right'; }
+        else side = auto.get(b) || null;
+        const isDoor = side != null || hs.length > 0;
+        const p = add(b, isDoor ? 'DURYS' : 'FASADAS', (isDoor ? 'DURYS' : 'FASADAS') + nf);
+        if (side != null) p.hingeLeft = side === 'left';
+        if (isDoor) doors.push({ w: r1(b.dx()), h: r1(b.dz()), x: r1(b.x0), z: r1(b.z0), sec: 0, col: 0, hingeLeft: side === 'left', hinged: hs.length > 0 && side != null,
+          ys: hs.slice().sort((a, c) => a[1] - c[1]).map(h => r1(h[1] - b.z0)), fridge: false, cargo: false });
+      }
+    });
+    ['FASADAS', 'DURYS', 'PRIEKIS'].forEach(role => {
+      const ps = panels.filter(p => p.role === role);
+      ps.forEach((p, k) => { const old = p.name, kk = ps.length === 1 ? role : role + (k + 1);
+        p.key = kk; p.short = (ci + 1) + '-' + kk; p.name = base + '_' + kk;
+        panels.forEach(q => { if (q.drawerOf === old) q.drawerOf = p.name; }); drawers.forEach(d => { if (d.pname === old) d.pname = p.name; }); });
+    });
+    drawers.forEach((d, k) => panels.forEach(q => { if (q.drawerOf === d.pname) { const sub = q.key.includes('_') ? q.key.split('_').slice(1).join('_') : q.key;
+      q.key = 'STALC' + (k + 1) + '_' + sub; q.short = (ci + 1) + '-STALC' + (k + 1) + '-' + sub; q.name = base + '_STALC' + (k + 1) + '_' + sub; } }));
+    // boards left over (imitation fronts, fillers): drawn as they are, listed with the cabinet
+    B.filter(b => b.it.kind === 'board' && !b.panel && b.t() >= 3 && b.t() <= 45 && b.role !== 'worktop' && b.role !== 'plinth').forEach(b => {
+      used.X = (used.X || 0) + 1; const nm = (b.it.short || 'DETALE').toUpperCase().replace(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/g, '_').slice(0, 24) || 'DETALE';
+      add(b, /IMITAC|FASAD/.test(b.nm) ? 'FASADAS' : 'PRIEKIS', nm + (used.X > 1 ? used.X : ''), { extraBoard: true }); });
+    // legs
+    const legs = [];
+    legsB.forEach(b => { if (b.z1 > 1) return; const x = b.cx(), y = (b.y0 + b.y1) / 2;
+      const l = legs.find(q => Math.abs(q.x - x) < 30 && Math.abs(q.y - y) < 30);
+      if (l) { l.h = Math.max(l.h, -b.z0); l.d = Math.max(l.d, b.dx()); } else legs.push({ x: r1(x), y: r1(y), d: r1(Math.min(60, b.dx())), h: r1(-b.z0) }); });
+    legs.forEach(l => { if (l.h <= 15) l.feet = true; });
+    // connectors → edge bores on the board they go into (the coloured lines of the exploded view)
+    const bx = B.filter(b => b.panel);
+    B.filter(b => b.role === 'hw').forEach(h => {
+      const u = h.nm; let d = 0, depth = 0;
+      if (u.startsWith('KONFIRMAT') || u.includes('CONFIRMAT')) { d = 5; depth = 50; } else if (u.startsWith('DOWEL') || u.includes('KAIST')) { d = 8; depth = 27; }
+      else if (/^(DU232|15_18|HETTICH|RASTEX)/.test(u) && u.includes('DU232')) { d = 8; depth = 34; } else return;
+      const c = [(h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, (h.z0 + h.z1) / 2], ext = [h.dx(), h.dy(), h.dz()], ax = ext.indexOf(Math.max(...ext));
+      for (const b of bx) {
+        const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1]; if (![0, 1, 2].every(k => lo[k] - 1 <= c[k] && c[k] <= hi[k] + 1)) continue;
+        const p = b.panel, ku = p.place.u.indexOf(1), kv = p.place.v.indexOf(1); if (ax !== ku && ax !== kv) continue;
+        if (Math.min(c[ax] - lo[ax], hi[ax] - c[ax]) > 70) continue;
+        const near0 = c[ax] - lo[ax] < hi[ax] - c[ax];
+        p.edges.push(ax === ku ? { edge: near0 ? 'x0' : 'x1', pos: r1(c[kv] - lo[kv]), d, depth } : { edge: near0 ? 'y0' : 'y1', pos: r1(c[ku] - lo[ku]), d, depth });
+        break;
+      }
+    });
+    const kinds = {}; panels.forEach(p => p.edges.forEach(e => { const k = e.d === 5 ? 'confirmat' : Math.abs(e.depth - 27) < 0.5 ? 'dowel' : 'cam'; kinds[k] = 1; }));
+    // fittings as the SolidWorks BOM names them
+    const hw = new Map(), sets = {};
+    B.forEach(b => { if (b.role !== 'hw' && b.role !== 'metal' && b.role !== 'legs') return;
+      const tm = /TANDEM (\d+) ?MM/.exec(b.nm);
+      if (tm) { const k = 'BLUM TANDEM L=' + tm[1], zs = sets[k] = sets[k] || []; if (!zs.some(z => Math.abs(z - b.cz()) < 30)) { zs.push(b.cz()); hw.set(k, (hw.get(k) || 0) + 1); } return; }
+      const x = hwItem(b.it); if (!x) return; hw.set(x[0], (hw.get(x[0]) || 0) + x[1]); });
+    const hardware = [...hw.entries()].filter(e => Math.round(e[1]) > 0).map(e => ({ item: e[0], qty: Math.round(e[1]), unit: /komplekt/.test(e[0]) || sets[e[0]] ? 'kompl.' : 'vnt.' }));
+    const firstMat = role => { const p = panels.find(q => q.role === role && q.mat); return p ? p.mat : ''; };
+    const def = { id: 'stp' + uid(), name: g.short || g.name, type, W: r1(W), H: r1(H), D: r1(D), thick: r1(t), cols: 1, colW: [], dishwasher: false, dishWidth: r1(W), legH: legH || 100,
+      mat: { carc: firstMat('KAIRE') || firstMat('DESINE') || firstMat('DUGNAS'), facade: firstMat('DURYS') || firstMat('FASADAS'), back: firstMat('PLAUSAS') || firstMat('NUGARA') },
+      edge: { carc: '', facade: '' }, cnc: { joinery: 'confirmat', joints: {}, legs: legsB.length > 0, feet: legs.length > 0 && legs.every(l => l.feet), runnerMarks: true, tbFront: 'mark', hinges: true, hingeFix: 'screw', pins: 'shelf', railW: 100, top: 'full', backs: ['none'] },
+      sections: [], extras: [], worktop: { on: false, mat: '', T: 38, over: 20, left: 0, right: 0, edge: '' }, vis: { L: false, R: false, B: false }, leds: [], hang };
+    const r = { panels, warnings: [], hardware, legs, joints: Object.keys(kinds).map(k => ({ type: k })), seams: [],
+      visual: { doors, drawers, hb: 0, leds: [] }, shelfInfo: [], dims: { W: r1(W), H: r1(H), D: r1(D), t: r1(t) }, fgaps: {} };
+    return { key: g.key, no: g.no, def, r, n, bbw: union(body.map(it => it.bb)), bbAll: union(items.filter(it => it.kind === 'board').map(it => it.bb)), xshift, legH, tf: { T, X0: X0 + xshift, ZF, Y0 }, picks };
+  }
+
+  /* ------------------------------------------------------------------ the room: walls from the way the cabinets look */
+  function layout(cabs, extra) {
+    if (!cabs.length) return null;
+    const nk = n => n.join(','), have = new Set(cabs.map(c => nk(c.n)));
+    const order = [[0, 0, 1], [-1, 0, 0], [0, 0, -1], [1, 0, 0]];
+    let start = 0;
+    for (let s = 0; s < 4; s++) { const seq = [0, 1, 2, 3].map(i => order[(s + i) % 4]); let k = -1; seq.forEach((n, i) => { if (have.has(nk(n))) k = i; });
+      if (seq.slice(0, k + 1).every(n => have.has(nk(n)))) { start = s; break; } }
+    const seq = [0, 1, 2, 3].map(i => order[(start + i) % 4]); let nw = 0; seq.forEach((n, i) => { if (have.has(nk(n))) nw = i + 1; });
+    const rot = { '0,0,1': (x, z) => [x, z], '-1,0,0': (x, z) => [z, -x], '0,0,-1': (x, z) => [-x, -z], '1,0,0': (x, z) => [-z, x] }[nk(seq[0])];
+    const wi = {}; seq.slice(0, nw).forEach((n, i) => { wi[nk(n)] = i; });
+    const floor = Math.min(...cabs.map(c => c.bbw[1] - (c.legH || 0)));
+    const foot = cabs.map(c => { const b = c.bbw, pts = [[b[0], b[2]], [b[0], b[5]], [b[3], b[2]], [b[3], b[5]]].map(p => rot(p[0], p[1]));
+      return { c, x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])) }; });
+    const line = i => { const fs = foot.filter(q => wi[nk(q.c.n)] === i); if (!fs.length) return null;
+      return [Math.min(...fs.map(q => q.y0)), Math.max(...fs.map(q => q.x1)), Math.max(...fs.map(q => q.y1)), Math.min(...fs.map(q => q.x0))][i]; };
+    const allx = foot.flatMap(q => [q.x0, q.x1]), ally = foot.flatMap(q => [q.y0, q.y1]);
+    // the row's ends: every board of the cabinets (an imitation front, a filler) and the boards by them (worktop, plinth, end panels)
+    cabs.map(c => c.bbAll).concat(extra || []).forEach(b => { if (!b) return; [[b[0], b[2]], [b[0], b[5]], [b[3], b[2]], [b[3], b[5]]].forEach(p => { const q = rot(p[0], p[1]); allx.push(q[0]); ally.push(q[1]); }); });
+    let xmin = line(3), xmax = line(1), ymin = line(0), ymax = line(2);
+    if (xmin == null) xmin = Math.min(...allx); if (xmax == null) xmax = Math.max(...allx); if (ymin == null) ymin = Math.min(...ally); if (ymax == null) ymax = Math.max(...ally);
+    const P = [[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]], d = [[1, 0], [0, 1], [-1, 0], [0, -1]], lens = [xmax - xmin, ymax - ymin, xmax - xmin, ymax - ymin];
+    const walls = []; for (let i = 0; i < nw; i++) walls.push({ len: Math.max(300, Math.round(lens[i])) });
+    const items = {}, hung = [];
+    foot.forEach(q => { const i = wi[nk(q.c.n)];
+      const a = Math.min(...[[q.x0, q.y0], [q.x0, q.y1], [q.x1, q.y0], [q.x1, q.y1]].map(p => (p[0] - P[i][0]) * d[i][0] + (p[1] - P[i][1]) * d[i][1]));
+      const it = { wall: i, x: r1(a + (q.c.xshift || 0)) };
+      if (q.c.def.hang) { it.z = r1(q.c.bbw[1] - floor); hung.push(it.z); }
+      items[q.c.key] = it; });
+    const tops = cabs.map(c => c.bbw[4] - floor).concat((extra || []).map(b => b[4] - floor));   // a loose board above the cabinets (a filler to the ceiling) is in the room too
+    const cnt = {}; hung.forEach(z => { cnt[z] = (cnt[z] || 0) + 1; });
+    const wallZ = hung.length ? +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] : 1450;
+    return { walls, wallZ, roomH: Math.max(2600, Math.round(Math.max(...tops) + 100)), worktop: true, items, openings: [], points: [] };
+  }
+
+  /* a world box in a cabinet's axes */
+  function toCab(c, wb) { const b = c.tf.T(wb); return { x0: b[0] - c.tf.X0, x1: b[3] - c.tf.X0, y0: c.tf.ZF - b[5], y1: c.tf.ZF - b[2], z0: b[1] - c.tf.Y0, z1: b[4] - c.tf.Y0 }; }
+  const thinOf = b => { const d = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0]; return d.indexOf(Math.min(d[0], d[1], d[2])); };
+  /* the boards of the model outside the cabinets: the worktop over them, the plinth under them (as db_drawings loose_extras) */
+  function looseExtras(cabs, loose, picks) {
+    const matOf = it => { const pk = picks.get(keyOf(it)) || {}; return pk.mat || pk.code || ''; };
+    cabs.forEach(c => {
+      const W = c.def.W, H = c.def.H;
+      const others = cabs.filter(c2 => c2 !== c && c2.n.join() === c.n.join() && !c2.def.hang).map(c2 => { const b = toCab(c, c2.bbw); return [b.x0, b.x1]; });
+      const bare = (a0, a1) => !others.some(q => Math.min(a1, q[1]) - Math.max(a0, q[0]) > 5);
+      loose.forEach(it => {
+        const b = toCab(c, it.bb), ov = Math.min(b.x1, W) - Math.max(b.x0, 0); if (ov < 30) return;
+        const u = String(it.name || '').toUpperCase(), th = thinOf(b), flat = th === 2 && b.y1 - b.y0 > 250;
+        if ((u.includes('STALVIRS') || u.includes('WORKTOP') || it.role === 'worktop' || flat) && b.z0 - H > -5 && b.z0 - H < 60 && b.y1 > 100 && !c.def.hang) {
+          const left = b.x0 < -1 && bare(b.x0, 0) ? -b.x0 : 0, right = b.x1 > W + 1 && bare(W, b.x1) ? b.x1 - W : 0, mat = matOf(it);
+          c.def.worktop = { on: true, mat: mat || 'STALVIRŠIS', T: r1(b.z1 - b.z0), over: r1(Math.max(0, -b.y0 - 18)), left: r1(left), right: r1(right), edge: mat || 'STALVIRŠIO KRAŠTAS' };
+          c.wtp = it;
+        } else if ((u.includes('PLINT') || u.includes('COKOL') || it.role === 'plinth' || (th === 1 && b.z1 <= 5 && b.z1 - b.z0 < 200)) && b.z1 <= 5 && c.def.cnc.legs) {
+          const d3 = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
+          c.def.extras.push({ kind: 'plinth', name: 'COKOLIS', L: r1(Math.min(W, ov)), W: r1(b.z1 - b.z0), T: r1(Math.min(...d3)), qty: 1, mat: matOf(it), edgeMat: matOf(it),
+            e1: true, e2: false, e3: false, e4: false, between: false, yf: r1(Math.max(0, b.y0)), _full: r1(Math.max(d3[0], d3[1])), _vx0: r1(Math.max(0, b.x0)), _vx1: r1(Math.min(W, b.x1)) });
+          (c.plinthOf = c.plinthOf || []).push([it, c.def.extras[c.def.extras.length - 1]]);
+        }
+      });
+    });
+  }
+  function build(cls, picks, o) {
+    o = o || {}; picks = picks || new Map();
+    const cabs = [];
+    cls.groups.forEach((g, ci) => { if (g.loose) return; try { const c = cabinet(g, cabs.length, picks, o); if (c) cabs.push(c); } catch (e) { if (root.console) console.warn('STEP cabinet', g.name, e); } });
+    const loose = []; cls.groups.forEach(g => { g.items.forEach(it => { if (it.kind === 'board' && (g.loose || it.role === 'plinth')) loose.push(it); }); });
+    try { looseExtras(cabs, loose, picks); } catch (e) { if (root.console) console.warn('STEP worktop / plinth', e); }
+    const near = it => cabs.some(c => { const b = c.bbAll; return it.bb[0] < b[3] + 600 && it.bb[3] > b[0] - 600 && it.bb[2] < b[5] + 600 && it.bb[5] > b[2] - 600; });
+    const lay = layout(cabs, loose.filter(it => it.bb[4] - it.bb[1] > 30 && near(it)).map(it => it.bb));
+    const pos = c => { const q = lay && lay.items[c.key]; return q ? q.wall * 1e6 + q.x : 0; };
+    // a plinth under several cabinets: one piece at its real length with the first cabinet (named with their numbers), a part under each
+    const under = new Map();
+    cabs.forEach((c, i) => (c.plinthOf || []).forEach(([it, x]) => { if (!under.has(it)) under.set(it, []); under.get(it).push([i, x]); }));
+    under.forEach(xs => { xs.sort((a, b) => a[0] - b[0]); const x0 = xs[0][1]; x0.L = x0._full;
+      if (xs.length > 1) { x0.name = 'COKOLIS (' + xs.map(q => q[0] + 1).join(', ') + ')'; xs.slice(1).forEach(q => { q[1].qty = 0; }); } });
+    cabs.forEach(c => { const x = c.def.extras.find(e => e.kind === 'plinth'); if (!x) return; const lh = c.def.legH || 100;
+      c.r.visual.plinth = { x0: x._vx0, x1: x._vx1, z0: -lh, z1: -lh + x.W, y0: x.yf, t: x.T, mat: x.mat, fit: false, between: false, top: 0, floor: -lh, sideIn: 0 }; });
+    // the worktop pieces: drawn whole with the first cabinet under them (as the model has it), listed once
+    const pieces = [], byW = new Map();
+    cabs.forEach(c => { if (c.wtp) { if (!byW.has(c.wtp)) byW.set(c.wtp, []); byW.get(c.wtp).push(c); } });
+    byW.forEach((cs, it) => {
+      cs.sort((a, b) => pos(a) - pos(b));
+      cs.forEach((c, k) => { const w = c.def.worktop, W = c.def.W, D = c.def.D, H = c.def.H, b = toCab(c, it.bb);
+        c.r.worktop = { mat: w.mat, edge: w.edge, T: w.T, over: w.over, left: w.left, right: w.right, L: r1(W + w.left + w.right), W: r1(D + 18 + w.over),
+          x0: -w.left, x1: r1(W + w.right), y0: -(18 + w.over), y1: D, z0: H, z1: r1(H + w.T), room: k === 0 ? { x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: H, z1: r1(H + w.T) } : null }; });
+      const d = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]].sort((a, b) => b - a), w0 = cs[0].def.worktop;
+      pieces.push({ name: String(it.short || 'STALVIRŠIS').slice(0, 40), ids: cs.map(c => c.key), cab: cabs.indexOf(cs[0]) + 1, mat: w0.mat, L: r1(d[0]), W: r1(d[1]), T: r1(d[2]), qty: 1, worktop: true,
+        eb: { eb1: w0.edge !== w0.mat ? w0.edge : '', eb2: '', eb3: '', eb4: '' } });
+    });
+    // every other loose board (a wall panel between the worktop and the wall cabinets, fillers, imitation fronts, covers, end strips):
+    // drawn where the model has it, with the cabinet nearest to it (DBEngine.sidePanels → the room views and the drawings' room sheets)
+    const taken = new Set(); cabs.forEach(c => { if (c.wtp) taken.add(c.wtp); (c.plinthOf || []).forEach(q => taken.add(q[0])); });
+    const gap = (a, b) => Math.hypot(...[0, 1, 2].map(k => Math.max(0, a[k] - b[k + 3], b[k] - a[k + 3])));
+    loose.filter(it => !taken.has(it)).forEach(it => {
+      const d3 = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]], ds = d3.slice().sort((a, b) => b - a);
+      if (ds[2] < 2 || ds[2] > 60 || ds[1] < 20) return;
+      let host = null, best = Infinity;
+      cabs.forEach(c => { const g = gap(it.bb, c.bbAll); if (g < best - 0.5) { best = g; host = c; } });
+      if (!host || best > 1500) return;
+      const b = toCab(host, it.bb), e = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], th = e.indexOf(Math.min(...e));
+      const pk = picks.get(keyOf(it)) || {}, eg = pk.edges || ['', '', '', ''];
+      (host.loose = host.loose || []).push({ name: String(it.short || it.name || 'PLOKŠTĖ').slice(0, 40), key: keyOf(it),
+        x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: r1(b.z0), z1: r1(b.z1),
+        L: r1(ds[0]), W: r1(ds[1]), T: r1(ds[2]), g: [0, 1, 2].filter(k => k !== th).sort((p, q) => e[q] - e[p])[0],   // its grain: its length
+        mat: pk.mat || pk.code || '', code: pk.code || '', eb: { y0: eg[0] || '', y1: eg[1] || '', x0: eg[2] || '', x1: eg[3] || '' } });
+    });
+    cabs.forEach(c => { if (c.loose) c.loose.sort((p, q) => q.y1 - p.y1); });   // the farthest from the front first: a front view paints the nearest last
+    cabs.forEach(c => { c.def.extras.forEach(x => { delete x._full; }); delete c.plinthOf; delete c.wtp; delete c.picks; });
+    return { cabs, layout: lay, worktops: pieces };
+  }
+  const API = { build, cabinet, layout, normalOf, place, isHinge };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.DBStepCab = API;
+})(typeof window !== 'undefined' ? window : this);

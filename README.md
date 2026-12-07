@@ -14,6 +14,7 @@ All workshop and office apps on one address, one sign-in.
 | `/shopflow-app/` | ShopFlow |
 | `/offer/` | Pasiūlymai (office) |
 | `/offer-test/` | Pasiūlymai — TEST copy with the STEP import (🧊 STEP failas: materials per panel, price from the real parts, panels.txt for the drawings). Same data as `/offer/`; not in the hub |
+| `/brezinys/` | Brėžiniai — the Offer app without prices: cabinets (JSON, STEP, own), Baldai and a Brėžiniai tab with the cabinet builder's drawings (assembly and part sheets, A3/A4 PDF). Same files as the Offer, the address chooses the mode; refresh with `sh tools/sync-brezinys.sh [offer\|offer-test]`, part drawings with `python3 tools/make-partdrw.py offer offer-test brezinys` |
 | `/hub/crm/` | CRM (office) |
 | `/invoices/` | Sąskaitos faktūros (office) |
 | `/hub/planas/` | Dienos planas — daily planning agent (office) |

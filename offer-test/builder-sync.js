@@ -227,6 +227,7 @@
   const linkKey = (kind, name) => (kind === 'edge' ? 'e:' : 'b:') + nkey(name);
   const linkOf = (kind, name) => { const id = (S.bldLink || {})[linkKey(kind, name)]; return id && (S.materials || []).some(x => x.id === id) ? id : ''; };
 
+  const DRW = () => typeof DRAW_ONLY !== 'undefined' && DRAW_ONLY;   // the drawings app (/brezinys/): materials without prices
   function bldMainHTML(i, c, r) {
     const B = c.bld, types = { 'PASTATOMOS': L2('Pastatoma', 'Base'), 'PAKABINAMOS': L2('Pakabinama', 'Wall'), 'ŪKINĖ': L2('Aukšta', 'Tall') };
     /* one row per material of the model (same name + use merged): what it is · the material from the price list · €/m² · amount */
@@ -241,7 +242,7 @@
         : `<input type="number" step="0.01" value="${fx(own, 2)}" onchange="DBBuilderSync.setPrice('${kind}',${qa(name)},this.value,${i})" title="${edge ? L2('Briaunos juosta €/m', 'Edge tape €/m') : '€/' + unit}">`)
         + (edge ? `<small class="muted mono" title="${L2('Laminavimo darbas (Kaštai)', 'Edging work (Costs)')}">+${L2('darbas', 'work')} ${fx(pr.work, 2)}</small>` : '');
       return `<div class="bmr${pr.ok ? '' : ' new'}">
-        <div class="bmh"><span><b>${what}</b>${sub ? ' · ' + sub : ''}${pr.ok ? '' : ` <span class="impflag" title="${L2('Pasirinkite medžiagą iš kainyno arba įrašykite kainą', 'Pick the material from the price list or type the price')}">${L2('be kainos', 'no price')}</span>`}</span><span class="mono">${fx(qty, edge ? 1 : 2)} ${unit} · <b>€ ${eur(qty * pr.p)}</b></span></div>
+        <div class="bmh"><span><b>${what}</b>${sub ? ' · ' + sub : ''}${pr.ok || DRW() ? '' : ` <span class="impflag" title="${L2('Pasirinkite medžiagą iš kainyno arba įrašykite kainą', 'Pick the material from the price list or type the price')}">${L2('be kainos', 'no price')}</span>`}</span><span class="mono">${fx(qty, edge ? 1 : 2)} ${unit}${DRW() ? '' : ` · <b>€ ${eur(qty * pr.p)}</b>`}</span></div>
         ${name && !edge ? `<div class="bmm muted">${L2('Modelyje', 'In the model')}: ${esc(name)}${root.DBStepViews && S.bld && S.bld.step ? root.DBStepViews.lookBtn(name) : ''}</div>` : ''}
         <div class="matf">${name ? pickHTML('', edge, lk, `DBBuilderSync.linkMat('${kind}',${qa(name)},this.value)`, L2('Kaina ranka · rašykite ieškoti kainyne…', 'Price by hand · type to search…')) : `<span class="muted" style="flex:1;font-size:12px">${L2('be pavadinimo', 'no name')}</span>`}${price}</div></div>`;
     };
@@ -269,7 +270,7 @@
     const openP = OPEN.has('bldP_' + c.id) ? 'open' : '', openH = OPEN.has('bldH_' + c.id) ? 'open' : '';
     const useB = (v, l) => `<button type="button" class="${c.use === v || (!c.use && v === 'VIRTUVĖ') ? 'on' : ''}" onclick="upCab(${i},'use','${v}')">${l}</button>`;
     return `
-      <section class="og"><h4>${L2('Medžiagos ir kainos', 'Materials and prices')}</h4><p class="og-hint" style="margin:-4px 0 8px">${L2('Pasirinkta medžiaga galioja visoms spintelėms su tuo pačiu pavadinimu modelyje.', 'A material picked here is used by every cabinet with the same name in the model.')}</p>
+      <section class="og"><h4>${DRW() ? L2('Medžiagos', 'Materials') : L2('Medžiagos ir kainos', 'Materials and prices')}</h4><p class="og-hint" style="margin:-4px 0 8px">${L2('Pasirinkta medžiaga galioja visoms spintelėms su tuo pačiu pavadinimu modelyje.', 'A material picked here is used by every cabinet with the same name in the model.')}</p>
         ${nNew ? `<div class="note impwarn">⚠ ${L2(`${nNew} kain${nNew === 1 ? 'a' : 'os'} dar nepasirinkt${nNew === 1 ? 'a' : 'os'} — pasirinkite medžiagą iš kainyno arba įrašykite kainą (pažymėta „be kainos“)`, `${nNew} price${nNew === 1 ? '' : 's'} not set — pick the material from the price list or type the price (marked “no price”)`)}</div>` : ''}
         <div class="bmlist">${mats}</div>
         ${edges ? `<h5 class="bmsub">${L2('Briaunos', 'Edges')} <small>€/m</small></h5><div class="bmlist">${edges}</div>` : ''}
@@ -280,7 +281,7 @@
         <details class="more" ${openP || selP ? 'open' : ''} ontoggle="tglOpen('bldP_${c.id}',this.open)"><summary>${L2('Detalių sąrašas', 'Parts list')}</summary>
         <div class="tblwrap"><table class="imptbl bldparts"><thead><tr><th>${L2('Detalė', 'Part')}</th><th>${L2('Medžiaga', 'Material')}</th><th class="num">L×W×T</th><th>${L2('Briaunos', 'Edges')}</th></tr></thead><tbody>${parts}</tbody></table></div></details>
       </section>
-      <section class="og"><details class="more" ${openH} ontoggle="tglOpen('bldH_${c.id}',this.open)"><summary>${L2('Furnitūra', 'Fittings')} (${Object.keys(r.hwBreak || {}).length}) · € ${eur(r.hwCost)}</summary>
+      <section class="og${DRW() ? ' drw-hide' : ''}"><details class="more" ${openH} ontoggle="tglOpen('bldH_${c.id}',this.open)"><summary>${L2('Furnitūra', 'Fittings')} (${Object.keys(r.hwBreak || {}).length}) · € ${eur(r.hwCost)}</summary>
         <div class="tblwrap"><table class="imptbl"><thead><tr><th>${L2('Furnitūra', 'Fitting')}</th><th class="num">${L2('Kiekis', 'Qty')}</th><th class="num">€/vnt</th><th class="num">€</th></tr></thead><tbody>${hw}</tbody></table></div></details></section>
       <section class="og bldfoot"><div class="bmh"><span class="muted">${L2('Projektavimas ir surinkimas kaip', 'Design and assembly as')}</span><span class="bmseg">${useB('VIRTUVĖ', t('useKitchen'))}${useB('SPINTA', t('useWardrobe'))}</span></div>
         <div class="impsrc" style="margin-top:8px">${B.step ? '🧊 ' + esc((S.bld && S.bld.file) || 'STEP') + ' · ' + L2('tikros modelio detalės', 'the model\'s real parts') : c.bldDef ? '📄 ' + esc((S.bld && S.bld.file) || L2('Failas', 'File')) : '🔗 ' + L2('Spintelių kūrėjas', 'Cabinet builder')} · SP-${B.no} · ${B.kind === 'panel' ? L2('Plokštė', 'Panel') : types[c.type] || esc(c.type || '')}${B.legH ? ' · ' + L2('kojelės ', 'legs ') + B.legH : ''}</div></section>`;
