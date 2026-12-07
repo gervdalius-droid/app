@@ -281,6 +281,68 @@
     return { pieces:pieces, warnings:warnings };
   }
 
+  /* ------------------------------------------------------------------ the extra panels and worktops sheet(s)
+     "Papildomos detalės ir stalviršiai": every row of the extra boards (the file's loose panels, fillers, covers, plinths, boards added
+     here) and every worktop piece as cut — a list (size, material, edges, where) and each one drawn to scale with its sizes and banded edges */
+  function extraItems(wts, all) {
+    const mn = id => { const m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
+    const items = [];
+    (S.boards || []).forEach(b => { if (!(numv(b.L) > 0 && numv(b.W) > 0)) return;
+      const note = String(b.note || ''), name = note.split(' · ')[0] || L2('Plokštė', 'Panel'), tm = /(\d+(?:[.,]\d+)?) ?mm/.exec(note);
+      items.push({ kind: 'panel', name, qty: Math.max(1, numv(b.qty) || 1), L: numv(b.L), W: numv(b.W), T: numv(b.T) || (tm ? numv(tm[1]) : 18), mat: mn(b.mat) || '',
+        eL: Math.min(2, numv(b.lamL)), eW: Math.min(2, numv(b.lamW)) }); });
+    const noOf = id => { const k = all.findIndex(o => o.d.id === id || (o.c && o.c.id === id)); return k >= 0 ? k + 1 : null; };
+    (wts || []).forEach(w => { if (!(numv(w.L) > 0 && numv(w.W) > 0)) return;
+      const e = w.eb || {}, eL = ['eb1', 'eb2'].filter(k => e[k]).length, eW = ['eb3', 'eb4'].filter(k => e[k]).length;
+      const cabs = (w.ids || []).map(noOf).filter(Boolean);
+      items.push({ kind: 'top', name: w.name || L2('Stalviršis', 'Worktop'), qty: Math.max(1, numv(w.qty) || 1), L: numv(w.L), W: numv(w.W), T: numv(w.T), mat: w.mat || '', eL, eW,
+        where: cabs.length ? L2('ant ', 'on ') + cabs.join(', ') : '' }); });
+    return items;
+  }
+  function extraSheets(LIB, items, meta, textPt, paper) {
+    const K = LIB.DBDraw.kit(), out = [], lt = !(typeof LANG !== 'undefined' && LANG === 'en');
+    const SW = 420, SH = 297, FR = 10, TBW = 180, TBH = 34;
+    const fs = textPt > 0 ? textPt * 0.35278 / (String(paper).toUpperCase() === 'A4' ? 0.7071 : 1) : 2.4, rh = Math.max(4.4, fs * 1.6);
+    const DEN = [1, 2, 2.5, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100];
+    const PER = 8, pages = []; for (let i = 0; i < items.length; i += PER) pages.push(items.slice(i, i + PER));
+    const edgesTxt = it => [it.eL ? it.eL + 'L' : '', it.eW ? it.eW + 'W' : ''].filter(Boolean).join(' ') || '—';
+    pages.forEach((pg, pi) => {
+      let svg = K.sheetOpen();
+      const title = lt ? 'Papildomos detalės ir stalviršiai' : 'Extra panels and worktops';
+      svg += K.viewTitle(FR + 6, FR + 9, title + (pages.length > 1 ? ' (' + (pi + 1) + '/' + pages.length + ')' : ''), '');
+      /* the list, bottom left beside the title block */
+      const cols = [{ w: 8, label: 'Nr' }, { w: 52, label: lt ? 'Pavadinimas' : 'Name' }, { w: 11, label: lt ? 'Vnt.' : 'Qty', align: 'end' }, { w: 14, label: 'L', align: 'end' },
+        { w: 13, label: 'W', align: 'end' }, { w: 9, label: 'T', align: 'end' }, { w: 50, label: lt ? 'Medžiaga' : 'Material' }, { w: 15, label: lt ? 'Kr.' : 'Edges' }, { w: 30, label: lt ? 'Vieta' : 'Where' }];
+      const k0 = pi * PER, rows = pg.map((it, j) => [String(k0 + j + 1), it.name, String(it.qty), String(Math.round(it.L)), String(Math.round(it.W)), String(Math.round(it.T)) || '', it.mat || '—', edgesTxt(it), it.where || (it.kind === 'top' ? '' : (lt ? 'atskirai' : 'loose'))]);
+      const cw = cols.reduce((a, c) => a + c.w, 0), sc = Math.min(1, (SW - FR - TBW - 8 - (FR + 6)) / cw); cols.forEach(c => { c.w *= sc; });
+      const tH = rh * (rows.length + 1), tY = SH - FR - 6 - tH;
+      svg += K.txt(FR + 6, tY - 2, lt ? 'Sąrašas' : 'List', Math.max(3.2, fs * 1.1), { bold: true }) + K.table(FR + 6, tY, cols, rows, { rh, fs: Math.min(fs, rh / 1.5) }).svg;
+      /* the drawings: a grid of cells, each piece to its own standard scale */
+      /* panels in a grid of up to 4 a row, a worktop piece (long) on a row of its own */
+      const gx = FR + 6, gy = FR + 16, gw = SW - 2 * FR - 12, gh = tY - 12 - gy;
+      const pan = pg.filter(it => it.kind !== 'top'), tops = pg.filter(it => it.kind === 'top'), nc = Math.max(1, Math.min(4, pan.length));
+      const nRows = Math.ceil(pan.length / nc) + tops.length, chei = gh / Math.max(1, nRows), cellOf = {};
+      pan.forEach((it, k) => { cellOf[pg.indexOf(it)] = [gx + (k % nc) * (gw / nc), gy + Math.floor(k / nc) * chei, gw / nc]; });
+      tops.forEach((it, k) => { cellOf[pg.indexOf(it)] = [gx, gy + (Math.ceil(pan.length / nc) + k) * chei, gw]; });
+      pg.forEach((it, j) => {
+        const [cx, cy, cwid] = cellOf[j], room = [cwid - 26, chei - 24];
+        const want = Math.min(room[0] / it.L, room[1] / it.W), den = DEN.find(d => 1 / d <= want) || Math.ceil(1 / want), s = 1 / den;
+        const w = it.L * s, h = it.W * s, x = cx + (cwid - w) / 2 + 4, y = cy + 12 + (room[1] - h) / 2;
+        const fill = it.kind === 'top' ? '#e9e4d8' : '#f6f5f1';
+        svg += K.txt(cx + 2, cy + 5, (k0 + j + 1) + '. ' + K.clip(it.name, 34), 2.8, { bold: true }) + K.txt(cx + 2, cy + 9, '1:' + den + ' · ' + Math.round(it.T) + ' mm' + (it.qty > 1 ? ' · ' + it.qty + (lt ? ' vnt.' : ' pcs') : ''), 2.2, { fill: '#55605a' });
+        svg += K.rect(x, y, w, h, { w: 0.35, fill });
+        const heavy = (a, b) => K.line(a, b, 0.9, it.kind === 'top' ? '#d9730d' : '#1d2320');
+        if (it.eL >= 1) svg += heavy([x, y + h], [x + w, y + h]); if (it.eL >= 2) svg += heavy([x, y], [x + w, y]);
+        if (it.eW >= 1) svg += heavy([x, y], [x, y + h]); if (it.eW >= 2) svg += heavy([x + w, y], [x + w, y + h]);
+        svg += K.dim([x, y + h], [x + w, y + h], [0, 1], 6, String(Math.round(it.L))) + K.dim([x, y + h], [x, y], [-1, 0], 6, String(Math.round(it.W)));
+        if (it.where) svg += K.txt(x + w / 2, y + h / 2 + 1, it.where, Math.max(2.4, fs), { anchor: 'middle', fill: '#55605a' });
+      });
+      svg += K.txt(FR + 6, SH - FR - 2, lt ? 'Storos linijos — laminuoti kraštai (stalviršio — oranžinės). Matmenys mm.' : 'Heavy lines — banded edges (worktops: orange). Sizes in mm.', 2, { fill: '#6b736e' });
+      out.push({ title: title + (pages.length > 1 ? ' ' + (pi + 1) : ''), extra: true, make: m => svg + K.titleBlock(Object.assign({}, meta, m, { title, scale: lt ? 'kaip nurodyta' : 'as shown' })) + '</svg>' });
+    });
+    return out;
+  }
+
   API.count = () => (hasS() && S.cabinets || []).filter(c => !c.dishwasher || c.bldDef || geoOf(c)).length;
   API.sheets = function (paper, opt) {
     opt = opt || {};
@@ -331,7 +393,15 @@
       const list = LIB.DBDraw.sheets(proj, infos, { lang: typeof LANG !== 'undefined' && LANG === 'en' ? 'en' : 'lt', project: name, date: new Date().toISOString().slice(0, 10),
         paper: paper || 'A4', only: opt.onlyId ? Math.max(-1, all.findIndex(o => o.c && o.c.id === opt.onlyId)) : opt.only == null ? null : opt.only, worktops: wts.length ? wts : null, RM: LIB.DBRoom, parts: !!opt.parts, textPt: opt.textPt === undefined ? 11 : opt.textPt });
       let out = list;
-      if (opt.furn) { out = list.filter(x => x.cab == null); out.forEach((x, k) => { x.svg = x.svg.replace(/>\d+ \/ \d+</, '>' + (k + 1) + ' / ' + out.length + '<'); }); }
+      if (!opt.parts && !opt.furn && opt.extra !== false && (opt.only == null && !opt.onlyId || opt.extraOnly)) {   // the extra panels and worktops: after the cabinets
+        const ex = extraSheets(LIB, extraItems(wts, all), { project: name, date: new Date().toISOString().slice(0, 10), paper: paper || 'A4' }, opt.textPt === undefined ? 11 : opt.textPt, paper || 'A4');
+        if (ex.length) { const N = list.length + ex.length;
+          list.forEach((x, k) => { x.svg = x.svg.replace(new RegExp('>' + (k + 1) + ' / ' + list.length + '<'), '>' + (k + 1) + ' / ' + N + '<'); });
+          ex.forEach((x, k) => { x.svg = x.make({ no: list.length + k + 1, of: N }); delete x.make; });
+          out = opt.extraOnly ? ex : list.concat(ex); }
+        else if (opt.extraOnly) out = [];
+      }
+      if (opt.furn) { out = list.filter(x => x.cab == null && !x.extra); out.forEach((x, k) => { x.svg = x.svg.replace(/>\d+ \/ \d+</, '>' + (k + 1) + ' / ' + out.length + '<'); }); }
       return { LIB, list: out, name, cabs: cs, order: all.map((o, k) => o.c ? { id: o.c.id, no: k + 1, name: o.c.name || '' } : null).filter(Boolean) };
     });
   };
@@ -357,7 +427,7 @@
     const k = dwKey(); if (DW.list && DW.key === k) return Promise.resolve(DW.list);
     if (DW.only !== 'all' && DW.only !== 'furn' && !(S.cabinets || []).some(c => 'c:' + c.id === DW.only)) DW.only = 'all';
     DW.busy = true;
-    return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', furn: DW.only === 'furn', textPt: DW.pt > 0 ? DW.pt : null, tex: false, builder: true }).then(o => {
+    return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', extraOnly: DW.only === 'extra', only: DW.only === 'extra' ? -1 : null, furn: DW.only === 'furn', textPt: DW.pt > 0 ? DW.pt : null, tex: false, builder: true }).then(o => {
       DW.busy = false; DW.list = o ? o.list : []; DW.key = k; DW.lib = o && o.LIB; DW.cabs = o ? o.order : []; return DW.list; });
   }
   const thumb = x => x._uri || (x._uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg));
@@ -376,7 +446,7 @@
     if (!DW.list || DW.key !== dwKey()) el.innerHTML = `<div class="card drwempty"><p class="muted">${L2('Braižoma…', 'Drawing…')}</p></div>`;
     dwBuild().then(list => {
       const T = (lt, en) => L2(lt, en), RMp = S.layout && S.layout.items && Object.keys(S.layout.items).length;
-      const opts = [['all', T('Visi lapai', 'All sheets')]].concat(RMp ? [['furn', T('Tik baldų išdėstymas', 'Furniture layout only')]] : []).concat(DW.cabs.map(c => ['c:' + c.id, c.no + ' · ' + (c.name || T('Spintelė', 'Cabinet'))]));
+      const opts = [['all', T('Visi lapai', 'All sheets')]].concat(RMp ? [['furn', T('Tik baldų išdėstymas', 'Furniture layout only')]] : []).concat([['extra', T('Papildomos detalės ir stalviršiai', 'Extra panels and worktops')]]).concat(DW.cabs.map(c => ['c:' + c.id, c.no + ' · ' + (c.name || T('Spintelė', 'Cabinet'))]));
       const seg = (v, l) => `<button type="button" class="btn${DW.set === v ? ' on' : ''}" onclick="DBStepViews.dwSet('${v}')">${l}</button>`;
       let h = `<div class="drw"><div class="card drwhead"><div><h2>${DW.set === 'parts' ? T('Detalių brėžiniai', 'Part drawings') : T('Brėžiniai', 'Drawings')} <span class="muted">· ${list.length} ${T('lap.', 'sheets')}</span></h2>
         <p class="muted" style="margin:4px 0 10px;max-width:760px">${DW.set === 'parts' ? T('Kiekviena detalė atskirai — matmenys, kraštai, skylės. Tik tikrinimui ir gamybai.', 'Every part on its own — sizes, edges, holes. For checking and production.') : T('Baldų išdėstymas, sienų vaizdai ir kiekvienos spintelės lapas: vaizdai su matmenimis, detalių sąrašas, surinkimo schema, furnitūra — kaip Spintelių kūrėjo brėžiniai.', 'Furniture layout, wall elevations and a sheet per cabinet: dimensioned views, parts list, assembly scheme, fittings — as the cabinet builder draws them.')}</p>
