@@ -3402,3 +3402,31 @@ button.qty-edit:hover { border-style: solid; background: var(--surface-3); color
 .pd-panel .pd-empty { padding: 6px 0; }
 .pd-panel .pd-old { margin-top: 6px; }
 .pd-panel .pd-old summary { cursor: pointer; }
+/* project panel: steps instead of a lane per material; the cabinet list folds */
+.mod-wrap > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, rgba(120,120,128,.08)); }
+.mod-wrap > summary::-webkit-details-marker { display: none; }
+.mod-wrap > summary > svg { transition: transform .15s; color: var(--text-3); }
+.mod-wrap[open] > summary > svg { transform: rotate(90deg); }
+.mod-wrap[open] .mod-sum-hint { display: none; }
+.stv { display: flex; flex-direction: column; gap: 8px; }
+.stv-step { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); }
+.stv-step.done, .stv-step.later { padding: 0; }
+.stv-step.done > summary, .stv-step.later > summary { list-style: none; cursor: pointer; padding: 10px 12px; }
+.stv-step > summary::-webkit-details-marker, .stv-more > summary::-webkit-details-marker { display: none; }
+.stv-step.done > .route, .stv-step.later > .route { padding: 0 12px 10px; }
+.stv-step.done { opacity: .75; }
+.stv-step.running { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.stv-step.blocked { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+.stv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stv-head .node { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2, rgba(120,120,128,.12)); color: var(--text-2); flex: 0 0 auto; }
+.stv-head .node.done { background: var(--green-soft); color: var(--green); }
+.stv-head .node.running { background: var(--green); color: #fff; }
+.stv-head .node.blocked { background: var(--red-soft, rgba(255,59,48,.12)); color: var(--red); }
+.stv-note { font-size: 12px; color: var(--text-3); margin: 4px 0 0 32px; }
+.stv-step > .route { margin-top: 8px; }
+.stv .route-op .rail .line { display: none; }
+.stv-more { margin: 6px 0 0 32px; font-size: 12.5px; color: var(--text-2); }
+.stv-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.stv-more > .route { margin-top: 6px; }
+.stv-op { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 32px; border-top: 1px solid var(--border); font-size: 13.5px; }
+.stv-op:first-child { border-top: 0; }

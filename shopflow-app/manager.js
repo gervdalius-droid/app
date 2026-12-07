@@ -5071,8 +5071,15 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
       var first = o.ops.find(x => x.itemId === item.id);
       return first ? first.status === "done" ? "done" : first.qtyDone > 0 ? "part" : "no" : null;
     };
-    return `<div>
-      <div class="t-label" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+    var LT = (en, lt) => I18N.lang === "lt" ? lt : en;
+    var modOpen = false;
+    try { modOpen = localStorage.getItem("sf.modOpen") === "1"; } catch (e) {}
+    var waitN = mods.filter(m => boards(keyOf(m)).some(b => cutFor(b) === "no")).length;
+    return `<details class="mod-wrap" ${modOpen ? "open" : ""}>
+      <summary class="mod-sum">${icon("chev-right", 13)} <b>${LT("Cabinets", "Spintelės")}</b>
+        <span class="t-caption t-num">${done}/${total} ${LT("assembled", "surinkta")}${waitN ? ` · ${waitN} ${LT("waiting for parts", "laukia detalių")}` : ""}</span>
+        <span class="grow"></span><span class="t-caption mod-sum-hint">${LT("show", "rodyti")}</span></summary>
+      <div class="t-label" style="display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap">
         <span class="grow" style="min-width:180px">Cabinets — ${done} of ${total} assembled${st ? ` · counted at ${esc(st.name)}` : ""}</span>
         ${canEdit ? `<button class="link" id="mod-count">${mods.length} <span>cabinets — not right?</span></button>` : ""}
         ${canEdit ? `<button class="link" id="mod-nums" title="${esc(I18N.t("The cabinet list the drawing tool writes next to the PDF (…_SPINTELES.csv) — or drop it anywhere on the project"))}">${icon("import", 12)} <span>Numbers from drawings</span></button>` : ""}
@@ -5095,7 +5102,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
           </label>`;
     }).join("")}
       </div>
-    </div>`;
+    </details>`;
   },
   /* read the drawing tool's cabinet list and number the cabinets from it */
   cabinetListFile(orderId, file) {
@@ -5228,7 +5235,15 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
         ${D.hasModules(o) ? this.modulesHtml(o) : ""}
 
         ${isEng && typeof EngPieces !== "undefined" ? "" : `        <div>
-          <div class="t-label" style="margin-bottom:12px">${isEng ? "Stages" : "Routing — tasks per part group"}</div>
+          ${(() => {
+      var LT = (en, lt) => I18N.lang === "lt" ? lt : en;
+      var steps = this.routeByStep(o);
+      return `<div class="t-label" style="margin-bottom:12px;display:flex;align-items:center;gap:8px">
+            <span class="grow">${steps ? LT("Steps", "Etapai") : isEng ? "Stages" : LT("Routing — tasks per part group", "Maršrutas — pagal medžiagas")}</span>
+            ${o.items.length > 1 ? `<button class="link" data-route-view="${steps ? "items" : "steps"}">${steps ? LT("by material", "pagal medžiagas") : LT("by step", "pagal etapus")}</button>` : ""}
+          </div>`;
+    })()}
+          ${this.routeByStep(o) ? this.stepsHtml(o) : ""}
           ${(() => {
       var gaps = App.can("orders.route") ? D.swoodRouteGaps(o) : null;
       if (!gaps) return "";
@@ -5246,6 +5261,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
          cabinet count — and that is the number people look at and want to
          correct. Make it the control rather than a read-only label. */
       var asm = D.assemblyOp(o);
+      if (this.routeByStep(o)) return "";
       return o.items.map(item => {
         var groups = D.itemGroups(o, item.id);
         var fin = D.itemFinished(o, item.id);
@@ -5369,7 +5385,73 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
         ${o.fromEngId && D.order(o.fromEngId) ? `<button class="panel-row" style="border:1px solid var(--border);border-radius:var(--r-md)" data-open-order="${o.fromEngId}"><span style="color:var(--text-2)">${icon("compass", 16)}</span><span class="grow"><b>From engineering ${esc(D.order(o.fromEngId).num)}</b><span>Open the design project</span></span>${icon("chev-right", 14)}</button>` : ""}
       </div>`;
   },
-  opHtml(o, op, i, laneLen, item) {
+  /* A project with several materials: one row per step, with only what is
+     still to do opened out — a step everyone is through folds to one line. */
+  routeByStep(o) {
+    if (!o || o.type === "eng" || o.items.length < 2) return false;
+    var v = null;
+    try { v = localStorage.getItem("sf.routeView"); } catch (e) {}
+    return v !== "items";
+  },
+  stepsHtml(o) {
+    var LT = (en, lt) => I18N.lang === "lt" ? lt : en;
+    var order = Store.state.stations.map(x => x.id);
+    var ids = [];
+    o.ops.forEach(op => { if (ids.indexOf(op.stationId) < 0) ids.push(op.stationId); });
+    ids.sort((a, b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)));
+    var row = op => {
+      var item = D.item(o, op.itemId);
+      var lane = D.laneOps(o, op.itemId, op.group);
+      return this.opHtml(o, op, lane.indexOf(op), lane.length, item, (item ? item.name : "") + (op.group ? " · " + op.group : ""));
+    };
+    var names = ops => esc(ops.map(op => { var it = D.item(o, op.itemId); return it ? it.name : "?"; }).join(", "));
+    /* not started yet: one line with a Start button — the full controls once it runs */
+    var canStart = true;
+    var brief = op => {
+      if (op.status !== "queued" || op.blockNote) return row(op);
+      var item = D.item(o, op.itemId);
+      var crew = D.opAssignees(op);
+      var ready = D.opReady(o, op);
+      return `<div class="stv-op" data-op-row="${op.id}">
+        <b>${esc(item ? item.name : "?")}${op.group ? " · " + esc(op.group) : ""}</b>
+        ${item && item.qty > 1 ? `<span class="qty-pill ${op.qtyDone > 0 ? "part" : ""}">${op.qtyDone}/${item.qty}</span>` : ""}
+        <span class="grow"></span>
+        ${crew.length ? `<span class="avatar-stack">${crew.slice(0, 2).map(m => avatarHtml(m, "sm")).join("")}</span>` : ""}
+        ${canStart ? `<button class="btn subtle sm" data-op-act="start" data-op="${op.id}" ${ready ? "" : "disabled"}>${icon("play", 11)} ${LT("Start", "Pradėti")}</button>` : ""}
+      </div>`;
+    };
+    return `<div class="stv">${ids.map(id => {
+      var st = D.station(id) || { name: "?" };
+      var ops = o.ops.filter(op => op.stationId === id);
+      var done = ops.filter(op => op.status === "done");
+      var open = ops.filter(op => op.status !== "done");
+      var now = open.filter(op => op.status !== "queued" || D.opReady(o, op) || D.assemblyWaiting && D.assemblyWaiting(o, op));
+      var later = open.filter(op => now.indexOf(op) < 0);
+      var pcs = ops.reduce((a, op) => { var it = D.item(o, op.itemId); var q = it ? it.qty : 1; a[0] += op.status === "done" ? q : Math.min(op.qtyDone || 0, q); a[1] += q; return a; }, [0, 0]);
+      var running = ops.filter(op => op.status === "running");
+      var blocked = ops.some(op => op.status === "blocked");
+      var state = !open.length ? "done" : running.length ? "running" : blocked ? "blocked" : now.length ? "now" : "later";
+      var crew = [];
+      open.forEach(op => D.opAssignees(op).forEach(m => { if (crew.indexOf(m) < 0) crew.push(m); }));
+      var head = `<div class="stv-head">
+          <span class="node ${state === "done" ? "done" : state === "running" ? "running" : state === "blocked" ? "blocked" : ""}">${state === "done" ? icon("check", 13) : stIcon(st, 13)}</span>
+          <b>${esc(st.name)}</b>
+          <span class="t-caption t-num">${done.length}/${ops.length} ${LT("materials", "medž.")} · ${pcs[0]}/${pcs[1]} ${LT("pcs", "vnt.")}</span>
+          ${running.length ? `<span class="pill running"><span class="dot"></span>${LT("in progress", "vyksta")}</span>` : ""}
+          ${blocked ? pillHtml("blocked") : ""}
+          <span class="grow"></span>
+          ${crew.length ? `<span class="avatar-stack">${crew.slice(0, 3).map(m => avatarHtml(m, "sm")).join("")}</span>` : ""}
+        </div>`;
+      if (state === "done") return `<details class="stv-step done"><summary>${head}</summary><div class="route">${ops.map(row).join("")}</div></details>`;
+      if (state === "later") return `<details class="stv-step later"><summary>${head}<div class="stv-note">${LT("Waiting for the steps before", "Laukia ankstesnių etapų")}: ${names(later)}</div></summary><div class="route">${later.map(row).join("")}</div></details>`;
+      return `<div class="stv-step ${state}">${head}
+          <div class="route">${now.map(brief).join("")}</div>
+          ${later.length ? `<details class="stv-more"><summary>${icon("clock", 12)} ${LT("Not here yet", "Dar neatkeliavo")}: ${names(later)}</summary><div class="route">${later.map(row).join("")}</div></details>` : ""}
+          ${done.length ? `<details class="stv-more"><summary>${icon("check", 12)} ${LT("Done", "Atlikta")}: ${names(done)}</summary><div class="route">${done.map(row).join("")}</div></details>` : ""}
+        </div>`;
+    }).join("")}</div>`;
+  },
+  opHtml(o, op, i, laneLen, item, label) {
     var _D$member4;
     var st = D.station(op.stationId) || {
       name: "(removed station)",
@@ -5398,7 +5480,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
       </div>
       <div class="body">
         <div class="r1">
-          <b>${esc(st.name)}</b>
+          <b>${esc(label || st.name)}</b>
           ${showQty ? `<span class="qty-pill ${op.status === "done" ? "full" : op.qtyDone > 0 ? "part" : waiting ? "waiting" : ""}">${op.qtyDone}/${item.qty}</span>` : ""}
           ${op.status === "running" ? `<span class="pill running"><span class="dot"></span><span data-timer="${o.id}/${op.id}" data-timer-style="clock">${fmtClock(elapsed)}</span></span>` : ""}
           ${op.status === "paused" ? pillHtml("paused") : ""}
@@ -6040,6 +6122,14 @@ Confirm.del('comment','komentarą',Confirm.nm((o.comments || []).find(x => x.id 
       if (typeof Revisions !== "undefined") Revisions.bind(el, o);
       if (typeof EngFlow !== "undefined") EngFlow.bind(el, o);
       if (typeof EngPieces !== "undefined") EngPieces.bindPanel(el, o);
+      $$("[data-route-view]", el).forEach(b => b.onclick = () => {
+        try { localStorage.setItem("sf.routeView", b.dataset.routeView); } catch (e) {}
+        Drawer.refresh();
+        if (this._sheetId === o.id && this.refreshSheet) this.refreshSheet();
+      });
+      /* the cabinet list folds away; whether it is open is remembered */
+      var mw = $(".mod-wrap", el);
+      if (mw) mw.addEventListener("toggle", () => { try { localStorage.setItem("sf.modOpen", mw.open ? "1" : "0"); } catch (e) {} });
       var approve = $("#od-approve", el);
       if (approve) approve.onclick = () => {
         var engineers = M.confirmClientApproval(o.id, App.me.id);
