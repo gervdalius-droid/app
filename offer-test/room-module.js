@@ -467,7 +467,7 @@ function frontCab(c, i, it, bad, act) {
     s += '<g class="rm-flip" data-flip="' + i + ':' + f.sec + ':' + (f.box ? 1 : 0) + ':' + (f.left ? 1 : 0) + '" role="button" aria-label="' + esc(T('flipT')) + '"><title>' + esc(T('flipT')) + '</title><circle cx="' + fx.toFixed(1) + '" cy="' + fz.toFixed(1) + '" r="' + r.toFixed(1) + '"/>' +
       '<path d="M' + (fx - r * 0.5).toFixed(1) + ' ' + (fz - r * 0.22).toFixed(1) + 'h' + (r).toFixed(1) + 'l-' + (r * 0.28).toFixed(1) + ' -' + (r * 0.26).toFixed(1) + 'M' + (fx + r * 0.5).toFixed(1) + ' ' + (fz + r * 0.22).toFixed(1) + 'h-' + (r).toFixed(1) + 'l' + (r * 0.28).toFixed(1) + ' ' + (r * 0.26).toFixed(1) + '"/></g>'; });
   if (w * k > 26) s += '<circle class="rm-no" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="9"/><text class="rm-not" x="' + cx.toFixed(1) + '" y="' + (cy + 3.5).toFixed(1) + '" text-anchor="middle">' + (i + 1) + '</text>';
-  return s + '<title>' + esc(cabName(c, i) + ' · ' + fm(w) + '×' + fm(h) + '×' + fm(cabD(c))) + '</title></g>';
+  return s + '<title>' + esc(cabName(c, i) + ' · ' + fm(w) + '×' + fm(h) + '×' + fm(c._D || cabD(c))) + '</title></g>';
 }
 /* ---------------------------------------------------------------- resizing in the front view: the selected cabinet's edges are dragged */
 function rszSides(c) {   // which edges can be dragged: the bottom only of a hung cabinet (a standing one stands on its legs); no width for a panel or a dishwasher
@@ -1237,7 +1237,7 @@ function inList() {
     var loose = sideP(c).filter(function (q) { return q.loose; }), nm = c.name || cabName(c, i).replace(/^\d+ · /, '');
     return '<button type="button" class="rm-inrow' + (i === sel ? ' on' : '') + (on ? '' : ' off') + '" data-insel="' + i + '" title="' + esc(nm + (on ? ' · ' + T('rmWall') + ' ' + LETTER[it.wall] + ', ' + T('rmFromStart').replace('{x}', fm(it.x)) : '')) + '">' +
       '<b class="rm-inno">' + (i + 1) + '</b><span class="rm-inn"><span class="rm-innm">' + esc(nm) + '</span>' +
-      '<span class="rm-inl2"><small>' + esc(where) + ' · ' + fm(cabW(c)) + '×' + fm(cabH(c)) + '×' + fm(cabD(c)) + '</small>' + (pr ? '<i class="rm-inp">' + esc(pr) + '</i>' : '') + '</span>' +
+      '<span class="rm-inl2"><small>' + esc(where) + ' · ' + fm(cabW(c)) + '×' + fm(cabH(c)) + '×' + fm(c._D || cabD(c)) + '</small>' + (pr ? '<i class="rm-inp">' + esc(pr) + '</i>' : '') + '</span>' +
       (loose.length ? '<small class="rm-inl" title="' + esc(T('rmInLoose')) + '">+ ' + loose.map(function (q) { return esc(q.name || T('pPanel')); }).join(', ') + '</small>' : '') +
       '</span></button>';
   }).join('');

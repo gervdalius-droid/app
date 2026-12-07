@@ -123,7 +123,8 @@
     const xl = sides.length ? Math.min(...sides.map(b => b.x0)) : 0, xr = sides.length ? Math.max(...sides.map(b => b.x1)) : W;
     const legsB = B.filter(b => b.role === 'legs');
     const legH = legsB.length ? r1(-Math.min(...legsB.map(b => b.z0))) : 0;
-    const hang = !legsB.length && !!g.hung;
+    const dish = /INDAPLOV|DISHWASH/i.test(String(g.short || '') + ' ' + String(g.name || ''));   // the dishwasher's place: rails (surišimas) up under the worktop, the machine under them
+    const hang = !legsB.length && !!g.hung && !dish;
     const type = hang ? 'PAKABINAMOS' : H > 1000 ? 'ŪKINĖ' : 'PASTATOMOS';
     const matOf = it => { const pk = picks.get(keyOf(it)) || {}; return pk.mat || pk.code || ''; };
     const pick = it => picks.get(keyOf(it)) || {};
@@ -253,7 +254,7 @@
       sections: [], extras: [], worktop: { on: false, mat: '', T: 38, over: 20, left: 0, right: 0, edge: '' }, vis: { L: false, R: false, B: false }, leds: [], hang };
     const r = { panels, warnings: [], hardware, legs, joints: Object.keys(kinds).map(k => ({ type: k })), seams: [],
       visual: { doors, drawers, hb: 0, leds: [] }, shelfInfo: [], dims: { W: r1(W), H: r1(H), D: r1(D), t: r1(t) }, fgaps: {} };
-    return { key: g.key, no: g.no, def, r, n, bbw: union(body.map(it => it.bb)), bbAll: union(items.filter(it => it.kind === 'board').map(it => it.bb)), xshift, legH, tf: { T, X0: X0 + xshift, ZF, Y0 }, picks };
+    return { key: g.key, no: g.no, dish, def, r, n, bbw: union(body.map(it => it.bb)), bbAll: union(items.filter(it => it.kind === 'board').map(it => it.bb)), xshift, legH, tf: { T, X0: X0 + xshift, ZF, Y0 }, picks };
   }
 
   /* ------------------------------------------------------------------ the room: walls from the way the cabinets look */
@@ -284,6 +285,16 @@
       const a = Math.min(...[[q.x0, q.y0], [q.x0, q.y1], [q.x1, q.y0], [q.x1, q.y1]].map(p => (p[0] - P[i][0]) * d[i][0] + (p[1] - P[i][1]) * d[i][1]));
       const it = { wall: i, x: r1(a + (q.c.xshift || 0)) };
       if (q.c.def.hang) { it.z = r1(q.c.bbw[1] - floor); hung.push(it.z); }
+      /* off the wall: the room puts a cabinet's back at the wall; one that stands in front of it (fronts in line with deeper ones)
+         is as deep as from the wall to its front — its own depth stays in _D (lists, sizes) */
+      const gap = [q.y0 - ymin, xmax - q.x1, ymax - q.y1, q.x0 - xmin][i];
+      if (gap > 3 && gap < 600 && !q.c.def._D) { q.c.def._D = q.c.def.D; q.c.def.D = r1(q.c.def.D + gap); }
+      if (q.c.dish && !q.c.def.hang) { const up = r1(q.c.bbw[1] - floor);   // the rails where they are: the unit from the floor up to them
+        if (up > 5) { q.c.def.H = r1(q.c.def.H + up); q.c.def.legH = 0; q.c.def.cnc.legs = false; q.c.def.cnc.feet = false;
+          (q.c.r.panels || []).forEach(p => { if (p.place && p.place.o) p.place.o[2] = r1(p.place.o[2] + up); });
+          ((q.c.r.visual && q.c.r.visual.doors) || []).forEach(d => { d.z = r1((+d.z || 0) + up); });
+          ((q.c.r.visual && q.c.r.visual.drawers) || []).forEach(d => { d.bottom = r1((+d.bottom || 0) + up); });
+          if (q.c.r.dims) q.c.r.dims.H = q.c.def.H; q.c.tf.Y0 -= up; q.c.legH = 0; } }
       items[q.c.key] = it; });
     const tops = cabs.map(c => c.bbw[4] - floor).concat((extra || []).map(b => b[4] - floor));   // a loose board above the cabinets (a filler to the ceiling) is in the room too
     const cnt = {}; hung.forEach(z => { cnt[z] = (cnt[z] || 0) + 1; });

@@ -2202,7 +2202,8 @@ function wsSoft(){
 const RMS={P:null,infos:[],sel:null,selId:null,undo:[],confirm:null};
 function rmT(k){const D=window.DBRoomT||{};return (D[LANG]&&D[LANG][k]!==undefined)?D[LANG][k]:(D.lt&&D.lt[k]!==undefined?D.lt[k]:k);}
 function rmProxy(){
-  const cabs=S.cabinets.map(c=>{if(hasBldDef(c))return Object.assign(JSON.parse(JSON.stringify(c.bldDef)),{id:c.id});   // a cabinet from a project file: its own definition (worktop and all)
+  const cabs=S.cabinets.map(c=>{if(window.DBStepViews&&DBStepViews.isStep&&DBStepViews.isStep(c))return DBStepViews.defOf(c);   // a cabinet from a STEP model: as it stands in the model (off the wall, the dishwasher's rails)
+    if(hasBldDef(c))return Object.assign(JSON.parse(JSON.stringify(c.bldDef)),{id:c.id});   // a cabinet from a project file: its own definition (worktop and all)
     const d=wsDef(c)||{id:c.id,name:c.name||'',type:c.type||'PASTATOMOS',W:num(c.W)||600,H:num(c.H)||720,D:num(c.D)||560,sections:[],cnc:{legs:true},mat:{},extras:[],leds:[],vis:{}};
     const hung=d.hang!=null?!!d.hang:d.type==='PAKABINAMOS';
     if(d.worktop)d.worktop.on=!hung&&(!!d.dishwasher||d.type==='PASTATOMOS');

@@ -42,6 +42,12 @@
     if (!E || E._stepLoose) return; E._stepLoose = 1;
     const sp = E.sidePanels;
     E.sidePanels = function (c) { const out = sp ? sp.apply(this, arguments) : [], add = looseOf(c); return add.length ? out.concat(add) : out; };
+    /* a STEP worktop as cut in the model: the whole piece with the cabinet it starts at, nothing with the others under it */
+    const wo = E.worktopOf;
+    if (wo) E.worktopOf = function (c) { const G = c && c.id != null ? geoOf(byId(c.id)) : null, w = G && G.r && G.r.worktop;
+      if (w && w.room !== undefined) { if (!w.room) return null; const m = w.room;
+        return Object.assign({}, w, { x0: m.x0, x1: m.x1, y0: m.y0, y1: m.y1, z0: m.z0, z1: m.z1, L: r1v(m.x1 - m.x0), W: r1v(m.y1 - m.y0), left: Math.max(0, -m.x0), right: Math.max(0, m.x1 - (+c.W || 0)) }); }
+      return wo.apply(this, arguments); };
   }
 
   /* ------------------------------------------------------------------ looks: colour / photo per model material */
@@ -121,6 +127,8 @@
     return out;
   }
   API.front = front;
+  API.isStep = c => !!geoOf(c);
+  API.defOf = c => geoOf(c) ? defOf(c) : null;
 
   /* ------------------------------------------------------------------ hooks: the offer's builder bridge, its engine, its pictures */
   function hook() {
@@ -181,7 +189,7 @@
   let libBP = null;
   function libB() {
     if (root.DBBuilderLib) return Promise.resolve(root.DBBuilderLib);
-    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261207';
+    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261207c';
       s.onload = () => (root.DBBuilderLib ? res(root.DBBuilderLib) : rej(new Error('DBBuilderLib'))); s.onerror = () => { libBP = null; rej(new Error('builder-drawlib.js')); }; document.head.appendChild(s); });
     return libBP;
   }
@@ -212,7 +220,7 @@
   }
   /* every cabinet of the offer as the Builder's drawings take it: a STEP cabinet its exact boards, a file / builder cabinet its builder
      definition (the part materials picked in the offer on its parts), a cabinet made in the offer a builder definition from its sizes and sections */
-  const num0 = v => +v || 0;
+  const num0 = v => +v || 0, r1v = v => Math.round(v * 10) / 10;
   const numv = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; };
   const matName = id => { const m = id && hasS() && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
   function ownDef(c, E) {
