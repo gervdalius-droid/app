@@ -21,7 +21,7 @@
 param([switch]$Setup, [switch]$Test, [switch]$Relearn)
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.1'
+$Version = '1.2'
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $CfgPath = Join-Path $Dir 'startech-agent.json'
 $PwPath = Join-Path $Dir 'startech-agent.key'
@@ -111,6 +111,16 @@ function Push-State {
   if (-not $script:Token -or (Get-Date) -gt $script:TokenExp) { Sign-In }
   $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $S.agentAt = $now
+  # what the helper sees, so a missing scan can be explained from ShopFlow (counts only, never the typed text)
+  $S.diag = [ordered]@{
+    user = $env:USERNAME; session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    keys = $(if ($Scanner) { $Scanner.Events } else { 0 })
+    lastKeyAt = $(if ($Scanner -and $Scanner.LastEvent -ne [DateTime]::MinValue) { ([DateTimeOffset]$Scanner.LastEvent).ToUnixTimeMilliseconds() } else { $null })
+    noEnter = $(if ($Scanner) { $Scanner.NoEnter } else { 0 })
+    learned = [bool]$Cfg.scanner
+    startedAt = $script:StartedAt
+  }
   $row = @{
     id         = 'dedes-machine-' + $Cfg.machine
     data       = $S
@@ -155,7 +165,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
-public class SfScan { public string Code; public string Device; public bool Fast; }
+public class SfScan { public string Code; public string Device; public bool Fast; public bool VeryFast; }
 
 public class SfScanner : NativeWindow {
   [StructLayout(LayoutKind.Sequential)] struct RAWINPUTDEVICE { public ushort UsagePage; public ushort Usage; public uint Flags; public IntPtr Target; }
@@ -179,6 +189,22 @@ public class SfScanner : NativeWindow {
   public readonly Queue<SfScan> Scans = new Queue<SfScan>();
   public int MinChars = 3;
   public double MaxGapMs = 60;
+  public int Events;                       // key presses seen from any device (counts only, no text)
+  public DateTime LastEvent = DateTime.MinValue;
+  public int NoEnter;                      // scanner-speed codes that ended without Enter / Tab
+
+  /* a scanner set up without an Enter suffix: a fast burst that just stops is a scan too */
+  public void Flush() {
+    var now = DateTime.UtcNow;
+    foreach (var kv in bufs) {
+      var b = kv.Value;
+      /* only machine speed: 8+ characters, never more than 35 ms apart — no person types like that */
+      if (b.Keys < Math.Max(MinChars, 8) || b.MaxGap > 35 || (now - b.Last).TotalMilliseconds < 400) continue;
+      string code = b.Text.ToString().Trim();
+      b.Text.Length = 0; b.MaxGap = 0; b.Keys = 0;
+      if (code.Length >= MinChars) { NoEnter++; Scans.Enqueue(new SfScan { Code = code, Device = NameOf(kv.Key), Fast = true, VeryFast = true }); }
+    }
+  }
 
   public SfScanner() {
     CreateHandle(new CreateParams());
@@ -232,14 +258,16 @@ public class SfScanner : NativeWindow {
     if (vk == 0x12 || vk == 0xA4 || vk == 0xA5) { b.Alt = !up; return; }
     if (up) return;
     var now = DateTime.UtcNow;
+    Events++; LastEvent = now;
     double gap = b.Last == DateTime.MinValue ? 0 : (now - b.Last).TotalMilliseconds;
     if (gap > 1500) { b.Text.Length = 0; b.MaxGap = 0; b.Keys = 0; gap = 0; }
     b.Last = now;
     if (vk == 0x0D || vk == 0x09) {               // Enter / Tab ends a scan
       string code = b.Text.ToString().Trim();
       bool fast = b.Keys >= MinChars && b.MaxGap <= MaxGapMs;
+      bool veryFast = b.Keys >= 6 && b.MaxGap <= 35;
       b.Text.Length = 0; b.MaxGap = 0; b.Keys = 0;
-      if (code.Length >= MinChars) Scans.Enqueue(new SfScan { Code = code, Device = NameOf(dev), Fast = fast });
+      if (code.Length >= MinChars) Scans.Enqueue(new SfScan { Code = code, Device = NameOf(dev), Fast = fast, VeryFast = veryFast });
       return;
     }
     if (b.Ctrl || b.Alt) return;
@@ -279,6 +307,7 @@ if ($Setup) {
 }
 if ($Relearn) { $Cfg.scanner = ''; Save-Cfg }
 
+$script:StartedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $Scanner = New-Object SfScanner
 $Scanner.MinChars = [int]$Cfg.minChars
 $Scanner.MaxGapMs = [double]$Cfg.maxGapMs
@@ -332,11 +361,12 @@ if ($Test) {
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 400
 $timer.add_Tick({
+  $Scanner.Flush()
   while ($Scanner.Scans.Count -gt 0) {
     $sc = $Scanner.Scans.Dequeue()
     $mine = $false
     if ($Cfg.scanner -and $sc.Device -eq $Cfg.scanner) { $mine = $true }
-    elseif ($Cfg.scanner -and $sc.Fast) {
+    elseif ($Cfg.scanner -and $sc.VeryFast) {
       # a scanner-speed code from another device: the scanner was plugged into another
       # USB port or replaced (its device name changes) - follow it. A person can't type this fast.
       $mine = $true
