@@ -519,22 +519,26 @@
     const wOf = c => num(c.bld && c.bld.W) || num(c.dishwasher ? c.dishWidth : c.W);
     const on = w => Object.keys(L.items || {}).filter(id => byId[id] && L.items[id] && +L.items[id].wall === w);
     const last = L.walls.length - 1;
-    const ids0 = on(0);
+    const ids0 = on(0), pad = { s: 0, e: 0 };
     if (ids0.length) {
       const min0 = Math.min.apply(null, ids0.map(id => num(L.items[id].x)));
       const shift = WALL_M - Math.min(0, min0) - Math.max(0, Math.min(min0, WALL_M));
       if (shift > 0) {
-        ids0.forEach(id => { L.items[id].x = num(L.items[id].x) + shift; });
+        pad.s = shift;
+        Object.keys(L.items || {}).forEach(id => { const it = L.items[id]; if (it && +it.wall === 0) it.x = num(it.x) + shift; });
         (L.openings || []).forEach(o => { if (+o.wall === 0 && o.x != null) o.x = num(o.x) + shift; });
         L.walls[0].len = num(L.walls[0].len) + shift;
       }
     }
     const idsL = on(last);
-    if (idsL.length) { const end = Math.max.apply(null, idsL.map(id => num(L.items[id].x) + wOf(byId[id]))); L.walls[last].len = Math.max(num(L.walls[last].len), Math.ceil(end + WALL_M)); }
+    if (idsL.length) { const end = Math.max.apply(null, idsL.map(id => num(L.items[id].x) + wOf(byId[id]))), l0 = num(L.walls[last].len); L.walls[last].len = Math.max(l0, Math.ceil(end + WALL_M)); pad.e = L.walls[last].len - l0; }
+    L.pad = { s: pad.s, e: pad.e, len0: num(L.walls[0].len), lenL: num(L.walls[last].len), last };   // what was added for editing — the drawings show the room as in the file
     let top = 0; Object.keys(L.items || {}).forEach(id => { const c = byId[id], it = L.items[id]; if (!c) return;
       const up = c.bldDef && c.bldDef.cnc && c.bldDef.cnc.fg && num(c.bldDef.cnc.fg.top) < 0 ? -num(c.bldDef.cnc.fg.top) : 0;
       top = Math.max(top, (it.z != null ? num(it.z) : num(c.bldDef && c.bldDef.legH) || 0) + num(c.H) + up); });
+    const h0 = num(L.roomH);
     if (top > 0 && !(num(L.roomH) >= top + 100)) L.roomH = Math.ceil((top + 150) / 10) * 10;
+    if (L.pad && num(L.roomH) !== h0) { L.pad.h0 = h0; L.pad.h = num(L.roomH); }
   }
   API.importJSON = function (obj, fname) {
     const F = FD();
@@ -555,6 +559,13 @@
       S.bld.notes = (Array.isArray(obj.notes) ? obj.notes : []).map(String).slice(0, 80)
         .map(n => n.replace(/\s*—\s*Builder juos nukerpa iki korpuso\s*$/i, ' — pasiūlyme skaičiuojami visi'));   // taller fronts: the offer counts and draws them whole
       S.bld.errors = feed.errors.slice(0, 40);
+      const defs = {}; (feed.defs || []).forEach(d => { if (d && d.id) defs[d.id] = d; });
+      S.bld.panels = feed.cabinets.filter(fc => fc && fc.kind === 'panel' && defs[fc.id]).map(fc => ({ id: fc.id, no: fc.no, def: JSON.parse(JSON.stringify(defs[fc.id])),
+        item: obj.layout && obj.layout.items && obj.layout.items[fc.id] ? JSON.parse(JSON.stringify(obj.layout.items[fc.id])) : null }));
+      if (obj.look && typeof obj.look === 'object') { S.looks = S.looks || {};   // the model's colours / photos per material, unless set here already
+        Object.keys(obj.look).forEach(n => { const l = obj.look[n]; if (!l || S.looks[n]) return; const o = {};
+          if (/^#[0-9a-f]{6}$/i.test(l.color || '')) o.color = l.color; if (typeof l.tex === 'string' && /^data:image\//.test(l.tex)) o.tex = l.tex; if (+l.mm > 0) o.mm = +l.mm; if (l.rot) o.rot = true;
+          if (o.color || o.tex) S.looks[n] = o; }); }
       if (same || !S.projectName) { S.projectName = obj.name || S.projectName; const pn = document.getElementById('projName'); if (pn) pn.value = S.projectName || ''; }
       const idMap = {}; S.cabinets.forEach(c => { if (c.bldId) idMap[c.bldId] = c.id; });
       takeLayout(obj.layout, idMap);

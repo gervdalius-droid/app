@@ -177,14 +177,18 @@
 
   /* ------------------------------------------------------------------ the drawings PDF, in the browser */
   let libP = null;
+  /* the cabinet builder's own drawings (builder-drawlib.js, made from builder/index.html): the drawings tab draws with it */
+  let libBP = null;
+  function libB() {
+    if (root.DBBuilderLib) return Promise.resolve(root.DBBuilderLib);
+    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261207';
+      s.onload = () => (root.DBBuilderLib ? res(root.DBBuilderLib) : rej(new Error('DBBuilderLib'))); s.onerror = () => { libBP = null; rej(new Error('builder-drawlib.js')); }; document.head.appendChild(s); });
+    return libBP;
+  }
   function lib() {
     if (root.DBStepLib) return Promise.resolve(root.DBStepLib);
     if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261204b';
-      s.onload = () => {
-        if (!root.DBStepLib) return rej(new Error('DBStepLib'));
-        const q = document.createElement('script'); q.src = 'partdrw.js?v=20261207';   // the part drawings (Detalių brėžiniai), as the cabinet builder makes them
-        q.onload = q.onerror = () => res(root.DBStepLib); document.head.appendChild(q);
-      }; s.onerror = () => { libP = null; rej(new Error('step-drawlib.js')); }; document.head.appendChild(s); });
+      s.onload = () => (root.DBStepLib ? res(root.DBStepLib) : rej(new Error('DBStepLib'))); s.onerror = () => { libP = null; rej(new Error('step-drawlib.js')); }; document.head.appendChild(s); });
     return libP;
   }
   /* the looks' photos with their sizes, for real-life textures on the drawings (drawings.js texFill: window.DBDrawTex) */
@@ -208,6 +212,7 @@
   }
   /* every cabinet of the offer as the Builder's drawings take it: a STEP cabinet its exact boards, a file / builder cabinet its builder
      definition (the part materials picked in the offer on its parts), a cabinet made in the offer a builder definition from its sizes and sections */
+  const num0 = v => +v || 0;
   const numv = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; };
   const matName = id => { const m = id && hasS() && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
   function ownDef(c, E) {
@@ -221,45 +226,113 @@
     if (c.hasBack === false && !c.cnc) d.cnc.back = 'none';
     return d;
   }
-  function anyDef(c, E) {
-    if (geoOf(c)) return { d: defOf(c), r: clone(geoOf(c).r) };
-    if (c.dishwasher && !c.bldDef) return null;
+  function anyDef(c, E, idx, def, B) {
+    if (!def && geoOf(c)) return { d: defOf(c), r: clone(geoOf(c).r) };
+    if (!def && c.dishwasher && !c.bldDef) return null;
     let d;
-    if (c.bldDef) { d = clone(c.bldDef); d.id = c.id; d.name = c.name || d.name; } else d = ownDef(c, E);
-    if (d.kind === 'panel') return null;
-    try {
-      const r = d.kind === 'box' ? E.buildBox(d, 0, S.projectName || '') : E.buildCabinet(d, 0, S.projectName || '');
+    if (def) d = clone(def); else if (c.bldDef) { d = clone(c.bldDef); d.id = c.id; d.name = c.name || d.name; } else d = ownDef(c, E);
+    try {   // idx: the cabinet's number in the project, as the parts are named (3-KAIRE …)
+      if (B) { d = B.norm(d); const pn = B.DBEngine.safeName(S.projectName || 'PROJEKTAS');   // as the builder opens and builds it (normCab, engineDef, its settings)
+        const r = B.build(d, idx || 0, /[A-Za-z0-9]/.test(pn) ? pn : 'PROJEKTAS');
+        const pm = d.partMat || {}; (r.panels || []).forEach(p => { if (p.key && pm[p.key]) p.mat = pm[p.key]; });
+        return { d, r }; }
+      const r = d.kind === 'box' ? E.buildBox(d, idx || 0, S.projectName || '') : E.buildCabinet(d, idx || 0, S.projectName || '');
       const pm = d.partMat || {}; (r.panels || []).forEach(p => { if (p.key && pm[p.key]) p.mat = pm[p.key]; });
       return { d, r };
     } catch (e) { if (root.console) console.error('drawing', c.name, e); return null; }
   }
+  /* the worktops joined along the walls, as the cabinet builder does it (its worktopPieces, unchanged) */
+  function worktopPieces(proj, E, RMx) {
+    var S = { proj: proj }, WT_MAX = 4100;   // joining needs the cabinets' places: the same automatic layout the Baldai tab makes
+    var list = [], warnings = [], L = S.proj.layout;
+    S.proj.cabinets.forEach(function (c, i) { var wt = E.worktopOf(c); if (wt) list.push({ c:c, nr:i + 1, wt:wt }); });
+    var byId = {}; if (L && RMx && L.items) RMx.placed(S.proj).forEach(function (o) { byId[o.c.id] = o; });
+    var groups = [], used = {};
+    list.forEach(function (x) { var o = byId[x.c.id]; if (o) { x.wall = o.it.wall; x.a0 = o.it.x + x.wt.x0; x.a1 = o.it.x + x.wt.x1; x.top = RMx.z0Of(x.c, o.it, L) + x.wt.z0; x.front = RMx.cabD(x.c) - x.wt.y0; } });
+    var same = function (a, b) { return a.wall === b.wall && a.wt.mat === b.wt.mat && Math.abs(a.wt.T - b.wt.T) < 0.01 && a.wt.edge === b.wt.edge && Math.abs(a.front - b.front) < 0.6 && Math.abs(a.top - b.top) < 0.6 && Math.abs(a.a1 - b.a0) < 0.6; };
+    var placedL = list.filter(function (x) { return x.wall != null; }).sort(function (a, b) { return a.wall - b.wall || a.a0 - b.a0; });
+    placedL.forEach(function (x) { if (used[x.nr]) return; var g = [x]; used[x.nr] = 1;
+      for (var go = true; go;) { go = false; var lastX = g[g.length - 1]; placedL.forEach(function (y) { if (!go && !used[y.nr] && same(lastX, y)) { g.push(y); used[y.nr] = 1; go = true; } }); }
+      groups.push(g); });
+    list.forEach(function (x) { if (!used[x.nr]) groups.push([x]); });
+    groups.sort(function (a, b) { return a[0].nr - b[0].nr; });
+    /* corners: a worktop on the next wall butts against the one that runs into the corner — it is cut shorter by the overlap */
+    var trim = {};
+    if (L && RMx && RMx.geo) { var G = RMx.geo(L), rect = function (g) { var f = g[0], l = g[g.length - 1], gw = G[f.wall], pts = [];
+        [f.a0, l.a1].forEach(function (a) { [0, f.front].forEach(function (bb) { pts.push([gw.P[0] + gw.d[0] * a + gw.n[0] * bb, gw.P[1] + gw.d[1] * a + gw.n[1] * bb]); }); });
+        return [[Math.min.apply(null, pts.map(function (q) { return q[0]; })), Math.max.apply(null, pts.map(function (q) { return q[0]; }))], [Math.min.apply(null, pts.map(function (q) { return q[1]; })), Math.max.apply(null, pts.map(function (q) { return q[1]; }))]]; };
+      var pl = groups.filter(function (g) { return g[0].wall != null; });
+      pl.forEach(function (g) { pl.forEach(function (h) {
+        if (g === h || g[0].wall >= h[0].wall || Math.abs(g[0].top - h[0].top) > 1) return;
+        var A = rect(g), Bq = rect(h), ix = [Math.max(A[0][0], Bq[0][0]), Math.min(A[0][1], Bq[0][1])], iy = [Math.max(A[1][0], Bq[1][0]), Math.min(A[1][1], Bq[1][1])];
+        if (ix[1] - ix[0] < 1 || iy[1] - iy[0] < 1) return;
+        var gw = G[h[0].wall], along = Math.abs(gw.d[0]) > 0.5 ? ix[1] - ix[0] : iy[1] - iy[0], mid = [(ix[0] + ix[1]) / 2, (iy[0] + iy[1]) / 2];
+        var aMid = (mid[0] - gw.P[0]) * gw.d[0] + (mid[1] - gw.P[1]) * gw.d[1], atStart = Math.abs(aMid - h[0].a0) < Math.abs(aMid - h[h.length - 1].a1);
+        var k = h[0].nr; trim[k] = trim[k] || { s:0, e:0 }; if (atStart) trim[k].s = Math.max(trim[k].s, along); else trim[k].e = Math.max(trim[k].e, along);
+        warnings.push('„' + h[0].nr + '-STALVIRSIS“ kampe susiduria su „' + g[0].nr + '-STALVIRSIS“ — sutrumpintas ' + E.num(Math.round(along)) + ' mm (' + (atStart ? 'pradžioje' : 'gale') + '), patikrinkite sujungimą');
+      }); }); }
+    var pieces = groups.map(function (g) {
+      var first = g[0], last = g[g.length - 1], wt = first.wt, tr = trim[first.nr] || { s:0, e:0 }, Lp = (first.wall != null ? last.a1 - first.a0 : wt.L) - tr.s - tr.e, em = wt.edge;
+      var nrs = g.map(function (x) { return x.nr; }), name = 'STALVIRSIS' + (g.length > 1 ? '_' + nrs.join('-') : '');
+      if (Lp > WT_MAX + 0.5) warnings.push('„' + first.nr + '-' + name.replace(/_/g, '-') + '“: stalviršis ' + E.num(Math.round(Lp)) + ' mm ilgesnis nei ' + WT_MAX + ' — patikrinkite plokštės ilgį arba numatykite sujungimą');
+      return { name:name, cab:first.nr, ids:g.map(function (x) { return x.c.id; }), mat:wt.mat, L:Lp, W:wt.W, T:wt.T, qty:1, worktop:true,
+               eb:{ eb1:em || '', eb2:'', eb3:em && first.wt.left > 0 && !tr.s ? em : '', eb4:em && last.wt.right > 0 && !tr.e ? em : '' } };
+    });
+    return { pieces:pieces, warnings:warnings };
+  }
+
   API.count = () => (hasS() && S.cabinets || []).filter(c => !c.dishwasher || c.bldDef || geoOf(c)).length;
   API.sheets = function (paper, opt) {
     opt = opt || {};
     if (!API.count()) return Promise.resolve(null);
-    return Promise.all([lib(), texMap()]).then(([LIB, TX]) => {
+    return Promise.all([opt.builder ? libB() : lib(), texMap()]).then(([LIB, TX]) => {
+      const B = opt.builder ? LIB : null;
+      /* the order and numbers of the file (its SP numbers, its loose panels in their places), then the cabinets made here */
+      const file = (S.bld && S.bld.src === 'file' && Array.isArray(S.bld.panels)) ? S.bld.panels : [];
+      const ent = (S.cabinets || []).map((c, k) => ({ c, no: c.bld && c.bld.no > 0 && (c.bldDef || geoOf(c)) ? +c.bld.no : null, k }))
+        .concat(file.map((p, k) => ({ panel: p, no: +p.no || null, k: 1e6 + k })));
+      ent.sort((a, b) => (a.no == null) - (b.no == null) || (a.no || 0) - (b.no || 0) || a.k - b.k);
       const all = [], infos = [];
-      (S.cabinets || []).forEach(c => { const o = anyDef(c, LIB.DBEngine); if (o) { all.push({ c, d: o.d }); infos.push({ r: o.r }); } });
-      const cs = all.map(o => o.c);
+      ent.forEach(e => { const o = e.panel ? anyDef(null, LIB.DBEngine, all.length, Object.assign({}, e.panel.def, { id: 'pnl_' + e.panel.id }), B) : anyDef(e.c, LIB.DBEngine, all.length, null, B);
+        if (o) { all.push({ c: e.c || null, panel: e.panel || null, d: o.d }); infos.push({ r: o.r }); } });
+      const cs = all.filter(o => o.c).map(o => o.c);
       if (!cs.length) return null;
-      LIB.DBDrawTex = Object.keys(TX).length ? TX : null;
-      const ids = new Set(cs.map(c => c.id)), lay = S.layout ? clone(S.layout) : null;
-      if (lay && lay.items) Object.keys(lay.items).forEach(k => { if (!ids.has(k)) delete lay.items[k]; });
+      if (!B) LIB.DBDrawTex = opt.tex === false ? null : Object.keys(TX).length ? TX : null;
+      const ids = new Set(all.map(o => o.d.id)), lay = S.layout ? clone(S.layout) : null;
+      if (lay && lay.items) {
+        Object.keys(lay.items).forEach(k => { if (!ids.has(k)) delete lay.items[k]; });
+        const pd = lay.pad, W = lay.walls || [];   // the room as in the file: the margins added for editing taken off again
+        if (pd && W.length) {
+          let sOK = false;
+          if (pd.s > 0 && num0(W[0].len) === pd.len0 && Object.keys(lay.items).every(k => +lay.items[k].wall !== 0 || num0(lay.items[k].x) >= pd.s)) {
+            Object.keys(lay.items).forEach(k => { const it = lay.items[k]; if (+it.wall === 0) it.x = num0(it.x) - pd.s; });
+            (lay.openings || []).forEach(o => { if (+o.wall === 0 && o.x != null) o.x = num0(o.x) - pd.s; });
+            W[0].len = num0(W[0].len) - pd.s; sOK = true; }
+          const li = pd.last != null ? pd.last : W.length - 1, lw = W[li];
+          if (pd.e > 0 && lw && num0(lw.len) === pd.lenL - (li === 0 && sOK ? pd.s : 0)) lw.len = num0(lw.len) - pd.e;
+          if (pd.h != null && num0(lay.roomH) === pd.h && pd.h0 > 0) lay.roomH = pd.h0;
+        }
+        all.forEach(o => { if (o.panel && o.panel.item) lay.items[o.d.id] = clone(o.panel.item); });
+      }
       const name = S.projectName || (S.bld && S.bld.name) || 'Projektas';
       const look = {}, LM = lookMap();   // a photo's own colour where a flat fill is drawn (the drawings do not wait for it to decode)
-      Object.keys(LM).forEach(n => { const t = TX[String(n).trim()]; look[n] = t && t.avg ? { color: t.avg } : { color: LM[n].color }; });
+      Object.keys(LM).forEach(n => { const t = TX[String(n).trim()]; look[n] = opt.tex === false && LM[n].color ? { color: LM[n].color } : t && t.avg ? { color: t.avg } : { color: LM[n].color }; });
       const proj = { name, cabinets: all.map(o => o.d), layout: lay, look };
       withLoose(LIB.DBEngine);
       proj.cabinets.forEach(d => {   // the loose boards in the list of the cabinet they are drawn with
         (d.stepLoose || []).forEach(q => { const e = q.eb || {}; (d.extras = d.extras || []).push({ kind: 'loose', name: q.name, L: q.L, W: q.W, T: q.T, qty: 1, mat: q.mat || '',
           e1: !!e.y0, e2: !!e.y1, e3: !!e.x0, e4: !!e.x1 }); }); });
       if (LIB.DBLook) LIB.DBLook.set(proj.look);
-      const wts = ((S.bld && S.bld.stepWorktops) || []).map(p => Object.assign({}, p, { cab: cs.findIndex(c => c.id === p.ids[0]) + 1 })).filter(p => p.cab > 0);
+      const wts = ((S.bld && S.bld.stepWorktops) || []).map(p => Object.assign({}, p, { cab: all.findIndex(o => o.d.id === p.ids[0]) + 1 })).filter(p => p.cab > 0);
+      try {   // the other cabinets' worktops: joined as the cabinet builder joins them
+        const sub = { name, cabinets: all.map(o => geoOf(o.c) ? Object.assign({}, o.d, { worktop: null }) : o.d), layout: lay, look };
+        (B ? B.worktopPieces(sub) : worktopPieces(sub, LIB.DBEngine, LIB.DBRoom)).pieces.forEach(p => { if (!wts.some(q => q.ids && q.ids.some(id => p.ids.indexOf(id) >= 0))) wts.push(p); });
+      } catch (e) { if (root.console) console.warn('worktops', e); }
       const list = LIB.DBDraw.sheets(proj, infos, { lang: typeof LANG !== 'undefined' && LANG === 'en' ? 'en' : 'lt', project: name, date: new Date().toISOString().slice(0, 10),
-        paper: paper || 'A4', only: opt.only == null ? null : opt.only, worktops: wts.length ? wts : null, RM: LIB.DBRoom, parts: !!opt.parts, textPt: opt.textPt === undefined ? 11 : opt.textPt });
+        paper: paper || 'A4', only: opt.onlyId ? Math.max(-1, all.findIndex(o => o.c && o.c.id === opt.onlyId)) : opt.only == null ? null : opt.only, worktops: wts.length ? wts : null, RM: LIB.DBRoom, parts: !!opt.parts, textPt: opt.textPt === undefined ? 11 : opt.textPt });
       let out = list;
       if (opt.furn) { out = list.filter(x => x.cab == null); out.forEach((x, k) => { x.svg = x.svg.replace(/>\d+ \/ \d+</, '>' + (k + 1) + ' / ' + out.length + '<'); }); }
-      return { LIB, list: out, name, cabs: cs };
+      return { LIB, list: out, name, cabs: cs, order: all.map((o, k) => o.c ? { id: o.c.id, no: k + 1, name: o.c.name || '' } : null).filter(Boolean) };
     });
   };
   API.drawings = function (paper) {
@@ -279,14 +352,12 @@
   const DW = { only: 'all', paper: (() => { try { return localStorage.getItem('dbBrez.paper') || 'A3'; } catch (e) { return 'A3'; } })(), set: 'asm', open: null, list: null, key: null, busy: false, cabs: [] };
   const fileName = (sfx) => String(S.projectName || (S.bld && S.bld.name) || 'Projektas').replace(/[\\/:*?"<>|]+/g, '_') + sfx;
   function dwKey() { return JSON.stringify([S.cabinets, S.layout, S.looks, S.bldLink, S.materials && S.materials.map(m => m.id + m.name), DW.only, DW.paper, DW.set, typeof LANG !== 'undefined' && LANG]); }
-  function dwOnlyIdx() { if (String(DW.only).indexOf('c:') !== 0) return null; const id = DW.only.slice(2), i = DW.cabs.findIndex(c => c.id === id); return i >= 0 ? i : null; }
   function dwBuild() {
     const k = dwKey(); if (DW.list && DW.key === k) return Promise.resolve(DW.list);
-    DW.cabs = (S.cabinets || []).filter(c => (!c.dishwasher || c.bldDef || geoOf(c)) && !(c.bldDef && c.bldDef.kind === 'panel'));
-    if (DW.only !== 'all' && DW.only !== 'furn' && dwOnlyIdx() == null) DW.only = 'all';
+    if (DW.only !== 'all' && DW.only !== 'furn' && !(S.cabinets || []).some(c => 'c:' + c.id === DW.only)) DW.only = 'all';
     DW.busy = true;
-    return API.sheets(DW.paper, { only: dwOnlyIdx(), parts: DW.set === 'parts', furn: DW.only === 'furn', textPt: null }).then(o => {
-      DW.busy = false; DW.list = o ? o.list : []; DW.key = k; DW.lib = o && o.LIB; return DW.list; });
+    return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', furn: DW.only === 'furn', textPt: null, tex: false, builder: true }).then(o => {
+      DW.busy = false; DW.list = o ? o.list : []; DW.key = k; DW.lib = o && o.LIB; DW.cabs = o ? o.order : []; return DW.list; });
   }
   const thumb = x => x._uri || (x._uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg));
   function savePdf(list, sfx) {
@@ -304,7 +375,7 @@
     if (!DW.list || DW.key !== dwKey()) el.innerHTML = `<div class="card drwempty"><p class="muted">${L2('Braižoma…', 'Drawing…')}</p></div>`;
     dwBuild().then(list => {
       const T = (lt, en) => L2(lt, en), RMp = S.layout && S.layout.items && Object.keys(S.layout.items).length;
-      const opts = [['all', T('Visi lapai', 'All sheets')]].concat(RMp ? [['furn', T('Tik baldų išdėstymas', 'Furniture layout only')]] : []).concat(DW.cabs.map((c, i) => ['c:' + c.id, (i + 1) + ' · ' + (c.name || T('Spintelė', 'Cabinet'))]));
+      const opts = [['all', T('Visi lapai', 'All sheets')]].concat(RMp ? [['furn', T('Tik baldų išdėstymas', 'Furniture layout only')]] : []).concat(DW.cabs.map(c => ['c:' + c.id, c.no + ' · ' + (c.name || T('Spintelė', 'Cabinet'))]));
       const seg = (v, l) => `<button type="button" class="btn${DW.set === v ? ' on' : ''}" onclick="DBStepViews.dwSet('${v}')">${l}</button>`;
       let h = `<div class="drw"><div class="card drwhead"><div><h2>${DW.set === 'parts' ? T('Detalių brėžiniai', 'Part drawings') : T('Brėžiniai', 'Drawings')} <span class="muted">· ${list.length} ${T('lap.', 'sheets')}</span></h2>
         <p class="muted" style="margin:4px 0 10px;max-width:760px">${DW.set === 'parts' ? T('Kiekviena detalė atskirai — matmenys, kraštai, skylės. Tik tikrinimui ir gamybai.', 'Every part on its own — sizes, edges, holes. For checking and production.') : T('Baldų išdėstymas, sienų vaizdai ir kiekvienos spintelės lapas: vaizdai su matmenimis, detalių sąrašas, surinkimo schema, furnitūra — kaip Spintelių kūrėjo brėžiniai.', 'Furniture layout, wall elevations and a sheet per cabinet: dimensioned views, parts list, assembly scheme, fittings — as the cabinet builder draws them.')}</p>
