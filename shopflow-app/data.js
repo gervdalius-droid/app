@@ -1962,6 +1962,8 @@ var Store = {
       var at = s.stations.findIndex(x => x.id === "eg-appr");
       s.stations.splice(at >= 0 ? at + 1 : s.stations.length, 0, _objectSpread({}, tpl));
     }
+    /* cabinets of STEP / panels-converter jobs were grouped by panel name — regroup the untouched ones */
+    (s.orders || []).forEach(o => { try { D.fixCabinets(o); } catch (e) { console.warn("[cabinets]", o && o.num, e); } });
     this.save();
   },
   /* The cloud is a mirror, not the live store: every change is written here
@@ -4844,7 +4846,131 @@ var D = {
      The cabinet type starts at the first number before the project code and
      the cabinet is the first number after it; anything after that is a
      sub-assembly (a facade, a shelf pack) inside the same cabinet. */
-  cabinetOf(p, project) {
+  /* SolidWorks assemblies exported through the STEP / panels converter name a
+     panel <panel>_<sub-assembly…>_<CABINET>_<PROJECT>_<n>[_<m>], with no number
+     marking where the cabinet starts:
+       DUGNAS_PAK_PLAUSAS_2xFAS_2xLENT_ANTANAS_1
+       FASADAS1_FASADAI_VERT_PAK_PLAUSAS_2xFAS_2xLENT_ANTANAS_1_2
+       LENT_LENT_3_HOLES_KRIAUKLE_KAMPINE_DES_GOLA_ANTANAS_1_2
+     The rule below therefore looks at all the job's panels together: the cabinet
+     is the shortest tail of the name that no other cabinet shares (one left side,
+     one bottom…), stretched as far as all its panels still share it. A job made
+     before this rule (cabV 1, its cabinets already ticked or renamed) keeps the
+     old one so its checklist still points at its parts. */
+  cabinetOf(p, project, ctx) {
+    var o = null;
+    if (!ctx) {
+      o = this._partOrder(p);
+      if (o && o.cabV === 1) return this._cabinetOfOld(p, project);
+      ctx = o ? o.parts : null;
+    }
+    if (ctx && p && p.solid) {
+      var g = this.cabinetGroups(ctx, project || o && o.swood && o.swood.project);
+      if (g.has(p)) return g.get(p);
+    }
+    return this._cabinetOfOld(p, project);
+  },
+  _partOrder(p) {
+    if (!p || typeof p !== "object") return null;
+    var wm = this._pOrd || (this._pOrd = new WeakMap());
+    if (wm.has(p)) return wm.get(p);
+    ((typeof Store !== "undefined" && Store.state && Store.state.orders) || []).forEach(o => (o.parts || []).forEach(x => wm.set(x, o)));
+    if (!wm.has(p)) return null;
+    return wm.get(p);
+  },
+  /* where PROJECT sits in the name: the last place it stands as a whole word */
+  _projAt(s, proj) {
+    if (!proj) return -1;
+    var at = s.length;
+    while ((at = s.lastIndexOf(proj, at - 1)) >= 0) {
+      var a = s.charAt(at - 1), b = s.charAt(at + proj.length);
+      if ((at === 0 || a === "_") && (!b || b === "_")) return at;
+      if (at === 0) break;
+    }
+    return s.lastIndexOf(proj);
+  },
+  /* parts → Map(part → cabinet key), cached per parts list */
+  cabinetGroups(parts, project) {
+    parts = parts || [];
+    var cache = this._cabCache || (this._cabCache = new WeakMap());
+    var sig = parts.length + "|" + (project || "") + "|" + (parts.length ? (parts[0].solid || "") + (parts[parts.length - 1].solid || "") : "");
+    var hit = cache.get(parts);
+    if (hit && hit.sig === sig) return hit.map;
+    var map = new Map(), rows = [];
+    var CORE = /^(KAIRE|DESINE|DEŠINE|DUGNAS|STOGAS|LEFT|RIGHT|TOP)$/;
+    parts.forEach(p => {
+      var s = String(p && p.solid || ""), name = String(p && p.name || "");
+      if (!s) return;
+      var proj = String(p.proj || project || "");
+      var at = this._projAt(s, proj);
+      if (at < 0) return;                                                   // the old rule decides
+      var inst = /^_(\d+)/.exec(s.slice(at + proj.length));
+      if (at === 0 && inst) return;                                         // Spintelių kūrėjas names: the old rule
+      var before = s.slice(0, at).replace(/_+$/, "");
+      if (name && before.indexOf(name + "_") === 0) before = before.slice(name.length + 1);
+      else if (name && before === name) before = "";
+      var toks = before.split("_").filter(Boolean);
+      var tail = proj + (inst ? "_" + inst[1] : "");
+      if (!toks.length) { map.set(p, (name ? name + "_" : "") + tail); return; }   // a single piece such as PLINTUSAS
+      rows.push({ p: p, toks: toks, g: tail, core: String(name).toUpperCase().trim() });
+    });
+    var ends = (r, suf) => {
+      if (r.toks.length < suf.length) return false;
+      for (var i = 1; i <= suf.length; i++) if (r.toks[r.toks.length - i] !== suf[suf.length - i]) return false;
+      return true;
+    };
+    var memo = {};
+    rows.forEach(r => {
+      var same = rows.filter(x => x.g === r.g);
+      var pick = 0, n = 0;
+      for (var L = 1; L <= r.toks.length; L++) {
+        var suf = r.toks.slice(-L), id = r.g + "|" + suf.join("_");
+        var ok = memo[id];
+        if (!ok) {
+          var mem = same.filter(x => ends(x, suf)), seen = {}, dup = false;
+          mem.forEach(x => { if (CORE.test(x.core)) { if (seen[x.core]) dup = true; seen[x.core] = 1; } });
+          ok = memo[id] = { dup: dup, n: mem.length };
+        }
+        if (!pick) { if (!ok.dup) { pick = L; n = ok.n; } }
+        else if (ok.n === n) pick = L;
+        else break;
+      }
+      if (!pick) pick = r.toks.length;
+      map.set(r.p, r.toks.slice(-pick).join("_") + "_" + r.g);
+    });
+    cache.set(parts, { sig: sig, map: map });
+    return map;
+  },
+  /* Re-key a job's cabinets to the rule above, once. Only while nothing on its
+     checklist has been ticked, numbered or renamed — otherwise the old grouping
+     stays (cabV 1). Returns true when it changed something. */
+  fixCabinets(o) {
+    if (!o || o.cabV || !(o.parts || []).some(p => p.solid)) return false;
+    var proj = o.swood && o.swood.project;
+    var g = this.cabinetGroups(o.parts, proj);
+    var names = [...new Set(o.parts.filter(p => p.solid).map(p => g.get(p) || this._cabinetOfOld(p, proj)))].sort((a, b) => a.localeCompare(b));
+    var old = this.orderModules(o);
+    var oldKeys = old.map(m => m.key || m.name).sort((a, b) => a.localeCompare(b));
+    if (old.length && oldKeys.join("\n") === names.join("\n")) { o.cabV = 2; return true; }
+    var touched = old.some(m => (m.done || 0) > 0 || m.num || (m.key && m.name !== m.key));
+    if (!old.length || touched) { o.cabV = 1; return true; }
+    var scope = o.swood && o.swood.scope || old[0].qty || 1;
+    o.modules = names.map(name => ({ id: uid("mod"), key: name, name: name, qty: scope, done: 0 }));
+    var op = this.assemblyOp(o), item = op && this.item(o, op.itemId);
+    if (item) {
+      var was = item.qty || 1;
+      item.qty = names.length * scope;
+      o.ops.filter(y => y.itemId === item.id).forEach(x => {
+        if (was > 0 && x.estMins) x.estMins = Math.max(5, Math.round(x.estMins * item.qty / was));
+        x.qtyDone = Math.min(x.qtyDone || 0, item.qty);
+      });
+      o.qty = o.items.reduce((sum, i) => sum + i.qty, 0);
+    }
+    if (o.swood) o.swood.modules = names.length * scope;
+    o.cabV = 2;
+    return true;
+  },
+  _cabinetOfOld(p, project) {
     var s = String(p && p.solid || "");
     var name = String(p && p.name || "");
     if (!s) return name;
@@ -5871,6 +5997,7 @@ var M = {
       portfolioId: portfolioId || null,
       oneDriveUrl: oneDriveUrl || "",
       modules,
+      cabV: 2,
       swood: {
         project: plan.project,
         importedAt: Date.now(),
@@ -6024,6 +6151,7 @@ var M = {
       m.done = Math.min(m.qty || 1, was.done || 0);
     });
     tgt.modules = D.sortModules(tmp.modules);
+    tgt.cabV = 2;
     tgt.qty = tmp.qty;
     tgt.unit = tmp.unit;
     tgt.materials = kept.concat(tmp.materials);

@@ -873,7 +873,7 @@ var SWOOD = {
     try {
       for (_iterator10.s(); !(_step10 = _iterator10.n()).done;) {
         var _p = _step10.value;
-        modules.add(D.cabinetOf(_p, _p.proj || parsed.project) || _p.name);
+        modules.add(D.cabinetOf(_p, _p.proj || parsed.project, parsed.parts) || _p.name);
       }
       /* Stages are resolved by name, so this works on a shop's own station list
          and not just the seed's ids. A stage the shop does not have is left out

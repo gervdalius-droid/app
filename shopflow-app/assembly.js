@@ -162,10 +162,42 @@ var Assembly = {
   _base(n) { return String(n || "").replace(/\.[a-z0-9]{2,5}$/i, ""); },
   _norm(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/g, ""); },
   _toks(s) { return String(s || "").toUpperCase().split(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/).filter(t => t.length >= 3 && !/^(GAMYBA|BREZINIAI|PDF|DWG|PROJEKTAS)$/.test(t)); },
-  drawings(o, key, m) {
+  /* name words, with a short number joined to the word before it: VIRT_1 → VIRT1 */
+  _keys(s) {
+    var raw = String(s || "").toUpperCase().split(/[^A-Z0-9ĄČĘĖĮŠŲŪŽ]+/).filter(Boolean), out = [];
+    raw.forEach(t => { if (/^\d{1,2}$/.test(t) && out.length && /[A-ZĄČĘĖĮŠŲŪŽ]$/.test(out[out.length - 1])) out[out.length - 1] += t; else out.push(t); });
+    return out.filter(t => t.length >= 3);
+  },
+  _stem(t) { return String(t).replace(/\d+$/, ""); },
+  _GEN: /^(GAMYBA|GAMYBOS|BREZINIAI|BREŽINIAI|BRĖŽINIAI|BREZINYS|BRĖŽINYS|PDF|DWG|PROJEKTAS|ESKIZAS|SKETCH|DRAWING|DRAWINGS|GALUTINIS|FINAL|NAUJAS|NEW)$/,
+  /* what tells this production order's drawings apart from its siblings':
+     Antanas_Virt1 (client Antanas2) → want ANTANAS, VIRT1 · specific VIRT1 */
+  _names(o) {
+    var self = this, src = [o.product, o.swood && o.swood.project];
+    D.swoodLists(o).forEach(l => src.push(l.project));
+    var want = [];
+    src.forEach(x => self._keys(x).forEach(t => { if (want.indexOf(t) < 0) want.push(t); }));
+    var cl = {};
+    this._keys(o.client).forEach(t => { cl[self._stem(t)] = 1; });
+    var spec = want.filter(t => { var st = self._stem(t); return st.length >= 3 && !cl[st] && !self._GEN.test(st); });
+    return { want: want, spec: spec };
+  },
+  /* a file for a sibling: VIRT2 when this is VIRT1, ANTANAS2 when this is ANTANAS */
+  _sibling(fileKeys, nm) {
+    var self = this;
+    return fileKeys.some(t => {
+      if (nm.want.indexOf(t) >= 0) return false;
+      var st = self._stem(t);
+      if (st.length < 3 || self._GEN.test(st)) return false;
+      return nm.want.some(w => self._stem(w) === st && (/\d/.test(w) || /\d/.test(t)));
+    });
+  },
+  /* all = also the files that only share the client's name (behind the "other drawings" tab) */
+  drawings(o, key, m, all) {
     var self = this, list = [];
     var want = this._toks([o.product, o.num, o.swood && o.swood.project].join(" "));
     var client = this._toks(o.client);
+    var nm = this._names(o);
     var nk = this._norm(key), nn = this._norm(m && m.name);
     var mine = {};                                                         // this cabinet's parts (their SolidWorks / builder names)
     this.partsOf(o, key).forEach(p => { if (p.solid) mine[String(p.solid).toUpperCase()] = 1; });
@@ -183,17 +215,28 @@ var Assembly = {
         var cab = !!(nk && (b === nk || (nn && b === nn)));
         if (cab) s += 1000;
         else if (nk && b.length > 6 && nk.indexOf(b) >= 0) s += 300;
+        var fk = self._keys(self._base(f.name));
+        var sib = !cab && self._sibling(fk, nm);                            // ANTANAS_VIRT2_GAMYBA on the Virt1 order
+        var spec = cab || nm.spec.some(t => fk.indexOf(t) >= 0);
+        if (spec) s += 200;
+        if (sib) s -= 500;
         var overlap = self._toks(f.name).filter(t => want.indexOf(t) >= 0 && client.indexOf(t) < 0).length;
         s += overlap * 30;
-        if (r.src === "client" && !overlap && !cab) return;          // another job of the same client
+        if (r.src === "client" && !overlap && !cab && !spec) return;          // another job of the same client
         if (/GAMYB|BR[EĖ][ZŽ]|DRAW/i.test(f.name)) s += 40;
         if (/ESKIZ|SKETCH/i.test(f.name)) s += 5;
         if (/pdf/i.test(f.type)) s += 5;
-        list.push({ f: f, score: s, cab: cab, src: r.src, from: r.o });
+        list.push({ f: f, score: s, cab: cab, spec: spec, sib: sib, src: r.src, from: r.o });
       });
     });
     list.sort((a, b) => b.score - a.score || (a.drw && b.drw ? (a.f.drw.cab == null ? -1 : a.f.drw.cab) - (b.f.drw.cab == null ? -1 : b.f.drw.cab) : b.f.at - a.f.at));
-    return list;
+    /* only this order's drawings: never a sibling's, and when a file names this
+       order (…_VIRT1_GAMYBA) the ones that only carry the client's name step back */
+    var anySpec = list.some(d => !d.drw && d.spec);
+    var keep = list.filter(d => d.drw || (!d.sib && (!anySpec || d.spec)));
+    var out = all ? keep.concat(list.filter(d => keep.indexOf(d) < 0)) : keep;
+    out.hidden = list.length - keep.length;
+    return out;
   },
 
   /* ---------- pdf.js ---------- */
@@ -242,15 +285,51 @@ var Assembly = {
     this._texts[fileId] = p;
     return p;
   },
-  /* the page that names this cabinet: its SolidWorks name, else its drawing number (SP-3, not SP-30) */
+  /* the cabinet's name without the project and copy number:
+     PAK_PLAUSAS_2xFAS_2xLENT_ANTANAS_1 → PAK_PLAUSAS_2xFAS_2xLENT */
+  _type(o, key) {
+    var k = String(key || ""), projs = [o.swood && o.swood.project];
+    D.swoodLists(o).forEach(l => projs.push(l.project));
+    (o.parts || []).forEach(p => { if (p.proj && projs.indexOf(p.proj) < 0) projs.push(p.proj); });
+    for (var i = 0; i < projs.length; i++) {
+      var pr = projs[i]; if (!pr) continue;
+      var re = new RegExp("_" + String(pr).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(_\\d+)?$", "i");
+      if (re.test(k)) return k.replace(re, "");
+    }
+    return k;
+  },
+  /* a name as it stands in a page's text: whole, its words split by space or _ */
+  _rx(name) {
+    var w = String(name || "").toUpperCase().split(/[\s_]+/).filter(Boolean).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return w.length ? new RegExp("(^|[^A-Z0-9ĄČĘĖĮŠŲŪŽ])" + w.join("[\\s_]*") + "(?=$|[^A-Z0-9ĄČĘĖĮŠŲŪŽ])") : null;
+  },
+  /* The page that names this cabinet: its SolidWorks name (with or without the
+     project), else what the shop calls it, else its drawing number (SP-3, not
+     SP-30). When several pages name it — an overview lists every cabinet — the
+     one naming the fewest other cabinets wins. */
   findPage(fileId, key, m) {
-    var self = this;
+    var self = this, o = this.cur && D.order(this.cur.orderId);
     return this.texts(fileId).then(pages => {
-      var nk = self._norm(key), nn = self._norm(m && m.name);
+      var up = pages.map(t => String(t || "").toUpperCase());
+      var type = o ? self._type(o, key) : key;
+      var cands = [key, type];
+      if (m && m.name && m.name !== key) cands.push(m.name);
+      var others = [];
+      if (o) D.orderModules(o).forEach(x => { var k = x.key || x.name; if (k && k !== key) { var t = self._type(o, k); if (t && t !== type) others.push(self._rx(t)); } });
+      for (var c = 0; c < cands.length; c++) {
+        var rx = self._rx(cands[c]); if (!rx || String(cands[c]).length < 4) continue;
+        var best = 0, bestN = Infinity;
+        for (var i = 0; i < up.length; i++) {
+          if (!rx.test(up[i])) continue;
+          var n = others.filter(r => r && r.test(up[i])).length;
+          if (n < bestN) { best = i + 1; bestN = n; }
+        }
+        if (best) return best;
+      }
+      var nk = self._norm(key);                                              // the old loose match
+      if (nk.length >= 6) for (var j = 0; j < up.length; j++) if (self._norm(up[j]).indexOf(nk) >= 0) return j + 1;
       var num = m && m.num ? new RegExp("(^|[^A-Z0-9])" + String(m.num).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^0-9])", "i") : null;
-      for (var i = 0; i < pages.length; i++) if (nk && self._norm(pages[i]).indexOf(nk) >= 0) return i + 1;
-      if (nn && nn !== nk && nn.length >= 6) for (var j = 0; j < pages.length; j++) if (self._norm(pages[j]).indexOf(nn) >= 0) return j + 1;
-      if (num) for (var k = 0; k < pages.length; k++) if (num.test(pages[k])) return k + 1;
+      if (num) for (var k = 0; k < up.length; k++) if (num.test(up[k])) return k + 1;
       return 0;
     }).catch(() => 0);
   },
@@ -299,7 +378,7 @@ var Assembly = {
     var m = c.moduleId ? D.module(o, c.moduleId) : null;
     var parts = this.partsOf(o, c.key);
     var mods = D.sortModules(D.orderModules(o));
-    var draws = this.drawings(o, c.key, m);
+    var draws = this.drawings(o, c.key, m, c.all);
     var done = D.modulesDone(o), total = D.modulesTotal(o);
     var host = document.getElementById("asm-sheet");
     if (!host) { host = document.createElement("div"); host.id = "asm-sheet"; host.className = "asm-sheet"; host.setAttribute("role", "dialog"); host.setAttribute("aria-modal", "true"); document.body.appendChild(host); this._css(); }
@@ -319,6 +398,7 @@ var Assembly = {
           <div class="asm-files" role="tablist" aria-label="${L("Drawings", "Brėžiniai")}">
             ${mf ? `<button role="tab" class="asm-file a3 ${is3d ? "on" : ""}" id="asm-3d" aria-selected="${is3d}">${icon("cube", 14)} ${L("3-D cabinet", "3D spintelė")}</button>` : ""}
             ${draws.length ? draws.slice(0, 8).map(d => `<button role="tab" class="asm-file ${!is3d && d.f.id === c.fileId ? "on" : ""}" data-file="${d.f.id}" aria-selected="${!is3d && d.f.id === c.fileId}" title="${esc(d.f.name)}${d.src !== "own" ? " · " + esc(d.from.num) : ""}">${icon(/pdf/i.test(d.f.type) ? "ruler" : "eye", 13)} ${esc(this._base(d.f.name))}${d.cab ? ` <i>${L("cabinet", "spintelė")}</i>` : ""}</button>`).join("") : ""}
+            ${draws.hidden && !c.all ? `<button class="asm-file more" id="asm-more" title="${L("Drawings of the same client's other orders", "To paties kliento kitų užsakymų brėžiniai")}">${L("Other drawings", "Kiti brėžiniai")} (${draws.hidden})</button>` : ""}
           </div>
           <div class="asm-canvas" id="asm-canvas">${draws.length || is3d ? `<div class="sync-spinner"></div>` : `<div class="asm-empty">${icon("ruler", 40, "", 1.4)}<b>${L("No drawing on this project yet", "Šiame projekte dar nėra brėžinio")}</b><span>${L("Add the PDF to the project in ShopFlow (or to its engineering project) and it opens here.", "Pridėkite PDF prie projekto ShopFlow'e (arba prie jo projektavimo projekto) — jis atsidarys čia.")}</span></div>`}</div>
           <div class="asm-tools" id="asm-tools" hidden>
@@ -364,6 +444,8 @@ var Assembly = {
       self.render(); self.showFile(false);
     };
     $$("[data-file]", host).forEach(b => b.onclick = () => { c.view = "drw"; self.remember(); c.fileId = b.dataset.file; c.page = 1; c.zoom = 1; c.found = false; self.render(); self.showFile(true); });
+    var mo = $("#asm-more", host);
+    if (mo) mo.onclick = () => { c.all = true; self.render(); self.showFile(false); };
     var b3 = $("#asm-3d", host);
     if (b3) b3.onclick = () => { c.view = "3d"; self.remember(); self.render(); self.showFile(false); };
     $$("[data-part]", host).forEach(b => b.onclick = () => self.pick("", b.dataset.part));
@@ -387,7 +469,7 @@ var Assembly = {
     $$("[data-mod]", host).forEach(b => b.onclick = () => {
       var m = D.module(o, b.dataset.mod); if (!m) return;
       c.moduleId = m.id; c.key = m.key || m.name; c.partCode = "";
-      var dr = self.drawings(o, c.key, m);
+      var dr = self.drawings(o, c.key, m, c.all);
       c.fileId = dr[0] ? dr[0].f.id : null; c.page = 1; c.zoom = 1; c.found = dr[0] ? dr[0].cab : false;
       self.render(); self.showFile(true);
     });
@@ -586,7 +668,7 @@ var Assembly = {
 .asm-draw{flex:1;min-width:0;display:flex;flex-direction:column}
 .asm-files{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;scrollbar-width:thin}
 .asm-file{flex:none;display:inline-flex;align-items:center;gap:6px;max-width:320px;padding:8px 12px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:inherit;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-.asm-file.on{background:var(--text);color:var(--surface);border-color:var(--text)}.asm-file i{font-style:normal;font-size:11.5px;opacity:.75}
+.asm-file.on{background:var(--text);color:var(--surface);border-color:var(--text)}.asm-file.more{border-style:dashed;color:var(--text-2,#555)}.asm-file i{font-style:normal;font-size:11.5px;opacity:.75}
 .asm-canvas{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;background:#e9eaec;margin:0 12px;border-radius:var(--r-md);overflow:hidden}
 .asm-scroll{position:absolute;inset:0;overflow:auto;display:flex;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch}
 .asm-scroll.zoomed{display:block}.asm-scroll canvas{background:#fff;box-shadow:var(--shadow-2);margin:4px auto;display:block}
