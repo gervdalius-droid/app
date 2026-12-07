@@ -349,14 +349,15 @@
   };
 
   /* ------------------------------------------------------------------ the drawings tab (as the Builder's Brėžiniai) */
-  const DW = { only: 'all', paper: (() => { try { return localStorage.getItem('dbBrez.paper') || 'A3'; } catch (e) { return 'A3'; } })(), set: 'asm', open: null, list: null, key: null, busy: false, cabs: [] };
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
+  const DW = { only: 'all', paper: lsGet('dbBrez.paper', 'A3'), pt: +lsGet('dbBrez.pt', '9') || 0, set: 'asm', open: null, list: null, key: null, busy: false, cabs: [] };
   const fileName = (sfx) => String(S.projectName || (S.bld && S.bld.name) || 'Projektas').replace(/[\\/:*?"<>|]+/g, '_') + sfx;
-  function dwKey() { return JSON.stringify([S.cabinets, S.layout, S.looks, S.bldLink, S.materials && S.materials.map(m => m.id + m.name), DW.only, DW.paper, DW.set, typeof LANG !== 'undefined' && LANG]); }
+  function dwKey() { return JSON.stringify([S.cabinets, S.layout, S.looks, S.bldLink, S.materials && S.materials.map(m => m.id + m.name), DW.only, DW.paper, DW.set, DW.pt, typeof LANG !== 'undefined' && LANG]); }
   function dwBuild() {
     const k = dwKey(); if (DW.list && DW.key === k) return Promise.resolve(DW.list);
     if (DW.only !== 'all' && DW.only !== 'furn' && !(S.cabinets || []).some(c => 'c:' + c.id === DW.only)) DW.only = 'all';
     DW.busy = true;
-    return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', furn: DW.only === 'furn', textPt: null, tex: false, builder: true }).then(o => {
+    return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', furn: DW.only === 'furn', textPt: DW.pt > 0 ? DW.pt : null, tex: false, builder: true }).then(o => {
       DW.busy = false; DW.list = o ? o.list : []; DW.key = k; DW.lib = o && o.LIB; DW.cabs = o ? o.order : []; return DW.list; });
   }
   const thumb = x => x._uri || (x._uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg));
@@ -381,6 +382,7 @@
         <p class="muted" style="margin:4px 0 10px;max-width:760px">${DW.set === 'parts' ? T('Kiekviena detalė atskirai — matmenys, kraštai, skylės. Tik tikrinimui ir gamybai.', 'Every part on its own — sizes, edges, holes. For checking and production.') : T('Baldų išdėstymas, sienų vaizdai ir kiekvienos spintelės lapas: vaizdai su matmenimis, detalių sąrašas, surinkimo schema, furnitūra — kaip Spintelių kūrėjo brėžiniai.', 'Furniture layout, wall elevations and a sheet per cabinet: dimensioned views, parts list, assembly scheme, fittings — as the cabinet builder draws them.')}</p>
         <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}</div></div>
         <div class="drwctl"><label class="f"><span>${T('Rodyti', 'Show')}</span><select onchange="DBStepViews.dwOnly(this.value)">${opts.map(o => `<option value="${esc(o[0])}"${String(DW.only) === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
+          <label class="f"><span>${T('Sąrašų šriftas', 'List text')}</span><select class="drwpt" onchange="DBStepViews.dwPt(this.value)">${[[0, T('Kaip Spintelių kūrėjo', 'As the cabinet builder')], [8, '8 pt'], [9, '9 pt'], [10, '10 pt'], [11, '11 pt'], [12, '12 pt']].map(o => `<option value="${o[0]}"${DW.pt === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <div class="f"><span>${T('Lapas', 'Paper')}</span><div>${['A3', 'A4'].map(pp => `<button type="button" class="btn${DW.paper === pp ? ' on' : ''}" onclick="DBStepViews.dwPaper('${pp}')">${pp}</button>`).join('')}</div></div>
           <button type="button" class="btn primary big" onclick="DBStepViews.dwPdf()"${list.length ? '' : ' disabled'}>⬇ ${T('PDF', 'PDF')} · ${list.length} ${T('lap.', 'sheets')}</button></div></div>
         <div class="drwgrid">${list.map((x, i) => `<figure class="drwcard"><button type="button" class="drwthumb" onclick="DBStepViews.dwOpen(${i})"><img src="${thumb(x)}" alt="" loading="lazy" decoding="async"></button>
@@ -396,6 +398,7 @@
   API.dwSet = v => { DW.set = v === 'parts' ? 'parts' : 'asm'; DW.open = null; API.tab(); };
   API.dwOnly = v => { DW.only = v; DW.open = null; API.tab(); };
   API.dwPaper = v => { DW.paper = v === 'A4' ? 'A4' : 'A3'; try { localStorage.setItem('dbBrez.paper', DW.paper); } catch (e) {} API.tab(); };
+  API.dwPt = v => { DW.pt = +v || 0; try { localStorage.setItem('dbBrez.pt', String(DW.pt)); } catch (e) {} API.tab(); };
   API.dwOpen = i => { DW.open = i == null || i < 0 ? null : i; API.tab(); };
   API.dwPdf = i => { const l = DW.list || []; if (i == null) savePdf(l, DW.set === 'parts' ? '_detaliu_breziniai' : DW.only === 'furn' ? '_baldai' : '_breziniai'); else if (l[i]) savePdf([l[i]], '_lapas_' + (i + 1)); };
   document.addEventListener('keydown', e => { if (DW.open == null || !document.querySelector('.drwover')) return;
@@ -405,7 +408,7 @@
   const st = document.createElement('style');
   st.textContent = `.drw{display:grid;gap:16px}.drwhead{display:grid;gap:12px}.drwhead h2{margin:0;font-size:22px}.drwempty{padding:28px}.drwhead{padding:20px 22px}
 .drwseg{display:inline-flex;gap:6px}.drwctl{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}.drwctl .f{display:flex;flex-direction:column;gap:4px;margin:0}.drwctl .f>span{font-size:12px;color:var(--muted)}
-.drwctl .f>div{display:flex;gap:6px}.drwctl select{padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel,#fff);font:inherit;min-width:240px}
+.drwctl .f>div{display:flex;gap:6px}.drwctl select{padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel,#fff);font:inherit;min-width:240px}.drwctl select.drwpt{min-width:190px}
 .drw .btn.on{background:var(--ink,#1c1c1a);color:#fff;border-color:var(--ink,#1c1c1a)}
 .drwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .drwcard{margin:0;background:var(--panel,#fff);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}

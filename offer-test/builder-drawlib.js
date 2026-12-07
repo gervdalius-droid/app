@@ -4197,6 +4197,8 @@ var TX = {
 };
 var L = TX.lt, curLang = 'lt'; function setLang(l) { L = TX[l] || TX.lt; curLang = TX[l] ? l : 'lt'; }
 var WT_PIECES = null;   // the project's worktop pieces as cut (joined along a wall, trimmed in corners), when the app gives them
+var TABLE_FS = null;   // opts.textPt: the lists' text in pt on the printed paper; null = as the Builder draws it
+function tRH() { return TABLE_FS * 1.5; }
 
 /* ---------------------------------------------------------------- small helpers */
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -4655,13 +4657,21 @@ function balloon(c, n, r) { r = r || 3.4; return '<circle cx="' + f2(c[0]) + '" 
 /* a list in the box x, y, w × h: one table with lines as tall as fit (2.6–4.4 mm), else side-by-side tables with narrower
    columns; whatever still does not fit is counted in a last line */
 function fitTables(x, y, w, h, cols, rows) {
+  if (TABLE_FS) { rows = rows.map(function (r0) { return r0.map(function (v) { return String(v == null ? '' : v).replace(/ × /g, '×').replace(/(\d) mm$/, '$1'); }); });   // compact sizes: 1213×800×574, Siena A, 881
+    cols = cols.map(function (c0) { return Object.assign({}, c0, { label:String(c0.label).replace(/ × /g, '×') }); });
+    var cw0 = TABLE_FS * 0.56; cols = cols.map(function (c0, i) { var n = Math.max(String(c0.label).length * 1.1, rows.reduce(function (a, r0) { return Math.max(a, String(r0[i] == null ? '' : r0[i]).length); }, 0));
+      return Object.assign({}, c0, { w:Math.min(n, i === 1 ? 40 : 18) * cw0 + (c0.align === 'end' ? 4 : 2.8) }); });
+    var over0 = function () { return cols.reduce(function (a, c0) { return a + c0.w; }, 0) - w; };
+    if (over0() > 0 && cols[2] && cols[2].align !== 'end') cols[2].w = Math.max(9 * cw0 + 2.8, cols[2].w - over0());   // the type down to 9 characters
+    if (over0() > 0 && cols[1]) cols[1].w = Math.max(10 * cw0, cols[1].w - over0()); }
   var W0 = cols.reduce(function (a, c) { return a + c.w; }, 0), pickN = 1;
   for (var n = 1; n <= 3; n++) { var k0 = Math.min(1, (w - (n - 1) * 4) / n / W0); if (k0 < 0.55) break; pickN = n; if (Math.min(4.4, h / (Math.ceil(rows.length / n) + 1)) >= 2.6) break; }
   var k = Math.min(1, (w - (pickN - 1) * 4) / pickN / W0), per = Math.ceil(rows.length / pickN), rh = Math.max(2.6, Math.min(4.4, h / (per + 1))), fit = Math.max(1, Math.floor(h / rh) - 1);
   if (fit * pickN < rows.length) fit = Math.max(1, Math.floor((h - 3.4) / rh) - 1);   // room for the "… more" line
+  if (TABLE_FS) { rh = Math.max(rh, Math.min(tRH(), h / (per + 1))); fit = Math.max(1, Math.floor(h / rh) - 1); if (fit * pickN < rows.length) fit = Math.max(1, Math.floor((h - 3.4) / rh) - 1); }
   var take = Math.min(per, fit), s = '';
   var cc = cols.map(function (c) { return Object.assign({}, c, { w:c.w * k }); }), shown = 0;
-  for (var q = 0; q < pickN; q++) { var chunk = rows.slice(q * take, (q + 1) * take); if (!chunk.length) break; shown += chunk.length; s += table(x + q * (W0 * k + 4), y, cc, chunk, { rh:rh, fs:Math.min(2.4, rh * 0.58) * Math.max(0.8, k) }).svg; }
+  for (var q = 0; q < pickN; q++) { var chunk = rows.slice(q * take, (q + 1) * take); if (!chunk.length) break; shown += chunk.length; s += table(x + q * (W0 * k + 4), y, cc, chunk, { rh:rh, fs:TABLE_FS ? Math.min(TABLE_FS, rh / 1.5) : Math.min(2.4, rh * 0.58) * Math.max(0.8, k) }).svg; }
   if (shown < rows.length) s += txt(x, y + (take + 1) * rh + 2.8, '… ' + (rows.length - shown) + ' ' + L.more, 2.2, { fill:'#7a4d12' });
   return s;
 }
@@ -5071,21 +5081,26 @@ var PART_COLS = function (rows, W) {
   var hasM = rows.some(function (r0) { return r0[6]; }), hasE = rows.some(function (r0) { return r0[7]; });
   var cols = [{ w:8, label:L.pos, k:0 }, { w:0, label:L.part, k:1 }, { w:10, label:L.unit, align:'end', k:2 }, { w:14, label:'L', align:'end', k:3 }, { w:14, label:'W', align:'end', k:4 }, { w:8, label:'T', align:'end', k:5 }];
   if (hasM) cols.push({ w:66, label:L.mat, k:6 }); if (hasE) cols.push({ w:16, label:L.edge, k:7 });
+  if (TABLE_FS) {   // big text: each column as wide as its longest entry (the material up to 18 characters), the name takes the rest
+    var cw = TABLE_FS * 0.56;
+    cols.forEach(function (c0) { if (c0.k === 1) return; var n = Math.max(String(c0.label).length, rows.reduce(function (a, r0) { return Math.max(a, String(r0[c0.k] == null ? '' : r0[c0.k]).length); }, 0));
+      if (c0.k === 6) n = Math.min(n, 18); c0.w = n * cw + (c0.align === 'end' ? 4 : 2.8); });
+    cols.forEach(function (c0) { if (c0.k === 0) { c0.label = 'Nr'; c0.w = Math.max(2, rows.reduce(function (a, r0) { return Math.max(a, String(r0[0]).length); }, 0)) * cw + 2.8; } if (c0.k === 7) { c0.label = 'Kr.'; c0.w = Math.max(3.4, rows.reduce(function (a, r0) { return Math.max(a, String(r0[7] == null ? '' : r0[7]).trim().length); }, 0)) * cw + 2.8; } }); }
   cols[1].w = W - cols.reduce(function (a, c0) { return a + c0.w; }, 0);
   return cols;
 };
 function partTable(x, y, rows, o, W) { var cols = PART_COLS(rows, W); return table(x, y, cols, rows.map(function (r0) { var a = cols.map(function (c0) { return r0[c0.k]; }); if (r0.ps) a.ps = r0.ps; return a; }), o); }
-var HW_COLS = function () { return [{ w:9, label:L.pos }, { w:137, label:L.name }, { w:25, label:L.qty, align:'end' }, { w:25, label:L.unit }]; };
+var HW_COLS = function () { var k = TABLE_FS ? Math.max(1, TABLE_FS / 2.7) : 1; return [{ w:9 * k, label:L.pos }, { w:196 - 59 * k, label:L.name }, { w:25 * k, label:L.qty, align:'end' }, { w:25 * k, label:L.unit }]; };
 /* views scale for the cabinet sheet and how many list lines fit under the views (2.7 mm a line at the least) */
 function cabPlan(c, r) {
   r = Object.assign({}, r, { dims:dimsOf(r) });
-  var ls = cabLists(c, r), LW = 196, top = FR + 12, bottomY = SH - FR - 4, RH = 2.7;
+  var ls = cabLists(c, r), LW = 196, top = FR + 12, bottomY = SH - FR - 4, RH = TABLE_FS ? tRH() : 2.7;
   var nAll = ls.rows.length + 1, best = null;   // the fittings are pictured beside the exploded view, not listed here
   [false, true].forEach(function (two) { for (var i = 0; i < DEN.length; i++) { var sc = 1 / DEN[i], sz = viewsSize(r, sc, two);
-    if (sz[0] <= LW && sz[1] <= bottomY - top - (nAll * 3.2 + 16)) { if (!best || sc > best.s + 1e-9) best = { s:sc, two:two }; break; } } });
+    if (sz[0] <= LW && sz[1] <= bottomY - top - (nAll * (TABLE_FS ? tRH() : 3.2) + 16)) { if (!best || sc > best.s + 1e-9) best = { s:sc, two:two }; break; } } });
   var fits = !!best;
   if (!best) {   // the whole list does not fit next to the views at any scale: keep the views readable, the rest of the list goes on a continuation sheet
-    var minList = 14 * RH + 16;
+    var minList = (TABLE_FS ? 8 : 14) * RH + 16;
     [false, true].forEach(function (two) { for (var i = 0; i < DEN.length; i++) { var sc = 1 / DEN[i], sz = viewsSize(r, sc, two);
       if (sz[0] <= LW && sz[1] <= bottomY - top - minList) { if (!best || sc > best.s + 1e-9) best = { s:sc, two:two }; break; } } });
   }
@@ -5099,7 +5114,7 @@ function cabPlan(c, r) {
 /* a continuation sheet: the rest of the cabinet's parts and its fittings, in two columns */
 function sheetCabList(c, r, nr, meta, rows, from, withHw) {
   r = Object.assign({}, r, { dims:dimsOf(r) });
-  var svg = sheetOpen(), ls = cabLists(c, r), rh = 3.3, fs = 2.1, colsX = [FR + 8, FR + 8 + 204], y0 = FR + 22, yMax = [SH - FR - 6, SH - FR - TB.h - 6], k = 0, y = y0;
+  var svg = sheetOpen(), ls = cabLists(c, r), rh = TABLE_FS ? tRH() : 3.3, fs = TABLE_FS || 2.1, colsX = [FR + 8, FR + 8 + 204], y0 = FR + 22, yMax = [SH - FR - 6, SH - FR - TB.h - 6], k = 0, y = y0;
   svg += viewTitle(FR + 6, FR + 9, L.parts + ' — ' + L.cont, '');
   var put = function (title, cols, list) {
     while (list.length) {
@@ -5127,7 +5142,8 @@ function sheetCabinet(c, r, nr, meta, plan) {
   var vb = viewsBlock(r, best.s, LX + 2, top, best.two, c); svg += vb.svg;
   /* parts and hardware under the views (what does not fit goes on the next sheet) */
   var rh = Math.max(2.7, Math.min(4, (bottomY - vb.bottom - 16) / nRows)), yT = Math.max(vb.bottom + 8, bottomY - 2 - rh * nRows), fs = Math.min(2.7, rh * 0.58);   // the list at the bottom of the column
-  svg += txt(LX, yT - 1.8, L.parts, 3.2, { bold:true });
+  if (TABLE_FS) { fs = TABLE_FS; rh = tRH(); yT = Math.max(vb.bottom + 8, bottomY - 2 - rh * nRows); }
+  svg += txt(LX, yT - 1.8, L.parts, TABLE_FS ? Math.max(3.2, TABLE_FS * 1.1) : 3.2, { bold:true });
   var tp = partTable(LX, yT, rows, { rh:rh, fs:fs });
   svg += tp.svg;
   if (more) svg += txt(LX, yT + tp.h + rh * 0.9, L.contNext, Math.min(2.4, fs + 0.2), { bold:true, fill:'#7a4d12' });
@@ -5366,7 +5382,8 @@ function sheetAllFronts(proj, infos, RM, meta) {   // nothing placed: every cabi
 /* ---------------------------------------------------------------- the set */
 /* opts: { lang, project, date, paper, only: cabinet index or null, RM } → [{ id, title, svg }] */
 function sheets(proj, infos, opts) {
-  opts = opts || {}; setLang(opts.lang); WT_PIECES = opts.worktops || null; var RM = opts.RM || root.DBRoom, list = [];
+  opts = opts || {}; setLang(opts.lang); WT_PIECES = opts.worktops || null;
+  TABLE_FS = +opts.textPt > 0 ? +opts.textPt * 0.35278 / (String(opts.paper || 'A3').toUpperCase() === 'A4' ? 0.7071 : 1) : null; var RM = opts.RM || root.DBRoom, list = [];
   var meta = { project:opts.project || proj.name || '', date:opts.date || '', paper:opts.paper || 'A3', snap:opts.snap || null };
   var only = opts.only == null ? null : +opts.only;
   if (only == null && RM) {

@@ -1,0 +1,50 @@
+[
+[
+"var WT_PIECES = null;   // the project's worktop pieces as cut (joined along a wall, trimmed in corners), when the app gives them",
+"var WT_PIECES = null;   // the project's worktop pieces as cut (joined along a wall, trimmed in corners), when the app gives them\nvar TABLE_FS = null;   // opts.textPt: the lists' text in pt on the printed paper; null = as the Builder draws it\nfunction tRH() { return TABLE_FS * 1.5; }"
+],
+[
+"function fitTables(x, y, w, h, cols, rows) {",
+"function fitTables(x, y, w, h, cols, rows) {\n  if (TABLE_FS) { rows = rows.map(function (r0) { return r0.map(function (v) { return String(v == null ? '' : v).replace(/ × /g, '×').replace(/(\\d) mm$/, '$1'); }); });   // compact sizes: 1213×800×574, Siena A, 881\n    cols = cols.map(function (c0) { return Object.assign({}, c0, { label:String(c0.label).replace(/ × /g, '×') }); });\n    var cw0 = TABLE_FS * 0.56; cols = cols.map(function (c0, i) { var n = Math.max(String(c0.label).length * 1.1, rows.reduce(function (a, r0) { return Math.max(a, String(r0[i] == null ? '' : r0[i]).length); }, 0));\n      return Object.assign({}, c0, { w:Math.min(n, i === 1 ? 40 : 18) * cw0 + (c0.align === 'end' ? 4 : 2.8) }); });\n    var over0 = function () { return cols.reduce(function (a, c0) { return a + c0.w; }, 0) - w; };\n    if (over0() > 0 && cols[2] && cols[2].align !== 'end') cols[2].w = Math.max(9 * cw0 + 2.8, cols[2].w - over0());   // the type down to 9 characters\n    if (over0() > 0 && cols[1]) cols[1].w = Math.max(10 * cw0, cols[1].w - over0()); }"
+],
+[
+"  if (fit * pickN < rows.length) fit = Math.max(1, Math.floor((h - 3.4) / rh) - 1);   // room for the \"… more\" line",
+"  if (fit * pickN < rows.length) fit = Math.max(1, Math.floor((h - 3.4) / rh) - 1);   // room for the \"… more\" line\n  if (TABLE_FS) { rh = Math.max(rh, Math.min(tRH(), h / (per + 1))); fit = Math.max(1, Math.floor(h / rh) - 1); if (fit * pickN < rows.length) fit = Math.max(1, Math.floor((h - 3.4) / rh) - 1); }"
+],
+[
+"  for (var q = 0; q < pickN; q++) { var chunk = rows.slice(q * take, (q + 1) * take); if (!chunk.length) break; shown += chunk.length; s += table(x + q * (W0 * k + 4), y, cc, chunk, { rh:rh, fs:Math.min(2.4, rh * 0.58) * Math.max(0.8, k) }).svg; }",
+"  for (var q = 0; q < pickN; q++) { var chunk = rows.slice(q * take, (q + 1) * take); if (!chunk.length) break; shown += chunk.length; s += table(x + q * (W0 * k + 4), y, cc, chunk, { rh:rh, fs:TABLE_FS ? Math.min(TABLE_FS, rh / 1.5) : Math.min(2.4, rh * 0.58) * Math.max(0.8, k) }).svg; }"
+],
+[
+"  if (hasM) cols.push({ w:66, label:L.mat, k:6 }); if (hasE) cols.push({ w:16, label:L.edge, k:7 });",
+"  if (hasM) cols.push({ w:66, label:L.mat, k:6 }); if (hasE) cols.push({ w:16, label:L.edge, k:7 });\n  if (TABLE_FS) {   // big text: each column as wide as its longest entry (the material up to 18 characters), the name takes the rest\n    var cw = TABLE_FS * 0.56;\n    cols.forEach(function (c0) { if (c0.k === 1) return; var n = Math.max(String(c0.label).length, rows.reduce(function (a, r0) { return Math.max(a, String(r0[c0.k] == null ? '' : r0[c0.k]).length); }, 0));\n      if (c0.k === 6) n = Math.min(n, 18); c0.w = n * cw + (c0.align === 'end' ? 4 : 2.8); });\n    cols.forEach(function (c0) { if (c0.k === 0) { c0.label = 'Nr'; c0.w = Math.max(2, rows.reduce(function (a, r0) { return Math.max(a, String(r0[0]).length); }, 0)) * cw + 2.8; } if (c0.k === 7) { c0.label = 'Kr.'; c0.w = Math.max(3.4, rows.reduce(function (a, r0) { return Math.max(a, String(r0[7] == null ? '' : r0[7]).trim().length); }, 0)) * cw + 2.8; } }); }"
+],
+[
+"var HW_COLS = function () { return [{ w:9, label:L.pos }, { w:137, label:L.name }, { w:25, label:L.qty, align:'end' }, { w:25, label:L.unit }]; };",
+"var HW_COLS = function () { var k = TABLE_FS ? Math.max(1, TABLE_FS / 2.7) : 1; return [{ w:9 * k, label:L.pos }, { w:196 - 59 * k, label:L.name }, { w:25 * k, label:L.qty, align:'end' }, { w:25 * k, label:L.unit }]; };"
+],
+[
+"  var ls = cabLists(c, r), LW = 196, top = FR + 12, bottomY = SH - FR - 4, RH = 2.7;",
+"  var ls = cabLists(c, r), LW = 196, top = FR + 12, bottomY = SH - FR - 4, RH = TABLE_FS ? tRH() : 2.7;"
+],
+[
+"    if (sz[0] <= LW && sz[1] <= bottomY - top - (nAll * 3.2 + 16)) { if (!best || sc > best.s + 1e-9) best = { s:sc, two:two }; break; } } });",
+"    if (sz[0] <= LW && sz[1] <= bottomY - top - (nAll * (TABLE_FS ? tRH() : 3.2) + 16)) { if (!best || sc > best.s + 1e-9) best = { s:sc, two:two }; break; } } });"
+],
+[
+"    var minList = 14 * RH + 16;",
+"    var minList = (TABLE_FS ? 8 : 14) * RH + 16;"
+],
+[
+"  var svg = sheetOpen(), ls = cabLists(c, r), rh = 3.3, fs = 2.1, colsX = [FR + 8, FR + 8 + 204], y0 = FR + 22, yMax = [SH - FR - 6, SH - FR - TB.h - 6], k = 0, y = y0;",
+"  var svg = sheetOpen(), ls = cabLists(c, r), rh = TABLE_FS ? tRH() : 3.3, fs = TABLE_FS || 2.1, colsX = [FR + 8, FR + 8 + 204], y0 = FR + 22, yMax = [SH - FR - 6, SH - FR - TB.h - 6], k = 0, y = y0;"
+],
+[
+"  svg += txt(LX, yT - 1.8, L.parts, 3.2, { bold:true });",
+"  if (TABLE_FS) { fs = TABLE_FS; rh = tRH(); yT = Math.max(vb.bottom + 8, bottomY - 2 - rh * nRows); }\n  svg += txt(LX, yT - 1.8, L.parts, TABLE_FS ? Math.max(3.2, TABLE_FS * 1.1) : 3.2, { bold:true });"
+],
+[
+"  opts = opts || {}; setLang(opts.lang); WT_PIECES = opts.worktops || null; var RM = opts.RM || root.DBRoom, list = [];",
+"  opts = opts || {}; setLang(opts.lang); WT_PIECES = opts.worktops || null;\n  TABLE_FS = +opts.textPt > 0 ? +opts.textPt * 0.35278 / (String(opts.paper || 'A3').toUpperCase() === 'A4' ? 0.7071 : 1) : null; var RM = opts.RM || root.DBRoom, list = [];"
+]
+]

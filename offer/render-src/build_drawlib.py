@@ -8,9 +8,10 @@
    All of it in its own scope (a window of its own): the page's DBEngine / DBRoom / DBFront are not touched.
    The builder's own settings in this browser (localStorage dbKurejas.settings) are used when there, as the builder would.
    window.DBBuilderLib = { DBEngine, DBDraw, DBRoom, DBLook, DBFit, DBPartDrw, norm(c), engineDef(c), build(c, i, name), worktopPieces(proj) }.
+   One addition (drawlib_textpt.json, from the drawings program): opts.textPt — the parts / fittings lists' text size in pt.
    The sheets are the builder's own; only its 3-D picture of the assembly (three.js) is not here — the sheet draws the
    assembly itself, as the builder does while three.js is not loaded. Run this again whenever the builder changes."""
-import os, re, subprocess, sys, datetime
+import os, re, subprocess, sys, datetime, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsx import func, var, block_after
 
@@ -34,6 +35,13 @@ mods[0] = mods[0].replace(exp, 'root.DBEngine = api;')
 CUT = "topRef - Math.max(0, +fg.top) + gap"
 if CUT in mods[0]:
     assert mods[0].count(CUT) == 1; mods[0] = mods[0].replace(CUT, "topRef - (+fg.top) + gap")
+
+# bigger list text (opts.textPt — the lists' text in pt on the printed paper), as the drawings program has it: drawlib_textpt.json
+#   holds the changes (the builder's line → the line with it); applied while the builder's drawings.js does not have it itself
+if 'TABLE_FS' not in mods[5]:
+    for old, new in json.load(open(os.path.join(R, 'drawlib_textpt.json'), encoding='utf-8')):
+        assert mods[5].count(old) == 1, 'textPt patch no longer fits: ' + old[:80]
+        mods[5] = mods[5].replace(old, new)
 
 app = [s for s in scripts if 'app.js — Dėdės Baldai spintelių kūrėjas' in s[:800]]
 assert len(app) == 1, 'app.js block'
