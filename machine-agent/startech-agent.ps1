@@ -21,7 +21,7 @@
 param([switch]$Setup, [switch]$Test, [switch]$Relearn)
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.3'
+$Version = '1.4'
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $CfgPath = Join-Path $Dir 'startech-agent.json'
 $PwPath = Join-Path $Dir 'startech-agent.key'
@@ -292,7 +292,10 @@ Add-Type -TypeDefinition $cs -ReferencedAssemblies System.Windows.Forms -IgnoreW
 $mutex = New-Object Threading.Mutex($false, 'Global\ShopFlowStartechAgent')
 if (-not $Test -and -not $mutex.WaitOne(0)) { exit 0 }
 
-if ($Setup -or -not (Test-Path $PwPath)) {
+# a reinstall over a working one doesn't ask for the password again
+$known = $false
+if ($Setup -and (Test-Path $PwPath)) { try { Sign-In; $known = $true } catch { $known = $false } }
+if (($Setup -and -not $known) -or -not (Test-Path $PwPath)) {
   if (-not (Ask-Password)) { exit 1 }
   try { Sign-In; Log 'signed in'; Push-State } catch {
     [Windows.Forms.MessageBox]::Show("Nepavyko prisijungti prie ShopFlow: $($_.Exception.Message)`n`nPatikrinkite slaptažodį ir paleiskite install.cmd dar kartą.", 'ShopFlow · Startech', 'OK', 'Error') | Out-Null

@@ -269,7 +269,7 @@ var Machines = {
       var parsed = D.scanParse(tries[i]);
       if (parsed && parsed.order && !parsed.unknownPart) {
         viaScanPart = true;
-        res = M.scanPart(tries[i], stationId, who || this._fallbackMember(parsed.order, stationId));
+        res = M.scanPart(tries[i], stationId, who || this._fallbackMember(parsed.order, stationId), { pull: true });
         break;
       }
     }

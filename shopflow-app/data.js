@@ -5613,7 +5613,39 @@ var M = {
     return op.qtyDone;
   },
   /* Register a scanned part at a station. Dedups by part code per op. */
-  scanPart(payload, stationId, memberId) {
+  /* A part scanned at a machine further down the line has been through the
+     steps before it, whether anybody recorded them or not: bring those up to
+     `need` pieces (finishing them when all are through), so the scan counts. */
+  _pullUpstream(o, op, need, memberId, seen) {
+    seen = seen || [];
+    if (seen.indexOf(op) >= 0) return;
+    seen.push(op);
+    var item = D.item(o, op.itemId);
+    if (!item) return;
+    need = Math.min(need, item.qty);
+    var lane = D.laneOps(o, op.itemId, op.group);
+    var i = lane.indexOf(op);
+    var prev = [];
+    if (i > 0) prev = [lane[i - 1]];
+    else if (op.group === null) prev = D.itemGroups(o, op.itemId).map(g => { var l = D.laneOps(o, op.itemId, g); return l[l.length - 1]; }).filter(Boolean);
+    prev.forEach(p => {
+      if (p.status === "done" || p.qtyDone >= need) return;
+      this._pullUpstream(o, p, need, memberId, seen);
+      p.qtyDone = need;
+      p.pulledBy = (p.pulledBy || 0) + 1;
+      if (p.qtyDone >= item.qty) {
+        p.loggedMs = D.opElapsed(p);
+        p.startedAt = null;
+        p.status = "done";
+        p.completedAt = Date.now();
+        p.completedBy = p.assigneeId || memberId;
+        p.blockNote = null;
+        this.log(memberId, `completed **${this._opName(o, p)}** on ${o.num} — counted from the parts scanned at ${(D.station(op.stationId) || {}).name || "the next step"}`, { orderId: o.id });
+      } else if (p.status === "queued") p.status = "paused";
+    });
+  },
+  scanPart(payload, stationId, memberId, opts) {
+    opts = opts || {};
     var parsed = D.scanParse(payload);
     var push = (status, extra) => {
       var _extra$order, _extra$station;
@@ -5671,6 +5703,8 @@ var M = {
       item,
       op
     });
+    /* a machine scan: the part is at the machine, so the steps before it are done for it */
+    if (opts.pull && op.qtyDone >= D.opAvail(o, op)) this._pullUpstream(o, op, op.qtyDone + 1, memberId);
     if (op.qtyDone >= D.opAvail(o, op)) return push("waiting", {
       order: o,
       station: st,

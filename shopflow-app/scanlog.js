@@ -47,8 +47,8 @@ var ScanLog = {
     M._scanLogWrapped = true;
     var orig = M.scanPart.bind(M);
     var self = this;
-    M.scanPart = function (payload, stationId, memberId) {
-      var res = orig(payload, stationId, memberId);
+    M.scanPart = function (payload, stationId, memberId, opts) {
+      var res = orig(payload, stationId, memberId, opts);
       try {
         var ctx = self._ctx || {};
         self.add({
