@@ -21,7 +21,7 @@
 param([switch]$Setup, [switch]$Test, [switch]$Relearn)
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.2'
+$Version = '1.3'
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $CfgPath = Join-Path $Dir 'startech-agent.json'
 $PwPath = Join-Path $Dir 'startech-agent.key'
@@ -308,6 +308,8 @@ if ($Setup) {
 if ($Relearn) { $Cfg.scanner = ''; Save-Cfg }
 
 $script:StartedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+# what a part label looks like: letters/digits in parts joined by "_" (ANTANAS2_48_1OP, GEL_Salionas1_103_)
+$LabelRe = '^[\p{L}\p{N}\-\.]+(_[\p{L}\p{N}\-\.]*){1,}$' 
 $Scanner = New-Object SfScanner
 $Scanner.MinChars = [int]$Cfg.minChars
 $Scanner.MaxGapMs = [double]$Cfg.maxGapMs
@@ -341,7 +343,7 @@ function Update-Tray {
   if ($script:LastErr) { $t += "`n! " + $script:LastErr }
   if ($t.Length -gt 63) { $t = $t.Substring(0, 63) }
   $tray.Text = $t
-  $miStatus.Text = "Šiandien: $n · " + $(if ($script:LastErr) { 'nėra ryšio' } else { 'prisijungta' })
+  $miStatus.Text = "Šiandien: $n · " + $(if ($script:LastErr) { 'nėra ryšio: ' + $(if ($script:LastErr.Length -gt 120) { $script:LastErr.Substring(0, 120) } else { $script:LastErr }) } else { 'prisijungta' })
 }
 
 # ---------------- test window ----------------
@@ -374,7 +376,12 @@ $timer.add_Tick({
       Log "scanner changed: $($Cfg.scanner) -> $($sc.Device)"
       $Cfg.scanner = $sc.Device; Save-Cfg
     }
+    elseif ($sc.Fast -and $sc.Code -match $LabelRe) {
+      # a part label (PROJECT_12_1OP …) typed at scanner speed: a scan, whatever device Windows says it came from
+      $mine = $true
+    }
     elseif ($Cfg.scanner) {
+      Log ("ignored input: {0} chars, {1}, from {2}" -f $sc.Code.Length, $(if ($sc.Fast) { 'fast' } else { 'slow' }), $sc.Device)
       $S.ignored = [int]$S.ignored + 1; $S.ignoredAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $script:Dirty = $true
     }
     elseif ($sc.Fast) {
