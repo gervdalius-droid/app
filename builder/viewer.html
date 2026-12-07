@@ -2599,6 +2599,32 @@ button.nve-more:hover{color:var(--ink);text-decoration:underline}
 
 </style>
 <style>
+/* src/ui/41-survey.css */
+/* 41-survey.js — the measured room */
+.rmm-wall{stroke:#b4532a;stroke-width:1.4;stroke-dasharray:6 3}
+.rmm-t{fill:#b4532a;font:600 11px var(--f-mono,monospace)}
+.rmm-l{stroke:#b4532a;stroke-width:1;stroke-dasharray:3 3}
+.rmm-gap{stroke:#c0392b;stroke-width:2;stroke-dasharray:5 3}
+g.rmm-ob rect,polygon.rmm-ob{fill:#8a5a2c;fill-opacity:.16;stroke:#8a5a2c;stroke-width:1.2;stroke-dasharray:4 2}
+.rmm-wb{border:1px solid var(--line2);background:var(--panel);border-radius:6px;padding:1px 6px;font:600 11px var(--f-sans,inherit);cursor:pointer;color:var(--ink);margin-left:4px}
+.rmm-wb.on{border-color:#b4532a;color:#b4532a}
+.rmm-ins .lbl{margin-top:12px}
+.rmm-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;font-size:13px}
+.rmm-f input{width:84px;border:1px solid var(--line2);border-radius:6px;padding:4px 7px;font:600 13px var(--f-mono,monospace);text-align:right;background:var(--panel)}
+.rmm-f select{max-width:190px;border:1px solid var(--line2);border-radius:6px;padding:4px 6px;background:var(--panel)}
+.rmm-f .btn{grid-column:1/-1;justify-self:start}
+.rmm-ob-r{border:1px solid var(--line2);border-radius:8px;padding:8px;margin:6px 0;background:var(--panel)}
+.rmm-ob-h{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.rmm-ob-h select{flex:1;border:1px solid var(--line2);border-radius:6px;padding:4px 6px;background:var(--panel)}
+.rmm-ob-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-top:6px}
+.rmm-ob-g label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+.rmm-ob-g input{border:1px solid var(--line2);border-radius:6px;padding:4px 7px;font:600 13px var(--f-mono,monospace);text-align:right;background:var(--panel)}
+.rmm-add{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.rmm-add .btn{padding:4px 9px;font-size:12.5px}
+.rmm-diag{margin-top:10px}
+
+</style>
+<style>
 /* src/ui/45-edges.css */
 .nv-app .nv-ecm{background:#faf9f5}
 .nv-app .nv-ecm .ec-msvg{background:#faf9f5}
@@ -2744,6 +2770,12 @@ button.nve-more:hover{color:var(--ink);text-decoration:underline}
 
 .nv3-jflip{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .nv3-jflip small{font-size:12.5px}
+
+</style>
+<style>
+/* src/ui/48-view3fs.css */
+.nv3-fs{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink2,var(--ink))}
+.nv3-fs select{min-height:34px;border:1px solid var(--line2);border-radius:9px;background:var(--panel);color:var(--ink);padding:4px 8px;font-size:13px;max-width:210px}
 
 </style>
 <style>
@@ -4444,7 +4476,7 @@ function buildCabinet(c, idx, projName) {
     if (zB - R.hdf.t < t + 1) warnOnce(lbl2 + ': dėžės dugnas per arti korpuso dugno — padidinkite bėgelio ašies aukštį nustatymuose');
     if (HB < 60 || BW - 2 * bt < 80) { warnOnce(lbl2 + ': fasadas per žemas arba skyrius per siauras stalčiaus dėžei (' + num(HB) + ' × ' + num(BW) + ' mm) — dėžė nepridėta'); return; }
     nBox++; var base2 = 'STALC' + nBox + '_', note = function (w) { return lbl2 + ', ' + w; };
-    var conf = HB >= 200 ? [32, HB / 2, HB - 32] : HB >= 100 ? [32, HB - 32] : [HB / 2], marks = runnerMarks(rt, rail), mz = axis - zB;
+    var conf = HB > 550 ? [32, HB / 2, HB - 32] : HB >= 90 ? [32, HB - 32] : [HB / 2]   /* shop rule: two confirmats a joint, a third only over 550 mm */, marks = runnerMarks(rt, rail), mz = axis - zB;
     /* sides: x along the box depth from its front, y up from its bottom edge; face A inside */
     [false, true].forEach(function (right) {
       var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, note('vidinė pusė viršuje, priekis X=0, apačia Y=0'));
@@ -4478,24 +4510,23 @@ function buildCabinet(c, idx, projName) {
     var top = Math.min(f.bottom + f.h - +ub.topGap, innerTop), HB = Math.floor(top - zB), backH = HB - rc - bt;
     if (backH < 50 || SKW < 100) { warnOnce(lbl2 + ': fasadas per žemas arba skyrius per siauras stalčiaus dėžei (' + num(HB) + ' × ' + num(OW) + ' mm) — dėžė nepridėta'); return; }
     nBox++; var base2 = 'STALC' + nBox + '_', note = function (w) { return lbl2 + ', ' + w; };
-    var rows = function (h0) { return h0 >= 200 ? [32, h0 / 2, h0 - 32] : h0 >= 100 ? [32, h0 - 32] : [h0 / 2]; };
-    var confF = rows(HB).map(function (v) { return Math.max(v, rc + bt + 16); }).filter(function (v, i, a) { return a.indexOf(v) === i && v <= HB - 16; });   // above the bottom joint
-    var confB = rows(backH).map(function (v) { return rc + bt + v; }), bz = rc + bt / 2, BDb = BD - bt;   // back rows (from the box bottom edge); bottom: centre height, depth
-    var alongB = (BDb >= 350 ? [50, BDb / 2, BDb - 50] : [Math.min(50, BDb / 4), BDb - Math.min(50, BDb / 4)]);   // bottom ↔ sides, from the bottom's front edge
-    var acrossB = (SKW >= 350 ? [50, SKW / 2, SKW - 50] : [Math.min(50, SKW / 4), SKW - Math.min(50, SKW / 4)]);   // bottom ↔ sub-front and back
+    var jt = rc + bt, jz = function (a, b) { var n0 = b - a; return n0 > 550 ? [a + 32, (a + b) / 2, b - 32] : n0 >= 90 ? [a + 32, b - 32] : [(a + b) / 2]; };   // shop rule: two confirmats a joint, a third only over 550 mm
+    var confF = jz(jt, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - bt;   // the front and back joints at the same heights, where the back meets the sides (above the bottom)
+    var two = function (n0) { var e = Math.min(50, n0 / 4); return n0 > 550 ? [50, n0 / 2, n0 - 50] : [e, n0 - e]; };
+    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BD / 2 - bt, BD - 2 * bt - eB] : [eB, BD - 2 * bt - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
     /* sides: x along the box depth from its front, y up from its bottom edge; face A inside */
     [false, true].forEach(function (right) {
-      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, note('vidinė pusė viršuje, priekis X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios'));
+      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, note('vidinė pusė viršuje, ' + (right ? 'galas' : 'priekis') + ' X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios; abu šonai gręžiami vienodai'));
       confF.forEach(function (v) { hole(p, 'A', bt / 2, v, cf.d, 0, { through:true }); });
       confB.forEach(function (v) { hole(p, 'A', BD - bt / 2, v, cf.d, 0, { through:true }); });
       alongB.forEach(function (u) { hole(p, 'A', bt + u, bz, cf.d, 0, { through:true }); });
-      place(p, right ? [bx0 + OW - bt, 0, zB] : [bx0 + bt, 0, zB], Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = f.pname; out.push(p);
+      place(p, right ? [bx0 + OW - bt, BD, zB] : [bx0 + bt, 0, zB], right ? neg(Y) : Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = f.pname; out.push(p);   // the right side not mirrored: measured from its bottom edge like the left (X=0 at its back end; the holes are symmetric)
     });
     /* sub-front: full height, pilots for the sides, through holes for the bottom (the drawer front covers them) */
     var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, HB, bt, note('vidinė pusė viršuje, apačia Y=0'));
     confF.forEach(function (v) { edge(pf, 'x0', v, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v, cf.pilot.d, cf.pilot.depth); });
     acrossB.forEach(function (x) { hole(pf, 'A', x, bz, cf.d, 0, { through:true }); });
-    place(pf, [bx0 + bt, bt, zB], X, Z, Y); pf.mat = mCarc; pf.eb.y1 = eCarc; pf.drawerOf = f.pname; out.push(pf);
+    place(pf, [bx0 + bt + SKW, bt, zB], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored: its bores from its bottom edge, like the sides and the back */ pf.eb.y1 = eCarc; pf.drawerOf = f.pname; out.push(pf);
     /* back: stands on the bottom */
     var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, note('stovi ant dugno, apačia Y=0'));
     confB.forEach(function (v) { edge(pg, 'x0', v - rc - bt, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc - bt, cf.pilot.d, cf.pilot.depth); });
@@ -5088,21 +5119,21 @@ function buildBox(c, idx, projName) {
     if (rail + +ub.depthPlus > ctx.room + 0.01) { warnOnce(ctx.lbl + ': bėgeliui ' + rail + ' mm reikia ' + num(rail + +ub.depthPlus) + ' mm gylio, yra ' + num(ctx.room) + ' — rinkitės trumpesnį'); return null; }
     if (backH < 50 || SKW < 100) { warnOnce(ctx.lbl + ': fasadas per žemas arba anga per siaura stalčiaus dėžei — dėžė nepridėta'); return null; }
     var res = [], base2 = 'STALC' + nb + '_', y0 = ctx.y0;
-    var rows = function (h0) { return h0 >= 200 ? [32, h0 / 2, h0 - 32] : h0 >= 100 ? [32, h0 - 32] : [h0 / 2]; };
-    var confF = rows(HB).map(function (v) { return Math.max(v, rc + bt + 16); }).filter(function (v, i, a) { return a.indexOf(v) === i && v <= HB - 16; });
-    var confB = rows(backH).map(function (v) { return rc + bt + v; }), bz = rc + bt / 2, BDb = BD - bt;
-    var alongB = BDb >= 350 ? [50, BDb / 2, BDb - 50] : [Math.min(50, BDb / 4), BDb - Math.min(50, BDb / 4)], acrossB = SKW >= 350 ? [50, SKW / 2, SKW - 50] : [Math.min(50, SKW / 4), SKW - Math.min(50, SKW / 4)];
+    var jt = rc + bt, jz = function (a, b) { var n0 = b - a; return n0 > 550 ? [a + 32, (a + b) / 2, b - 32] : n0 >= 90 ? [a + 32, b - 32] : [(a + b) / 2]; };   // shop rule: two confirmats a joint, a third only over 550 mm
+    var confF = jz(jt, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - bt;   // the front and back joints at the same heights, where the back meets the sides (above the bottom)
+    var two = function (n0) { var e = Math.min(50, n0 / 4); return n0 > 550 ? [50, n0 / 2, n0 - 50] : [e, n0 - e]; };
+    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BD / 2 - bt, BD - 2 * bt - eB] : [eB, BD - 2 * bt - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
     [false, true].forEach(function (right) {
-      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, ctx.lbl + ', vidinė pusė viršuje, priekis X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios');
+      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, ctx.lbl + ', vidinė pusė viršuje, ' + (right ? 'galas' : 'priekis') + ' X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios; abu šonai gręžiami vienodai');
       confF.forEach(function (v) { hole(p, 'A', bt / 2, v, cf.d, 0, { through:true }); });
       confB.forEach(function (v) { hole(p, 'A', BD - bt / 2, v, cf.d, 0, { through:true }); });
       alongB.forEach(function (u) { hole(p, 'A', bt + u, bz, cf.d, 0, { through:true }); });
-      place(p, right ? [bx0 + OW - bt, y0, zB] : [bx0 + bt, y0, zB], Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = ctx.pname; res.push(p);
+      place(p, right ? [bx0 + OW - bt, y0 + BD, zB] : [bx0 + bt, y0, zB], right ? neg(Y) : Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = ctx.pname; res.push(p);   // the right side not mirrored (see above)
     });
     var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, HB, bt, ctx.lbl + ', vidinė pusė viršuje, apačia Y=0');
     confF.forEach(function (v) { edge(pf, 'x0', v, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v, cf.pilot.d, cf.pilot.depth); });
     acrossB.forEach(function (x) { hole(pf, 'A', x, bz, cf.d, 0, { through:true }); });
-    place(pf, [bx0 + bt, y0 + bt, zB], X, Z, Y); pf.mat = mCarc; pf.eb.y1 = eCarc; pf.drawerOf = ctx.pname; res.push(pf);
+    place(pf, [bx0 + bt + SKW, y0 + bt, zB], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored (see above) */ pf.eb.y1 = eCarc; pf.drawerOf = ctx.pname; res.push(pf);
     var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, ctx.lbl + ', stovi ant dugno, apačia Y=0');
     confB.forEach(function (v) { edge(pg, 'x0', v - rc - bt, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc - bt, cf.pilot.d, cf.pilot.depth); });
     acrossB.forEach(function (x) { edge(pg, 'y0', x, cf.pilot.d, cf.pilot.depth); });
@@ -7590,6 +7621,7 @@ function r1(v) { return Math.round(v * 10) / 10; }
 function fm(v) { v = r1(v); return String(v); }
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 var LETTER = 'ABCDEFGH';
+function RMM() { return typeof window !== 'undefined' && window.DBRoomM ? window.DBRoomM : null; }   // the measured room (41-survey.js)
 
 /* ---------------------------------------------------------------- model */
 function cabW(c) { return +(c.dishwasher ? c.dishWidth : c.W) || 600; }
@@ -7628,6 +7660,7 @@ function refit(proj) {
 function vRange(c, it, L) { var z0 = z0Of(c, it, L); return level(c) === 'wall' ? [z0, z0 + cabH(c)] : [0, z0 + cabH(c)]; }
 function defLayout() { return { walls:[{ len:3600 }], wallZ:1450, roomH:2600, worktop:true, items:{} }; }
 function geo(L) {   // wall start points, direction along the wall, normal into the room (plan coords: x right, y down)
+  if (RMM()) return RMM().geo(L);   // with the measured inside angles
   var out = [], P = [0, 0], dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   L.walls.forEach(function (w, i) { var d = dirs[i % 4]; out.push({ P:P.slice(), d:d, n:[-d[1], d[0]], len:+w.len || 0 }); P = [P[0] + d[0] * (+w.len || 0), P[1] + d[1] * (+w.len || 0)]; });
   return out;
@@ -7734,7 +7767,7 @@ function opParts(op, t, L) {
 
 /* free space for a cabinet of width w at level of c on wall wi: ends of what stands there, corners included */
 function closedRoom(L) {   // four walls that meet again where wall A starts: wall D and wall A share a corner too
-  var G = geo(L); if (G.length < 4) return false; var lg = G[G.length - 1], e = [lg.P[0] + lg.d[0] * lg.len, lg.P[1] + lg.d[1] * lg.len];
+  var G = geo(L); if (G.length < 3) return false; var lg = G[G.length - 1], e = [lg.P[0] + lg.d[0] * lg.len, lg.P[1] + lg.d[1] * lg.len];
   return Math.abs(e[0] - G[0].P[0]) < 1 && Math.abs(e[1] - G[0].P[1]) < 1;
 }
 function prevWall(L, wi) { return wi > 0 ? wi - 1 : closedRoom(L) ? L.walls.length - 1 : -1; }
@@ -7843,6 +7876,7 @@ function problems(proj) {
       if (wa && vOverlap(wa.v, zr) && Math.min(fx1(c, x0), bx.b) - Math.max(fx0(c, x0), bx.a) > 0) { out.push({ kind:'ptwt', pt:pt.id, a:a.i }); badPt[pt.id] = 1; }
     });
   });
+  if (RMM()) RMM().problems(proj, L, G, ps, out, bad, { fx0:fx0, fx1:fx1, vRange:vRange, depthF:depthF, level:level });
   return { list:out, bad:bad, badOp:badOp, badPt:badPt };
 }
 /* first free place for a cabinet: after the last one at its height on the first wall with room, else at the end of wall A */
@@ -7860,7 +7894,7 @@ function autoSpot(proj, c) {
 function ensure(proj) {
   var fresh = !proj.layout;
   if (fresh) proj.layout = defLayout();
-  var L = proj.layout; L.walls = (L.walls && L.walls.length ? L.walls : [{ len:3600 }]).slice(0, 4); L.items = L.items || {};
+  var L = proj.layout; L.walls = (L.walls && L.walls.length ? L.walls : [{ len:3600 }]).slice(0, 8); L.items = L.items || {};
   if (L.wallZ == null) L.wallZ = 1450; if (L.roomH == null) L.roomH = 2600; if (L.worktop == null) L.worktop = true;
   if (fresh && proj.cabinets.length) {   // one long wall that takes the floor cabinets in project order
     var run = proj.cabinets.filter(function (c) { return level(c) !== 'wall'; }).reduce(function (a, c) { return a + cabW(c); }, 0);
@@ -7872,6 +7906,7 @@ function ensure(proj) {
   if (refit(proj)) changed = true;
   if (normOps(L)) changed = true;
   if (normPts(L)) changed = true;
+  if (RMM() && RMM().norm(L)) changed = true;
   return changed;
 }
 
@@ -7893,7 +7928,8 @@ function fronts(i) {   // fronts of cabinet i from the engine: rectangles in cab
 function frontLayout() {
   var L = C.o.proj.layout, G = geo(L), ws = V.wall >= 0 && V.wall < G.length ? [V.wall] : G.map(function (g, i) { return i; });
   var off = {}, x = 0; ws.forEach(function (wi) { off[wi] = x; x += G[wi].len + GAP; });
-  var roomH = +L.roomH > 0 ? +L.roomH : 2600, top = 0;   // the picture is as tall as the room, or as what stands higher than the ceiling
+  var roomH = +L.roomH > 0 ? +L.roomH : 2600, top = 0;
+  if (RMM()) ws.forEach(function (wi) { var mm = RMM().M(L, wi); top = Math.max(top, mm.hS, mm.hE); });   // the picture is as tall as the room, or as what stands higher than the ceiling
   placed(C.o.proj).forEach(function (o) { if (ws.indexOf(o.it.wall) < 0) return; var wt = wtOf(o.c); top = Math.max(top, z0Of(o.c, o.it, L) + cabH(o.c) + (wt && L.worktop ? wt.T : 0)); });
   var total = x - GAP, H = Math.max(roomH, top + 100, 1200), w = C.w, k = (w - 40) / Math.max(total, 1200);
   k = Math.min(k, (C.h - 110) / H);
@@ -7907,7 +7943,7 @@ function drawFront() {
   var proj = C.o.proj, L = proj.layout, G = geo(L), F = C.fr, k = F.k, s = '', prob = problems(proj);
   F.ws.forEach(function (wi) {
     var g = G[wi], x0 = fX(wi, 0), x1 = fX(wi, g.len);
-    s += '<rect class="rm-wall" x="' + x0.toFixed(1) + '" y="' + fY(F.roomH).toFixed(1) + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (F.roomH * k).toFixed(1) + '"/>';
+    s += RMM() && RMM().has(L, wi) ? RMM().frontWall(L, wi, g, fX, fY, k, esc) : '<rect class="rm-wall" x="' + x0.toFixed(1) + '" y="' + fY(F.roomH).toFixed(1) + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (F.roomH * k).toFixed(1) + '"/>';
     if (F.H > F.roomH + 1) s += '<line class="rm-floor" x1="' + (x0 - 6).toFixed(1) + '" y1="' + fY(F.roomH).toFixed(1) + '" x2="' + (x1 + 6).toFixed(1) + '" y2="' + fY(F.roomH).toFixed(1) + '" stroke-dasharray="4 3"/>';   // the ceiling
     s += '<line class="rm-floor" x1="' + (x0 - 6).toFixed(1) + '" y1="' + fY(0).toFixed(1) + '" x2="' + (x1 + 6).toFixed(1) + '" y2="' + fY(0).toFixed(1) + '"/>';
     s += '<text class="rm-wt" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (fY(F.H) - 8).toFixed(1) + '" text-anchor="middle">' + esc(T('rmWall')) + ' ' + LETTER[wi] + ' · ' + fm(g.len) + '</text>';
@@ -7945,6 +7981,7 @@ function drawFront() {
     marks.forEach(function (m, i) { s += '<line class="rm-dim" x1="' + fX(wi, m).toFixed(1) + '" y1="' + (y - 4) + '" x2="' + fX(wi, m).toFixed(1) + '" y2="' + (y + 4) + '"/>';
       if (i) { var d = marks[i] - marks[i - 1], px = d * k; if (px > 22) s += '<text class="rm-dt" x="' + ((fX(wi, marks[i]) + fX(wi, marks[i - 1])) / 2).toFixed(1) + '" y="' + (y + 14) + '" text-anchor="middle">' + fm(d) + '</text>'; } });
   });
+  if (RMM()) s += RMM().frontObst(L, F.ws, fX, fY, k, esc);   // obstacles: seen through the cabinets
   if (D && D.tip) s += tip(D.tip);
   return s;
 }
@@ -8135,6 +8172,7 @@ function drawPlan() {
     var cd = D.cand, g2 = G[cd.wall], q = function (a, b) { return [g2.P[0] + g2.d[0] * a + g2.n[0] * b, g2.P[1] + g2.d[1] * a + g2.n[1] * b]; };
     s += '<polygon class="rm-ghost' + (cd.bad ? ' bad' : '') + '" points="' + [q(cd.x, 0), q(cd.x + cd.W, 0), q(cd.x + cd.W, cd.D), q(cd.x, cd.D)].map(function (p) { return pX(p[0]).toFixed(1) + ',' + pY(p[1]).toFixed(1); }).join(' ') + '"/>';
   }
+  if (RMM()) s += RMM().planMarks(L, G, pX, pY, esc);
   s += '<text class="rm-legend" x="10" y="' + (C.h - 6) + '">' + esc(T('rmPlanLeg')) + '</text>';
   if (D && D.tip) s += tip(D.tip);
   return s;
@@ -8262,6 +8300,7 @@ function faces3d() {
       opParts(op, t, L).forEach(function (q) { var e = q.e; box(tr, e[0], e[1], e[2], e[3], e[4], e[5], q.color, { op:k, alpha:q.kind === 'glass' ? 0.38 : 0, metal:q.kind === 'metal' }); }); });
     ptsOf(L).forEach(function (pt, k) { if (pt.wall !== wi) return; ptParts(pt).forEach(function (q) { var e = q.e; box(tr, e[0], e[1], e[2], e[3], e[4], e[5], q.color, { pt:k, metal:q.kind === 'pipe' }); }); });
   });
+  if (RMM()) RMM().obst3d(L, G, box);
   items3d(proj, C.o.infos).forEach(function (q) { box(q.tr, q.e[0], q.e[1], q.e[2], q.e[3], q.e[4], q.e[5], q.color, q.o); });
   return { faces:F, depthDir:depthDir, H:H, G:G };
 }
@@ -8790,6 +8829,7 @@ function inspector() {
   var pr = problems(proj), osel = !c && V.osel ? opById(L, V.osel) : null, psel = !c && V.psel ? ptById(L, V.psel) : null;
   if (osel) return opInspector(osel, L, pr);
   if (psel) return ptInspector(psel, L, pr);
+  if (!c && V.wsel != null && RMM()) { var wsv = RMM().inspector(proj, L, G, V.wsel); if (wsv) return wsv; }
   if (c && it && it.wall >= 0 && it.wall < G.length) {
     var g = gapAround(proj, c), wOpts = L.walls.map(function (w, k) { return '<option value="' + k + '"' + (k === it.wall ? ' selected' : '') + '>' + esc(T('rmWall')) + ' ' + LETTER[k] + ' · ' + fm(w.len) + '</option>'; }).join('');
     var my = pr.list.filter(function (p) { return p.a === i || p.b === i; });
@@ -8812,11 +8852,11 @@ function inspector() {
   }
   var rows = G.map(function (gw, k) {
     var used = placed(proj).filter(function (o) { return o.it.wall === k && level(o.c) !== 'wall'; }).reduce(function (a, o) { return a + cabW(o.c); }, 0);
-    return '<div class="rm-wrow"><b>' + LETTER[k] + '</b><span><input type="text" inputmode="decimal" id="rm-len-' + k + '" data-rmwall="' + k + '" value="' + fm(gw.len) + '" aria-label="' + esc(T('rmWall') + ' ' + LETTER[k]) + '"> mm</span><small>' + esc(T('rmUsed').replace('{u}', fm(used))) + '</small>' +
+    return '<div class="rm-wrow"><b>' + LETTER[k] + '</b><span><input type="text" inputmode="decimal" id="rm-len-' + k + '" data-rmwall="' + k + '" value="' + fm(gw.len) + '" aria-label="' + esc(T('rmWall') + ' ' + LETTER[k]) + '"> mm</span><small>' + esc(T('rmUsed').replace('{u}', fm(used))) + (RMM() ? RMM().rowBtn(k, L) : '') + '</small>' +
       (k === G.length - 1 && k > 0 ? '<button type="button" class="btn ghost" data-rm="wdel" title="' + esc(T('rmWallDel')) + '">✕</button>' : '<span></span>') + '</div>';
   }).join('');
   return '<aside class="rm-ins"><div class="lbl">' + esc(T('rmRoom')) + '</div><p class="note">' + esc(T('rmRoomL')) + '</p>' +
-    '<div class="rm-walls">' + rows + '</div>' + (G.length < 4 ? '<button type="button" class="btn" data-rm="wadd">＋ ' + esc(T('rmWallAdd')) + '</button>' : '') +
+    '<div class="rm-walls">' + rows + '</div>' + (G.length < 8 ? '<button type="button" class="btn" data-rm="wadd">＋ ' + esc(T('rmWallAdd')) + '</button>' : '') + (RMM() ? RMM().roomBlock(L, G) : '') +
     '<div class="rm-f" style="margin-top:10px"><label for="rm-wz">' + esc(T('rmWallZ')) + '</label><span><input id="rm-wz" type="text" inputmode="decimal" data-rml="wallZ" value="' + fm(L.wallZ) + '"> mm</span>' +
     '<label for="rm-rh">' + esc(T('rmRoomH')) + '</label><span><input id="rm-rh" type="text" inputmode="decimal" data-rml="roomH" value="' + fm(L.roomH) + '"> mm</span>' +
     '<label for="rm-wt">' + esc(T('rmWorktop')) + '</label><span><input id="rm-wt" type="checkbox" data-rml="worktop"' + (L.worktop ? ' checked' : '') + '></span></div>' +
@@ -8827,7 +8867,7 @@ function inspector() {
         return '<button type="button" class="rm-prob" data-rm="ptsel" data-v="' + esc(p.pt) + '">' + esc(T({ ptout:'rmProbPtOut', pthit:'rmProbPtHit', ptside:'rmProbPtSide', ptwt:'rmProbPtWt' }[p.kind]).replace('{o}', pn).replace('{p}', po ? opName(L, po) : '').replace('{a}', p.a + 1)) + '</button>'; }
       if (p.op) { var o1 = opById(L, p.op), o2 = p.op2 ? opById(L, p.op2) : null, on = o1 ? opName(L, o1) : '', on2 = o2 ? opName(L, o2) : '';
         return '<button type="button" class="rm-prob" data-rm="opsel" data-v="' + esc(p.op) + '">' + esc(T({ opout:'rmProbOpOut', opceil:'rmProbOpCeil', ophit:'rmProbOpHit', opblock:'rmProbOpBlock', opswing:'rmProbOpSwing' }[p.kind]).replace('{o}', on).replace('{p}', on2).replace('{a}', p.a + 1)) + '</button>'; }
-      return '<button type="button" class="rm-prob" data-rm="sel" data-i="' + p.a + '">' + esc(p.kind === 'out' ? T('rmProbOut').replace('{a}', p.a + 1) : p.kind === 'ceil' ? T('rmProbCeil').replace('{a}', p.a + 1) : p.kind === 'floor' ? T('rmProbFloor').replace('{a}', p.a + 1) : T('rmProbHit').replace('{a}', p.a + 1).replace('{b}', p.b + 1)) + '</button>'; }).join('') + '</div>'
+      return '<button type="button" class="rm-prob" data-rm="sel" data-i="' + p.a + '">' + esc(p.msg ? p.msg : p.kind === 'out' ? T('rmProbOut').replace('{a}', p.a + 1) : p.kind === 'ceil' ? T('rmProbCeil').replace('{a}', p.a + 1) : p.kind === 'floor' ? T('rmProbFloor').replace('{a}', p.a + 1) : T('rmProbHit').replace('{a}', p.a + 1).replace('{b}', p.b + 1)) + '</button>'; }).join('') + '</div>'
       : '<p class="note ok">✓ ' + esc(T('rmNoProbs')) + '</p>') +
     '<p class="note">' + esc(T('rmHint')) + '</p>' + (spareSides(proj).n ? '<p class="note">' + esc(T('rmSideSpare').replace('{n}', spareSides(proj).n).replace('{s}', spareSides(proj).size)) + '</p>' : '') + (C.o.lookHTML ? C.o.lookHTML(null) : '') + '</aside>';
 }
@@ -10326,6 +10366,7 @@ function sheetWall(proj, infos, RM, wi, meta) {
       (op.w > 1000 ? [[x0 + f, (x0 + x1) / 2 - 40], [(x0 + x1) / 2 + 40, x1 - f]] : [[x0 + f, x1 - f]]).forEach(function (qq) { svg += R2(qq[0], qq[1], z0 + f, z1 - f, { w:0.2, fill:'#e6eff3', stroke:COL.dim }); }); }
   });
   var order = solve(boxes, V); svg += drawBoxes(order, m, { lw:0.3 }) + frontMarks(order, m, V, { sizes:false });
+  if (typeof window !== 'undefined' && window.DBRoomM) svg += window.DBRoomM.sheetWall(Lo, wi, P, s, { txt:txt });   // the wall as measured (41-survey.js)
   var PTS = (RM.ptsOf ? RM.ptsOf(Lo) : []).filter(function (pt) { return pt.wall === wi; }).sort(function (a, b) { return a.x - b.x; });
   PTS.forEach(function (pt) {   // sockets and pipes over the cabinets (they are in the wall behind): a symbol, its code and height
     var c = P(pt.x, pt.z), d = RM.PT_DEF[pt.type] || { w:80, h:80 }, sym = '';
@@ -13523,7 +13564,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="eaf6078bb4"</script>
+<script>window.NV_BUILD="9863d2f4d7"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -18202,9 +18243,9 @@ function nvcProject(out, proj, info) {
       pts.forEach(function (o) { if (o.type === pt.type) { n++; if (o.id === id) k = n; } }); return t({ socket: 'ptSocket', socket2: 'ptSocket2', cold: 'ptCold', hot: 'ptHot', drain: 'ptDrain' }[pt.type] || 'ptSocket') + ' ' + k; };
     var KEY = { out: 'rmProbOut', ceil: 'rmProbCeil', floor: 'rmProbFloor', hit: 'rmProbHit', opout: 'rmProbOpOut', opceil: 'rmProbOpCeil', ophit: 'rmProbOpHit', opblock: 'rmProbOpBlock', opswing: 'rmProbOpSwing', ptout: 'rmProbPtOut', pthit: 'rmProbPtHit', ptside: 'rmProbPtSide', ptwt: 'rmProbPtWt' };
     nvcArr(pr && pr.list).slice(0, 30).forEach(function (p) {
-      var key = KEY[p.kind]; if (!key) return;
+      var key = KEY[p.kind]; if (!key && !p.msg) return;   // the measured room's checks carry their own text (41-survey.js)
       var o1 = p.pt ? ptN(p.pt) : p.op ? opN(p.op) : '', o2 = p.pt && p.op ? opN(p.op) : p.op2 ? opN(p.op2) : '';
-      var msg = t(key).replace('{a}', p.a + 1).replace('{b}', p.b + 1).replace('{o}', o1).replace('{p}', o2);
+      var msg = p.msg ? p.msg : t(key).replace('{a}', p.a + 1).replace('{b}', p.b + 1).replace('{o}', o1).replace('{p}', o2);
       nvcAdd(out, { id: 'room.' + p.kind, sev: nvcSev('room'), cab: p.a != null ? p.a : -1, topic: null, tab: 'room', msg: msg, hint: L('Pataisykite išdėstyme — iš jo skaičiuojami stalviršiai ir brėžiniai.', 'Correct it in the layout — worktops and drawings are worked out from it.') });
     });
   });
@@ -20665,6 +20706,256 @@ NVAFTER.push(function () {
 });
 
 
+/* ======== src/ui/41-survey.js ======== */
+/* 41-survey.js — the measured room (Išdėstymas): the walls as they really are, for built-in furniture.
+   Each wall keeps its nominal length (layout.walls[k].len — the floor length, what the cabinets are placed along) and,
+   optionally, what was measured on site (layout.walls[k].m):
+     ang        the inside angle at the wall's start corner (between the previous wall and this one), ° — 90 by default
+     lenM, zM   its length at a middle height zM (1200 by default)        lenT  its length at the ceiling
+     side       where the extra (or missing) length is: 'L' the start corner, 'R' the end corner, 'LR' half each
+     hS, hE     the ceiling height at the start / end (layout.roomH by default)
+     fS, fE     the floor at the start / end, + higher than the reference (0)
+     pS, pE     out of plumb at the start / end: how far the wall at the ceiling stands into the room (+) or away (−) from its foot
+   and layout.obst: obstacles in front of the walls — { id, type, wall, x, w, z, h, d } (x along the wall, z up, d out from it).
+   room.js (DBRoom) calls in here from a few build patches (blum_patches.py ROOM_PATCHES): the wall's angle in geo(), the drawing
+   of the measured outline in the elevation, the obstacles in the plan, the 3-D and the wall sheet, the checks, and this panel. */
+var DBRoomM = window.DBRoomM = (function () {
+  var OB = {
+    beam:  { lt:'Sija', en:'Beam', w:0, h:200, d:250, top:true },
+    box:   { lt:'Boksas (dėžė)', en:'Boxing', w:200, h:0, d:200 },
+    pipe:  { lt:'Vamzdis (stovas)', en:'Pipe (riser)', w:60, h:0, d:60 },
+    column:{ lt:'Kolona', en:'Column', w:300, h:0, d:300 },
+    rad:   { lt:'Radiatorius', en:'Radiator', w:800, h:550, d:110, z:150 },
+    other: { lt:'Kita kliūtis', en:'Other obstacle', w:300, h:300, d:200, z:0 }
+  };
+  var n = function (v) { if (v == null || v === '') return null; var x = +String(v).replace(',', '.').replace(/\s/g, ''); return isFinite(x) ? x : null; };
+  var r1 = function (v) { return Math.round(v * 10) / 10; }, fm = function (v) { return String(r1(v)).replace('.', ','); };
+  function roomH(L) { return +L.roomH > 0 ? +L.roomH : 2600; }
+  function obsOf(L) { return L && Array.isArray(L.obst) ? L.obst : []; }
+  /* the measured values of wall wi with their defaults */
+  function M(L, wi) {
+    var w = (L.walls || [])[wi] || {}, m = w.m || {}, len = +w.len || 0, H = roomH(L), v = function (k, d) { var x = n(m[k]); return x == null ? d : x; };
+    var o = { len:len, ang:v('ang', 90), lenM:n(m.lenM), zM:v('zM', 1200), lenT:n(m.lenT), side:m.side === 'L' || m.side === 'R' ? m.side : 'LR',
+              hS:v('hS', H), hE:v('hE', v('hS', H)), fS:v('fS', 0), fE:v('fE', v('fS', 0)), pS:v('pS', 0), pE:v('pE', v('pS', 0)) };
+    return o;
+  }
+  function has(L, wi) { var m = ((L.walls || [])[wi] || {}).m; if (!m) return false; return Object.keys(m).some(function (k) { return m[k] !== '' && m[k] != null && !(k === 'side' || (k === 'ang' && +m[k] === 90)); }); }
+  /* how much longer the wall is at height z than at the floor, and where: [at the start, at the end] */
+  function delta(m, z) {
+    var top = (m.hS + m.hE) / 2, zc = Math.max(0, Math.min(top, z)), dt = (m.lenT == null ? m.len : m.lenT) - m.len, d;
+    if (m.lenM != null && m.zM > 0 && m.zM < top) { var dm = m.lenM - m.len; d = zc <= m.zM ? dm * zc / m.zM : dm + (dt - dm) * (zc - m.zM) / (top - m.zM); }
+    else d = top > 0 ? dt * zc / top : 0;
+    return m.side === 'L' ? [d, 0] : m.side === 'R' ? [0, d] : [d / 2, d / 2];
+  }
+  function range(L, wi, z) { var m = M(L, wi), d = delta(m, z); return [-d[0], m.len + d[1]]; }   // where the wall runs at height z, along it
+  function ceilAt(L, wi, x) { var m = M(L, wi); return m.len > 0 ? m.hS + (m.hE - m.hS) * Math.max(0, Math.min(1, x / m.len)) : m.hS; }
+  function floorAt(L, wi, x) { var m = M(L, wi); return m.len > 0 ? m.fS + (m.fE - m.fS) * Math.max(0, Math.min(1, x / m.len)) : m.fS; }
+  function leanAt(L, wi, x, z) { var m = M(L, wi), t = m.len > 0 ? Math.max(0, Math.min(1, x / m.len)) : 0, p = m.pS + (m.pE - m.pS) * t, h = ceilAt(L, wi, x); return h > 0 ? p * Math.max(0, Math.min(h, z)) / h : 0; }
+  /* the wall as measured, in its own coordinates (x along it, z up): floor-start, up the start corner, the ceiling, down the end corner */
+  function outline(L, wi) {
+    var m = M(L, wi), zs = [m.fS], ze = [m.fE];
+    if (m.lenM != null) { zs.push(m.zM); ze.push(m.zM); }
+    var pts = zs.map(function (z) { return [-delta(m, z)[0], z]; });
+    pts.push([-delta(m, m.hS)[0], m.hS], [m.len + delta(m, m.hE)[1], m.hE]);
+    ze.slice().reverse().forEach(function (z) { pts.push([m.len + delta(m, z)[1], z]); });
+    return pts;
+  }
+  /* ---------------------------------------------------------------- geometry of the plan: the inside angle at each start corner */
+  function geo(L) {
+    var out = [], P = [0, 0], d = [1, 0];
+    (L.walls || []).forEach(function (w, i) {
+      if (i) { var ang = n(w.m && w.m.ang); if (ang == null || ang <= 0 || ang >= 360) ang = 90; var a = (180 - ang) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+        d = [d[0] * c - d[1] * s, d[0] * s + d[1] * c].map(function (v) { var r = Math.round(v); return Math.abs(v - r) < 1e-9 ? r : v; }); }
+      out.push({ P:P.slice(), d:d.slice(), n:[-d[1], d[0]], len:+w.len || 0 });
+      P = [P[0] + d[0] * (+w.len || 0), P[1] + d[1] * (+w.len || 0)];
+    });
+    return out;
+  }
+  function gapEnd(L) { var G = geo(L); if (G.length < 3) return null; var g = G[G.length - 1], e = [g.P[0] + g.d[0] * g.len, g.P[1] + g.d[1] * g.len]; return Math.hypot(e[0] - G[0].P[0], e[1] - G[0].P[1]); }
+  /* the four corners of a four-wall room from four lengths and the diagonal from wall A's start to wall C's start → the angles at B, C, D */
+  function anglesFromDiag(L, diag) {
+    var w = L.walls; if (!w || w.length !== 4) return null; var a = +w[0].len, b = +w[1].len, c = +w[2].len, d = +w[3].len, q = +diag;
+    var ac = function (x, y, z) { var k = (x * x + y * y - z * z) / (2 * x * y); return k < -1 || k > 1 ? null : Math.acos(k) * 180 / Math.PI; };
+    var B = ac(a, b, q), C1 = ac(b, q, a), C2 = ac(c, q, d), Dg = ac(c, d, q);
+    if (B == null || C1 == null || C2 == null || Dg == null) return null;
+    return { B:r1(B), C:r1(C1 + C2), D:r1(Dg) };
+  }
+  function norm(L) {
+    var ch = false; if (!L) return false;
+    if (L.obst != null && !Array.isArray(L.obst)) { L.obst = []; ch = true; }
+    if (Array.isArray(L.obst)) { var keep = L.obst.filter(function (o) { return o && OB[o.type] && o.wall >= 0 && o.wall < (L.walls || []).length; }); if (keep.length !== L.obst.length) { L.obst = keep; ch = true; } }
+    return ch;
+  }
+  /* ---------------------------------------------------------------- the checks (added to DBRoom.problems) */
+  function obName(Ly, ob) { var k = 0, i = 0; obsOf(Ly).forEach(function (o) { if (o.type === ob.type) { k++; if (o.id === ob.id) i = k; } }); var t = OB[ob.type] || OB.other; return L_(t.lt, t.en) + (k > 1 ? ' ' + i : ''); }
+  function L_(lt, en) { return typeof L === 'function' ? L(lt, en) : (window.S && S.lang === 'en' ? en : lt); }
+  function problems(proj, Ly, G, ps, out, bad, h) {
+    if (!Ly) return; var anyM = (Ly.walls || []).some(function (w, wi) { return has(Ly, wi); }), OBS = obsOf(Ly); if (!anyM && !OBS.length) return;
+    ps.forEach(function (o) {
+      var c = o.c, it = o.it, wi = it.wall, x0 = h.fx0(c, it.x), x1 = h.fx1(c, it.x), v = h.vRange(c, it, Ly), dep = h.depthF(c), nm = o.i + 1, lv = h.level(c);
+      if (has(Ly, wi)) {
+        var m = M(Ly, wi), zz = [v[0], v[1]]; if (m.lenM != null && m.zM > v[0] && m.zM < v[1]) zz.push(m.zM);
+        var shortL = 0, shortR = 0, atL = 0, atR = 0;
+        zz.forEach(function (z) { var rg = range(Ly, wi, z); if (rg[0] - x0 > shortL) { shortL = rg[0] - x0; atL = z; } if (x1 - rg[1] > shortR) { shortR = x1 - rg[1]; atR = z; } });
+        if (shortL > 0.5 || shortR > 0.5) { var sL = shortL >= shortR; out.push({ kind:'mwidth', a:o.i, msg:L_('Spintelė ' + nm + ' netelpa: ties ' + fm(sL ? atL : atR) + ' mm aukščiu siena ' + (sL ? 'kairėje' : 'dešinėje') + ' trumpesnė ' + fm(sL ? shortL : shortR) + ' mm (išmatuota)',
+          'Cabinet ' + nm + ' does not fit: at ' + fm(sL ? atL : atR) + ' mm up the wall is ' + fm(sL ? shortL : shortR) + ' mm shorter on the ' + (sL ? 'left' : 'right') + ' (measured)') }); bad[c.id] = 1; }
+        var cl = Math.min(ceilAt(Ly, wi, Math.max(0, x0)), ceilAt(Ly, wi, Math.min(m.len, x1)));
+        if (v[1] > cl + 0.5) { out.push({ kind:'mceil', a:o.i, msg:L_('Spintelė ' + nm + ' aukštesnė už lubas: lubos ties ja ' + fm(cl) + ' mm, spintelė iki ' + fm(v[1]) + ' mm', 'Cabinet ' + nm + ' is taller than the ceiling: the ceiling there is ' + fm(cl) + ' mm, the cabinet reaches ' + fm(v[1]) + ' mm') }); bad[c.id] = 1; }
+        if (lv !== 'wall') { var f0 = floorAt(Ly, wi, x0), f1 = floorAt(Ly, wi, x1), df = Math.abs(f1 - f0), fh = Math.max(f0, f1);
+          if (df > 2 || fh > 2) out.push({ kind:'mfloor', a:o.i, msg:L_('Grindys po spintele ' + nm + ' nelygios: ' + fm(f0) + ' … ' + fm(f1) + ' mm — kojelėmis išlyginti, viršus bus ' + fm(v[1] + fh) + ' mm', 'The floor under cabinet ' + nm + ' is uneven: ' + fm(f0) + ' … ' + fm(f1) + ' mm — level it on its legs, its top ends at ' + fm(v[1] + fh) + ' mm') }); }
+        var le = Math.max(leanAt(Ly, wi, x0, v[1]), leanAt(Ly, wi, x1, v[1])) - Math.min(leanAt(Ly, wi, x0, v[0]), leanAt(Ly, wi, x1, v[0]));
+        if (le > 2) out.push({ kind:'mlean', a:o.i, msg:L_('Siena ties spintele ' + nm + ' ne vertikali: jos viršuje ' + fm(le) + ' mm arčiau į patalpą nei apačioje — spintelę atitraukti arba nugarą pritaikyti', 'The wall behind cabinet ' + nm + ' is out of plumb: at its top it stands ' + fm(le) + ' mm further into the room than at its foot — move the cabinet out or scribe it') });
+      }
+      OBS.forEach(function (ob) {
+        if (ob.wall !== wi) return; var t = OB[ob.type] || OB.other, H = ceilAt(Ly, wi, ob.x + ob.w / 2), z0 = obZ(Ly, ob), z1 = z0 + obH(Ly, ob), a0 = ob.x, a1 = ob.x + ob.w;
+        if (Math.min(x1, a1) - Math.max(x0, a0) > 0.5 && Math.min(v[1], z1) - Math.max(v[0], z0) > 0.5 && dep > 0.5 && +ob.d > 0.5) {
+          var room = z0 > v[0] + 1 ? L_(' — po ja lieka ' + fm(z0 - v[0]) + ' mm aukščio', ' — ' + fm(z0 - v[0]) + ' mm of height is left under it') : z1 < v[1] - 1 ? L_(' — virš jos ' + fm(v[1] - z1) + ' mm', ' — ' + fm(v[1] - z1) + ' mm above it') : '';
+          out.push({ kind:'mobst', a:o.i, msg:L_('Spintelė ' + nm + ' kerta kliūtį „' + obName(Ly, ob) + '“ (' + fm(ob.w) + ' × ' + fm(Math.round(obH(Ly, ob))) + ', ' + fm(ob.d) + ' mm nuo sienos)' + room, 'Cabinet ' + nm + ' runs into the obstacle "' + obName(Ly, ob) + '" (' + fm(ob.w) + ' × ' + fm(Math.round(obH(Ly, ob))) + ', ' + fm(ob.d) + ' mm out from the wall)' + room) }); bad[c.id] = 1; }
+        void H;
+      });
+    });
+  }
+  function obZ(Ly, ob) { var t = OB[ob.type] || OB.other; if (t.top && (ob.z == null || ob.z === '')) return ceilAt(Ly, ob.wall, ob.x + ob.w / 2) - (+ob.h || t.h); return +ob.z || 0; }
+  function obH(Ly, ob) { var h = +ob.h; if (h > 0) return h; return ceilAt(Ly, ob.wall, ob.x + ob.w / 2) - obZ(Ly, ob); }   // no height: to the ceiling
+  /* ---------------------------------------------------------------- drawing: the elevation in the layout (room.js drawFront) */
+  function frontWall(Ly, wi, g, fX, fY, k, esc2) {
+    var pts = outline(Ly, wi);
+    return '<polygon class="rm-wall rmm-wall" points="' + pts.map(function (p) { return fX(wi, p[0]).toFixed(1) + ',' + fY(p[1]).toFixed(1); }).join(' ') + '"/>';
+  }
+  function frontNotes(Ly, wi, fX, fY, esc2) {   // the measured sizes: drawn over the cabinets
+    var m = M(Ly, wi), s = '';
+    var tx = function (x, y, t, a) { return '<text class="rmm-t" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + (a || 'middle') + '">' + esc2(t) + '</text>'; };
+    var top = (m.lenT == null ? m.len : m.lenT), d0 = delta(m, m.hS), d1 = delta(m, m.hE);
+    var row = 0, lab = [];   // the start corner's notes stacked under the ceiling, the end corner's likewise
+    if (Math.abs(top - m.len) > 0.4) lab.push(L_('lubose ', 'at ceiling ') + fm(top));
+    if (m.lenM != null) { var dm = delta(m, m.zM); s += '<line class="rmm-l" x1="' + fX(wi, -dm[0]).toFixed(1) + '" y1="' + fY(m.zM).toFixed(1) + '" x2="' + fX(wi, m.len + dm[1]).toFixed(1) + '" y2="' + fY(m.zM).toFixed(1) + '"/>' +
+      tx((fX(wi, 0) + fX(wi, m.len)) / 2, fY(m.zM) - 4, fm(m.lenM) + L_(' ties ', ' at ') + fm(m.zM)); }
+    var hh = Math.abs(m.hS - roomH(Ly)) > 0.4 || Math.abs(m.hE - m.hS) > 0.4, pp = Math.abs(m.pS) > 0.4 || Math.abs(m.pE) > 0.4, rl = [];
+    if (hh) { lab.unshift('h ' + fm(m.hS)); rl.push('h ' + fm(m.hE)); }
+    if (pp) { lab.push(L_('nuokrypis ', 'plumb ') + (m.pS > 0 ? '+' : '') + fm(m.pS)); rl.push(L_('nuokrypis ', 'plumb ') + (m.pE > 0 ? '+' : '') + fm(m.pE)); }
+    lab.forEach(function (t, i) { s += tx(fX(wi, -d0[0]) + 4, fY(m.hS) + 14 + i * 13, t, 'start'); }); rl.forEach(function (t, i) { s += tx(fX(wi, m.len + d1[1]) - 4, fY(m.hE) + 14 + i * 13, t, 'end'); }); void row;
+    if (Math.abs(m.fS) > 0.4 || Math.abs(m.fE) > 0.4) s += tx(fX(wi, 0) + 4, fY(m.fS) - 5, L_('grindys ', 'floor ') + (m.fS > 0 ? '+' : '') + fm(m.fS), 'start') + tx(fX(wi, m.len) - 4, fY(m.fE) - 5, (m.fE > 0 ? '+' : '') + fm(m.fE), 'end');
+    return s;
+  }
+  function frontObst(Ly, ws, fX, fY, k, esc2) {
+    var s = '';
+    ws.forEach(function (wi) { if (!has(Ly, wi)) return;   // the measured outline once more over the cabinets: where it cuts into one, it shows
+      s += '<polygon class="rmm-wall" fill="none" points="' + outline(Ly, wi).map(function (p) { return fX(wi, p[0]).toFixed(1) + ',' + fY(p[1]).toFixed(1); }).join(' ') + '"/>' + frontNotes(Ly, wi, fX, fY, esc2); });
+    obsOf(Ly).forEach(function (ob) { if (ws.indexOf(ob.wall) < 0) return; var z0 = obZ(Ly, ob), h = obH(Ly, ob), x0 = fX(ob.wall, ob.x), y0 = fY(z0 + h);
+      s += '<g class="rmm-ob" data-rmm-ob="' + esc2(ob.id) + '"><rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + Math.max(2, ob.w * k).toFixed(1) + '" height="' + Math.max(2, h * k).toFixed(1) + '"/>' +
+        (ob.w * k > 40 && h * k > 14 ? '<text class="rmm-t" x="' + (x0 + ob.w * k / 2).toFixed(1) + '" y="' + (y0 + h * k - 5).toFixed(1) + '" text-anchor="middle">' + esc2(obName(Ly, ob) + ' · ' + fm(ob.d)) + '</text>' : '') +
+        '<title>' + esc2(obName(Ly, ob) + ': ' + fm(ob.w) + ' × ' + fm(h) + ' × ' + fm(ob.d) + ' mm') + '</title></g>'; });
+    return s;
+  }
+  /* the plan (drawPlan): corner angles that are not 90°, a room that does not close, the obstacles' footprints */
+  function planMarks(Ly, G, pX, pY, esc2) {
+    var s = '';
+    G.forEach(function (g, wi) { if (!wi) return; var ang = M(Ly, wi).ang; if (Math.abs(ang - 90) < 0.05) return;
+      s += '<text class="rmm-t" x="' + (pX(g.P[0] + (g.n[0] + g.d[0] - G[wi - 1].d[0]) * 160)).toFixed(1) + '" y="' + (pY(g.P[1] + (g.n[1] + g.d[1] - G[wi - 1].d[1]) * 160) + 4).toFixed(1) + '" text-anchor="middle">' + fm(ang) + '°</text>'; });
+    var gp = gapEnd(Ly); if (gp != null && gp > 1 && gp < 400 && G.length >= 3) { var lg = G[G.length - 1], e = [lg.P[0] + lg.d[0] * lg.len, lg.P[1] + lg.d[1] * lg.len];
+      s += '<line class="rmm-gap" x1="' + pX(e[0]).toFixed(1) + '" y1="' + pY(e[1]).toFixed(1) + '" x2="' + pX(G[0].P[0]).toFixed(1) + '" y2="' + pY(G[0].P[1]).toFixed(1) + '"/>' +
+        '<text class="rmm-t" x="' + pX((e[0] + G[0].P[0]) / 2).toFixed(1) + '" y="' + (pY((e[1] + G[0].P[1]) / 2) - 6).toFixed(1) + '" text-anchor="middle">' + esc2(L_('neužsidaro ', 'gap ') + fm(gp)) + '</text>'; }
+    obsOf(Ly).forEach(function (ob) { var g = G[ob.wall]; if (!g) return; var q = function (a, b) { return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; };
+      s += '<polygon class="rmm-ob" points="' + [q(ob.x, 0), q(ob.x + ob.w, 0), q(ob.x + ob.w, ob.d), q(ob.x, ob.d)].map(function (p) { return pX(p[0]).toFixed(1) + ',' + pY(p[1]).toFixed(1); }).join(' ') + '"><title>' + esc2(obName(Ly, ob)) + '</title></polygon>'; });
+    return s;
+  }
+  /* 3-D of the layout (faces3d): the obstacles as boxes standing out of their wall */
+  function obst3d(Ly, G, box) {
+    obsOf(Ly).forEach(function (ob) { var g = G[ob.wall]; if (!g) return; var z0 = obZ(Ly, ob), h = obH(Ly, ob);
+      var tr = function (p) { return [g.P[0] + g.d[0] * p[0] + g.n[0] * p[1], g.P[1] + g.d[1] * p[0] + g.n[1] * p[1], p[2]]; };
+      box(tr, ob.x, ob.x + ob.w, 0, +ob.d || 1, z0, z0 + h, ob.type === 'rad' ? '#e9e9e6' : ob.type === 'pipe' ? '#c9ccc8' : '#ece8de', {}); });
+  }
+  /* the wall sheet (drawings.js sheetWall): the measured outline, its sizes and the obstacles */
+  function sheetWall(Ly, wi, P, s, D) {
+    var out = '', m = M(Ly, wi), obs = obsOf(Ly).filter(function (o) { return o.wall === wi; }); if (!has(Ly, wi) && !obs.length) return '';
+    if (has(Ly, wi)) {
+      var pts = outline(Ly, wi).map(function (p) { return P(p[0], p[1]); });
+      out += '<polygon points="' + pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ') + '" fill="none" stroke="#b4532a" stroke-width="0.35" stroke-dasharray="2 1"/>';
+      var top = m.lenT == null ? m.len : m.lenT, d0 = delta(m, m.hS), d1 = delta(m, m.hE), size = 2.1, col = { fill:'#b4532a', bold:true };
+      var a = P(-d0[0], m.hS), b = P(m.len + d1[1], m.hE);
+      out += D.txt((a[0] + b[0]) / 2 - 18, Math.min(a[1], b[1]) + 4, L_('Lubose ', 'At the ceiling ') + fm(top) + (Math.abs(m.hE - m.hS) > 0.4 ? ' · h ' + fm(m.hS) + ' / ' + fm(m.hE) : ' · h ' + fm(m.hS)), size, col);
+      if (m.lenM != null) { var c = P(0, m.zM); out += D.txt(c[0] + 2, c[1] - 1, fm(m.lenM) + L_(' ties ', ' at ') + fm(m.zM), size, col); }
+      if (Math.abs(m.pS) > 0.4 || Math.abs(m.pE) > 0.4) { var e = P(0, m.hS); out += D.txt(e[0] + 2, e[1] + 8, L_('Nuokrypis nuo vertikalės: ', 'Out of plumb: ') + fm(m.pS) + ' / ' + fm(m.pE) + ' mm', size, col); }
+      if (Math.abs(m.fS) > 0.4 || Math.abs(m.fE) > 0.4) { var f = P(0, 0); out += D.txt(f[0] + 2, f[1] - 2, L_('Grindys: ', 'Floor: ') + fm(m.fS) + ' / ' + fm(m.fE) + ' mm', size, col); }
+    }
+    obs.forEach(function (ob) { var z0 = obZ(Ly, ob), h = obH(Ly, ob), p0 = P(ob.x, z0 + h), p1 = P(ob.x + ob.w, z0);
+      out += '<rect x="' + p0[0].toFixed(2) + '" y="' + p0[1].toFixed(2) + '" width="' + (p1[0] - p0[0]).toFixed(2) + '" height="' + (p1[1] - p0[1]).toFixed(2) + '" fill="#8a5a2c" fill-opacity="0.12" stroke="#8a5a2c" stroke-width="0.3" stroke-dasharray="1.2 0.8"/>' +
+        D.txt(p0[0] + 1, p0[1] + 3.5, obName(Ly, ob) + ' ' + fm(ob.w) + '×' + fm(Math.round(h)) + ', ' + L_('gylis ', 'depth ') + fm(ob.d), 1.9, { fill:'#6b4320', bold:true }); });
+    return out;
+  }
+  /* ---------------------------------------------------------------- the panel: one wall's measurements and obstacles */
+  function rowBtn(k, Ly) { return ' <button type="button" class="rmm-wb' + (has(Ly, k) || obsOf(Ly).some(function (o) { return o.wall === k; }) ? ' on' : '') + '" data-rmm="wsel" data-v="' + k + '">📐 ' + L_('Matavimai', 'Measured') + '</button>'; }
+  function roomBlock(Ly, G) {
+    var s = '', gp = gapEnd(Ly);
+    if (G.length === 4) {
+      var A = G[0].P, Cc = G[2].P, B = G[1].P, Dd = G[3].P;
+      s += '<div class="rmm-diag"><div class="lbl">' + L_('Įstrižainės (patikrinimui matuojant)', 'Diagonals (to check on site)') + '</div>' +
+        '<p class="note">A↔C: <b>' + fm(Math.hypot(Cc[0] - A[0], Cc[1] - A[1])) + '</b> · B↔D: <b>' + fm(Math.hypot(Dd[0] - B[0], Dd[1] - B[1])) + '</b> mm</p>' +
+        '<div class="rmm-f"><label for="rmm-dg">' + L_('Išmatuota A↔C', 'Measured A↔C') + '</label><span><input id="rmm-dg" type="text" inputmode="decimal" placeholder="mm"></span>' +
+        '<button type="button" class="btn" data-rmm="diag">' + L_('Taikyti kampus', 'Set the angles') + '</button></div>' +
+        '<p class="note">' + L_('Iš 4 sienų ilgių ir įstrižainės apskaičiuojami kampai B, C, D (kambarys užsidaro).', 'The angles at B, C and D are worked out from the 4 wall lengths and the diagonal (the room closes).') + '</p></div>';
+    }
+    if (gp != null && gp > 1 && gp < 400 && G.length >= 3) s += '<p class="note bad">' + L_('Sienos neužsidaro: tarpas tarp paskutinės sienos galo ir A pradžios ' + fm(gp) + ' mm — patikslinkite ilgius ar kampus (jei kambarys atviras, nekreipkite dėmesio).', 'The walls do not close: ' + fm(gp) + ' mm between the end of the last wall and the start of A — check the lengths or the angles (ignore it if the room is open).') + '</p>';
+    return s;
+  }
+  function inspector(proj, Ly, G, wi) {
+    var w = Ly.walls[wi]; if (!w) return null; var m = w.m || {}, mm = M(Ly, wi), LET = 'ABCDEFGH', H = roomH(Ly);
+    var f = function (key, lab, ph, unit, tip) { return '<label for="rmm-' + key + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + lab + '</label><span><input id="rmm-' + key + '" type="text" inputmode="decimal" data-rmm="f" data-k="' + key + '" data-w="' + wi + '" value="' + (m[key] == null ? '' : esc(String(m[key]).replace('.', ','))) + '" placeholder="' + esc(ph) + '"> ' + (unit || 'mm') + '</span>'; };
+    var obs = obsOf(Ly).filter(function (o) { return o.wall === wi; });
+    var obRow = function (ob) { var o2 = function (k, lab, v) { return '<label>' + lab + '<input type="text" inputmode="decimal" data-rmm="o" data-id="' + esc(ob.id) + '" data-k="' + k + '" value="' + (v == null || v === '' ? '' : fm(v)) + '"' + (k === 'h' ? ' placeholder="' + L_('iki lubų', 'to ceiling') + '"' : k === 'z' && (OB[ob.type] || {}).top ? ' placeholder="' + L_('po lubomis', 'under ceiling') + '"' : '') + '></label>'; };
+      return '<div class="rmm-ob-r"><div class="rmm-ob-h"><select data-rmm="o" data-id="' + esc(ob.id) + '" data-k="type">' + Object.keys(OB).map(function (t) { return '<option value="' + t + '"' + (t === ob.type ? ' selected' : '') + '>' + esc(L_(OB[t].lt, OB[t].en)) + '</option>'; }).join('') + '</select>' +
+        '<button type="button" class="btn ghost" data-rmm="odel" data-id="' + esc(ob.id) + '" aria-label="' + esc(L_('Ištrinti', 'Delete')) + '">✕</button></div>' +
+        '<div class="rmm-ob-g">' + o2('x', L_('Nuo sienos pradžios', 'From wall start'), ob.x) + o2('w', L_('Plotis', 'Width'), ob.w) + o2('z', L_('Apačia nuo grindų', 'Bottom from floor'), ob.z) + o2('h', L_('Aukštis', 'Height'), ob.h) + o2('d', L_('Gylis nuo sienos', 'Depth from wall'), ob.d) + '</div></div>'; };
+    return '<aside class="rm-ins rmm-ins"><div class="rm-ih"><b>📐 ' + L_('Siena ', 'Wall ') + LET[wi] + ' · ' + L_('kaip išmatuota', 'as measured') + '</b><button type="button" class="btn ghost" data-rmm="wclose" aria-label="' + esc(L_('Uždaryti', 'Close')) + '">✕</button></div>' +
+      '<p class="note">' + L_('Įveskite tik tai, ką išmatavote — tušti laukai laikomi tiesiais ir statmenais. Spintelės statomos pagal ilgį ties grindimis; iš čia braižoma tikra sienos forma ir tikrinama, ar viskas telpa.', 'Enter only what you measured — empty fields count as straight and square. Cabinets are placed along the length at the floor; the real shape of the wall is drawn from here and checked against what stands there.') + '</p>' +
+      '<div class="lbl">' + L_('Ilgis', 'Length') + '</div><div class="rmm-f">' +
+        '<label>' + L_('Ties grindimis', 'At the floor') + '</label><span><b>' + fm(mm.len) + '</b> mm</span>' +
+        f('lenM', L_('Per vidurį', 'In the middle'), fm(mm.len)) + f('zM', L_('… aukštyje', '… at height'), '1200') + f('lenT', L_('Ties lubomis', 'At the ceiling'), fm(mm.len)) +
+        '<label for="rmm-side">' + L_('Skirtumas kampe', 'Difference at') + '</label><select id="rmm-side" data-rmm="f" data-k="side" data-w="' + wi + '">' +
+          [['LR', L_('abiejuose po lygiai', 'both corners, half each')], ['L', L_('pradžioje (kairėje)', 'the start (left)')], ['R', L_('gale (dešinėje)', 'the end (right)')]].map(function (o) { return '<option value="' + o[0] + '"' + (mm.side === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="lbl">' + L_('Lubos ir grindys', 'Ceiling and floor') + '</div><div class="rmm-f">' +
+        f('hS', L_('Lubų aukštis pradžioje', 'Ceiling at the start'), fm(H)) + f('hE', L_('Lubų aukštis gale', 'Ceiling at the end'), fm(mm.hS)) +
+        f('fS', L_('Grindys pradžioje', 'Floor at the start'), '0', 'mm', L_('+ aukščiau, − žemiau už atskaitą', '+ higher, − lower than the reference')) + f('fE', L_('Grindys gale', 'Floor at the end'), fm(mm.fS), 'mm') + '</div>' +
+      '<div class="lbl">' + L_('Vertikalumas', 'Plumb') + '</div><div class="rmm-f">' +
+        f('pS', L_('Pradžioje', 'At the start'), '0', 'mm', L_('Kiek sienos viršus (ties lubomis) yra toliau į patalpą (+) ar į sieną (−) nei apačia', 'How far the top of the wall (at the ceiling) stands into the room (+) or back (−) from its foot')) + f('pE', L_('Gale', 'At the end'), fm(mm.pS), 'mm') + '</div>' +
+      (wi > 0 ? '<div class="lbl">' + L_('Kampas', 'Corner') + '</div><div class="rmm-f">' + f('ang', L_('Vidinis kampas su siena ', 'Inside angle with wall ') + LET[wi - 1], '90', '°') + '</div>' : '') +
+      '<div class="lbl">' + L_('Kliūtys prie šios sienos', 'Obstacles at this wall') + '</div>' + (obs.length ? obs.map(obRow).join('') : '<p class="note">' + L_('Nėra. Sija, boksas, vamzdis, kolona, radiatorius…', 'None. A beam, boxing, a pipe, a column, a radiator…') + '</p>') +
+      '<div class="rmm-add">' + Object.keys(OB).map(function (t) { return '<button type="button" class="btn" data-rmm="oadd" data-v="' + t + '" data-w="' + wi + '">＋ ' + esc(L_(OB[t].lt, OB[t].en)) + '</button>'; }).join('') + '</div>' +
+      '<button type="button" class="btn ghost" data-rmm="wreset" data-w="' + wi + '">' + L_('Išvalyti šios sienos matavimus', 'Clear this wall\'s measurements') + '</button></aside>';
+  }
+  /* the panel's inputs → the layout, through the room editor's own change path (undo, save, redraw) */
+  function st() { var R = window.DBRoom, s = R && R._state && R._state(); return s && s.C ? s.C : null; }
+  function apply(fn) { var C = st(); if (!C) return; C.o.onLayout(function (p) { fn(p.layout); }, {}); }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-rmm]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return; var a = b.getAttribute('data-rmm'), R = window.DBRoom, C = st(); if (!R || !C) return;
+    if (a === 'wsel') { R.view.wsel = +b.getAttribute('data-v'); if (C.o.sel != null) C.o.onSelect(null); else R.attach(C.el, C.o); return; }
+    if (a === 'wclose') { R.view.wsel = null; R.attach(C.el, C.o); return; }
+    if (a === 'oadd') { var t = b.getAttribute('data-v'), wi = +b.getAttribute('data-w'), d = OB[t], len = +(C.o.proj.layout.walls[wi] || {}).len || 1000;
+      apply(function (Ly) { Ly.obst = obsOf(Ly).concat([{ id:'b' + Math.random().toString(36).slice(2, 9), type:t, wall:wi, x:0, w:d.w || len, z:d.top ? '' : (d.z || 0), h:d.h || '', d:d.d }]); }); return; }
+    if (a === 'odel') { var id = b.getAttribute('data-id'); apply(function (Ly) { Ly.obst = obsOf(Ly).filter(function (o) { return o.id !== id; }); }); return; }
+    if (a === 'wreset') { var w2 = +b.getAttribute('data-w'); apply(function (Ly) { if (Ly.walls[w2]) delete Ly.walls[w2].m; }); return; }
+    if (a === 'diag') { var inp = document.getElementById('rmm-dg'), q = n(inp && inp.value), r = q && anglesFromDiag(C.o.proj.layout, q);
+      if (!r) { if (C.o.toast) C.o.toast(L_('Su šiais ilgiais tokia įstrižainė neįmanoma', 'That diagonal is not possible with these lengths'), true); return; }
+      apply(function (Ly) { [['1', r.B], ['2', r.C], ['3', r.D]].forEach(function (x) { var w3 = Ly.walls[+x[0]]; w3.m = w3.m || {}; w3.m.ang = x[1]; }); });
+      if (C.o.toast) C.o.toast(L_('Kampai: B ' + fm(r.B) + '°, C ' + fm(r.C) + '°, D ' + fm(r.D) + '°', 'Angles: B ' + fm(r.B) + '°, C ' + fm(r.C) + '°, D ' + fm(r.D) + '°')); return; }
+  }, true);
+  document.addEventListener('change', function (e) {
+    var el = e.target, a = el.getAttribute && el.getAttribute('data-rmm'); if (!a || !st()) return; e.stopPropagation();
+    if (a === 'f') { var wi = +el.getAttribute('data-w'), k = el.getAttribute('data-k'), v = el.value;
+      if (k === 'side') { apply(function (Ly) { var w = Ly.walls[wi]; w.m = w.m || {}; w.m.side = v; }); return; }
+      var x = String(v).trim() === '' ? null : n(v), lim = { ang:[1, 359], lenM:[100, 30000], lenT:[100, 30000], zM:[50, 6000], hS:[1000, 8000], hE:[1000, 8000], fS:[-300, 300], fE:[-300, 300], pS:[-300, 300], pE:[-300, 300] }[k];
+      if (!lim || (x != null && (x < lim[0] || x > lim[1]))) { var C = st(); if (C && C.o.toast) C.o.toast(L_('Netinkama reikšmė', 'Not a valid value'), true); el.value = ''; return; }
+      apply(function (Ly) { var w = Ly.walls[wi]; w.m = w.m || {}; if (x == null) delete w.m[k]; else w.m[k] = x; if (!Object.keys(w.m).length) delete w.m; }); return; }
+    if (a === 'o') { var id = el.getAttribute('data-id'), k2 = el.getAttribute('data-k'), v2 = el.value;
+      apply(function (Ly) { var ob = obsOf(Ly).filter(function (o) { return o.id === id; })[0]; if (!ob) return;
+        if (k2 === 'type') { if (OB[v2]) ob.type = v2; return; }
+        var x2 = String(v2).trim() === '' ? '' : n(v2); if (x2 === null) return; if ((k2 === 'w' || k2 === 'd') && x2 !== '' && x2 <= 0) return; ob[k2] = x2; }); }
+  }, true);
+  return { M:M, has:has, delta:delta, range:range, ceilAt:ceilAt, floorAt:floorAt, leanAt:leanAt, outline:outline, geo:geo, gapEnd:gapEnd, anglesFromDiag:anglesFromDiag, norm:norm,
+           problems:problems, frontWall:frontWall, frontObst:frontObst, planMarks:planMarks, obst3d:obst3d, sheetWall:sheetWall, rowBtn:rowBtn, roomBlock:roomBlock, inspector:inspector, obsOf:obsOf, OB:OB };
+})();
+
+
 /* ======== src/ui/45-edges.js ======== */
 /* 45-edges.js — the cabinet in the edge-banding check, drawn like the 3-D preview: the carcass as a see-through wire
    model on paper with its legs, the fronts (when switched on) as solid boards in their material's colour, and only the
@@ -21661,6 +21952,141 @@ app.addEventListener('change', function (e) { var k = e.target.getAttribute && e
   var sd = j.sides ? j.sides[sel.side] || j.sides.L : j, pos = (sd.pos || []).slice(), v = num(e.target.value); if (!isFinite(v)) { e.target.value = fmt(pos[+k]); return; }
   pos[+k] = v; if (!nv3JCommit(j.key, sel.side, sd.type, pos)) e.target.value = fmt((sd.pos || [])[+k]); });
 
+
+
+/* ======== src/ui/48-view3fs.js ======== */
+/* 48-view3fs.js — front styles in the 3-D preview (picture only: parts, programs and drawings are not touched).
+   Patterns as in milled MDF front collections (e.g. Gerdexa "Moderna"): flutes (reeds) narrow / medium / wide, V-grooves,
+   a milled frame, a frame with grooves, diamonds, a square grid, a classic frame with a recessed panel; finishes: the
+   front's own colour (painted) or a wood veneer look (oak, walnut, ash). Stored on the cabinet: c.fstyle, c.ffin.
+   Each front gets a colour map and a normal map drawn for its real size in mm, so a reed is the same width on every front. */
+var NV3FS = {
+  styles: [
+    ['plain', 'Lygus', 'Plain'],
+    ['flute12', 'Rifliuotas siauras (12 mm)', 'Fluted narrow (12 mm)'],
+    ['flute20', 'Rifliuotas vidutinis (20 mm)', 'Fluted medium (20 mm)'],
+    ['flute32', 'Rifliuotas platus (32 mm)', 'Fluted wide (32 mm)'],
+    ['vgroove', 'V grioveliai (50 mm)', 'V-grooves (50 mm)'],
+    ['vgroove30', 'V grioveliai tankūs (30 mm)', 'V-grooves dense (30 mm)'],
+    ['frame', 'Frezuotas rėmelis', 'Milled frame'],
+    ['framegr', 'Rėmelis su grioveliais', 'Frame with grooves'],
+    ['diamond', 'Rombai', 'Diamonds'],
+    ['grid', 'Kvadratėliai (50 mm)', 'Squares (50 mm)'],
+    ['shaker', 'Klasikinis rėmas', 'Classic frame (shaker)']
+  ],
+  fins: [
+    ['paint', 'Dažytas (fasado spalva)', 'Painted (front colour)'],
+    ['oak', 'Ąžuolo tekstūra', 'Oak texture'],
+    ['walnut', 'Riešuto tekstūra', 'Walnut texture'],
+    ['ash', 'Šviesaus uosio tekstūra', 'Light ash texture']
+  ],
+  wood: { oak: ['#c39466', '#94683f', '#d8b48a'], walnut: ['#6f4c36', '#452c1e', '#8a6248'], ash: ['#dcc8a8', '#b49c78', '#ece0c8'] },
+  cache: {}
+};
+function nv3fsOf(c) { c = c || cur(); return { st: (c && c.fstyle) || 'plain', fin: (c && c.ffin) || 'paint' }; }
+
+/* the height of the surface at (X, Y) mm on a front fw × fh (X across, Y up): 1 = the face, 0 = the bottom of a groove */
+function nv3fsHeight(st, X, Y, fw, fh) {
+  var grooveAt = function (d, w) { return Math.min(1, Math.abs(d) / (w / 2)); };   // V-shaped groove w mm wide, d mm from its axis
+  var lines = function (v, P, span) { var n = Math.round(span / P), p0 = (span - n * P) / 2, k = Math.round((v - p0) / P); if (k <= 0 || k >= n) return 1e9; return v - (p0 + k * P); };
+  var rr = function (m, r) {   // signed distance to a rounded rectangle inset m from the edges (negative inside)
+    var qx = Math.abs(X - fw / 2) - (fw / 2 - m - r), qy = Math.abs(Y - fh / 2) - (fh / 2 - m - r);
+    return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r; };
+  if (/^flute/.test(st)) {   // convex reeds side by side, the whole face
+    var P = +st.slice(5) || 20, n = Math.max(1, Math.round(fw / P)), pw = fw / n, f = (X % pw) / pw * 2 - 1;
+    return Math.sqrt(Math.max(0, 1 - f * f)) * 0.92 + 0.08; }
+  if (st === 'vgroove' || st === 'vgroove30') return grooveAt(lines(X, st === 'vgroove' ? 50 : 30, fw), 4);
+  if (st === 'frame') { var m = Math.min(60, fw / 5, fh / 5); return grooveAt(rr(m, 6), 6); }
+  if (st === 'framegr') { var m2 = Math.min(60, fw / 5, fh / 5), h = grooveAt(rr(m2, 6), 6);
+    if (rr(m2 + 4, 6) < 0) h = Math.min(h, grooveAt(lines(X - m2, 40, fw - 2 * m2), 3)); return h; }
+  if (st === 'diamond') { var P2 = 120, s2 = Math.SQRT1_2, a = (X + Y) * s2, b = (X - Y) * s2, Pd = P2 * s2;
+    var da = a - Math.round(a / Pd) * Pd, db = b - Math.round(b / Pd) * Pd; return Math.min(grooveAt(da, 4), grooveAt(db, 4)); }
+  if (st === 'grid') { var gx = lines(X, 50, fw), gy = lines(Y, 50, fh), g = Math.min(grooveAt(gx, 3.5), grooveAt(gy, 3.5));
+    var px = ((X % 50) / 50 - 0.5) * 2, py = ((Y % 50) / 50 - 0.5) * 2; return Math.min(g, 0.88 + 0.12 * (1 - Math.max(px * px, py * py))); }
+  if (st === 'shaker') { var fwid = Math.min(70, fw / 4, fh / 4), d = rr(fwid, 2);   // the frame stands, the panel lies 4 mm lower, a 12 mm bevel between
+    if (d > 0) return 1; if (d > -12) return 0.55 + 0.45 * (1 + d / 12); return 0.55; }
+  return 1;
+}
+function nv3fsDepth(st) { return /^flute/.test(st) ? 7 : st === 'shaker' ? 9 : 2.5; }
+
+/* the colour map and the normal map of a front L × W mm (u along L, v along W); vert: L runs up the cabinet */
+function nv3fsMaps(st, fin, color, L, W, vert) {
+  var key = [st, fin, color, Math.round(L), Math.round(W), vert ? 1 : 0].join('|'); if (NV3FS.cache[key]) return NV3FS.cache[key];
+  var T = NV3.T, s = Math.min(1.25, 1100 / Math.max(L, W)), cw = Math.max(8, Math.round(L * s)), ch = Math.max(8, Math.round(W * s));
+  var fw = vert ? W : L, fh = vert ? L : W, H = new Float32Array(cw * ch), i, j;
+  for (j = 0; j < ch; j++) for (i = 0; i < cw; i++) { var u = (i + 0.5) / s, v = (ch - j - 0.5) / s; H[j * cw + i] = st === 'plain' ? 1 : nv3fsHeight(st, vert ? v : u, vert ? u : v, fw, fh); }
+  /* colour: the front's colour or wood with its grain running up the front, shaded a little in the grooves */
+  var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; var cx = cv.getContext('2d'), img = cx.createImageData(cw, ch), D = img.data;
+  var base = new T.Color(color), wd = NV3FS.wood[fin], c0 = wd && new T.Color(wd[0]), c1 = wd && new T.Color(wd[1]), c2 = wd && new T.Color(wd[2]);
+  var noise = (function () { var n = 512, a = new Float32Array(n), seed = 7; for (var k = 0; k < n; k++) { seed = (seed * 16807) % 2147483647; a[k] = seed / 2147483647; }
+    return function (x) { x = ((x % n) + n) % n; var k0 = Math.floor(x), f = x - k0, t = f * f * (3 - 2 * f); return a[k0] * (1 - t) + a[(k0 + 1) % n] * t; }; })();
+  for (j = 0; j < ch; j++) for (i = 0; i < cw; i++) {
+    var hh = H[j * cw + i], r, g, b, o = (j * cw + i) * 4;
+    if (wd) { var uu = (i + 0.5) / s, vv = (ch - j - 0.5) / s, X = vert ? vv : uu, Y = vert ? uu : vv;
+      var w = X + 9 * Math.sin(Y / 210 + noise(X / 60) * 6) + 4 * noise(Y / 40 + X / 7);   // the grain: wavy lines along Y
+      var ring = Math.pow(Math.abs(Math.sin(w / 5.5 + noise(w / 23) * 3)), 6), fleck = noise(X * 1.7 + Y / 300) * noise(Y / 9 + X), band = noise(X / 35);
+      var k1 = Math.min(1, ring * 0.55 + band * 0.35), k2 = fleck * 0.25;
+      r = c0.r * (1 - k1) + c1.r * k1 + (c2.r - c0.r) * k2; g = c0.g * (1 - k1) + c1.g * k1 + (c2.g - c0.g) * k2; b = c0.b * (1 - k1) + c1.b * k1 + (c2.b - c0.b) * k2; }
+    else { r = base.r; g = base.g; b = base.b; }
+    var sh = (/^flute/.test(st) ? 0.7 : 0.8) + (/^flute/.test(st) ? 0.3 : 0.2) * hh; D[o] = Math.round(Math.min(1, r * sh) * 255); D[o + 1] = Math.round(Math.min(1, g * sh) * 255); D[o + 2] = Math.round(Math.min(1, b * sh) * 255); D[o + 3] = 255; }
+  cx.putImageData(img, 0, 0);
+  var map = new T.CanvasTexture(cv); map.colorSpace = T.LinearSRGBColorSpace; map.anisotropy = 8;
+  /* normal map from the heights (tangent space: x along u, y along v) */
+  var nm = null;
+  if (st !== 'plain') {
+    var nc = document.createElement('canvas'); nc.width = cw; nc.height = ch; var nx2 = nc.getContext('2d'), ni = nx2.createImageData(cw, ch), N = ni.data, dpt = nv3fsDepth(st) * s;
+    for (j = 0; j < ch; j++) for (i = 0; i < cw; i++) {
+      var hl = H[j * cw + Math.max(0, i - 1)], hr = H[j * cw + Math.min(cw - 1, i + 1)], hu = H[Math.max(0, j - 1) * cw + i], hd = H[Math.min(ch - 1, j + 1) * cw + i];
+      var dx = (hr - hl) / 2 * dpt, dy = (hu - hd) / 2 * dpt, l = Math.hypot(dx, dy, 1), o2 = (j * cw + i) * 4;
+      N[o2] = Math.round((-dx / l * 0.5 + 0.5) * 255); N[o2 + 1] = Math.round((-dy / l * 0.5 + 0.5) * 255); N[o2 + 2] = Math.round((1 / l * 0.5 + 0.5) * 255); N[o2 + 3] = 255; }
+    nx2.putImageData(ni, 0, 0); nm = new T.CanvasTexture(nc); nm.colorSpace = T.NoColorSpace; nm.anisotropy = 8; }
+  return (NV3FS.cache[key] = { map: map, nm: nm });
+}
+
+/* a front's board gets the style on its outer face */
+function nv3fsApply(mesh, p, color) {
+  var c = cur(), o = nv3fsOf(c); if (o.st === 'plain' && o.fin === 'paint') return mesh;
+  var T = NV3.T, q = p.place; if (!q || !mesh || !mesh.geometry || mesh.geometry.type !== 'BoxGeometry') return mesh;
+  var u = new T.Vector3().fromArray(q.u).normalize(), v = new T.Vector3().fromArray(q.v).normalize(), z = new T.Vector3().crossVectors(u, v);
+  var vert = Math.abs(u.z) > Math.abs(v.z), out = z.y < 0 ? 4 : 5;   // cabinet axes: y into the cabinet, z up — the outer face looks to −y
+  var mx = nv3fsMaps(o.st, o.fin, color, p.L, p.W, vert);
+  var key = 'fs|' + [o.st, o.fin, color, Math.round(p.L), Math.round(p.W), vert ? 1 : 0].join('|');
+  var face = NV3.mats[key] || (NV3.mats[key] = new T.MeshStandardMaterial({ color: 0xffffff, map: mx.map, normalMap: mx.nm, normalScale: new T.Vector2(1, 1), roughness: o.fin === 'paint' ? 0.5 : 0.58, metalness: 0 }));
+  var mats = Array.isArray(mesh.material) ? mesh.material.slice() : [0, 1, 2, 3, 4, 5].map(function () { return mesh.material; });
+  var side = NV3FS.wood[o.fin] ? nv3Mat(NV3FS.wood[o.fin][0]) : mats[0];   // a wood front's edges as its veneer
+  mats[0] = mats[1] = mats[2] = mats[3] = side; mats[out] = face; mesh.material = mats;
+  return mesh;
+}
+var nv3fsBoard0 = nv3Board;
+nv3Board = function (p, color, opt) {
+  var m = nv3fsBoard0.apply(this, arguments);
+  try { if (p && (p.role === 'FASADAS' || p.role === 'DURYS') && !(opt && opt.dim) && !(NV3.edges && p.key) && NV3.T) nv3fsApply(m, p, color); }
+  catch (e) { if (window.console) console.warn('[front style]', e); }
+  return m;
+};
+
+/* the toolbar: pattern and finish of this cabinet's fronts, and "to all cabinets" */
+var nv3fsHtml0 = nv3Html;
+nv3Html = function () {
+  var h = nv3fsHtml0.apply(this, arguments), c = cur(); if (h == null || !c || c.kind === 'panel') return h;
+  var o = nv3fsOf(c), opt = function (list, v) { return list.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + esc(L(x[1], x[2])) + '</option>'; }).join(''); };
+  var ui = '<span class="nv3-sep"></span><label class="nv3-fs" title="' + esc(L('Fasadų stilius peržiūroje (tik vaizdas: detalės ir programos nekinta)', 'Front style in the preview (picture only: parts and programs stay as they are)')) + '"><span>' + L('Fasadai', 'Fronts') + '</span>' +
+    '<select id="nv3-fst">' + opt(NV3FS.styles, o.st) + '</select><select id="nv3-ffin">' + opt(NV3FS.fins, o.fin) + '</select></label>' +
+    ((S.proj && S.proj.cabinets.length > 1) ? '<button type="button" class="nv3-b" data-nv="nv3" data-v="fs:all" title="' + esc(L('Taikyti šį fasadų stilių visoms projekto spintelėms', 'Use this front style on every cabinet of the project')) + '">' + L('Visoms', 'To all') + '</button>' : '');
+  var at = h.indexOf('<span class="nv3-sep"></span>'); return at < 0 ? h : h.slice(0, at) + ui + h.slice(at);
+};
+app.addEventListener('change', function (e) {
+  var id = e.target && e.target.id; if (id !== 'nv3-fst' && id !== 'nv3-ffin') return;
+  var c = cur(); if (!c) return;
+  if (id === 'nv3-fst') { if (e.target.value === 'plain') delete c.fstyle; else c.fstyle = e.target.value; }
+  else { if (e.target.value === 'paint') delete c.ffin; else c.ffin = e.target.value; }
+  save(); nv3Build();
+});
+var nv3fsNVA0 = NVA.nv3;
+NVA.nv3 = function (el, v) {
+  if (v === 'fs:all') { var c = cur(); if (!c || !S.proj) return; S.proj.cabinets.forEach(function (k) { if (c.fstyle) k.fstyle = c.fstyle; else delete k.fstyle; if (c.ffin) k.ffin = c.ffin; else delete k.ffin; }); save(); return; }
+  return nv3fsNVA0.apply(this, arguments);
+};
 
 
 /* ======== src/ui/49-flip.js ======== */
