@@ -335,12 +335,13 @@ $miQuit.add_Click({ $tray.Visible = $false; [Windows.Forms.Application]::Exit() 
 $tray.ContextMenuStrip = $menu
 
 function Update-Tray {
-  $t = "ShopFlow · Startech — šiandien: $($S.today)"
+  $n = $(if ($S.day -eq (Get-Date -Format 'yyyy-MM-dd')) { $S.today } else { 0 })   # the count is today's, not the last day that had scans
+  $t = "ShopFlow · Startech — šiandien: $n"
   if ($S.last) { $t += "`npaskutinis: " + [string]$S.last.code }
   if ($script:LastErr) { $t += "`n! " + $script:LastErr }
   if ($t.Length -gt 63) { $t = $t.Substring(0, 63) }
   $tray.Text = $t
-  $miStatus.Text = "Šiandien: $($S.today) · " + $(if ($script:LastErr) { 'nėra ryšio' } else { 'prisijungta' })
+  $miStatus.Text = "Šiandien: $n · " + $(if ($script:LastErr) { 'nėra ryšio' } else { 'prisijungta' })
 }
 
 # ---------------- test window ----------------
