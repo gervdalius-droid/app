@@ -18017,13 +18017,18 @@ async function toShopflow(){
   var w=null; try{ w=window.open('', '_blank'); }catch(e){}            // open now, before the async work, so it is not blocked
   var st=document.getElementById('ist'); if(st){ st.style.color='#667085'; st.textContent=t('sfPreparing'); }
   try{
-    var files=[], seen={}, loose=[];
+    var files=[], seen={}, fileOf={}, loose=[];
+    // each report list goes with the parts Nesting holds from it (code → pieces),
+    // so ShopFlow makes exactly what is nested here, not the whole list
+    var tally=function(f,p){ var c=String(p.layoutName||'').trim(), so=String(p.origName||'').trim();
+      if(c){ f.keep.codes[c]=(f.keep.codes[c]||0)+1; } else if(so){ f.keep.solids[so]=(f.keep.solids[so]||0)+1; } };
     for(var i=0;i<parts.length;i++){
       var p=parts[i], key=p.labelRange?(p.labelFile||p._labelMem):null;
-      if(key && seen[key]!==undefined){ if(seen[key]===false) loose.push(p); continue; }
+      if(key && seen[key]!==undefined){ if(seen[key]===false) loose.push(p); else tally(fileOf[key],p); continue; }
       if(key){
         var wb=null; try{ wb=await lblWorkbook(p); }catch(e){ wb=null; }
-        if(wb){ seen[key]=true; files.push({name:p.labelFileName||String(key).replace(/^mem:/,'').replace(/:\d+:\d+$/,'')||'ReportLists_to_Excel.xlsx', buf:wb.buf.slice(0)}); continue; }
+        if(wb){ seen[key]=true; var fo={name:p.labelFileName||String(key).replace(/^mem:/,'').replace(/:\d+:\d+$/,'')||'ReportLists_to_Excel.xlsx', buf:wb.buf.slice(0), keep:{codes:{},solids:{}}};
+          fileOf[key]=fo; files.push(fo); tally(fo,p); continue; }
         seen[key]=false;
       }
       loose.push(p);

@@ -975,6 +975,8 @@ var SwoodImport = {
     this.form = null;
     this.lineEdits = {};
     this.consEdits = {};
+    this.stepsOff = {};          // station id → true: that step is left out of every line
+    this.opts = {};              // { portfolioFirst, rememberSteps } — set by the Nesting handoff
     Modal.open(`
       <header><h2>Import SWOOD report list</h2><button class="icon-btn" data-close>✕</button></header>
       <div class="modal-body" id="sw-body">${this.pickHtml()}</div>
@@ -1052,8 +1054,13 @@ var SwoodImport = {
     this.form = {
       name: this.plan.project,
       client: "",
+      portfolioId: "",
+      newPortfolio: "",
       due: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10)
     };
+    if (this.opts && this.opts.rememberSteps) {   // the steps chosen last time for this kind of order
+      try { this.stepsOff = JSON.parse(localStorage.getItem(this.opts.rememberSteps) || "{}") || {}; } catch (e) { this.stepsOff = {}; }
+    }
     var eng = this.handoff ? D.order(this.handoff.engId) : null;
     if (eng) {
       var engPar = eng.parentId ? D.order(eng.parentId) : null;
@@ -1128,6 +1135,59 @@ var SwoodImport = {
      The plan is left alone; what the dialog shows is the plan scaled by the
      scope, with the user's corrections laid over it. */
 
+  /* every step the lines and the assembly line would get, in route order */
+  allSteps() {
+    var out = [];
+    var add = id => { if (id && out.indexOf(id) < 0) out.push(id); };
+    (this.plan.items || []).forEach(it => (it.route || []).forEach(add));
+    (this.plan.finalRoute || []).forEach(add);
+    return out;
+  },
+  stepOn(id) { return !(this.stepsOff && this.stepsOff[id]); },
+  /* the plan as it will be created: steps that were unticked are left out */
+  planForCreate() {
+    var keep = id => this.stepOn(id);
+    return Object.assign({}, this.plan, {
+      items: this.plan.items.map(it => Object.assign({}, it, { route: (it.route || []).filter(keep) })),
+      finalRoute: (this.plan.finalRoute || []).filter(keep)
+    });
+  },
+  stepsHtml() {
+    var steps = this.allSteps();
+    if (!steps.length) return "";
+    var lt = typeof I18N !== "undefined" && I18N.lang === "lt";
+    return `<div class="t-label">${lt ? "Reikalingos operacijos" : "Operations needed"}</div>
+      <div class="sw-steps" style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">
+        ${steps.map(id => { var st = D.station(id) || {}; return `<label class="chip" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line,#d0d5dd);border-radius:999px;cursor:pointer;font-size:13px;${this.stepOn(id) ? "" : "opacity:.55;text-decoration:line-through"}">
+          <input type="checkbox" data-step="${esc(id)}" ${this.stepOn(id) ? "checked" : ""} style="margin:0">${esc(st.name || id)}</label>`; }).join("")}
+      </div>
+      ${steps.every(id => !this.stepOn(id)) ? `<div class="t-caption" style="color:var(--red);margin:-4px 0 8px">${lt ? "Pasirinkite bent vieną operaciją" : "Choose at least one operation"}</div>` : ""}`;
+  },
+  portfolioHtml() {
+    var f = this.form, lt = typeof I18N !== "undefined" && I18N.lang === "lt";
+    var pfs = (Store.state.portfolios || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return `<div class="field grow" ${this.target ? 'style="display:none"' : ""}><label>${lt ? "Portfelis" : "Portfolio"}</label>
+      <select class="select" id="sw-portfolio">
+        <option value="">${lt ? "Be portfelio" : "None"}</option>
+        ${pfs.map(pf => `<option value="${esc(pf.id)}" ${f.portfolioId === pf.id ? "selected" : ""}>${esc(pf.name)}</option>`).join("")}
+        <option value="__new" ${f.portfolioId === "__new" ? "selected" : ""}>＋ ${lt ? "Naujas portfelis…" : "New portfolio…"}</option>
+      </select>
+      ${f.portfolioId === "__new" ? `<input class="input" id="sw-pf-new" style="margin-top:6px" value="${esc(f.newPortfolio || "")}" placeholder="${lt ? "Portfelio pavadinimas" : "Portfolio name"}" autocomplete="off">` : ""}
+    </div>`;
+  },
+  /* the portfolio picked in the dialog (made now when it is a new one) */
+  portfolioForCreate() {
+    var f = this.form || {};
+    if (f.portfolioId === "__new") {
+      var nm = String(f.newPortfolio || "").trim();
+      if (!nm) return null;
+      var ex = (Store.state.portfolios || []).find(pf => String(pf.name).toLowerCase() === nm.toLowerCase());
+      if (ex) return ex.id;
+      var np = M.addPortfolio(nm, "📁", App.me.id, "folder", null);
+      return np && np.id || null;
+    }
+    return f.portfolioId || null;
+  },
   lineRows() {
     return this.plan.items.map(it => ({
       src: it.name,
@@ -1227,9 +1287,9 @@ var SwoodImport = {
       <div class="field" ${this.target ? 'style="display:none"' : ""}><label>Project name</label><input class="input" id="sw-name" value="${esc(f.name)}" autocomplete="off">
         <span class="t-caption" id="sw-namewarn" style="color:var(--red);min-height:15px"></span></div>
       <div class="row" style="gap:12px">
-        <div class="field grow" ${this.target ? 'style="display:none"' : ""}><label>Client</label>
+        ${this.opts && this.opts.portfolioFirst ? this.portfolioHtml() : `<div class="field grow" ${this.target ? 'style="display:none"' : ""}><label>Client</label>
           <input class="input" id="sw-client" value="${esc(f.client)}" placeholder="Optional" autocomplete="off"
-            list="shared-customers">${typeof Bridge !== "undefined" ? Bridge.datalistHtml() : ""}</div>
+            list="shared-customers">${typeof Bridge !== "undefined" ? Bridge.datalistHtml() : ""}</div>${this.portfolioHtml()}`}
         <div class="field" ${this.target ? 'style="display:none"' : ""}><label>Due date</label><input class="input" type="date" id="sw-due" value="${esc(f.due)}"></div>
         <div class="field sw-scope"><label>How many?</label>
           <input class="input" type="number" min="1" step="1" id="sw-scope" value="${this.scope}"></div>
@@ -1238,15 +1298,16 @@ var SwoodImport = {
         <span>The report describes one project. Everything below is multiplied by <b>${this.scope}</b> —
         pieces, modules and materials — so a scanned label counts up to ${this.scope}× as many.</span></div>` : ""}
 
+      ${this.stepsHtml()}
       <div class="t-label">Production lines it will create</div>
       <div class="sw-table">
         ${lines.map(l => `<div class="sw-row sw-edit">
           <input class="input sw-in" data-line="${esc(l.src)}" value="${esc(l.name)}" autocomplete="off">
-          <span class="sw-route">${l.route.map(id => esc((D.station(id) || {}).name || id)).join(" → ")}</span>
+          <span class="sw-route">${l.route.filter(id => this.stepOn(id)).map(id => esc((D.station(id) || {}).name || id)).join(" → ") || "—"}</span>
           <span class="qty-pill ${this.scope > 1 ? "stacked" : ""}">${l.qty} pcs${this.scope > 1 ? `<span class="sw-arith">${l.base} × ${this.scope}</span>` : ""}</span></div>`).join("")}
-        ${p.finalRoute.length ? `<div class="sw-row sw-edit">
+        ${p.finalRoute.filter(id => this.stepOn(id)).length ? `<div class="sw-row sw-edit">
           <span class="sw-in-static"><b>${esc(p.finalName)}</b></span>
-          <span class="sw-route">${p.finalRoute.map(id => esc((D.station(id) || {}).name || id)).join(" → ")}</span>
+          <span class="sw-route">${p.finalRoute.filter(id => this.stepOn(id)).map(id => esc((D.station(id) || {}).name || id)).join(" → ")}</span>
           <span class="qty-pill ${this.scope > 1 ? "stacked" : ""}">${mods} modules${this.scope > 1 ? `<span class="sw-arith">${p.moduleCount} × ${this.scope}</span>` : ""}</span></div>` : ""}
       </div>
 
@@ -1342,9 +1403,27 @@ var SwoodImport = {
       check();
     };
     check();
-    $("#sw-client", m).oninput = e => {
+    var cl = $("#sw-client", m);
+    if (cl) cl.oninput = e => {
       this.form.client = e.target.value;
     };
+    var pfSel = $("#sw-portfolio", m);
+    if (pfSel) pfSel.onchange = () => {
+      this.form.portfolioId = pfSel.value; this.form.name = name.value;
+      if (pfSel.value === "__new" && !this.form.newPortfolio) this.form.newPortfolio = this.form.client || "";
+      this.render(m); if (typeof I18N !== "undefined") I18N.translate(m);
+      var ni = $("#sw-pf-new", m); if (ni) ni.focus();
+    };
+    var pfNew = $("#sw-pf-new", m);
+    if (pfNew) pfNew.oninput = () => { this.form.newPortfolio = pfNew.value; };
+    $$("[data-step]", m).forEach(cb => cb.onchange = () => {
+      this.stepsOff = this.stepsOff || {};
+      if (cb.checked) delete this.stepsOff[cb.dataset.step]; else this.stepsOff[cb.dataset.step] = true;
+      if (this.opts && this.opts.rememberSteps) try { localStorage.setItem(this.opts.rememberSteps, JSON.stringify(this.stepsOff)); } catch (e) {}
+      this.form.name = name.value;
+      this.render(m); if (typeof I18N !== "undefined") I18N.translate(m);
+    });
+    if (this.allSteps().length && this.allSteps().every(id => !this.stepOn(id))) go.disabled = true;
     $("#sw-due", m).onchange = e => {
       this.form.due = e.target.value;
     };
@@ -1412,7 +1491,8 @@ var SwoodImport = {
       materialId: c.mat ? c.mat.id : null
     }));
     var adding = this.mode === "add";
-    var o = M[adding ? "addSwoodList" : "applySwoodTo"](this.target, this.plan, {
+    if (this.allSteps().length && this.allSteps().every(id => !this.stepOn(id))) return;
+    var o = M[adding ? "addSwoodList" : "applySwoodTo"](this.target, this.planForCreate(), {
       scope: this.scope,
       consumables: cons,
       lineNames: this.lineEdits,
@@ -1488,9 +1568,11 @@ var SwoodImport = {
       unit: c.unit,
       materialId: c.mat ? c.mat.id : null
     }));
-    var order = M.createFromSwood(this.plan, {
+    if (this.allSteps().length && this.allSteps().every(id => !this.stepOn(id))) return;
+    var order = M.createFromSwood(this.planForCreate(), {
       product: name,
-      client: $("#sw-client", m).value.trim(),
+      client: $("#sw-client", m) ? $("#sw-client", m).value.trim() : (this.form.client || ""),
+      portfolioId: this.portfolioForCreate(),
       due: dueVal ? new Date(dueVal + "T12:00:00").getTime() : undefined,
       notes: `Imported from SWOOD (${this.fileName})${this.scope > 1 ? ` — ×${this.scope}` : ""}`,
       scope: this.scope,

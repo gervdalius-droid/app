@@ -63,19 +63,48 @@ var NestingLink = {
       columns: null, totalPieces: parts.reduce((s, p) => s + p.qty, 0), fileName: "Nesting"
     };
   },
+  /* Only what is in Nesting: a report list also holds parts Nesting leaves out
+     (not cut here, removed by hand) — those stay out, and each part gets the
+     count Nesting has. */
+  keepOnly(p, keep) {
+    if (!keep) return p;
+    var codes = Object.assign({}, keep.codes || {}), solids = Object.assign({}, keep.solids || {}), out = [], dropped = 0, changed = 0;
+    var up = v => String(v || "").trim().toUpperCase();
+    var cU = {}, sU = {};
+    Object.keys(codes).forEach(k => { cU[up(k)] = (cU[up(k)] || 0) + codes[k]; });
+    Object.keys(solids).forEach(k => { sU[up(k)] = (sU[up(k)] || 0) + solids[k]; });
+    p.parts.forEach(x => {
+      var c = up(x.code), so = up(x.solid);
+      var bag = cU[c] > 0 ? cU : sU[so] > 0 ? sU : null, key = bag === cU ? c : so;
+      if (!bag) { dropped += x.qty; return; }
+      var n = Math.min(x.qty, bag[key]);
+      bag[key] -= n;
+      if (n < x.qty) { changed++; dropped += x.qty - n; }
+      out.push(Object.assign({}, x, { qty: n }));
+    });
+    // Nesting has more of a code than the list row says (copies added there): add them to the last row of that code
+    Object.keys(cU).forEach(k => { if (cU[k] > 0) { var r = out.filter(x => up(x.code) === k).pop(); if (r) { r.qty += cU[k]; changed++; } } });
+    Object.keys(sU).forEach(k => { if (sU[k] > 0) { var r = out.filter(x => up(x.solid) === k).pop(); if (r) { r.qty += sU[k]; changed++; } } });
+    p.parts = out;
+    p.totalPieces = out.reduce((a, x) => a + x.qty, 0);
+    if (dropped) (p.warnings || (p.warnings = [])).push((this.lt() ? "Ne Nesting projekte, neįtraukta: " : "Not in the Nesting project, left out: ") + dropped + (this.lt() ? " vnt." : " pcs"));
+    return p;
+  },
   open(h) {
     SwoodImport.open(null);
+    SwoodImport.opts = { portfolioFirst: true, rememberSteps: "sf.nestingSteps" };
     var m = document.querySelector(".sw-modal"); if (!m) return;
     var h2 = m.querySelector("header h2");
     if (h2) h2.textContent = (this.lt() ? "Naujas užsakymas iš Nesting · " : "New work order from Nesting · ") + (h.project || "");
     var body = m.querySelector("#sw-body");
     if (body) body.innerHTML = `<div class="sw-busy"><div class="sync-spinner"></div><span>${this.lt() ? "Skaitomas Nesting projektas…" : "Reading the Nesting project…"}</span></div>`;
     var files = (h.files || []).map(f => new File([f.buf], f.name || "ReportLists_to_Excel.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    var keeps = (h.files || []).map(f => f.keep || null);
     var parsedAll = [], i = 0;
     var next = () => {
       if (i >= files.length) return Promise.resolve();
-      var f = files[i++];
-      return f.arrayBuffer().then(buf => SWOOD.parse(buf)).then(p => { p.fileName = f.name; parsedAll.push(p); }).then(next);
+      var k = i, f = files[i++];
+      return f.arrayBuffer().then(buf => SWOOD.parse(buf)).then(p => { p.fileName = f.name; parsedAll.push(this.keepOnly(p, keeps[k])); }).then(next);
     };
     next().then(() => {
       var ex = this.extraParsed(h);
