@@ -4647,7 +4647,12 @@ var D = {
     return rows;
   },
   hasModules(o) {
-    return this.orderModules(o).length > 0;
+    /* cabinets are only tracked where something is assembled: an order of cut
+       components (no assembly step, or the step was removed) has none */
+    if (!this.orderModules(o).length) return false;
+    if (!(o.parts || []).length) return true;
+    var asm = this.stationFor && this.stationFor("asm");
+    return asm ? o.ops.some(op => op.stationId === asm.id) : !!this.assemblyOp(o);
   },
   module(o, id) {
     return this.orderModules(o).find(m => m.id === id) || null;

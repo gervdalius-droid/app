@@ -5440,6 +5440,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
           ${running.length ? `<span class="pill running"><span class="dot"></span>${LT("in progress", "vyksta")}</span>` : ""}
           ${blocked ? pillHtml("blocked") : ""}
           <span class="grow"></span>
+          ${App.can("orders.route") && open.length && !running.length ? `<button class="mini-btn danger" data-stv-del="${esc(id)}" title="${LT("Remove this step from the order", "Pašalinti šį etapą iš užsakymo")}">✕</button>` : ""}
           ${crew.length ? `<span class="avatar-stack">${crew.slice(0, 3).map(m => avatarHtml(m, "sm")).join("")}</span>` : ""}
         </div>`;
       if (state === "done") return `<details class="stv-step done"><summary>${head}</summary><div class="route">${ops.map(row).join("")}</div></details>`;
@@ -5803,6 +5804,20 @@ Confirm.del('item','detalę',Confirm.nm(D.detail(o, b.dataset.dtDel))).then(ok =
         opId = _b$dataset$opMove$spl2[0],
         dir = _b$dataset$opMove$spl2[1];
       if (M.moveOp(o.id, opId, parseInt(dir), App.me.id)) App.render();
+    });
+    /* the step view: a whole step (every material's op at that station that is not done) */
+    $$("[data-stv-del]", el).forEach(b => b.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      var sid = b.dataset.stvDel, ops = o.ops.filter(x => x.stationId === sid && x.status !== "done" && x.status !== "running");
+      if (!ops.length) return;
+      Confirm.del('step', 'etapą', Confirm.nm(D.station(sid))).then(ok => {
+        if (!ok) return;
+        var snap = Store.snapshot(), n = 0;
+        ops.forEach(x => { if (M.removeOp(o.id, x.id, App.me.id)) n++; });
+        if (!n) return;
+        App.render(); if (typeof Drawer !== "undefined" && Drawer.refresh) Drawer.refresh();
+        Toast.show((I18N.lang === "lt" ? "Etapas pašalintas" : "Step removed") + " · " + ((D.station(sid) || {}).name || ""), { undo: () => { Store.restore(snap); App.render(); } });
+      });
     });
     $$("[data-op-del]", el).forEach(b => b.onclick = e => {
       e.stopPropagation();

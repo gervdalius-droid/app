@@ -1149,7 +1149,9 @@ var SwoodImport = {
     var keep = id => this.stepOn(id);
     return Object.assign({}, this.plan, {
       items: this.plan.items.map(it => Object.assign({}, it, { route: (it.route || []).filter(keep) })),
-      finalRoute: (this.plan.finalRoute || []).filter(keep)
+      finalRoute: (this.plan.finalRoute || []).filter(keep),
+      // nothing assembled → these are components, not cabinets: no cabinet list
+      moduleNames: (this.plan.finalRoute || []).filter(keep).length ? this.plan.moduleNames : []
     });
   },
   stepsHtml() {
