@@ -559,6 +559,22 @@ body.print-mode{background:#fff}
 .pp .pp-thumb{width:18mm;text-align:center}
 .pp .pp-thumb svg{display:block;margin:0 auto}
 .pp .pp-sheetno{font-size:18px}
+.pp.plan-compact table.pp-plan td{padding:2px 6px;font-size:10px}
+.pp.plan-compact .pp-sheetno{font-size:14px}
+.pp.plan-compact .pj-cell{font-size:12px;padding:1px 8px}
+.pp.plan-compact .pp-thumb{width:12mm}
+.pp.plan-tight table.pp-plan td{padding:1px 5px;font-size:9px;line-height:1.15}
+.pp.plan-tight table.pp-plan th{padding:2px 5px;font-size:8px}
+.pp.plan-tight .pp-sheetno{font-size:11px}
+.pp.plan-tight .pp-same,.pp.plan-tight .pp-sub{font-size:7.5px;line-height:1.1}
+.pp.plan-tight .pp-sheet-cell{display:flex;align-items:baseline;gap:5px}
+.pp.plan-tight .pj-cell{font-size:10px;padding:0 7px;border-radius:4px}
+.pp.plan-tight .pp-thumb{width:9mm}
+.pp.plan-tight .pp-mat-cell .pp-sub{display:inline;margin-left:4px}
+.pp.plan-tight .pp-cover-top{margin:8px 0 2px}
+.pp.plan-tight h2{margin:6px 0 4px}
+.pp.plan-tight .pp-stats{margin:8px 0 6px}
+.pp .pp-cont{font-size:9px;color:#667085;text-align:right;margin-top:3px}
 .pp .pp-same,.pp .pp-sub{font-size:9px;color:#667085}
 .pp .pj-col{text-align:center!important}
 .pp .pj-cell{display:inline-block;background:#1b1e26;color:#fff;font-weight:800;font-size:15px;border-radius:5px;padding:2px 10px;font-family:sans-serif}
@@ -3877,6 +3893,7 @@ var I18N={
     printPdfTip:'Open printable layout (Save as PDF in print dialog)',
     coverTitle:'Nesting report',
     ppPlan:'Cutting plan',
+    ppPlanCont:'Sheets 1–{a} of {n} · continued on the next page →',
     ppSheet:'Sheet',
     ppMachine:'Machine',
     ppSaw:'Saw',
@@ -4237,6 +4254,7 @@ var I18N={
     printPdfTip:'Atidaryti spausdinimui paruoštą išdėstymą (spausdinimo dialoge pasirinkite „Išsaugoti kaip PDF“)',
     coverTitle:'Pjovimo ataskaita',
     ppPlan:'Pjovimo planas',
+    ppPlanCont:'Lapai 1–{a} iš {n} · tęsinys kitame puslapyje →',
     ppSheet:'Plokštė',
     ppMachine:'Staklės',
     ppSaw:'Pjūklas',
@@ -16092,26 +16110,42 @@ function buildPrintView(){
       }).join('')+'</div></div>'
     +_ppCutBadge(toCut,'xl')
     +'</div>';
+  // How many plan rows fit: normal rows ~13 mm, compact ~9 mm, tight ~6.5 mm.
+  // Rows that do not fit continue on extra "cutting plan" pages — never cut off.
+  var nPlan=plan.length;
+  var planCls=nPlan<=11?'':nPlan<=18?'plan-compact':'plan-tight';
+  var thumbMm=planCls===''?13:planCls==='plan-compact'?10:7, thumbMaxH=planCls===''?12:planCls==='plan-compact'?8:5.2;
+  var FIRST=planCls===''?11:planCls==='plan-compact'?18:30, CONT=38;
+  var chunks=[];
+  if(nPlan<=FIRST) chunks.push(plan);
+  else { chunks.push(plan.slice(0,FIRST)); for(var ci=FIRST; ci<nPlan; ci+=CONT) chunks.push(plan.slice(ci,ci+CONT)); }
+  totalPages+=chunks.length-1;
+  if(planCls) html=html.replace('<div class="pp pp-cover">','<div class="pp pp-cover '+planCls+'">');
+  function planTable(rows, withTotal){
+    var h='<table class="ppt pp-plan"><thead><tr>'
+      +'<th>'+t('ppSheet')+'</th><th></th><th>'+t('material')+'</th><th>'+t('ppMachine')+'</th>'
+      +'<th class="num">'+t('ppPartsPerSheet')+'</th><th class="num pj-col">PJAUTI</th><th class="num">'+t('ppPartsTotal')+'</th>'
+      +'</tr></thead><tbody>';
+    rows.forEach(function(r){
+      var n=(r.lay.placements||[]).length;
+      var tw=Math.min(thumbMm, thumbMaxH*(r.lay.sw||1)/(r.lay.sh||1));
+      h+='<tr>'
+        +'<td><div class="pp-sheet-cell"><b class="pp-sheetno">'+(r.idx+1)+'</b>'+(r.same.length>1?'<div class="pp-same">= '+r.same.join(', ')+'</div>':'')+'<div class="pp-same pp-code-s">'+esc(sheetCode(r.idx))+'</div></div></td>'
+        +'<td class="pp-thumb">'+_ppThumbSVG(r.lay,+tw.toFixed(1))+'</td>'
+        +'<td class="pp-mat-cell"><span class="dot" style="background:'+(r.lay.matColor||'#667085')+'"></span>'+esc(r.lay.matName||'?')
+          +'<div class="pp-sub">'+r.lay.sw+' × '+r.lay.sh+' mm</div></td>'
+        +'<td>'+machineLabel(r.lay)+'</td>'
+        +'<td class="num">'+n+'</td>'
+        +'<td class="num pj-col"><span class="pj-cell">× '+r.copies+'</span></td>'
+        +'<td class="num">'+(n*r.copies)+'</td>'
+        +'</tr>';
+    });
+    if(withTotal) h+='<tr class="pp-total"><td colspan="5">'+t('ppTotal')+'</td><td class="num pj-col"><span class="pj-cell">'+toCut+'</span></td><td class="num">'+totParts+'</td></tr>';
+    return h+'</tbody></table>';
+  }
   html+='<h2>'+t('ppPlan')+'</h2>';
-  html+='<table class="ppt pp-plan"><thead><tr>'
-    +'<th>'+t('ppSheet')+'</th><th></th><th>'+t('material')+'</th><th>'+t('ppMachine')+'</th>'
-    +'<th class="num">'+t('ppPartsPerSheet')+'</th><th class="num pj-col">PJAUTI</th><th class="num">'+t('ppPartsTotal')+'</th>'
-    +'</tr></thead><tbody>';
-  plan.forEach(function(r){
-    var n=(r.lay.placements||[]).length;
-    html+='<tr>'
-      +'<td><b class="pp-sheetno">'+(r.idx+1)+'</b>'+(r.same.length>1?'<div class="pp-same">= '+r.same.join(', ')+'</div>':'')+'<div class="pp-same pp-code-s">'+esc(sheetCode(r.idx))+'</div></td>'
-      +'<td class="pp-thumb">'+_ppThumbSVG(r.lay,13)+'</td>'
-      +'<td><span class="dot" style="background:'+(r.lay.matColor||'#667085')+'"></span>'+esc(r.lay.matName||'?')
-        +'<div class="pp-sub">'+r.lay.sw+' × '+r.lay.sh+' mm</div></td>'
-      +'<td>'+machineLabel(r.lay)+'</td>'
-      +'<td class="num">'+n+'</td>'
-      +'<td class="num pj-col"><span class="pj-cell">× '+r.copies+'</span></td>'
-      +'<td class="num">'+(n*r.copies)+'</td>'
-      +'</tr>';
-  });
-  html+='<tr class="pp-total"><td colspan="5">'+t('ppTotal')+'</td><td class="num pj-col"><span class="pj-cell">'+toCut+'</span></td><td class="num">'+totParts+'</td></tr>';
-  html+='</tbody></table>';
+  html+=planTable(chunks[0], chunks.length===1);
+  if(chunks.length>1) html+='<div class="pp-cont">'+t('ppPlanCont',{a:chunks[0].length,n:nPlan})+'</div>';
   html+='<div class="pp-stats">'
     +'<div><span>'+t('statParts')+'</span><b>'+totParts+'</b></div>'
     +'<div><span>'+t('statEfficiency')+'</span><b>'+totalEff+'%</b></div>'
@@ -16128,6 +16162,13 @@ function buildPrintView(){
     +'<span style="color:#B84040">⌐ 0,0 — '+t('ppLegendOrigin')+'</span>'
     +'</div>';
   html+=footer(pageNo++,totalPages)+'</div>';
+  // continuation pages of the cutting plan
+  for(var cj=1; cj<chunks.length; cj++){
+    html+='<div class="pp pp-cover plan-tight">'+header(t('coverTitle'));
+    html+='<h2>'+t('ppPlan')+' ('+(cj+1)+'/'+chunks.length+')</h2>';
+    html+=planTable(chunks[cj], cj===chunks.length-1);
+    html+=footer(pageNo++,totalPages)+'</div>';
+  }
 
   // ══ ONE PAGE PER UNIQUE SHEET ══
   plan.forEach(function(r){
