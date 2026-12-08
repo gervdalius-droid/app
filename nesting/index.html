@@ -859,6 +859,7 @@ body.print-mode{background:#fff}
   <div id="ep" class="ep" style="display:none">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:7px">
       <div class="sec" data-i18n="exportHdr" style="margin:0">Export — parts only · vCarve DXF</div>
+      <button class="btn bs" onclick="toShopflow()" data-i18n-title="sfOrderTip" title="Create a new work order in ShopFlow from this project's parts" style="font-size:10px;padding:3px 8px;margin-left:auto;margin-right:6px;color:#0f7b52;border-color:#0f7b52"><span data-i18n="sfOrderBtn">🏭 ShopFlow order</span></button>
       <button class="btn bs" onclick="openPrintView()" data-i18n-title="printPdfTip" title="Open printable layout (Save as PDF in print dialog)" style="font-size:10px;padding:3px 8px;color:#2f54eb;border-color:#2f54eb"><span data-i18n="printPdf">🖨 Print PDF</span></button>
     </div>
     <div id="nc-box" class="nc-box"></div>
@@ -4085,6 +4086,12 @@ var I18N={
     lqNoStation:'The label PC did not answer — open Nesting on the label PC (localhost:8000) and keep it signed in.',
     lqSending:'Sending to the label PC…',
     lblDialog:'Sent to the print window — choose the Zebra printer there',
+    sfOrderBtn:'🏭 ShopFlow order',
+    sfOrderTip:'Create a new work order in ShopFlow from this project\'s parts',
+    sfNoParts:'Add parts first — the work order is made from them.',
+    sfPreparing:'Preparing the ShopFlow work order…',
+    sfOpened:'ShopFlow opened: {f} report list(s) + {p} other part(s) — check and press Create project',
+    sfFailed:'Could not hand over to ShopFlow:',
     lblSheet:'Sheet',
     lblDrawing:'Drawing the label…',
     lblNoPrinter:'No printer here — install Zebra Browser Print on this PC',
@@ -4440,6 +4447,12 @@ var I18N={
     lqNoStation:'Lipdukų kompiuteris neatsakė — atidarykite Nesting lipdukų kompiuteryje (localhost:8000) ir būkite prisijungę.',
     lqSending:'Siunčiama į lipdukų kompiuterį…',
     lblDialog:'Išsiųsta į spausdinimo langą — pasirinkite Zebra spausdintuvą',
+    sfOrderBtn:'🏭 ShopFlow užsakymas',
+    sfOrderTip:'Sukurti naują gamybos užsakymą ShopFlow iš šio projekto detalių',
+    sfNoParts:'Pirmiausia pridėkite detales — užsakymas kuriamas iš jų.',
+    sfPreparing:'Ruošiamas ShopFlow užsakymas…',
+    sfOpened:'Atidarytas ShopFlow: {f} reportlist + {p} kitos detalės — patikrinkite ir spauskite „Create project“',
+    sfFailed:'Nepavyko perduoti į ShopFlow:',
     lblSheet:'Lapas',
     lblDrawing:'Piešiamas lipdukas…',
     lblNoPrinter:'Čia nėra spausdintuvo — įdiekite Zebra Browser Print šiame kompiuteryje',
@@ -17982,6 +17995,59 @@ function lblPreviewAsync(part, pl){
     lp.classList.add('simple');
     lp.innerHTML='<img alt="" src="'+cv.toDataURL('image/png')+'" style="display:block;width:100%;height:auto;image-rendering:pixelated;border:1px solid #e3e6ea;border-radius:4px;background:#fff">';
   }).catch(function(e){ console.warn('label preview', e); });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NEW SHOPFLOW WORK ORDER FROM THIS PROJECT
+// The SWOOD report lists the parts came from go over as they are (real part
+// codes, cabinets, consumables); parts from CSV / typed in go as rows.
+// Handoff: IndexedDB "db-handoff" → kv "nesting", read by shopflow-app/nesting-link.js.
+// ═══════════════════════════════════════════════════════════════
+function _sfIdbPut(key, val){
+  return new Promise(function(resolve, reject){
+    if(!window.indexedDB) return reject(new Error('no IndexedDB'));
+    var rq=indexedDB.open('db-handoff',1);
+    rq.onupgradeneeded=function(){ rq.result.createObjectStore('kv'); };
+    rq.onerror=function(){ reject(rq.error); };
+    rq.onsuccess=function(){ var db=rq.result, tx=db.transaction('kv','readwrite'); tx.objectStore('kv').put(val,key); tx.oncomplete=function(){ db.close(); resolve(); }; tx.onerror=function(){ db.close(); reject(tx.error); }; };
+  });
+}
+async function toShopflow(){
+  if(!parts.length){ alert(t('sfNoParts')); return; }
+  var w=null; try{ w=window.open('', '_blank'); }catch(e){}            // open now, before the async work, so it is not blocked
+  var st=document.getElementById('ist'); if(st){ st.style.color='#667085'; st.textContent=t('sfPreparing'); }
+  try{
+    var files=[], seen={}, loose=[];
+    for(var i=0;i<parts.length;i++){
+      var p=parts[i], key=p.labelRange?(p.labelFile||p._labelMem):null;
+      if(key && seen[key]!==undefined){ if(seen[key]===false) loose.push(p); continue; }
+      if(key){
+        var wb=null; try{ wb=await lblWorkbook(p); }catch(e){ wb=null; }
+        if(wb){ seen[key]=true; files.push({name:p.labelFileName||String(key).replace(/^mem:/,'').replace(/:\d+:\d+$/,'')||'ReportLists_to_Excel.xlsx', buf:wb.buf.slice(0)}); continue; }
+        seen[key]=false;
+      }
+      loose.push(p);
+    }
+    // the loose parts, one row per distinct part (pieces counted)
+    var rows={}, order=[], codes={};
+    loose.forEach(function(p){
+      var eb=p.eb||{}, edges=[eb.eb1||'',eb.eb2||'',eb.eb3||'',eb.eb4||''];
+      var base=String(p.origName||p.name||'P').trim(), k=base+'|'+p.l+'|'+p.w+'|'+(p.mat||'')+'|'+edges.join(',');
+      if(!rows[k]){
+        var code=base, n=2; while(codes[code]) code=base+'-'+(n++); codes[code]=1;
+        rows[k]={code:code, name:base, board:p.mat||'', l:p.l, w:p.w, qty:0, edges:edges, notes:''}; order.push(k);
+      }
+      rows[k].qty++;
+    });
+    var proj=(currentProjectName&&currentProjectName.trim())||t('untitled');
+    await _sfIdbPut('nesting', {at:Date.now(), project:proj, files:files, extra:order.map(function(k){return rows[k];})});
+    var url=(location.pathname.indexOf('/nesting')>=0 ? location.pathname.replace(/\/nesting\/?.*$/,'/shopflow-app/') : '/shopflow-app/')+'?from=nesting';
+    if(w) w.location.href=url; else location.href=url;
+    if(st){ st.style.color='#0f7b52'; st.textContent=t('sfOpened',{f:files.length,p:order.length}); }
+  }catch(e){
+    if(w) try{ w.close(); }catch(_){}
+    if(st){ st.style.color='#b42318'; st.textContent=t('sfFailed')+' '+(e.message||e); }
+  }
 }
 
 // Promise core — resolves {ok, msg}. Marks the part printed on success.

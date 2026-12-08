@@ -21,7 +21,7 @@ var CACHE = `shopflow-${BUILD}`;
 
 /* The shell. Optional files (realdata.js is dev-only, sync-config.js only
    exists once the shop is wired to Supabase) must not fail the install. */
-var SHELL = [".", "index.html", "styles.css", "legacy-polyfills.js", "icons.js", "i18n.js", "data.js", "app.js", "manager.js", "worker.js", "wb.js", "scan.js", "gpm.js", "swood.js", "sheet-export.js", "reports.js", "insights.js", "files.js", "project-files.js", "gdrive.js", "ms-auth.html", "bridge.js", "sync.js", "cechas-link.js", "machines-link.js", "nest-sheets.js", "scanlog.js", "revisions.js", "engflow.js", "engpieces.js", "ctxmenu.js", "builder-link.js", "assembly.js", "kainynas-shopflow.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-64.png", "icons/logo-mask.png"];
+var SHELL = [".", "index.html", "styles.css", "legacy-polyfills.js", "icons.js", "i18n.js", "data.js", "app.js", "manager.js", "worker.js", "wb.js", "scan.js", "gpm.js", "swood.js", "sheet-export.js", "reports.js", "insights.js", "files.js", "project-files.js", "gdrive.js", "ms-auth.html", "bridge.js", "sync.js", "cechas-link.js", "machines-link.js", "nest-sheets.js", "scanlog.js", "revisions.js", "engflow.js", "engpieces.js", "ctxmenu.js", "builder-link.js", "nesting-link.js", "assembly.js", "kainynas-shopflow.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-64.png", "icons/logo-mask.png"];
 var OPTIONAL = ["sync-config.js", "realdata.js", "../hub/core.js"];
 self.addEventListener("install", e => {
   e.waitUntil(_asyncToGenerator(/*#__PURE__*/_regeneratorRuntime().mark(function _callee() {
