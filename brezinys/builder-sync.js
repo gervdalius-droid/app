@@ -393,6 +393,7 @@
         const m = p.mat ? findBoard(p.mat) : null, fac = !!p.front || p.kind === 'facade' || !!(m && String(m.cat || '').toUpperCase() === 'FASADAS');
         const wall = !m && !fac && num(p.T) >= 6 && num(p.T) <= 13;   // a thin board with no material: the HPL wall panel (sheets.js: bought whole)
         const b = old[id] || { id: root.uid(), bldId: id, qty: 1, waste: 20, markup: 5, mat: m ? m.id : '', m2price: m ? root.netM2(m) : (fac ? DEF.facade : wall ? DEF.wall : DEF.carc) };
+        if (p.solid) b.solid = p.solid;   // the model's name of the board (SWOOD SOLIDNAME): the drawings name it as its label
         Object.assign(b, { T: num(p.T), L: num(p.L), W: num(p.W), lamL: cnt('L'), lamW: cnt('W'), note: (all.length > 1 ? (p.n || L2('Plokštė', 'Panel')) : (fc.name || p.n || L2('Plokštė', 'Panel'))) + ' · ' + num(p.T) + ' mm' });
         if (!b.mat && m) { b.mat = m.id; b.m2price = root.netM2(m); }
         rows.push(b);
@@ -428,7 +429,7 @@
         const m = q.mat ? findBoard(q.mat) : null, fac = !!(m && String(m.cat || '').toUpperCase() === 'FASADAS') || /IMITAC|FASAD/i.test(q.name || '');
         const wall = !m && !fac && num(q.T) >= 6 && num(q.T) <= 13, e = q.eb || {};
         S.boards.push({ id: root.uid(), bldId: id, qty: 1, waste: 20, markup: 5, mat: m ? m.id : '', m2price: m ? root.netM2(m) : (fac ? DEF.facade : wall ? DEF.wall : DEF.carc),
-          T: num(q.T), L: num(q.L), W: num(q.W), lamL: (e.y0 ? 1 : 0) + (e.y1 ? 1 : 0), lamW: (e.x0 ? 1 : 0) + (e.x1 ? 1 : 0), note: (q.name || L2('Plokštė', 'Panel')) + ' · ' + num(q.T) + ' mm' });
+          T: num(q.T), L: num(q.L), W: num(q.W), lamL: (e.y0 ? 1 : 0) + (e.y1 ? 1 : 0), lamW: (e.x0 ? 1 : 0) + (e.x1 ? 1 : 0), note: (q.name || L2('Plokštė', 'Panel')) + ' · ' + num(q.T) + ' mm', solid: q.solid || undefined });
         have.add(id); olds.add(pre); n++;
       });
     });

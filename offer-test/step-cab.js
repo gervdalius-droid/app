@@ -150,7 +150,7 @@
       const pl = place(b); let name = base + '_' + key; while (names.has(name)) name += '_'; names.add(name);
       const pk = pick(b.it), e = pk.edges || ['', '', '', ''];
       const p = { name, role, L: pl.L, W: pl.W, T: pl.T, mat: matOf(b.it), place: pl.place, holes: [], edges: [], warnings: [],
-        eb: { y0: e[0] || '', y1: e[1] || '', x0: e[2] || '', x1: e[3] || '' }, key, cab: ci + 1, short: (ci + 1) + '-' + key.replace(/_/g, '-'), stepKey: keyOf(b.it), code: pk.code || '' };
+        eb: { y0: e[0] || '', y1: e[1] || '', x0: e[2] || '', x1: e[3] || '' }, key, cab: ci + 1, short: (ci + 1) + '-' + key.replace(/_/g, '-'), stepKey: keyOf(b.it), code: pk.code || '', solid: String(b.it.name || ''), detale: String(b.it.short || '') };
       if (extra) Object.assign(p, extra);
       panels.push(p); b.panel = p; return p;
     };
@@ -322,7 +322,7 @@
         } else if ((u.includes('PLINT') || u.includes('COKOL') || it.role === 'plinth' || (th === 1 && b.z1 <= 5 && b.z1 - b.z0 < 200)) && b.z1 <= 5 && c.def.cnc.legs) {
           const d3 = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
           c.def.extras.push({ kind: 'plinth', name: 'COKOLIS', L: r1(Math.min(W, ov)), W: r1(b.z1 - b.z0), T: r1(Math.min(...d3)), qty: 1, mat: matOf(it), edgeMat: matOf(it),
-            e1: true, e2: false, e3: false, e4: false, between: false, yf: r1(Math.max(0, b.y0)), _full: r1(Math.max(d3[0], d3[1])), _vx0: r1(Math.max(0, b.x0)), _vx1: r1(Math.min(W, b.x1)) });
+            e1: true, e2: false, e3: false, e4: false, between: false, yf: r1(Math.max(0, b.y0)), solid: String(it.name || ''), _full: r1(Math.max(d3[0], d3[1])), _vx0: r1(Math.max(0, b.x0)), _vx1: r1(Math.min(W, b.x1)) });
           (c.plinthOf = c.plinthOf || []).push([it, c.def.extras[c.def.extras.length - 1]]);
         }
       });
@@ -353,7 +353,7 @@
         c.r.worktop = { mat: w.mat, edge: w.edge, T: w.T, over: w.over, left: w.left, right: w.right, L: r1(W + w.left + w.right), W: r1(D + 18 + w.over),
           x0: -w.left, x1: r1(W + w.right), y0: -(18 + w.over), y1: D, z0: H, z1: r1(H + w.T), room: k === 0 ? { x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: H, z1: r1(H + w.T) } : null }; });
       const d = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]].sort((a, b) => b - a), w0 = cs[0].def.worktop;
-      pieces.push({ name: String(it.short || 'STALVIRŠIS').slice(0, 40), ids: cs.map(c => c.key), cab: cabs.indexOf(cs[0]) + 1, mat: w0.mat, L: r1(d[0]), W: r1(d[1]), T: r1(d[2]), qty: 1, worktop: true,
+      pieces.push({ name: String(it.short || 'STALVIRŠIS').slice(0, 40), solid: String(it.name || ''), ids: cs.map(c => c.key), cab: cabs.indexOf(cs[0]) + 1, mat: w0.mat, L: r1(d[0]), W: r1(d[1]), T: r1(d[2]), qty: 1, worktop: true,
         eb: { eb1: w0.edge !== w0.mat ? w0.edge : '', eb2: '', eb3: '', eb4: '' } });
     });
     // every other loose board (a wall panel between the worktop and the wall cabinets, fillers, imitation fronts, covers, end strips):
@@ -368,7 +368,7 @@
       if (!host || best > 1500) return;
       const b = toCab(host, it.bb), e = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], th = e.indexOf(Math.min(...e));
       const pk = picks.get(keyOf(it)) || {}, eg = pk.edges || ['', '', '', ''];
-      (host.loose = host.loose || []).push({ name: String(it.short || it.name || 'PLOKŠTĖ').slice(0, 40), key: keyOf(it),
+      (host.loose = host.loose || []).push({ name: String(it.short || it.name || 'PLOKŠTĖ').slice(0, 40), solid: String(it.name || ''), key: keyOf(it),
         x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: r1(b.z0), z1: r1(b.z1),
         L: r1(ds[0]), W: r1(ds[1]), T: r1(ds[2]), g: [0, 1, 2].filter(k => k !== th).sort((p, q) => e[q] - e[p])[0],   // its grain: its length
         mat: pk.mat || pk.code || '', code: pk.code || '', eb: { y0: eg[0] || '', y1: eg[1] || '', x0: eg[2] || '', x1: eg[3] || '' } });

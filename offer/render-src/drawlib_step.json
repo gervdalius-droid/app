@@ -26,5 +26,13 @@
 [
 "  var rows = proj.cabinets.map(function (c, i) { var inf = infos[i]; return [String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(RM.cabD(c)), String(inf && inf.r ? inf.r.panels.length : 0)]; });",
 "  var rows = proj.cabinets.map(function (c, i) { var inf = infos[i]; return [String(i + 1), c.name || '', kindOf(c, RM), nm(RM.cabW(c)) + ' × ' + nm(RM.cabH(c)) + ' × ' + nm(c._D || RM.cabD(c)), String(inf && inf.r ? inf.r.panels.length : 0)]; });"
+],
+[
+"var k = [p.role, Math.round(p.L * 10), Math.round(p.W * 10), Math.round(p.T * 10), p.mat || '', nL, nW].join('|');",
+"var k = [p.role, p.code || '', Math.round(p.L * 10), Math.round(p.W * 10), Math.round(p.T * 10), p.mat || '', nL, nW].join('|');   // a STEP model's parts: one row per label code (as SWOOD's reportlist)"
+],
+[
+"rows.push(['–', shared ? wp.cab + '-' + wp.name.replace(/_/g, '-') : L.wtPart,",
+"rows.push(['–', wp.label ? wp.label : shared ? wp.cab + '-' + wp.name.replace(/_/g, '-') : L.wtPart,"
 ]
 ]

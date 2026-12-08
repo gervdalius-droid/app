@@ -189,7 +189,7 @@
   let libBP = null;
   function libB() {
     if (root.DBBuilderLib) return Promise.resolve(root.DBBuilderLib);
-    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261207c';
+    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261208';
       s.onload = () => (root.DBBuilderLib ? res(root.DBBuilderLib) : rej(new Error('DBBuilderLib'))); s.onerror = () => { libBP = null; rej(new Error('builder-drawlib.js')); }; document.head.appendChild(s); });
     return libBP;
   }
@@ -235,7 +235,7 @@
     return d;
   }
   function anyDef(c, E, idx, def, B) {
-    if (!def && geoOf(c)) return { d: defOf(c), r: clone(geoOf(c).r) };
+    if (!def && geoOf(c)) { const d = defOf(c); return { d, r: swNameAll(clone(geoOf(c).r), d) }; }
     if (!def && c.dishwasher && !c.bldDef) return null;
     let d;
     if (def) d = clone(def); else if (c.bldDef) { d = clone(c.bldDef); d.id = c.id; d.name = c.name || d.name; } else d = ownDef(c, E);
@@ -289,6 +289,99 @@
     return { pieces:pieces, warnings:warnings };
   }
 
+  /* ------------------------------------------------------------------ the parts' names as on the labels, programs and reportlist
+     A STEP model's boards are made in SolidWorks + SWOOD: SWOOD's reportlist (PARTLIST) gives each solid (SOLIDNAME — the model's own
+     name of the board) its code (DETALĖS KODAS: the CNC programs ANTANAS_255_1OP…, the QR) and its part name (DETALĖ), and the labels
+     print those. The drawings name every part the same way: "ANTANAS_255 INDAPLOVES SURISIMO DUGNAS". The list comes from the
+     workshop (the reportlist imported in ShopFlow, or the project in Nesting) or from the reportlist file itself; without one the
+     model's own part name is used. S.swood = { src, sig, at, n, of, map: { SOLIDNAME: { c: code, n: name } } } */
+  function matcher(M) {   // SOLIDNAME → { c, n }: the same name, or the listed name the model's adds its copy counter to (…_1_1_098)
+    const up = {}; Object.keys(M || {}).forEach(k => { up[String(k).trim().toUpperCase()] = M[k]; }); const keys = Object.keys(up);
+    return solid => { if (!solid || !keys.length) return null; const u = String(solid).trim().toUpperCase(); if (up[u]) return up[u];
+      let best = null; keys.forEach(k => { if (u.indexOf(k + '_') === 0 && (!best || k.length > best.length)) best = k; }); return best ? up[best] : null; };
+  }
+  let swUpOf = null, swFn = null;
+  function swMatch(solid) { const M = (hasS() && S.swood && S.swood.map) || null; if (!M) return null; if (swUpOf !== M) { swFn = matcher(M); swUpOf = M; } return swFn(solid); }
+  const swLabel = m => (m.c ? m.c + ' ' : '') + String(m.n || '').trim();
+  function swNameAll(r, d) {   // the drawn cabinet's parts, its loose boards and plinths named as on the labels
+    ((r && r.panels) || []).forEach(p => { const m = swMatch(p.solid); if (m) { p.code = m.c || ''; p.short = swLabel(m); } else if (p.detale) p.short = p.detale; });
+    ((d && d.stepLoose) || []).forEach(q => { const m = swMatch(q.solid); if (m) { q.name = swLabel(m); q.code = m.c || ''; } });
+    ((d && d.extras) || []).forEach(x => { const m = x && x.kind === 'plinth' && swMatch(x.solid); if (m) x.name = swLabel(m); });
+    return r;
+  }
+  function stepSolids() {
+    const out = new Set(), add = v => { if (v && !/PROFIL/i.test(v)) out.add(String(v)); };   // not the aluminium profiles (GOLA): no label
+    (hasS() && S.cabinets || []).forEach(c => { const G = geoOf(c); if (!G) return;
+      ((G.r && G.r.panels) || []).forEach(p => add(p.solid)); (G.loose || []).forEach(q => add(q.solid)); ((G.def && G.def.extras) || []).forEach(x => add(x && x.solid)); });
+    ((hasS() && S.bld && S.bld.stepWorktops) || []).forEach(w => add(w.solid));
+    ((hasS() && S.boards) || []).forEach(b => add(b.solid));
+    return [...out];
+  }
+  function swSet(o) { S.swood = o; swUpOf = null; DW.key = null; if (typeof root.saveNow === 'function') root.saveNow(); }
+  let swBusy = null; const swTried = {};
+  function swOnce() {   // once per model and session: the codes looked up before the drawings are made (a short wait at most)
+    const sol = stepSolids(); if (!sol.length) return Promise.resolve(null);
+    const k = sol.length + ':' + sol[0]; if (swTried[k]) return Promise.resolve(null); swTried[k] = 1;
+    return Promise.race([API.swoodAuto(), new Promise(res => setTimeout(res, 6000))]);
+  }
+  /* from the workshop: the reportlist rows (ShopFlow) or Nesting parts with these solids — the project that has most of them */
+  API.swoodAuto = function (force) {
+    if (!hasS()) return Promise.resolve(null);
+    const sol = stepSolids(); if (!sol.length) return Promise.resolve(null);
+    const sig = sol.length + ':' + sol.slice().sort().join('|').length;
+    if (S.swood && !force && (String(S.swood.src || '').indexOf('file:') === 0 || (S.swood.sig === sig && Date.now() - (+S.swood.at || 0) < 6e5))) return Promise.resolve(S.swood);
+    const WA = root.WorkshopAuth; if (!WA || !WA.rest || (WA.signedIn && !WA.signedIn())) return Promise.resolve(null);
+    if (swBusy) return swBusy;
+    const ask = new Set(sol); sol.forEach(v => { const m = /^(.*)_\d+$/.exec(v); if (m) ask.add(m[1]); });   // and without the model's copy counter
+    swBusy = WA.rest('rpc/swood_names', { method: 'POST', body: JSON.stringify({ p_solids: [...ask] }) }).then(rows => {
+      swBusy = null; rows = Array.isArray(rows) ? rows : [];
+      const by = new Map(); rows.forEach(r => { if (!r || !r.solid) return; const k = r.src + '\u0001' + r.project; if (!by.has(k)) by.set(k, { src: r.src, project: r.project, at: r.at || '', map: {} });
+        const g = by.get(k); if (!g.map[r.solid] || (!g.map[r.solid].c && r.code)) g.map[r.solid] = { c: String(r.code || '').trim(), n: String(r.name || '').trim() }; });
+      let best = null;
+      by.forEach(g => { const f = matcher(g.map); g.n = sol.filter(v => f(v)).length;
+        if (!best || g.n > best.n || (g.n === best.n && (g.src === 'shopflow') > (best.src === 'shopflow')) || (g.n === best.n && g.src === best.src && String(g.at) > String(best.at))) best = g; });
+      if (!best || !best.n) { if (S.swood && String(S.swood.src || '').indexOf('file:') !== 0) swSet(null); return null; }
+      const map = Object.assign({}, best.map);   // the same project's other copy (ShopFlow ↔ Nesting) fills what one of them lacks
+      by.forEach(g => { if (g !== best && g.n >= best.n * 0.5) Object.keys(g.map).forEach(k => { if (!map[k]) map[k] = g.map[k]; }); });
+      const f = matcher(map);
+      swSet({ src: best.src + ':' + best.project, sig, at: Date.now(), n: sol.filter(v => f(v)).length, of: sol.length, map });
+      return S.swood;
+    }).catch(e => { swBusy = null; if (root.console) console.warn('swood_names', e); return null; });
+    return swBusy;
+  };
+  /* from the reportlist file (SWOOD "Report Lists to Excel", .xlsm / .xlsx): PARTLIST — SOLIDNAME, DETALĖS KODAS, DETALĖ */
+  API.swoodFile = function (file) {
+    if (!file) return Promise.resolve(null);
+    if (typeof XLSX === 'undefined') { toast(L2('Excel failui skaityti reikia interneto', 'Reading Excel needs internet')); return Promise.resolve(null); }
+    const nrm = v => String(v == null ? '' : v).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    return file.arrayBuffer().then(buf => {
+      const wb = XLSX.read(buf, { type: 'array' }), names = wb.SheetNames.slice().sort((a, b) => (b === 'PARTLIST') - (a === 'PARTLIST'));
+      for (const sn of names) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+        for (let h = 0; h < Math.min(rows.length, 40); h++) {
+          const H = (rows[h] || []).map(nrm), cC = H.indexOf('DETALES KODAS'); if (cC < 0) continue;
+          const cS = H.indexOf('SOLIDNAME') >= 0 ? H.indexOf('SOLIDNAME') : H.indexOf('SOLID NAME') >= 0 ? H.indexOf('SOLID NAME') : cC - 1;
+          const cN = H.findIndex((v, i) => i > cC && (v === 'DETALE' || v === 'PART NAME' || v === 'PAVADINIMAS')); const cn = cN >= 0 ? cN : cC + 1;
+          const map = {}; rows.slice(h + 1).forEach(r => { const so = String(r[cS] == null ? '' : r[cS]).trim(); if (!so || /^\d+ ?mm$/i.test(so)) return;
+            map[so] = { c: String(r[cC] == null ? '' : r[cC]).trim(), n: String(r[cn] == null ? '' : r[cn]).trim() }; });
+          if (!Object.keys(map).length) continue;
+          const sol = stepSolids(), f = matcher(map), n = sol.filter(v => f(v)).length;
+          swSet({ src: 'file:' + file.name, at: Date.now(), n, of: sol.length, map });
+          toast(L2(`Ataskaita įkelta: ${n} iš ${sol.length} modelio detalių su kodais`, `Report loaded: ${n} of ${sol.length} model parts have codes`));
+          return S.swood;
+        }
+      }
+      toast(L2('Faile nėra PARTLIST su stulpeliu „DETALĖS KODAS“', 'No PARTLIST with a “DETALĖS KODAS” column in the file')); return null;
+    }).catch(e => { toast(L2('Ataskaitos perskaityti nepavyko: ', 'Could not read the report: ') + (e && e.message || e)); return null; });
+  };
+  API.swoodPick = function () {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsm,.xlsx,.xls';
+    inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) API.swoodFile(f).then(() => API.tab()); }; inp.click();
+  };
+  API.swoodFind = function () { toast(L2('Ieškoma kodų ShopFlow ir Nesting…', 'Looking for the codes in ShopFlow and Nesting…'));
+    API.swoodAuto(true).then(o => { toast(o ? L2(`Rasta: ${o.n} iš ${o.of} detalių`, `Found: ${o.n} of ${o.of} parts`) : L2('Kodų nerasta — įkelkite SWOOD ataskaitą', 'No codes found — load the SWOOD report')); API.tab(); }); };
+  API.swoodOff = function () { swSet(null); API.tab(); };
+
   /* ------------------------------------------------------------------ the extra panels and worktops sheet(s)
      "Papildomos detalės ir stalviršiai": every row of the extra boards (the file's loose panels, fillers, covers, plinths, boards added
      here) and every worktop piece as cut — a list (size, material, edges, where) and each one drawn to scale with its sizes and banded edges */
@@ -296,7 +389,7 @@
     const mn = id => { const m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
     const items = [];
     (S.boards || []).forEach(b => { if (!(numv(b.L) > 0 && numv(b.W) > 0)) return;
-      const note = String(b.note || ''), name = note.split(' · ')[0] || L2('Plokštė', 'Panel'), tm = /(\d+(?:[.,]\d+)?) ?mm/.exec(note);
+      const note = String(b.note || ''), sm = swMatch(b.solid), name = sm ? swLabel(sm) : note.split(' · ')[0] || L2('Plokštė', 'Panel'), tm = /(\d+(?:[.,]\d+)?) ?mm/.exec(note);
       items.push({ kind: 'panel', name, qty: Math.max(1, numv(b.qty) || 1), L: numv(b.L), W: numv(b.W), T: numv(b.T) || (tm ? numv(tm[1]) : 18), mat: mn(b.mat) || '',
         eL: Math.min(2, numv(b.lamL)), eW: Math.min(2, numv(b.lamW)) }); });
     const noOf = id => { const k = all.findIndex(o => o.d.id === id || (o.c && o.c.id === id)); return k >= 0 ? k + 1 : null; };
@@ -355,7 +448,7 @@
   API.sheets = function (paper, opt) {
     opt = opt || {};
     if (!API.count()) return Promise.resolve(null);
-    return Promise.all([opt.builder ? libB() : lib(), texMap()]).then(([LIB, TX]) => {
+    return Promise.all([opt.builder ? libB() : lib(), texMap(), swOnce()]).then(([LIB, TX]) => {
       const B = opt.builder ? LIB : null;
       /* the order and numbers of the file (its SP numbers, its loose panels in their places), then the cabinets made here */
       const file = (S.bld && S.bld.src === 'file' && Array.isArray(S.bld.panels)) ? S.bld.panels : [];
@@ -393,7 +486,8 @@
         (d.stepLoose || []).forEach(q => { const e = q.eb || {}; (d.extras = d.extras || []).push({ kind: 'loose', name: q.name, L: q.L, W: q.W, T: q.T, qty: 1, mat: q.mat || '',
           e1: !!e.y0, e2: !!e.y1, e3: !!e.x0, e4: !!e.x1 }); }); });
       if (LIB.DBLook) LIB.DBLook.set(proj.look);
-      const wts = ((S.bld && S.bld.stepWorktops) || []).map(p => Object.assign({}, p, { cab: all.findIndex(o => o.d.id === p.ids[0]) + 1 })).filter(p => p.cab > 0);
+      const wts = ((S.bld && S.bld.stepWorktops) || []).map(p => { const m = swMatch(p.solid);
+        return Object.assign({}, p, { cab: all.findIndex(o => o.d.id === p.ids[0]) + 1 }, m ? { name: swLabel(m), label: swLabel(m), code: m.c || '' } : {}); }).filter(p => p.cab > 0);
       try {   // the other cabinets' worktops: joined as the cabinet builder joins them
         const sub = { name, cabinets: all.map(o => geoOf(o.c) ? Object.assign({}, o.d, { worktop: null }) : o.d), layout: lay, look };
         (B ? B.worktopPieces(sub) : worktopPieces(sub, LIB.DBEngine, LIB.DBRoom)).pieces.forEach(p => { if (!wts.some(q => q.ids && q.ids.some(id => p.ids.indexOf(id) >= 0))) wts.push(p); });
@@ -430,13 +524,13 @@
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
   const DW = { only: 'all', paper: lsGet('dbBrez.paper', 'A3'), pt: +lsGet('dbBrez.pt', '9') || 0, set: 'asm', open: null, list: null, key: null, busy: false, cabs: [] };
   const fileName = (sfx) => String(S.projectName || (S.bld && S.bld.name) || 'Projektas').replace(/[\\/:*?"<>|]+/g, '_') + sfx;
-  function dwKey() { return JSON.stringify([S.cabinets, S.layout, S.looks, S.bldLink, S.materials && S.materials.map(m => m.id + m.name), DW.only, DW.paper, DW.set, DW.pt, typeof LANG !== 'undefined' && LANG]); }
+  function dwKey() { return JSON.stringify([S.swood && [S.swood.src, S.swood.at], S.cabinets, S.layout, S.looks, S.bldLink, S.materials && S.materials.map(m => m.id + m.name), DW.only, DW.paper, DW.set, DW.pt, typeof LANG !== 'undefined' && LANG]); }
   function dwBuild() {
     const k = dwKey(); if (DW.list && DW.key === k) return Promise.resolve(DW.list);
     if (DW.only !== 'all' && DW.only !== 'furn' && !(S.cabinets || []).some(c => 'c:' + c.id === DW.only)) DW.only = 'all';
     DW.busy = true;
     return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', extraOnly: DW.only === 'extra', only: DW.only === 'extra' ? -1 : null, furn: DW.only === 'furn', textPt: DW.pt > 0 ? DW.pt : null, tex: false, builder: true }).then(o => {
-      DW.busy = false; DW.list = o ? o.list : []; DW.key = k; DW.lib = o && o.LIB; DW.cabs = o ? o.order : []; return DW.list; });
+      DW.busy = false; DW.list = o ? o.list : []; DW.key = dwKey(); DW.lib = o && o.LIB; DW.cabs = o ? o.order : []; return DW.list; });
   }
   const thumb = x => x._uri || (x._uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg));
   function savePdf(list, sfx) {
@@ -458,7 +552,7 @@
       const seg = (v, l) => `<button type="button" class="btn${DW.set === v ? ' on' : ''}" onclick="DBStepViews.dwSet('${v}')">${l}</button>`;
       let h = `<div class="drw"><div class="card drwhead"><div><h2>${DW.set === 'parts' ? T('Detalių brėžiniai', 'Part drawings') : T('Brėžiniai', 'Drawings')} <span class="muted">· ${list.length} ${T('lap.', 'sheets')}</span></h2>
         <p class="muted" style="margin:4px 0 10px;max-width:760px">${DW.set === 'parts' ? T('Kiekviena detalė atskirai — matmenys, kraštai, skylės. Tik tikrinimui ir gamybai.', 'Every part on its own — sizes, edges, holes. For checking and production.') : T('Baldų išdėstymas, sienų vaizdai ir kiekvienos spintelės lapas: vaizdai su matmenimis, detalių sąrašas, surinkimo schema, furnitūra — kaip Spintelių kūrėjo brėžiniai.', 'Furniture layout, wall elevations and a sheet per cabinet: dimensioned views, parts list, assembly scheme, fittings — as the cabinet builder draws them.')}</p>
-        <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}</div></div>
+        <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}</div>${swLine(T)}</div>
         <div class="drwctl"><label class="f"><span>${T('Rodyti', 'Show')}</span><select onchange="DBStepViews.dwOnly(this.value)">${opts.map(o => `<option value="${esc(o[0])}"${String(DW.only) === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
           <label class="f"><span>${T('Sąrašų šriftas', 'List text')}</span><select class="drwpt" onchange="DBStepViews.dwPt(this.value)">${[[0, T('Kaip Spintelių kūrėjo', 'As the cabinet builder')], [8, '8 pt'], [9, '9 pt'], [10, '10 pt'], [11, '11 pt'], [12, '12 pt']].map(o => `<option value="${o[0]}"${DW.pt === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <div class="f"><span>${T('Lapas', 'Paper')}</span><div>${['A3', 'A4'].map(pp => `<button type="button" class="btn${DW.paper === pp ? ' on' : ''}" onclick="DBStepViews.dwPaper('${pp}')">${pp}</button>`).join('')}</div></div>
@@ -473,6 +567,16 @@
       el.innerHTML = h;
     }).catch(e => { DW.busy = false; if (root.console) console.error(e); el.innerHTML = `<div class="card drwempty"><p class="err">${L2('Brėžinių nubraižyti nepavyko: ', 'The drawings failed: ')}${esc(e && e.message || e)}</p></div>`; });
   };
+  function swLine(T) {   // a STEP model: are the parts named as on the labels?
+    if (!stepSolids().length) return '';
+    const o = S.swood, src = o && String(o.src || ''), where = !o ? '' : src.indexOf('file:') === 0 ? T('failas „', 'file “') + esc(src.slice(5)) + T('“', '”')
+      : src.indexOf('shopflow:') === 0 ? 'ShopFlow · ' + esc(src.slice(9)) : src.indexOf('nesting:') === 0 ? 'Nesting · ' + esc(src.slice(8)) : esc(src);
+    const btn = (f, l) => `<button type="button" class="btn sm" onclick="DBStepViews.${f}()">${l}</button>`;
+    return `<div class="drwsw${o && o.n ? ' ok' : ''}">${o && o.n
+      ? `<span>✓ ${T('Detalių kodai ir pavadinimai — kaip etiketėse ir programose', 'Part codes and names — as on the labels and programs')} <b>(${o.n} / ${o.of})</b> · ${where}</span>`
+      : `<span>${T('Etikečių kodų nerasta — detalės pavadintos kaip modelyje. Įkelkite SWOOD ataskaitą (.xlsm), kad brėžiniuose būtų tie patys kodai.', 'No label codes found — parts are named as in the model. Load the SWOOD report (.xlsm) to get the same codes on the drawings.')}</span>`}
+      ${btn('swoodFind', T('Ieškoti ShopFlow / Nesting', 'Look in ShopFlow / Nesting'))}${btn('swoodPick', T('Įkelti ataskaitą', 'Load report'))}${o ? btn('swoodOff', T('Be kodų', 'No codes')) : ''}</div>`;
+  }
   API.dwSet = v => { DW.set = v === 'parts' ? 'parts' : 'asm'; DW.open = null; API.tab(); };
   API.dwOnly = v => { DW.only = v; DW.open = null; API.tab(); };
   API.dwPaper = v => { DW.paper = v === 'A4' ? 'A4' : 'A3'; try { localStorage.setItem('dbBrez.paper', DW.paper); } catch (e) {} API.tab(); };
@@ -487,6 +591,7 @@
   st.textContent = `.drw{display:grid;gap:16px}.drwhead{display:grid;gap:12px}.drwhead h2{margin:0;font-size:22px}.drwempty{padding:28px}.drwhead{padding:20px 22px}
 .drwseg{display:inline-flex;gap:6px}.drwctl{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}.drwctl .f{display:flex;flex-direction:column;gap:4px;margin:0}.drwctl .f>span{font-size:12px;color:var(--muted)}
 .drwctl .f>div{display:flex;gap:6px}.drwctl select{padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel,#fff);font:inherit;min-width:240px}.drwctl select.drwpt{min-width:190px}
+.drwsw{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;padding:8px 10px;border-radius:8px;background:#fbf3e4;border:1px solid #ecd9b3}.drwsw.ok{background:#eef5f0;border-color:#cfe2d5}.drwsw>span{flex:1;min-width:240px}
 .drw .btn.on{background:var(--ink,#1c1c1a);color:#fff;border-color:var(--ink,#1c1c1a)}
 .drwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .drwcard{margin:0;background:var(--panel,#fff);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
