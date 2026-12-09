@@ -165,112 +165,36 @@ var Assembly = {
   _keys(s) { return D.drawKeys(s); },
   _names(o) { return D.drawNames(o); },
   _sibling(k, nm) { return D.drawSibling(k, nm); },
-  /* all = also the files that only share the client's name (behind the "other drawings" tab) */
-  drawings(o, key, m, all) {
-    var self = this, list = [];
-    var want = this._toks([o.product, o.num, o.swood && o.swood.project].join(" "));
-    var client = this._toks(o.client);
-    var nm = this._names(o);
-    var nk = this._norm(key), nn = this._norm(m && m.name);
+  /* The drawings Surinkimas opens — this production order's own, nothing found by name elsewhere:
+     1. the drawings for production (handed off / uploaded / new versions) when it has any;
+     2. otherwise the PDFs and pictures attached to the order itself;
+     3. otherwise, from the engineering project it was handed off from, the ones named for it.
+     The cabinet builder's own sheets (f.drw, one per cabinet) attached to the order come along,
+     the scanned cabinet's sheet first. An earlier version never reaches the bench. */
+  drawings(o, key, m) {
     var mine = {};                                                         // this cabinet's parts (their SolidWorks / builder names)
     this.partsOf(o, key).forEach(p => { if (p.solid) mine[String(p.solid).toUpperCase()] = 1; });
     var mineN = Object.keys(mine).length;
-    var old = D.replacedFileIds();                                         // an earlier version never reaches the bench
-    var cur = {}, curN = 0;                                                // the production order's own drawings (handoff / uploaded)
-    D.prodDrawings(o).forEach(d => { cur[d.fileId] = 1; curN++; });
-    var seen = {};
-    var srcs = this.related(o).map(r => ({ r: r, files: D.files().filter(f => f.orderId === r.o.id) }));
-    var extra = D.files().filter(f => cur[f.id] && !srcs.some(x => x.r.o.id === f.orderId));
-    if (extra.length) srcs.unshift({ r: { o: o, src: "own" }, files: extra });
-    srcs.forEach(x => {
-      var r = x.r;
-      x.files.filter(f => f.kind !== "email" && !old[f.id] && !seen[f.id] && /pdf|image/i.test(f.type || "") ).forEach(f => {
-        seen[f.id] = 1;
-        var b = self._norm(self._base(f.name));
-        var s = { own: 100, eng: 80, client: 0 }[r.src];
-        if (f.drw) {                                                       // a sheet from the cabinet builder's own drawings
-          var hit = mineN && (f.drw.parts || []).some(n => mine[String(n).toUpperCase()]);
-          s += hit ? (f.drw.cont ? 1190 : 1200) : f.drw.cab == null ? 160 : 60;
-          list.push({ f: f, score: s, cab: !!hit, src: r.src, from: r.o, drw: true });
-          return;
-        }
-        var cab = !!(nk && (b === nk || (nn && b === nn)));
-        if (cab) s += 1000;
-        else if (nk && b.length > 6 && nk.indexOf(b) >= 0) s += 300;
-        var fk = self._keys(self._base(f.name));
-        var sib = !cab && self._sibling(fk, nm);                            // ANTANAS_VIRT2_GAMYBA on the Virt1 order
-        var mineF = !!cur[f.id];
-        var spec = cab || mineF || nm.spec.some(t => fk.indexOf(t) >= 0);
-        if (mineF) s += 600;
-        if (spec) s += 200;
-        if (sib) s -= 500;
-        var overlap = self._toks(f.name).filter(t => want.indexOf(t) >= 0 && client.indexOf(t) < 0).length;
-        s += overlap * 30;
-        if (r.src === "client" && !overlap && !cab && !spec) return;          // another job of the same client
-        if (/GAMYB|BR[EĖ][ZŽ]|DRAW/i.test(f.name)) s += 40;
-        if (/ESKIZ|SKETCH/i.test(f.name)) s += 5;
-        if (/pdf/i.test(f.type)) s += 5;
-        list.push({ f: f, score: s, cab: cab, spec: spec, sib: sib && !mineF, cur: mineF, src: r.src, from: r.o });
-      });
+    var old = D.replacedFileIds();
+    var ok = f => f && f.kind !== "email" && !old[f.id] && /pdf|image/i.test(f.type || "");
+    var own = D.files().filter(f => f.orderId === o.id && ok(f));
+    var sheets = own.filter(f => f.drw).map(f => {
+      var hit = mineN && (f.drw.parts || []).some(n => mine[String(n).toUpperCase()]);
+      return { f: f, drw: true, cab: !!hit, score: hit ? (f.drw.cont ? 1190 : 1200) : f.drw.cab == null ? 160 : 60, src: "own", from: o };
     });
-    list.sort((a, b) => b.score - a.score || (a.drw && b.drw ? (a.f.drw.cab == null ? -1 : a.f.drw.cab) - (b.f.drw.cab == null ? -1 : b.f.drw.cab) : b.f.at - a.f.at));
-    /* only this order's drawings: the ones handed off / uploaded for production
-       when it has them; otherwise never a sibling's, and when a file names this
-       order (…_VIRT1_GAMYBA) the ones that only carry the client's name step back */
-    var anySpec = list.some(d => !d.drw && d.spec);
-    var keep = curN ? list.filter(d => d.drw || d.cur)                       // drawings chosen for production: only those
-      : list.filter(d => d.drw || (!d.sib && (!anySpec || d.spec)));
-    var out = all ? keep.concat(list.filter(d => keep.indexOf(d) < 0)) : keep;
-    out.hidden = list.length - keep.length;
-    return out;
+    var files = D.prodDrawings(o).map(d => D.file(d.fileId)).filter(f => ok(f) && !f.drw);
+    if (!files.length) files = own.filter(f => !f.drw);
+    if (!files.length) files = D.guessDrawings(o, D.engDrawingFiles(o), false).map(id => D.file(id)).filter(ok);
+    var nk = this._norm(key), nn = this._norm(m && m.name);
+    var list = sheets.concat(files.map(f => {
+      var b = this._norm(this._base(f.name)), cab = !!(nk && (b === nk || (nn && b === nn)));
+      return { f: f, cab: cab, score: (cab ? 1000 : 100) + (/pdf/i.test(f.type) ? 5 : 0), src: f.orderId === o.id ? "own" : "eng", from: D.order(f.orderId) || o };
+    }));
+    list.sort((x, y) => y.score - x.score || (x.drw && y.drw ? (x.f.drw.cab == null ? -1 : x.f.drw.cab) - (y.f.drw.cab == null ? -1 : y.f.drw.cab) : (y.f.at || 0) - (x.f.at || 0)));
+    list.hidden = 0;
+    return list;
   },
 
-  /* ---------- pdf.js ---------- */
-  _lib() {
-    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
-    if (this._libP) return this._libP;
-    var self = this;
-    this._libP = new Promise((resolve, reject) => {
-      var s = document.createElement("script");
-      s.src = self.PDFJS; s.async = true;
-      s.onload = () => {
-        if (!window.pdfjsLib) return reject(new Error("pdf.js"));
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = self.PDFJS_WORKER;
-        resolve(window.pdfjsLib);
-      };
-      s.onerror = () => { self._libP = null; reject(new Error(self.L("Could not load the PDF viewer — check the internet connection", "Nepavyko įkelti PDF peržiūros — patikrinkite internetą"))); };
-      document.head.appendChild(s);
-    });
-    return this._libP;
-  },
-  doc(fileId) {
-    if (this._docs[fileId]) return this._docs[fileId];
-    var self = this;
-    var p = Promise.all([this._lib(), Files.url(fileId)]).then(r => {
-      if (!r[1]) throw new Error(self.L("The file is not in the cloud yet", "Failas dar neįkeltas į debesį"));
-      return fetch(r[1]).then(x => x.arrayBuffer()).then(buf => r[0].getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise);
-    });
-    p.catch(() => { delete self._docs[fileId]; });
-    this._docs[fileId] = p;
-    return p;
-  },
-  texts(fileId) {
-    if (this._texts[fileId]) return this._texts[fileId];
-    var p = this.doc(fileId).then(doc => {
-      var out = [], i = 1;
-      var next = () => {
-        if (i > doc.numPages) return out;
-        return doc.getPage(i).then(pg => pg.getTextContent()).then(tc => {
-          out.push(tc.items.map(t => t.str).join(" "));
-          i++;
-          return next();
-        });
-      };
-      return next();
-    });
-    this._texts[fileId] = p;
-    return p;
-  },
   /* the cabinet's name without the project and copy number:
      PAK_PLAUSAS_2xFAS_2xLENT_ANTANAS_1 → PAK_PLAUSAS_2xFAS_2xLENT */
   _type(o, key) {
@@ -379,7 +303,7 @@ var Assembly = {
     var m = c.moduleId ? D.module(o, c.moduleId) : null;
     var parts = this.partsOf(o, c.key);
     var mods = D.sortModules(D.orderModules(o));
-    var draws = this.drawings(o, c.key, m, c.all);
+    var draws = this.drawings(o, c.key, m);
     var done = D.modulesDone(o), total = D.modulesTotal(o);
     var host = document.getElementById("asm-sheet");
     if (!host) { host = document.createElement("div"); host.id = "asm-sheet"; host.className = "asm-sheet"; host.setAttribute("role", "dialog"); host.setAttribute("aria-modal", "true"); document.body.appendChild(host); this._css(); }
@@ -467,7 +391,7 @@ var Assembly = {
     $$("[data-mod]", host).forEach(b => b.onclick = () => {
       var m = D.module(o, b.dataset.mod); if (!m) return;
       c.moduleId = m.id; c.key = m.key || m.name; c.partCode = "";
-      var dr = self.drawings(o, c.key, m, c.all);
+      var dr = self.drawings(o, c.key, m);
       c.fileId = dr[0] ? dr[0].f.id : null; c.page = 1; c.zoom = 1; c.found = dr[0] ? dr[0].cab : false;
       self.render(); self.showFile(true);
     });
