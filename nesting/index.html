@@ -16076,9 +16076,12 @@ function _printSheetSVGRaw(lay,widthMm){
       var midY=(runV[0]+runV[1])/2;
       var R=Math.max(14,Math.min(48,Math.min(pw,ph)*0.16));
       R=Math.min(R, Math.max(8,clear*0.8));
-      var CW=0.6, GAP=R*0.35, M=8;
-      var nfsH=Math.min(42,(freeW-2*M)/(nmLen*CW), (freeH-2*M)*0.22);
-      var nfsV=Math.min(42,(freeH-2*M-2*R-GAP)/(nmLen*CW), (freeW-M)/1.25);
+      // The name stays smaller than the dimensions and never runs over the width
+      // pill at the left edge (it is centred, so the same room is kept on the right).
+      var CW=0.64, GAP=R*0.35, M=8, NCAP=Math.min(34, dimFs*0.72);
+      var pillL=(ph>=40 && pw>=30) ? dimMargin+dimFs*1.2+6 : 0;
+      var nfsH=Math.min(NCAP,(freeW-2*M-2*pillL)/(nmLen*CW), (freeH-2*M)*0.22);
+      var nfsV=Math.min(NCAP,(freeH-2*M-2*R-GAP)/(nmLen*CW), (freeW-M-pillL)/1.25);
       var badge=function(bx,by){
         return '<circle cx="'+bx.toFixed(1)+'" cy="'+by.toFixed(1)+'" r="'+R.toFixed(1)+'" fill="#1b1e26"/>'
           +'<text x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" dy="0.36em" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="'+(R*(labelIdx>9?1.0:1.2)).toFixed(1)+'" fill="#fff">'+labelIdx+'</text>';
@@ -16101,7 +16104,7 @@ function _printSheetSVGRaw(lay,widthMm){
       }
       // Long flat part (a strip lying across the sheet): number and name side by
       // side on one line, placed clear of the length and width pills.
-      var nfsR=Math.min(42,(freeH-2*M)*0.75);
+      var nfsR=Math.min(NCAP,(freeH-2*M)*0.75);
       var Rr=Math.max(6,Math.min(Math.max(R,nfsR*0.7),(freeH-6)/2));
       var rowW=2*Rr+GAP+nmLen*CW*nfsR, rowX=0;
       var rowBetter=(mode==='b') || (mode==='h' && freeW>=3*freeH && nfsR>nfsH*1.3);
