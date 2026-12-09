@@ -870,7 +870,7 @@
 .lkpop{position:fixed;z-index:120;width:320px;background:var(--panel,#fff);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 12px 36px #0002;padding:12px 14px;font-size:13px}
 .lkpop .lkh{display:flex;align-items:center;gap:8px;margin-bottom:4px}.lkpop .lkh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lkpop p{margin:0 0 10px;font-size:12px}.lkpop .lkrow{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}.lkpop .lkrow>label:first-child{width:112px;color:var(--ink2,#555)}
-.lkpop input[type=color]{width:42px;height:28px;border:1px solid var(--line,#ddd);border-radius:6px;padding:0;background:none}.lkpop input[type=number]{width:80px}
+.lkpop input[type=color]{width:42px;height:28px;border:1px solid var(--line,#ddd);border-radius:6px;padding:0;background:none}.lkpop input[type=number],.lkpop input[data-mm]{width:80px!important;flex:none;text-align:right}
 .lkpop .lkph{width:44px;height:28px;border-radius:6px;border:1px solid var(--line,#ddd);background:#f3f1ec center/cover}.lkpop .lkrot{font-size:12px;color:var(--ink2,#555)}
 .lkpop .lkf{display:flex;gap:8px;margin-top:10px}
 .stepmats{border:1px solid var(--line,#ddd);border-radius:10px;margin:0 0 8px;background:var(--panel,#fff)}.stepmats summary{padding:7px 10px;cursor:pointer;font-weight:600;font-size:13px}
