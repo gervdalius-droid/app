@@ -579,7 +579,16 @@
         else if (opt.extraOnly) out = [];
       }
       if (opt.furn) { out = list.filter(x => x.cab == null && !x.extra); out.forEach((x, k) => { x.svg = x.svg.replace(/>\d+ \/ \d+</, '>' + (k + 1) + ' / ' + out.length + '<'); }); }
-      return { LIB, list: out, name, cabs: cs, order: all.map((o, k) => o.c ? { id: o.c.id, no: k + 1, name: o.c.name || '' } : null).filter(Boolean) };
+      /* every drawn cabinet's parts as ShopFlow knows them (the assembly station opens the sheet of a scanned part's cabinet):
+         the model's solid (SWOOD SOLIDNAME), its label code, the builder's part name */
+      const pIds = (q, add) => { if (!q) return; [q.solid, q.code, q.name].forEach(v => { if (v) add(String(v)); }); const m = q.solid && swMatch(q.solid); if (m && m.c) add(m.c); };
+      const partsOf = all.map((o, k) => { const set = new Set(), add = v => set.add(v);
+        ((infos[k] && infos[k].r && infos[k].r.panels) || []).forEach(p => pIds(p, add)); (o.d.stepLoose || []).forEach(q => pIds(q, add));
+        ((o.d.extras || [])).forEach(x => { if (x && x.solid) pIds(x, add); }); return [...set]; });
+      const extraParts = [...new Set([].concat(...wts.map(w => { const a = []; pIds(w, v => a.push(v)); return a; }),
+        ...(S.boards || []).map(b => { const a = []; pIds({ solid: b.solid }, v => a.push(v)); return a; })))];
+      return { LIB, list: out, name, cabs: cs, partsOf, extraParts, cabNames: all.map(o => (o.c && o.c.name) || (o.d && o.d.name) || ''),
+        order: all.map((o, k) => o.c ? { id: o.c.id, no: k + 1, name: o.c.name || '' } : null).filter(Boolean) };
     });
   };
   API.drawings = function (paper) {
@@ -593,6 +602,39 @@
         toast(L2(`Brėžiniai: ${o.list.length} lapai — PDF atsisiųstas`, `Drawings: ${o.list.length} sheets — PDF downloaded`));
       });
     }).catch(e => { if (root.console) console.error(e); toast(L2('Brėžinių sukurti nepavyko: ', 'The drawings failed: ') + (e && e.message || e)); });
+  };
+
+  /* ------------------------------------------------------------------ the drawings into a ShopFlow project
+     As the cabinet builder hands them over (shopflow-app/builder-link.js): the A3 assembly sheets, each with the parts of its
+     cabinet, through IndexedDB "db-handoff" → "drawings_offer"; ShopFlow (?from=drawings) asks which project they belong to (the
+     ones whose parts match first) and attaches them — the assembly station (Surinkimas) then opens the sheet of the scanned part's
+     cabinet. Sending again replaces the sheets sent before for this project. */
+  function idbPut(key, val) {
+    return new Promise((res, rej) => {
+      if (!root.indexedDB) return rej(new Error('IndexedDB'));
+      const rq = indexedDB.open('db-handoff', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+      rq.onerror = () => rej(rq.error);
+      rq.onsuccess = () => { const db = rq.result, tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(val, key);
+        tx.oncomplete = () => { db.close(); res(); }; tx.onerror = () => { db.close(); rej(tx.error); }; };
+    });
+  }
+  API.toShopflow = function () {
+    if (!API.count()) { toast(L2('Nėra spintelių brėžiniams', 'No cabinets to draw')); return; }
+    const w = root.open('about:blank', '_blank');   // now, while the click still counts (a popup opened later is blocked)
+    toast(L2('Ruošiami brėžiniai ShopFlow…', 'Making the drawings for ShopFlow…'));
+    API.sheets('A3', { builder: true, textPt: DW.pt, tex: false }).then(o => {
+      if (!o || !o.list.length) { if (w) w.close(); toast(L2('Brėžinių nėra', 'No drawings')); return; }
+      const sheets = o.list.filter(x => x && x.svg && !x.part).map((x, k) => ({ id: x.id || ('s' + k), cab: x.cab == null ? null : x.cab, cont: !!x.cont, title: x.title,
+        name: x.cab != null ? o.cabNames[x.cab] || '' : '', parts: x.cab != null ? (o.partsOf[x.cab] || []).slice(0, 400) : x.extra ? o.extraParts.slice(0, 400) : [], svg: x.svg }));
+      const key = 'offer:' + (S.projectName || o.name || '');
+      return idbPut('drawings_offer', { project: key, at: Date.now(), sheets }).then(() => {
+        try { localStorage.setItem('dbShopflowDrawings', JSON.stringify({ at: Date.now(), key, project: o.name, client: S.client || S.clientName || '', n: sheets.length })); } catch (e) {}
+        const url = new URL('../shopflow-app/?from=drawings', location.href).href;
+        if (w) w.location.href = url; else root.open(url, '_blank');
+        toast(L2(`ShopFlow: ${sheets.length} lapai — pasirinkite projektą`, `ShopFlow: ${sheets.length} sheets — pick the project`));
+      });
+    }).catch(e => { if (w) w.close(); if (root.console) console.error(e); toast(L2('Nepavyko paruošti brėžinių: ', 'The drawings failed: ') + (e && e.message || e)); });
   };
 
   /* ------------------------------------------------------------------ the drawings tab (as the Builder's Brėžiniai) */
@@ -631,7 +673,8 @@
         <div class="drwctl"><label class="f"><span>${T('Rodyti', 'Show')}</span><select onchange="DBStepViews.dwOnly(this.value)">${opts.map(o => `<option value="${esc(o[0])}"${String(DW.only) === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
           <label class="f"><span>${T('Sąrašų šriftas', 'List text')}</span><select class="drwpt" onchange="DBStepViews.dwPt(this.value)">${[[0, T('Kaip Spintelių kūrėjo', 'As the cabinet builder')], [8, '8 pt'], [9, '9 pt'], [10, '10 pt'], [11, '11 pt'], [12, '12 pt']].map(o => `<option value="${o[0]}"${DW.pt === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <div class="f"><span>${T('Lapas', 'Paper')}</span><div>${['A3', 'A4'].map(pp => `<button type="button" class="btn${DW.paper === pp ? ' on' : ''}" onclick="DBStepViews.dwPaper('${pp}')">${pp}</button>`).join('')}</div></div>
-          <button type="button" class="btn primary big" onclick="DBStepViews.dwPdf()"${list.length ? '' : ' disabled'}>⬇ ${T('PDF', 'PDF')} · ${list.length} ${T('lap.', 'sheets')}</button></div></div>
+          <button type="button" class="btn primary big" onclick="DBStepViews.dwPdf()"${list.length ? '' : ' disabled'}>⬇ ${T('PDF', 'PDF')} · ${list.length} ${T('lap.', 'sheets')}</button>
+          <button type="button" class="btn big" onclick="DBStepViews.toShopflow()" title="${T('Priskirti brėžinius ShopFlow projektui — Surinkimas atidarys nuskenuotos detalės spintelės lapą', 'Attach the drawings to a ShopFlow project — Surinkimas opens the sheet of the scanned part\'s cabinet')}">📦 ${T('Į ShopFlow', 'To ShopFlow')}</button></div></div>
         <div class="drwgrid">${list.map((x, i) => `<figure class="drwcard"><button type="button" class="drwthumb" onclick="DBStepViews.dwOpen(${i})"><img src="${thumb(x)}" alt="" loading="lazy" decoding="async"></button>
           <figcaption><span><b>${i + 1}</b> · ${esc(x.title)}</span><button type="button" class="btn sm" onclick="DBStepViews.dwPdf(${i})">PDF</button></figcaption></figure>`).join('')}</div></div>`;
       if (DW.open != null && list[DW.open]) { const x = list[DW.open];
