@@ -242,7 +242,7 @@
       const lk = name ? (linkOf(kind, name) || (real(pr.m) ? pr.m.id : '')) : '';
       const what = edge ? esc(name || L2('Briauna', 'Edge')) : L2(...KIND[kind]), unit = edge ? 'm' : 'm²';
       const own = edge ? pr.tape : pr.p;   // an edge: its tape here, the edging work from Kaštai on top
-      const price = (lk ? `<span class="mpr mono">€${fx(own, 2)}<small>/${unit}</small></span>`
+      const price = DRW() ? '' : (lk ? `<span class="mpr mono">€${fx(own, 2)}<small>/${unit}</small></span>`
         : `<input type="number" step="0.01" value="${fx(own, 2)}" onchange="DBBuilderSync.setPrice('${kind}',${qa(name)},this.value,${i})" title="${edge ? L2('Briaunos juosta €/m', 'Edge tape €/m') : '€/' + unit}">`)
         + (edge ? `<small class="muted mono" title="${L2('Laminavimo darbas (Kaštai)', 'Edging work (Costs)')}">+${L2('darbas', 'work')} ${fx(pr.work, 2)}</small>` : '');
       return `<div class="bmr${pr.ok ? '' : ' new'}">
