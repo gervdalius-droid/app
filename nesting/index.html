@@ -18030,8 +18030,8 @@ function _l80PanelOf(prims){
 function _l80Part(d, X, Y, W, H){
   var E=d.edges||{}, out='', face=0, edge=0;
   var prims=d.prims||[], P=_l80PanelOf(prims);
-  var bandOff=1.5, arrowH=1.7;
-  var mT=E.top?bandOff+arrowH+0.4:arrowH+0.6, mB=E.bottom?bandOff+arrowH+0.4:arrowH+0.6, mL=E.left?bandOff+arrowH+0.4:arrowH+0.6, mR=E.right?bandOff+arrowH+0.4:arrowH+0.6;
+  var bandOff=1.5;
+  var mT=E.top?bandOff+0.6:0.6, mB=E.bottom?bandOff+0.6:0.6, mL=E.left?bandOff+0.6:0.6, mR=E.right?bandOff+0.6:0.6;
   var iw=W-mL-mR, ih=H-mT-mB;
   var Pw=P?P.w:Math.max(1,d.hor), Ph=P?P.h:Math.max(1,d.ver);
   var k=Math.min(iw/Pw, ih/Ph), pw=Pw*k, ph=Ph*k, px=X+mL+(iw-pw)/2, py=Y+mT+(ih-ph)/2;
@@ -18043,6 +18043,10 @@ function _l80Part(d, X, Y, W, H){
   if(E.bottom) out+='<rect x="'+f(px)+'" y="'+f(py+ph+0.4)+'" width="'+f(pw)+'" height="1" fill="#000"/>';
   if(E.left) out+='<rect x="'+f(px-0.4-1)+'" y="'+f(py)+'" width="1" height="'+f(ph)+'" fill="#000"/>';
   if(E.right) out+='<rect x="'+f(px+pw+0.4)+'" y="'+f(py)+'" width="1" height="'+f(ph)+'" fill="#000"/>';
+  if(d.grain){
+    var gl=Math.min(pw*0.62, 40), gx=px+(pw-gl)/2, gy=py+ph/2, hh=Math.min(1.5, ph*0.14), sh=Math.min(0.55, hh*0.38), ah=Math.min(2.6, gl*0.12);
+    out+='<path d="M'+f(gx)+' '+f(gy)+'L'+f(gx+ah)+' '+f(gy-hh)+'L'+f(gx+ah)+' '+f(gy-sh)+'L'+f(gx+gl-ah)+' '+f(gy-sh)+'L'+f(gx+gl-ah)+' '+f(gy-hh)+'L'+f(gx+gl)+' '+f(gy)+'L'+f(gx+gl-ah)+' '+f(gy+hh)+'L'+f(gx+gl-ah)+' '+f(gy+sh)+'L'+f(gx+ah)+' '+f(gy+sh)+'L'+f(gx+ah)+' '+f(gy+hh)+'Z" fill="#fff" stroke="#000" stroke-width="0.25"/>';
+  }
   if(!P) return {svg:out, face:0, edge:0};
   var tol=Math.max(P.w,P.h)*0.012;
   var inside=function(x,y){ return x>=P.x-tol && x<=P.x+P.w+tol && y>=P.y-tol && y<=P.y+P.h+tol; };
@@ -18057,13 +18061,17 @@ function _l80Part(d, X, Y, W, H){
       if(touch(boxes[i],boxes[j])){ var A=boxes[i], B=boxes[j]; A.x0=Math.min(A.x0,B.x0); A.y0=Math.min(A.y0,B.y0); A.x1=Math.max(A.x1,B.x1); A.y1=Math.max(A.y1,B.y1); boxes.splice(j,1); merged=true; break; }
     }
   }
-  var arrow=function(side, c){   // c: position along the side in label mm
-    var w=1.8, o; edge++;
-    if(side==='top'){ var y0=py-(E.top?bandOff:0.3); o='M'+f(c-w/2)+' '+f(y0-arrowH)+'L'+f(c+w/2)+' '+f(y0-arrowH)+'L'+f(c)+' '+f(y0)+'Z'; out+='<line x1="'+f(c)+'" y1="'+f(py)+'" x2="'+f(c)+'" y2="'+f(py+Math.min(2.2,ph*0.3))+'" stroke="#000" stroke-width="0.45"/>'; }
-    else if(side==='bottom'){ var y1=py+ph+(E.bottom?bandOff:0.3); o='M'+f(c-w/2)+' '+f(y1+arrowH)+'L'+f(c+w/2)+' '+f(y1+arrowH)+'L'+f(c)+' '+f(y1)+'Z'; out+='<line x1="'+f(c)+'" y1="'+f(py+ph)+'" x2="'+f(c)+'" y2="'+f(py+ph-Math.min(2.2,ph*0.3))+'" stroke="#000" stroke-width="0.45"/>'; }
-    else if(side==='left'){ var x0=px-(E.left?bandOff:0.3); o='M'+f(x0-arrowH)+' '+f(c-w/2)+'L'+f(x0-arrowH)+' '+f(c+w/2)+'L'+f(x0)+' '+f(c)+'Z'; out+='<line x1="'+f(px)+'" y1="'+f(c)+'" x2="'+f(px+Math.min(2.2,pw*0.3))+'" y2="'+f(c)+'" stroke="#000" stroke-width="0.45"/>'; }
-    else { var x1=px+pw+(E.right?bandOff:0.3); o='M'+f(x1+arrowH)+' '+f(c-w/2)+'L'+f(x1+arrowH)+' '+f(c+w/2)+'L'+f(x1)+' '+f(c)+'Z'; out+='<line x1="'+f(px+pw)+'" y1="'+f(c)+'" x2="'+f(px+pw-Math.min(2.2,pw*0.3))+'" y2="'+f(c)+'" stroke="#000" stroke-width="0.45"/>'; }
-    out+='<path d="'+o+'" fill="#000"/>';
+  // a hole drilled into an edge: a slot from that edge into the panel (depth along
+  // the panel, width = the drill), drawn like the reportlist's drawings
+  var slotL=Math.max(3.2, Math.min(5.5, Math.min(pw,ph)*0.22)), slotW=1.05;
+  var arrow=function(side, c){
+    edge++;
+    var x, y, w, h;
+    if(side==='top'){ x=c-slotW/2; y=py; w=slotW; h=slotL; }
+    else if(side==='bottom'){ x=c-slotW/2; y=py+ph-slotL; w=slotW; h=slotL; }
+    else if(side==='left'){ x=px; y=c-slotW/2; w=slotL; h=slotW; }
+    else { x=px+pw-slotL; y=c-slotW/2; w=slotL; h=slotW; }
+    out+='<rect x="'+f(x)+'" y="'+f(y)+'" width="'+f(w)+'" height="'+f(h)+'" fill="#fff" stroke="#000" stroke-width="0.32"/>';
   };
   boxes.forEach(function(b){
     var bw=b.x1-b.x0, bh=b.y1-b.y0, near=Math.max(bw,bh)*0.8+tol;
@@ -18103,6 +18111,7 @@ async function lbl80Data(p){
     mat:String(part.mat||''), edges:{top:'',bottom:'',left:'',right:''}, hor:Math.round(part.l), ver:Math.round(part.w), qr:[part.op1||'', part.op2||''], drawing:null};
   var eb=part.eb||{};
   d.edges={top:eb.eb1||'', bottom:eb.eb2||'', left:eb.eb3||'', right:eb.eb4||''};
+  var bd=(typeof matchBoard==='function')?matchBoard(part.mat):null; d.grain=!!(bd&&bd.grain&&part.allowRotate!==true);
   var wb=null; try{ wb=part.labelRange?await lblWorkbook(part):null; }catch(e){ wb=null; }
   if(wb){
     try{
@@ -18180,7 +18189,7 @@ async function lbl80SVG(p, lay){
     iy-=0.4;
     b+='<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+(iy+0.2).toFixed(2)+'" r="0.9" fill="#000"/>'+_l80T(ix+2.6,iy+1.1,drawn.face+' plokštumoje',2.5);
     iy+=3.6;
-    b+='<path d="M'+ix.toFixed(2)+' '+(iy-0.7).toFixed(2)+'l1.8 0.9l-1.8 0.9z" fill="#000"/>'+_l80T(ix+2.6,iy+1.1,drawn.edge+' briaunoje',2.5);
+    b+='<rect x="'+(ix-0.2).toFixed(2)+'" y="'+(iy-0.3).toFixed(2)+'" width="2.3" height="1" fill="#fff" stroke="#000" stroke-width="0.3"/>'+_l80T(ix+2.6,iy+1.1,drawn.edge+' briaunoje',2.5);
   } else info('STORIS', (d.T?nf(d.T):'?')+' mm', 2.7);
   return '<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="100mm" viewBox="0 0 80 100"><rect width="80" height="100" fill="#fff"/><g transform="translate(2 2)">'+b+'</g></svg>';
 }
