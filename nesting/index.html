@@ -18070,9 +18070,12 @@ function _l80Part(d, X, Y, W, H){
   }
   // a hole drilled into an edge: a slot from that edge into the panel (depth along
   // the panel, width = the drill), drawn like the reportlist's drawings
-  var slotL=Math.max(3.2, Math.min(5.5, Math.min(pw,ph)*0.22)), slotW=1.05;
-  var arrow=function(side, c){
+  var slotMax=Math.min(pw,ph)*0.35;
+  var arrow=function(side, c, b){
     edge++;
+    // true depth and drill size from the reportlist's dashed box (kept readable)
+    var deep=(side==='left'||side==='right')?(b.x1-b.x0):(b.y1-b.y0), wide=(side==='left'||side==='right')?(b.y1-b.y0):(b.x1-b.x0);
+    var slotL=Math.max(1.6, Math.min(slotMax, deep*k)), slotW=Math.max(0.8, Math.min(1.6, wide*k));
     var x, y, w, h;
     if(side==='top'){ x=c-slotW/2; y=py; w=slotW; h=slotL; }
     else if(side==='bottom'){ x=c-slotW/2; y=py+ph-slotL; w=slotW; h=slotL; }
@@ -18085,10 +18088,10 @@ function _l80Part(d, X, Y, W, H){
     var dT=Math.abs(b.y0-P.y), dB=Math.abs(b.y1-(P.y+P.h)), dL=Math.abs(b.x0-P.x), dR=Math.abs(b.x1-(P.x+P.w));
     var m=Math.min(dT,dB,dL,dR);
     if(m<=near){
-      if(m===dL) arrow('left', my((b.y0+b.y1)/2));
-      else if(m===dR) arrow('right', my((b.y0+b.y1)/2));
-      else if(m===dT) arrow('top', mx((b.x0+b.x1)/2));
-      else arrow('bottom', mx((b.x0+b.x1)/2));
+      if(m===dL) arrow('left', my((b.y0+b.y1)/2), b);
+      else if(m===dR) arrow('right', my((b.y0+b.y1)/2), b);
+      else if(m===dT) arrow('top', mx((b.x0+b.x1)/2), b);
+      else arrow('bottom', mx((b.x0+b.x1)/2), b);
     } else {
       out+='<rect x="'+f(mx(b.x0))+'" y="'+f(my(b.y0))+'" width="'+f(Math.max(0.6,bw*k))+'" height="'+f(Math.max(0.6,bh*k))+'" fill="none" stroke="#000" stroke-width="0.25" stroke-dasharray="0.7 0.5"/>';
     }
@@ -18100,7 +18103,9 @@ function _l80Part(d, X, Y, W, H){
     if(q.type==='sp' && q.geom==='ellipse'){
       if(!inside(cx,cy)) return;
       face++;
-      holes.push({x:mx(cx), y:my(cy)});
+      // the reportlist draws a hole at its real size (small ones at a minimum
+      // mark size) and dashed when it is drilled from the other face
+      holes.push({x:mx(cx), y:my(cy), dia:q.w*k, back:!!(q.dash && q.dash!=='solid')});
     } else if(q.type==='cxnSp' && !(q.dash && q.dash!=='solid')){
       var x0=q.x, y0=q.y, x1=q.x+q.w, y1=q.y+q.h;
       if(q.fh){ var t=x0; x0=x1; x1=t; } if(q.fv){ var u=y0; y0=y1; y1=u; }
@@ -18114,14 +18119,23 @@ function _l80Part(d, X, Y, W, H){
   });
   // face holes last, on top: a clean ring each, sized so neighbours never touch;
   // two marks on the same spot are one hole
-  var uniq=[];
-  holes.forEach(function(h){ if(!uniq.some(function(u){ return Math.hypot(u.x-h.x,u.y-h.y)<0.35; })) uniq.push(h); });
+  var uniq=[], minMark=0;
+  holes.forEach(function(h){ if(!minMark || h.dia<minMark) minMark=h.dia; });
+  holes.forEach(function(h){ if(!uniq.some(function(u){ return Math.hypot(u.x-h.x,u.y-h.y)<0.3 && u.back===h.back; })) uniq.push(h); });
+  var faceA=0, faceB=0;
   uniq.forEach(function(h){
-    var nn=9; uniq.forEach(function(o){ if(o!==h){ var dd=Math.hypot(o.x-h.x,o.y-h.y); if(dd<nn) nn=dd; } });
-    var r=Math.max(0.42, Math.min(0.95, nn*0.42));
-    out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="'+f(r)+'" fill="#fff" stroke="#000" stroke-width="0.27"/>';
+    var big=h.dia>minMark*1.15 && h.dia>1.6;       // drawn to scale (hinge cups etc.)
+    if(h.back) faceB++; else faceA++;
+    if(big){
+      out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="'+f(h.dia/2)+'" fill="#fff" stroke="#000" stroke-width="0.3"'+(h.back?' stroke-dasharray="0.6 0.45"':'')+'/>';
+      if(!h.back) out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="0.3" fill="#000"/>';
+    } else if(h.back){
+      out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="0.5" fill="#fff" stroke="#000" stroke-width="0.25"/>';
+    } else {
+      out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="0.4" fill="#000"/>';
+    }
   });
-  return {svg:out, face:face, edge:edge, g:{px:px,py:py,pw:pw,ph:ph}};
+  return {svg:out, face:faceA+faceB, faceA:faceA, faceB:faceB, edge:edge, g:{px:px,py:py,pw:pw,ph:ph}};
 }
 async function lbl80Data(p){
   var part=p.part, d={short:String(part.origName||part.name||''), full:String(part.name||''), L:Math.round(part.l), W:Math.round(part.w), T:part.thick||'',
@@ -18169,7 +18183,7 @@ async function lbl80SVG(p, lay){
   var dx=7, dy=39.6, dw=W-14, dh=24.4, E=d.edges||{};
   var drawn=null;
   if(d.prims && _l80PanelOf(d.prims)){
-    var bx0=0.5+(E.left?3.4:0), bx1=W-0.5-(E.right?3.4:0), by0=35+(E.top?3.2:0), by1=68.8-(E.bottom?3.4:0);
+    var bx0=0.5+(E.left?3.4:0), bx1=W-0.5-(E.right?3.4:0), by0=35+(E.top?3.2:0), by1=74.3-(E.bottom?3.4:0);
     drawn=_l80Part(d, bx0, by0, bx1-bx0, by1-by0); b+=drawn.svg;
   }
   else if(d.drawing){
@@ -18192,27 +18206,28 @@ async function lbl80SVG(p, lay){
   if(eBot) b+=_l80T(midX,bY,eBot,_l80fit(eBot,2.6,W-2,true),{a:'middle'});
   if(eL) b+=_l80T(lX,midY,eL,_l80fit(eL,2.6,34,true),{a:'middle',rot:-90});
   if(eR) b+=_l80T(rX,midY,eR,_l80fit(eR,2.6,34,true),{a:'middle',rot:90});
-  b+='<line x1="0" y1="69.4" x2="'+W+'" y2="69.4" stroke="#000" stroke-width="0.3"/>';
+  var LY=drawn?74.8:69.4;
+  b+='<line x1="0" y1="'+LY+'" x2="'+W+'" y2="'+LY+'" stroke="#000" stroke-width="0.3"/>';
   // QR boxes + info
-  var qy=70.6, box=23.6, lt=(typeof _lang!=='undefined'&&_lang==='lt')||true;
+  var qy=LY+0.8, box=drawn?20:23.6, qrH=96-(qy+3.8);
   var qrBox=function(x,tag,text){
-    var o='<rect x="'+x+'" y="'+qy+'" width="'+box+'" height="3.6" fill="#000"/>'+_l80T(x+box/2,qy+2.75,tag,2.7,{a:'middle',fill:'#fff'});
-    if(text) o+=_l80QR(text, x, qy+4.4, box);
-    else o+='<rect x="'+(x+0.5)+'" y="'+(qy+4.6)+'" width="'+(box-1)+'" height="'+(box-4.4)+'" fill="none" stroke="#000" stroke-width="0.3" stroke-dasharray="0.9 0.7"/>'+_l80T(x+box/2,qy+15.2,'NEREIKIA',2.8,{a:'middle'});
+    var o='<rect x="'+x+'" y="'+qy+'" width="'+box+'" height="3.2" fill="#000"/>'+_l80T(x+box/2,qy+2.45,tag,2.6,{a:'middle',fill:'#fff'});
+    if(text) o+=_l80QR(text, x+(box-Math.min(box,qrH))/2, qy+3.8, Math.min(box,qrH));
+    else o+='<rect x="'+(x+0.5)+'" y="'+(qy+4)+'" width="'+(box-1)+'" height="'+(qrH-0.4)+'" fill="none" stroke="#000" stroke-width="0.3" stroke-dasharray="0.9 0.7"/>'+_l80T(x+box/2,qy+4+qrH/2+1,'NEREIKIA',2.6,{a:'middle'});
     return o;
   };
-  b+=qrBox(0,'1OP',d.qr[0]); b+=qrBox(box+1.6,'2OP',d.qr[1]);
+  b+=qrBox(0,'1OP',d.qr[0]); b+=qrBox(box+1.4,'2OP',d.qr[1]);
   var nE=['top','bottom','left','right'].filter(function(k){ return E[k]; }).length;
-  var ix=2*box+3.6, iy=qy+3;
-  var info=function(k,v,sz){ b+=_l80T(ix,iy,k,2.0,{w:400}); iy+=sz*0.95+0.6; b+=_l80T(ix,iy,v,_l80fit(v,sz,W-ix,true)); iy+=3.0; };
-  info('TOLIAU', nE?'Laminavimas':(d.qr[0]?'CNC':'Surinkimas'), 3.4);
-  info('LAMINUOJAMA', nE===4?'visi 4 kraštai':nE?nE+' iš 4':'nelaminuojama', 2.7);
+  var ix=2*box+3.2, iw=W-ix, iy=qy+2.9;
+  var line2=function(k,v,sz){ b+=_l80T(ix,iy,k,1.9,{w:400}); iy+=sz+0.3; b+=_l80T(ix,iy,v,_l80fit(v,sz,iw,true)); iy+=2.7; };
+  line2('TOLIAU', nE?'Laminavimas':(d.qr[0]?'CNC':'Surinkimas'), 3.0);
+  line2('LAMINUOJAMA', nE===4?'visi 4 kraštai':nE?nE+' iš 4 kraštų':'—', 2.6);
   if(drawn && (drawn.face||drawn.edge)){
-    iy-=0.4;
-    b+='<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+(iy+0.2).toFixed(2)+'" r="0.8" fill="#fff" stroke="#000" stroke-width="0.27"/>'+_l80T(ix+3.0,iy+1.1,drawn.face+' plokštumoje',2.5);
-    iy+=3.6;
-    b+='<rect x="'+(ix-0.2).toFixed(2)+'" y="'+(iy-0.3).toFixed(2)+'" width="2.3" height="1" fill="#fff" stroke="#000" stroke-width="0.3"/>'+_l80T(ix+3.0,iy+1.1,drawn.edge+' briaunoje',2.5);
-  } else info('STORIS', (d.T?nf(d.T):'?')+' mm', 2.7);
+    var leg=function(sym,txt){ b+=sym+_l80T(ix+2.8,iy+0.9,txt,_l80fit(txt,2.4,iw-3,true)); iy+=3.2; };
+    if(drawn.faceA) leg('<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+iy.toFixed(2)+'" r="0.45" fill="#000"/>', drawn.faceA+' skylės viršuje');
+    if(drawn.faceB) leg('<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+iy.toFixed(2)+'" r="0.55" fill="#fff" stroke="#000" stroke-width="0.25"/>', drawn.faceB+' iš apačios');
+    if(drawn.edge) leg('<rect x="'+(ix-0.1).toFixed(2)+'" y="'+(iy-0.45).toFixed(2)+'" width="2.2" height="0.9" fill="#fff" stroke="#000" stroke-width="0.27"/>', drawn.edge+' briaunoje');
+  } else { b+=_l80T(ix,iy,'STORIS',1.9,{w:400}); iy+=2.9; b+=_l80T(ix,iy,(d.T?nf(d.T):'?')+' mm',2.6); }
   return '<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="100mm" viewBox="0 0 80 100"><rect width="80" height="100" fill="#fff"/><g transform="translate(2 2)">'+b+'</g></svg>';
 }
 function _l80Canvas(svg, scale){
