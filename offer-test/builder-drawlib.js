@@ -2773,9 +2773,12 @@ function sideRects(c, it, G, L) {
     return { pts:pts, x0:Math.min.apply(null, xs), x1:Math.max.apply(null, xs), y0:Math.min.apply(null, ys), y1:Math.max.apply(null, ys), v:[z0 + q.z0, z0 + q.z1], q:q }; });
 }
 /* problems: cabinets in each other (plan + height), past a wall end */
+/* how far from the wall the worktop runs: where it is (y0..y1 back from the carcass front: a STEP island's top with its seating
+   overhang behind), else from the wall to its front edge */
+function wtB(c, it, wt) { if (isFinite(+wt.y0) && isFinite(+wt.y1) && wt.y1 !== '' && wt.room) { var f = gapOf(it) + cabD(c); return [Math.max(0, f - wt.y1), f - wt.y0]; } return [0, wt.W + gapOf(it)]; }
 function wtRect(c, it, G, L) {   // the cabinet's own worktop in plan and its height range, or null
   var wt = wtOf(c); if (!wt) return null; var g = G[it.wall], z = z0Of(c, it, L) + cabH(c), p = function (a, b) { return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; };
-  var wW = wt.W + gapOf(it), pts = [p(it.x + wt.x0, 0), p(it.x + wt.x1, 0), p(it.x + wt.x1, wW), p(it.x + wt.x0, wW)], xs = pts.map(function (q) { return q[0]; }), ys = pts.map(function (q) { return q[1]; });
+  var wb = wtB(c, it, wt), pts = [p(it.x + wt.x0, wb[0]), p(it.x + wt.x1, wb[0]), p(it.x + wt.x1, wb[1]), p(it.x + wt.x0, wb[1])], xs = pts.map(function (q) { return q[0]; }), ys = pts.map(function (q) { return q[1]; });
   return { x0:Math.min.apply(null, xs), x1:Math.max.apply(null, xs), y0:Math.min.apply(null, ys), y1:Math.max.apply(null, ys), v:[z, z + wt.T] };
 }
 function problems(proj) {
@@ -2892,7 +2895,7 @@ function drawFront() {
   var proj = C.o.proj, L = proj.layout, G = geo(L), F = C.fr, k = F.k, s = '', prob = problems(proj);
   F.ws.forEach(function (wi) {
     var g = G[wi], x0 = fX(wi, 0), x1 = fX(wi, g.len);
-    s += RMM() && RMM().has(L, wi) ? RMM().frontWall(L, wi, g, fX, fY, k, esc) : '<rect class="rm-wall" x="' + x0.toFixed(1) + '" y="' + fY(F.roomH).toFixed(1) + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (F.roomH * k).toFixed(1) + '"/>';
+    if (!(L.walls[wi] && L.walls[wi].open)) s += RMM() && RMM().has(L, wi) ? RMM().frontWall(L, wi, g, fX, fY, k, esc) : '<rect class="rm-wall" x="' + x0.toFixed(1) + '" y="' + fY(F.roomH).toFixed(1) + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (F.roomH * k).toFixed(1) + '"/>';
     if (F.H > F.roomH + 1) s += '<line class="rm-floor" x1="' + (x0 - 6).toFixed(1) + '" y1="' + fY(F.roomH).toFixed(1) + '" x2="' + (x1 + 6).toFixed(1) + '" y2="' + fY(F.roomH).toFixed(1) + '" stroke-dasharray="4 3"/>';   // the ceiling
     s += '<line class="rm-floor" x1="' + (x0 - 6).toFixed(1) + '" y1="' + fY(0).toFixed(1) + '" x2="' + (x1 + 6).toFixed(1) + '" y2="' + fY(0).toFixed(1) + '"/>';
     s += '<text class="rm-wt" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (fY(F.H) - 8).toFixed(1) + '" text-anchor="middle">' + esc(T('rmWall')) + ' ' + LETTER[wi] + ' · ' + fm(g.len) + '</text>';
@@ -3091,7 +3094,8 @@ function drawPlan() {
   var proj = C.o.proj, L = proj.layout, G = geo(L), k = C.pl.k, s = '', prob = problems(proj), drag = D && D.mode === 'move' ? D : null;
   G.forEach(function (g, wi) {   // wall: a thick line on the outside of the room line
     var a = g.P, b = [g.P[0] + g.d[0] * g.len, g.P[1] + g.d[1] * g.len], t = 100, o = [-g.n[0] * t, -g.n[1] * t];
-    s += '<polygon class="rm-pwall" points="' + [a, b, [b[0] + o[0], b[1] + o[1]], [a[0] + o[0], a[1] + o[1]]].map(function (q) { return pX(q[0]).toFixed(1) + ',' + pY(q[1]).toFixed(1); }).join(' ') + '"/>';
+    if (L.walls[wi] && L.walls[wi].open) s += '<line x1="' + pX(a[0]).toFixed(1) + '" y1="' + pY(a[1]).toFixed(1) + '" x2="' + pX(b[0]).toFixed(1) + '" y2="' + pY(b[1]).toFixed(1) + '" stroke="#9aa39d" stroke-width="1" stroke-dasharray="6 5"/>';   // an open side of the room (no wall: an island stands by it)
+    else s += '<polygon class="rm-pwall" points="' + [a, b, [b[0] + o[0], b[1] + o[1]], [a[0] + o[0], a[1] + o[1]]].map(function (q) { return pX(q[0]).toFixed(1) + ',' + pY(q[1]).toFixed(1); }).join(' ') + '"/>';
     var m = [(a[0] + b[0]) / 2 - g.n[0] * 260, (a[1] + b[1]) / 2 - g.n[1] * 260];
     s += '<text class="rm-wt" x="' + pX(m[0]).toFixed(1) + '" y="' + (pY(m[1]) + 4).toFixed(1) + '" text-anchor="middle">' + LETTER[wi] + ' · ' + fm(g.len) + '</text>';
   });
@@ -3099,7 +3103,7 @@ function drawPlan() {
   var ps = placed(proj).slice().sort(function (a, b) { return (level(a.c) === 'wall') - (level(b.c) === 'wall'); });
   if (L.worktop) ps.forEach(function (o) {   // worktops under the cabinets: what shows is their overhang
     var it = drag && drag.id === o.c.id ? drag.it : o.it, wr = wtRect(o.c, it, G, L); if (!wr) return; var g = G[it.wall], wt = wtOf(o.c), q = function (a, b) { return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; };
-    s += '<polygon class="rm-ptop" points="' + [q(it.x + wt.x0, 0), q(it.x + wt.x1, 0), q(it.x + wt.x1, wt.W + gapOf(it)), q(it.x + wt.x0, wt.W + gapOf(it))].map(function (p) { return pX(p[0]).toFixed(1) + ',' + pY(p[1]).toFixed(1); }).join(' ') + '"/>'; });
+    var wb = wtB(o.c, it, wt); s += '<polygon class="rm-ptop" points="' + [q(it.x + wt.x0, wb[0]), q(it.x + wt.x1, wb[0]), q(it.x + wt.x1, wb[1]), q(it.x + wt.x0, wb[1])].map(function (p) { return pX(p[0]).toFixed(1) + ',' + pY(p[1]).toFixed(1); }).join(' ') + '"/>'; });
   ps.forEach(function (o) {
     var it = drag && drag.id === o.c.id ? drag.it : o.it, r = planRect(o.c, it, G), sel = C.o.sel === o.i;
     var cls = 'rm-pcab lv-' + level(o.c) + (sel ? ' sel' : '') + ((prob.bad[o.c.id] || (drag && drag.id === o.c.id && drag.bad)) ? ' bad' : '') + (drag && drag.id === o.c.id ? ' act' : '');
@@ -3153,7 +3157,7 @@ function draw3d() {
   // floor and walls of the room
   var fl = []; G.forEach(function (g) { fl.push([g.P[0], g.P[1], 0]); });
   if (G.length >= 3) { var last = G[G.length - 1]; fl.push([last.P[0] + last.d[0] * last.len, last.P[1] + last.d[1] * last.len, 0]); }
-  G.forEach(function (g) { var a = g.P, b = [g.P[0] + g.d[0] * g.len, g.P[1] + g.d[1] * g.len]; quad([[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], H], [a[0], a[1], H]], 'rm3-wall'); });
+  G.forEach(function (g, wi) { if (L.walls[wi] && L.walls[wi].open) return; var a = g.P, b = [g.P[0] + g.d[0] * g.len, g.P[1] + g.d[1] * g.len]; quad([[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], H], [a[0], a[1], H]], 'rm3-wall'); });
   placed(proj).forEach(function (o) {
     var c = o.c, it = o.it, g = G[it.wall], D0 = cabD(c), z0 = z0Of(c, it, L), inf = C.o.infos[o.i], sel = C.o.sel === o.i;
     var tr = function (p) { var a = it.x + p[0], b = D0 + gapOf(it) - p[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b, z0 + p[2]]; };
@@ -3241,7 +3245,7 @@ function faces3d() {
   };
   // walls: only those whose room side faces the viewer (a doll's house view)
   G.forEach(function (g, wi) {
-    var nW = [g.n[0], -g.n[1], 0]; if (r3dot(nW, depthDir) > -0.05) return;
+    var nW = [g.n[0], -g.n[1], 0]; if (r3dot(nW, depthDir) > -0.05 || (L.walls[wi] && L.walls[wi].open)) return;
     var a = g.P, t = 60;
     var tr = function (p) { return [a[0] + g.d[0] * p[0] - g.n[0] * p[1], a[1] + g.d[1] * p[0] - g.n[1] * p[1], p[2]]; };
     wallPieces(L, wi, 0, g.len, H).forEach(function (pc) { box(tr, pc[0], pc[1], 0, t, pc[2], pc[3], '#f7f5ef', {}); });   // the wall round its doors and windows
@@ -4015,7 +4019,7 @@ function onChange(e) {
     if (fld === 'pz') { if (nv <= 0.5) C.o.onCab(i, { hang:false }, function (p) { p.layout.items[c.id].z = null; }); else C.o.onCab(i, { hang:true }, function (p) { p.layout.items[c.id].z = nv; }); return; }   // above the floor: it hangs at that height
     var pt = {}; pt[fld] = nv; C.o.onCab(i, pt); return; }
   if (fld === 'W') { var w = num(el.value); if (w == null || w < 100 || w > 6000) { el.value = fm(cabW(c)); C.o.toast(T('rmBadVal'), true); return; } C.o.onCab(i, c.dishwasher ? { dishWidth:w } : { W:w }); return; }
-  if (fld === 'gap') { var gv = num(el.value); if (gv == null || gv < 0 || gv > 1000) { el.value = fm(gapOf(L.items[c.id])); C.o.toast(T('rmBadVal'), true); return; } C.o.onLayout(function (p) { var it2 = p.layout.items[c.id]; if (gv > 0.05) it2.gap = gv; else delete it2.gap; }, { sel:i }); return; }
+  if (fld === 'gap') { var gv = num(el.value); if (gv == null || gv < 0 || gv > 9000) { el.value = fm(gapOf(L.items[c.id])); C.o.toast(T('rmBadVal'), true); return; } C.o.onLayout(function (p) { var it2 = p.layout.items[c.id]; if (gv > 0.05) it2.gap = gv; else delete it2.gap; }, { sel:i }); return; }
   if (fld === 'x') { var x = num(el.value); if (x == null || Math.abs(x) > 20000) { el.value = fm(L.items[c.id].x); C.o.toast(T('rmBadVal'), true); return; } C.o.onLayout(function (p) { p.layout.items[c.id].x = x; }, { sel:i }); return; }
   if (fld === 'wall') { C.o.onLayout(function (p) { var s; p.layout.items[c.id] = { wall:+el.value, x:0, z:p.layout.items[c.id].z }; var ends = neighbours(p, c, +el.value).map(function (o) { return o.it.x + cabW(o.c); }); p.layout.items[c.id].x = r1(Math.max(cornerIn(p, +el.value, c, c.id), ends.length ? Math.max.apply(null, ends) : 0)); }, { sel:i }); return; }
   if (fld === 'hang') { C.o.onCab(i, { hang:!!el.checked }); return; }
@@ -5263,12 +5267,13 @@ function sheetLayout(proj, infos, RM, meta) {
   svg += viewTitle(FR + 6, FR + 9, L.plan, sc.label);
   G.forEach(function (g, wi) {   // walls: 60 mm on the outside of their line
     var a = g.P, b = [g.P[0] + g.d[0] * g.len, g.P[1] + g.d[1] * g.len], o = [-g.n[0] * 60, -g.n[1] * 60];
-    var pts = [a, b, [b[0] + o[0], b[1] + o[1]], [a[0] + o[0], a[1] + o[1]]].map(mp);
-    svg += '<polygon points="' + pts.map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="#9aa19c" stroke="' + COL.line + '" stroke-width="0.3"/>';
+    var pts = [a, b, [b[0] + o[0], b[1] + o[1]], [a[0] + o[0], a[1] + o[1]]].map(mp), opn = !!(Lo.walls[wi] && Lo.walls[wi].open);   // an open side (an island by it): a dashed line, no wall
+    svg += opn ? '<line x1="' + f2(pts[0][0]) + '" y1="' + f2(pts[0][1]) + '" x2="' + f2(pts[1][0]) + '" y2="' + f2(pts[1][1]) + '" stroke="#9aa19c" stroke-width="0.25" stroke-dasharray="2 1.5"/>'
+      : '<polygon points="' + pts.map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="#9aa19c" stroke="' + COL.line + '" stroke-width="0.3"/>';
     var A = mp(a), B = mp(b), nr = [-g.n[0], -g.n[1]];
-    svg += dim(A, B, nr, 9 + 60 * s, nm(g.len), {});
+    if (!opn) svg += dim(A, B, nr, 9 + 60 * s, nm(g.len), {});
     var lab = [(A[0] + B[0]) / 2 + nr[0] * (17 + 60 * s), (A[1] + B[1]) / 2 + nr[1] * (17 + 60 * s)];
-    svg += txt(lab[0], lab[1] + 1.2, L.wall + ' ' + 'ABCDEFGH'.charAt(wi), 2.6, { anchor:'middle', bold:true, fill:'#55605a' });
+    if (!opn) svg += txt(lab[0], lab[1] + 1.2, L.wall + ' ' + 'ABCDEFGH'.charAt(wi), 2.6, { anchor:'middle', bold:true, fill:'#55605a' });
     yPlan = Math.max(yPlan, lab[1] + 3);
     /* positions of the base / tall cabinets on this wall */
     var ends = [0, g.len]; ps.forEach(function (o2) { if (o2.it.wall !== wi || RM.level(o2.c) === 'wall') return; var sw = RM.sideW ? RM.sideW(o2.c) : { L:0, R:0 }; ends.push(o2.it.x - sw.L, o2.it.x, o2.it.x + RM.cabW(o2.c), o2.it.x + RM.cabW(o2.c) + sw.R); });
@@ -5292,7 +5297,7 @@ function sheetLayout(proj, infos, RM, meta) {
   var hl = Math.hypot(sumN[0], sumN[1]) || 1, dh = [-sumN[0] / hl, -sumN[1] / hl], ang = Math.abs(Math.abs(dh[0]) - Math.abs(dh[1])) > 0.5 ? 0.42 : 0;
   var dr = [dh[0] * Math.cos(ang) - dh[1] * Math.sin(ang), dh[0] * Math.sin(ang) + dh[1] * Math.cos(ang)];
   var V = viewIso([dr[0], dr[1], -0.62]), boxes = roomScene(proj, infos, RM), H = +Lo.roomH || 2600;
-  G.forEach(function (g) { var nw = [g.n[0], -g.n[1], 0]; if (dot(nw, V.d) > -0.05) return; var a = g.P, b = [g.P[0] + g.d[0] * g.len, g.P[1] + g.d[1] * g.len], o = [-g.n[0] * 60, -g.n[1] * 60];
+  G.forEach(function (g, wi) { var nw = [g.n[0], -g.n[1], 0]; if (dot(nw, V.d) > -0.05 || (Lo.walls[wi] && Lo.walls[wi].open)) return; var a = g.P, b = [g.P[0] + g.d[0] * g.len, g.P[1] + g.d[1] * g.len], o = [-g.n[0] * 60, -g.n[1] * 60];
     var pts = [a, b, [b[0] + o[0], b[1] + o[1]], [a[0] + o[0], a[1] + o[1]]]; var ex = [Math.min.apply(null, pts.map(function (p) { return p[0]; })), Math.max.apply(null, pts.map(function (p) { return p[0]; }))], ey = [Math.min.apply(null, pts.map(function (p) { return -p[1]; })), Math.max.apply(null, pts.map(function (p) { return -p[1]; }))];
     boxes.push({ e:[ex, ey, [0, H]], fill:COL.wall, wallBox:true }); });
   var order = solve(boxes, V), x3 = FR + 210, fp = fitPic(order, x3, FR + 16, SW - FR - 6 - x3, 140);

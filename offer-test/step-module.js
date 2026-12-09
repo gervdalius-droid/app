@@ -269,6 +269,7 @@
   API.renameMat = function (old, v) {
     old = old || ''; v = String(v || '').trim(); if (!v || v === old) { render(); return; }
     let n = 0; boards().forEach(it => { if ((pickOf(it).mat || '') !== old) return; const k = keyOf(it), p = ST.picks.get(k) || { mat: '', edges: ['', '', '', ''] }; p.mat = v; ST.picks.set(k, p); n++; });
+    if (!n) { render(); return; }
     if (old) {
       if (S.looks && S.looks[old] && !S.looks[v]) { S.looks[v] = S.looks[old]; delete S.looks[old]; if (root.DBStepViews && root.DBStepViews.applyLooks) root.DBStepViews.applyLooks(); }
       const lk = S.bldLink || {}, a = 'b:' + nkey(old), b = 'b:' + nkey(v); if (lk[a] && !lk[b]) { lk[b] = lk[a]; delete lk[a]; }
@@ -301,6 +302,14 @@
       else { if (sw.size) bits.push(`<span class="pmsrc sw">SolidWorks: ${esc([...sw.keys()].join(', '))}</span>`); if (here) bits.push(`<span class="pmsrc here">${L2('priskirta čia', 'given here')}${sw.size ? ' ' + here : ''}</span>`); }
       return bits.join(' '); };
     const usedIn = list => `<small title="${L2('Kokioms detalėms ši medžiaga priskirta (programa detales skirsto pagal paskirtį)', 'Which parts have this material (the app sorts parts by what they are)')}">${L2('Detalės', 'Parts')}: ${esc(uses(list))}</small>`;
+    /* the price list's match for the name (decor code and thickness) — taken by itself when the cabinets go to the offer */
+    const BS = root.DBBuilderSync;
+    const auto = (n, bs) => { if (linkName(n) || !BS || !BS.listMatch) return '';
+      const fr = bs.some(it => it.role === 'front'), ts = {}; bs.forEach(it => { const k = Math.round(it.T * 10) / 10; ts[k] = (ts[k] || 0) + it.L * it.W; });
+      const t = +(Object.keys(ts).sort((x, y) => ts[y] - ts[x])[0] || 0), it = BS.listMatch(n, fr ? 'facade' : 'carc', t);
+      if (!it) return `<small class="smauto none">${L2('kainyne nerasta — pasirinkite', 'not in the price list — pick one')}</small>`;
+      const net = +it.netM2 || +it.net || +it.price || 0;
+      return `<small class="smauto">✓ ${L2('kainyne', 'price list')}: ${esc(it.name)} · ${net.toFixed(2)} €/m²</small>`; };
     const rows = mats.map(([n, list]) => {
       const on = ST.filter === 'm|' + n;
       if (!n) return `<div class="pmr pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
@@ -308,7 +317,7 @@
         <button class="pmcnt" data-m="" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
       return `<div class="pmr${on ? ' on' : ''}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
         <div class="pmn"><input class="pmname" data-old="${esc(n)}" value="${esc(n)}" autocomplete="off" spellcheck="false" title="${L2('Pavadinimas brėžiniuose — pakeitus keičiasi visoms šios medžiagos detalėms', 'The name on the drawings — changing it changes it for every part with this material')}"><div class="pmsub">${src(n, list)} ${usedIn(list)}</div>
-          ${DRW() ? '' : `<input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">`}</div>
+          ${DRW() ? '' : `<input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">${auto(n, list)}`}</div>
         <button class="pmcnt" data-m="${esc(n)}" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
     }).join('');
     const eds = edgesOf();
@@ -489,10 +498,29 @@
     return [...s].sort((a, b) => a.localeCompare(b, 'lt'));
   }
   const DRW = () => typeof DRAW_ONLY !== 'undefined' && DRAW_ONLY;   // the drawings app: a material is the name it gets on the drawings
+  /* the dropdown of known materials (the shared catalogue, this project's names): Brėžiniai without prices */
+  function suggest(inp, edge, onPick) {
+    const MP = root.MatPick; if (!MP) return;
+    inp.addEventListener('focus', () => MP.open(inp, {
+      lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: !DRW(), free: true,
+      freeNote: DRW() ? L2('Paliekama kaip įrašyta', 'Kept as typed') : L2('Pavadinimas paliekamas — kainą įrašysite pasiūlyme', 'The name stays — set its price in the offer'),
+      filter: it => it.kind === 'mat' && (edge ? it.type === 'edge' : it.type !== 'edge'),
+      local: () => matNames(edge).map(n => ({ label: n, value: n, badge: L2('projekte', 'in project') })),
+      onPick: sel => {
+        let v = '';
+        if (sel.local) v = sel.local.value;
+        else if (sel.item) { const mm = !DRW() && root.offerMatFromList ? root.offerMatFromList(sel.item.name) : null; v = mm ? mm.name.replace(/ · briauna$/, '') : sel.item.name; }
+        else if (sel.text != null) v = sel.text;
+        v = String(v || '').trim(); if (v) onPick(v);
+      }
+    }));
+  }
   function bindPickers(m) {
+    m.querySelectorAll('.pmname').forEach(inp => suggest(inp, false, v => { inp.value = v; API.renameMat(inp.dataset.old, v); }));
+    m.querySelectorAll('.pmedge').forEach(inp => suggest(inp, true, v => { inp.value = v; API.renameEdge(inp.dataset.old, v); }));
     /* a material's / an edge band's name: Enter or leaving the field renames it everywhere */
     [['.pmname', 'renameMat'], ['.pmedge', 'renameEdge']].forEach(([sel, fn]) => m.querySelectorAll(sel).forEach(inp => {
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } else if (e.key === 'Escape') { inp.value = inp.dataset.old; inp.blur(); } });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('body>.mp[role=listbox]')) { e.preventDefault(); inp.blur(); } else if (e.key === 'Escape' && !document.querySelector('body>.mp[role=listbox]')) { inp.value = inp.dataset.old; inp.blur(); } });
       inp.addEventListener('change', () => API[fn](inp.dataset.old, inp.value));
     }));
     if (DRW()) {   // no price list: what is typed (or came from panels.txt, edited) is the material
@@ -502,8 +530,9 @@
         inp.addEventListener('change', go);
       });
       [['.stepmat', false], ['.stepedge', true]].forEach(([sel, edge]) => { const inp = m.querySelector(sel); if (!inp) return;
+        suggest(inp, edge, v => { inp.value = v; if (edge) ST.edgeMat = v; else { ST.mat = v; API.applyMat(v); } });
         inp.addEventListener('input', () => { if (edge) ST.edgeMat = inp.value; else ST.mat = inp.value; });
-        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } }); });
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('body>.mp[role=listbox]')) { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } }); });
       return;
     }
     const MP = root.MatPick; if (!MP) return;
@@ -532,7 +561,7 @@
           if (v) API.applyType(inp.dataset.cat, v, inp.dataset.mat);
         }
       }));
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('.mp-pop')) { e.preventDefault(); API.applyType(inp.dataset.cat, inp.value, inp.dataset.mat); } });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('body>.mp[role=listbox]')) { e.preventDefault(); API.applyType(inp.dataset.cat, inp.value, inp.dataset.mat); } });
     });
     [['.stepmat', false], ['.stepedge', true]].forEach(([sel, edge]) => {
       const inp = m.querySelector(sel); if (!inp) return; inp.removeAttribute('list');
@@ -550,7 +579,7 @@
         }
       }));
       inp.addEventListener('input', () => { if (edge) ST.edgeMat = inp.value; else ST.mat = inp.value; });
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('.mp-pop')) { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('body>.mp[role=listbox]')) { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } });
     });
   }
 
@@ -700,6 +729,7 @@
     .pmn{display:flex;flex-direction:column;gap:2px;min-width:0}.pmn input{width:100%;box-sizing:border-box;font-size:13px;font-weight:600;padding:6px 9px}.pmn small{font-size:11px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .pmsub{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;min-width:0}.pmsrc{font-size:10.5px;font-weight:600;border-radius:5px;padding:1px 6px;white-space:nowrap}
     .pmsrc.sw{background:#e8f0fe;color:#1a56c4}.pmsrc.here{background:#fff4e0;color:#9a5b00}
+    .smauto{font-size:11px;color:#1f7a4a}.smauto.none{color:#9a5b00}
     .pmn .smlink{font-weight:400;font-size:12px;padding:4px 8px}
     .pmcnt{font:inherit;font-size:12px;white-space:nowrap;border:1px solid var(--line2);border-radius:999px;background:var(--panel);padding:4px 10px;cursor:pointer}.pmcnt:hover{border-color:var(--accent,#2f54eb)}.pmcnt.off{cursor:default;color:var(--ink2)}
     .pmiss .pmn input{border-color:#f0b4ad}.pmeh{font-size:11.5px;font-weight:600;color:var(--ink2);margin:8px 0 2px}.pme .pmn input{font-weight:400;font-size:12.5px;padding:4px 8px}
