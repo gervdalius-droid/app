@@ -114,8 +114,9 @@
     S.stepPicks[ST.key] = list;
     if (typeof root.saveNow === 'function') root.saveNow();
   }
-  API.applyMat = function () {
-    const inp = document.querySelector('#stepModal .stepmat'); const v = (inp ? inp.value : ST.mat).trim(); ST.mat = v;
+  API.applyMat = function (val) {
+    const inp = document.querySelector('#stepModal .stepmat'); const v = String(val != null ? val : inp && inp.value.trim() ? inp.value : ST.mat || '').trim(); ST.mat = v;
+    if (!v) { root.toast(L2('Įrašykite medžiagos pavadinimą', 'Type the material\'s name')); return; }
     if (!ST.sel.size) { root.toast(L2('Pirma pažymėkite detales', 'Select parts first')); return; }
     ST.sel.forEach(k => { const p = ST.picks.get(k) || { mat: '', edges: ['', '', '', ''] }; p.mat = v; ST.picks.set(k, p); });
     savePicks(); render();
@@ -215,17 +216,29 @@
   /* show (and select) only that row's parts — the list, the 3D and "Priskirti" below work on them */
   API.typeFilter = function (cat, mat) {
     const key = cat + '|' + (mat == null ? '*' : mat);
-    if (ST.filter === key) { ST.filter = ''; ST.fcat = ST.fmat = null; ST.sel = new Set(); render(); return; }
+    if (ST.filter === key) { API.unfilter(); return; }
     const LK = looseKeys(); ST.filter = key; ST.fcat = cat; ST.fmat = mat == null ? null : mat;
-    ST.sel = new Set(boards().filter(it => inRow(it, cat, ST.fmat, LK)).map(keyOf)); render();
+    ST.flabel = catName(cat) + (ST.fmat != null ? ' · ' + (ST.fmat || L2('be medžiagos', 'no material')) : '');
+    ST.ftest = it => inRow(it, cat, ST.fmat, LK);
+    ST.sel = new Set(boards().filter(ST.ftest).map(keyOf)); render();
   };
+  API.selCat = function (cat) { API.typeFilter(cat, null); };
+  /* a material's parts: shown in the list and selected (the 3D shows them blue) */
+  API.matFilter = function (name) {
+    name = name || ''; const key = 'm|' + name;
+    if (ST.filter === key) { API.unfilter(); return; }
+    ST.filter = key; ST.fcat = null; ST.fmat = name; ST.flabel = name || L2('be medžiagos', 'no material');
+    ST.ftest = it => (pickOf(it).mat || '') === name;
+    ST.sel = new Set(boards().filter(ST.ftest).map(keyOf)); render();
+  };
+  API.unfilter = function () { ST.filter = ''; ST.fcat = ST.fmat = null; ST.ftest = null; ST.flabel = ''; ST.sel = new Set(); render(); };
   /* one material for the row's parts (their edges stay) */
   API.applyType = function (cat, v, mat) {
     v = String(v || '').trim(); if (!v) return;
     const LK = looseKeys(), its = boards().filter(it => inRow(it, cat, mat == null ? null : mat, LK)); if (!its.length) return;
     its.forEach(it => { const k = keyOf(it), p = ST.picks.get(k) || { mat: '', edges: ['', '', '', ''] }; p.mat = v; ST.picks.set(k, p); });
     try { const l = lastMats(); l[cat] = v; localStorage.setItem(LASTK, JSON.stringify(l)); } catch (e) {}
-    if (ST.filter && ST.fcat === cat) { ST.fmat = v; ST.filter = cat + '|' + v; }   // the shown row follows its new material
+    if (ST.filter && ST.fcat === cat && ST.fmat != null) API.typeFilter(cat, v);   // the shown row follows its new material
     savePicks(); render();
     root.toast(L2(`${catName(cat)}${mat ? ' · ' + mat : ''}: „${v}“ — ${its.length} det.`, `${catName(cat)}${mat ? ' · ' + mat : ''}: “${v}” — ${its.length} parts`));
   };
@@ -248,6 +261,58 @@
       <span class="muted" style="font-weight:400">— ${L2('kiekviena paskirtis su savo medžiagomis; keičiama tik eilutės detalių', 'each use with its materials; a pick changes that row\'s parts only')}</span></summary>${rows}</details>`;
   }
   API.typesOpen = function (on) { ST.typesOpen = !!on; };
+  /* ------------------------------------------------------------------ the project's materials: one row each, as the drawings name them */
+  const matsOf = () => { const m = new Map(); boards().forEach(it => { const n = pickOf(it).mat || ''; if (!m.has(n)) m.set(n, []); m.get(n).push(it); });
+    return [...m.entries()].sort((a, b) => (a[0] === '') - (b[0] === '') || b[1].length - a[1].length); };
+  const edgesOf = () => { const m = new Map(); boards().forEach(it => (pickOf(it).edges || []).forEach(e => { if (e) m.set(e, (m.get(e) || 0) + 1); })); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+  /* a new name for every part with this material (two names made one: they merge); its look and price link go with it */
+  API.renameMat = function (old, v) {
+    old = old || ''; v = String(v || '').trim(); if (!v || v === old) { render(); return; }
+    let n = 0; boards().forEach(it => { if ((pickOf(it).mat || '') !== old) return; const k = keyOf(it), p = ST.picks.get(k) || { mat: '', edges: ['', '', '', ''] }; p.mat = v; ST.picks.set(k, p); n++; });
+    if (old) {
+      if (S.looks && S.looks[old] && !S.looks[v]) { S.looks[v] = S.looks[old]; delete S.looks[old]; if (root.DBStepViews && root.DBStepViews.applyLooks) root.DBStepViews.applyLooks(); }
+      const lk = S.bldLink || {}, a = 'b:' + nkey(old), b = 'b:' + nkey(v); if (lk[a] && !lk[b]) { lk[b] = lk[a]; delete lk[a]; }
+    }
+    if (ST.mat === old) ST.mat = v;
+    if (ST.filter === 'm|' + old) { ST.filter = 'm|' + v; ST.fmat = v; ST.flabel = v; ST.ftest = it => (pickOf(it).mat || '') === v; }
+    savePicks(); render();
+    root.toast(old ? L2(`„${old}“ → „${v}“ · ${n} det.`, `“${old}” → “${v}” · ${n} parts`) : L2(`„${v}“ — ${n} det. be medžiagos`, `“${v}” — ${n} parts without a material`));
+  };
+  API.renameEdge = function (old, v) {
+    v = String(v || '').trim(); if (!v || v === old) { render(); return; }
+    ST.picks.forEach(p => { if (p.edges) p.edges = p.edges.map(e => (e === old ? v : e)); });
+    if (ST.edgeMat === old) ST.edgeMat = v;
+    savePicks(); render(); root.toast(L2(`Briauna „${old}“ → „${v}“`, `Edge “${old}” → “${v}”`));
+  };
+  /* one material for the selected parts (a chip of the project's materials) */
+  API.assign = function (v) { ST.mat = v; const inp = document.querySelector('#stepModal .stepmat'); if (inp) inp.value = ''; API.applyMat(v); };
+  API.look = function (name, el) { if (root.DBStepViews && root.DBStepViews.look) root.DBStepViews.look(name, el); };
+  const swStyle = n => { const l = (S.looks || {})[n]; return l && l.tex ? `background-image:url(${l.tex});background-size:cover;background-position:center` : `background:${colorOf(n)}`; };
+  function projMatsHTML() {
+    const mats = matsOf(); if (!mats.length) return '';
+    const LK = looseKeys(), uses = list => { const c = {}; list.forEach(it => { const k = catOf(it, LK); if (k) c[k] = (c[k] || 0) + 1; });
+      return CATS.filter(x => c[x[0]]).map(x => catName(x[0]) + ' ' + c[x[0]]).join(' · '); };
+    const linkName = n => { const id = (S.bldLink || {})['b:' + nkey(n)], m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
+    const rows = mats.map(([n, list]) => {
+      const on = ST.filter === 'm|' + n;
+      if (!n) return `<div class="pmr pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
+        <div class="pmn"><input class="pmname" data-old="" value="" placeholder="${L2('be medžiagos — įrašykite pavadinimą visoms', 'no material — type a name for them all')}" autocomplete="off" spellcheck="false"><small class="stepmiss">${esc(uses(list))}</small></div>
+        <button class="pmcnt" data-m="" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
+      return `<div class="pmr${on ? ' on' : ''}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
+        <div class="pmn"><input class="pmname" data-old="${esc(n)}" value="${esc(n)}" autocomplete="off" spellcheck="false" title="${L2('Pavadinimas brėžiniuose — pakeitus keičiasi visoms šios medžiagos detalėms', 'The name on the drawings — changing it changes it for every part with this material')}"><small>${esc(uses(list))}</small>
+          ${DRW() ? '' : `<input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">`}</div>
+        <button class="pmcnt" data-m="${esc(n)}" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
+    }).join('');
+    const eds = edgesOf();
+    const erows = eds.length ? `<div class="pmeh">${L2('Briaunos', 'Edge bands')}</div>` + eds.map(([e, k]) => `<div class="pmr pme"><span class="pmsw edge"></span><div class="pmn"><input class="pmedge" data-old="${esc(e)}" value="${esc(e)}" autocomplete="off" spellcheck="false"></div><span class="pmcnt off">${k} ${L2('kr.', 'edges')}</span></div>`).join('') : '';
+    return `<div class="pmats"><div class="pmh"><b>${L2('Projekto medžiagos', 'Materials in this project')}</b> <span class="muted">${mats.filter(x => x[0]).length}</span>
+      <span class="muted pmhint">${L2('spalvą ar nuotrauką keiskite paspaudę kvadratėlį, pavadinimą — lauke (Enter)', 'click the square for a colour or photo, edit the name in its field (Enter)')}</span></div>${rows}${erows}</div>`;
+  }
+  /* pick parts by what they are: carcasses, fronts, drawer boxes… */
+  function useChips() {
+    const LK = looseKeys(), c = {}; boards().forEach(it => { const k = catOf(it, LK); if (k) c[k] = (c[k] || 0) + 1; });
+    return CATS.filter(x => c[x[0]]).map(([k]) => `<button class="chip${ST.filter === k + '|*' ? ' on' : ''}" onclick="DBStepImport.selCat('${k}')">${esc(catName(k))} <small>${c[k]}</small></button>`).join('');
+  }
   const listOrder = () => { const o = []; ST.cls.groups.forEach(g => g.items.filter(it => it.kind === 'board').forEach(it => o.push(keyOf(it)))); return o; };
 
   /* ------------------------------------------------------------------ outputs */
@@ -328,11 +393,11 @@
     const B = boards(), noMat = B.filter(it => !pickOf(it).mat).length, nSel = ST.sel.size;
     const selItems = B.filter(it => ST.sel.has(keyOf(it)));
     let list = '';
-    const LKf = ST.filter ? looseKeys() : null;
-    if (ST.filter) list += `<div class="stepfilt">${L2('Rodoma', 'Showing')}: <b>${esc(catName(ST.fcat))}${ST.fmat != null ? ' · ' + esc(ST.fmat || L2('be medžiagos', 'no material')) : ''}</b> <button class="chip" data-cat="${ST.fcat}" data-mat="${esc(ST.fmat == null ? '' : ST.fmat)}" onclick="DBStepImport.typeFilter(this.dataset.cat,this.dataset.mat)">✕ ${L2('visos', 'all')}</button></div>`;
+    const ft = ST.filter && ST.ftest ? ST.ftest : null;
+    if (ft) list += `<div class="stepfilt">${L2('Rodoma', 'Showing')}: <b>${esc(ST.flabel || '')}</b> <button class="chip" onclick="DBStepImport.unfilter()">✕ ${L2('visos detalės', 'all parts')}</button></div>`;
     ST.cls.groups.forEach(g => {
-      const bs = g.items.filter(it => it.kind === 'board' && (!ST.filter || inRow(it, ST.fcat, ST.fmat, LKf))), miss = bs.filter(it => !pickOf(it).mat).length, open = !!ST.open[g.key] || !!ST.filter;
-      if (ST.filter && !bs.length) return;
+      const bs = g.items.filter(it => it.kind === 'board' && (!ft || ft(it))), miss = bs.filter(it => !pickOf(it).mat).length, open = !!ST.open[g.key] || !!ft;
+      if (ft && !bs.length) return;
       const allSel = bs.length && bs.every(it => ST.sel.has(keyOf(it)));
       list += `<div class="stepg${allSel ? ' on' : ''}"><button class="stepcar" onclick="DBStepImport.toggleGroup('${g.key}')">${open ? '▾' : '▸'}</button>
         <div class="stepgh" onclick="DBStepImport.selGroup('${g.key}',event)" title="${L2('Pažymėti visas šios spintelės detales', 'Select all parts of this cabinet')}">
@@ -366,23 +431,20 @@
             ${ST.sel.size ? `<span class="stepselk" title="${L2('Mėlyna — tai pažymėjimas, ne medžiaga', 'Blue is the selection, not a material')}"><i></i>${L2('pažymėtos', 'selected')}: ${ST.sel.size}</span>` : ''}
             <span class="muted">${L2('Spustelėkite detalę · Shift / ⌘ — kelios · tempkite — sukti · dešinys / Shift — slinkti · ratukas — artinti', 'Click a part · Shift / ⌘ — several · drag — rotate · right / Shift — pan · wheel — zoom')}</span></div></div>
         <div class="stepside">
-          ${typesHTML()}
-          ${matsHTML()}
-          <div class="stepquick"><span class="muted">${L2('Pažymėti', 'Select')}:</span>
-            <button class="chip" onclick="DBStepImport.quick('none')">${L2('Be medžiagos', 'No material')}</button>
+          ${projMatsHTML()}
+          <div class="stepquick"><span class="muted">${L2('Pažymėti', 'Select')}:</span>${useChips()}<span class="muted">·</span>
             <button class="chip" onclick="DBStepImport.quick('same')" title="${L2('Tos pačios detalės kitose spintelėse / to paties dydžio', 'The same part in the other cabinets / the same size')}">${L2('+ tokios pat', '+ the same')}</button>
             <button class="chip" onclick="DBStepImport.quick('clear')">✕</button></div>
           <div class="steplist">${list}</div>
           <div class="stepapply${nSel ? '' : ' off'}">
             <div class="sah"><b>${nSel ? L2(`Pažymėta: ${nSel} det.`, `Selected: ${nSel} parts`) : L2('Pažymėkite detales sąraše arba 3D vaizde', 'Select parts in the list or in the 3D view')}</b>
               ${nSel === 1 ? `<button class="btn sm ghost" onclick="DBStepImport.copyFrom()">${L2('Paimti jos medžiagą', 'Take its material')}</button>` : ''}</div>
-            <div class="sarow"><label>${L2('Medžiaga', 'Material')}</label><input class="stepmat" value="${esc(ST.mat)}" placeholder="${L2('pvz. egger w1000 18 — ieškoti kainyne', 'e.g. egger w1000 18 — search the price list')}" autocomplete="off" list="stepMatList">
-              <button class="btn sm primary" onclick="DBStepImport.applyMat()">${L2('Priskirti', 'Apply')}</button></div>
+            <div class="sarow"><label>${L2('Medžiaga', 'Material')}</label><div class="sachips">${matsOf().filter(x => x[0]).map(([n]) => `<button type="button" class="chip pmchip${selItems.length && selItems.every(it => pickOf(it).mat === n) ? ' on' : ''}" data-m="${esc(n)}" onclick="DBStepImport.assign(this.dataset.m)"><i style="${swStyle(n)}"></i>${esc(n)}</button>`).join('')}
+                <span class="sanew"><input class="stepmat" value="" placeholder="${DRW() ? L2('+ nauja medžiaga (Enter)', '+ new material (Enter)') : L2('+ nauja — ieškoti kainyne', '+ new — search the price list')}" autocomplete="off"></span></div><span></span></div>
             <div class="sarow"><label>${L2('Briaunos', 'Edges')}</label><input class="stepedge" value="${esc(ST.edgeMat)}" placeholder="${L2('briaunos medžiaga, pvz. abs w1000 0,8', 'edge band, e.g. abs w1000 0.8')}" autocomplete="off" list="stepEdgeList">
               <button class="btn sm primary" onclick="DBStepImport.applyEdges()">${L2('Priskirti', 'Apply')}</button></div>
             <div class="sarow saedges"><label></label><div class="saeb">${eNames.map((n, k) => `<button class="chip${ST.edgeOn[k] ? ' on' : ''}" onclick="DBStepImport.edgeToggle(${k})">${n}</button>`).join('')}
               <span class="muted">·</span>${[['none', L2('nėra', 'none')], ['L1', '1L'], ['L2', '2L'], ['L2W1', '2L 1W'], ['all', L2('visos', 'all')]].map(x => `<button class="chip" onclick="DBStepImport.edgePattern('${x[0]}')">${x[1]}</button>`).join('')}</div></div>
-            ${selItems.length ? `<div class="sasel muted">${esc([...new Set(selItems.map(it => it.short))].slice(0, 8).join(', '))}${selItems.length > 8 ? '…' : ''}</div>` : ''}
           </div>
         </div>
       </div>
@@ -420,6 +482,11 @@
   }
   const DRW = () => typeof DRAW_ONLY !== 'undefined' && DRAW_ONLY;   // the drawings app: a material is the name it gets on the drawings
   function bindPickers(m) {
+    /* a material's / an edge band's name: Enter or leaving the field renames it everywhere */
+    [['.pmname', 'renameMat'], ['.pmedge', 'renameEdge']].forEach(([sel, fn]) => m.querySelectorAll(sel).forEach(inp => {
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } else if (e.key === 'Escape') { inp.value = inp.dataset.old; inp.blur(); } });
+      inp.addEventListener('change', () => API[fn](inp.dataset.old, inp.value));
+    }));
     if (DRW()) {   // no price list: what is typed (or came from panels.txt, edited) is the material
       m.querySelectorAll('.sttype').forEach(inp => {
         const go = () => { const v = inp.value.trim(); if (v && v !== (inp.dataset.mat || '')) API.applyType(inp.dataset.cat, v, inp.dataset.mat); };
@@ -616,6 +683,20 @@
     .sttf{display:flex;align-items:baseline;justify-content:space-between;gap:6px;text-align:left;border:1px solid var(--line2);border-radius:7px;background:var(--panel);padding:5px 8px;cursor:pointer;font:inherit;color:var(--ink);min-width:0}
     .sttf:hover{border-color:var(--accent,#2f54eb)}.sttf b{font-size:12.5px}.sttf small{font-size:11px;color:var(--muted)}.sttf small.sttnow{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
     .sttin{display:flex;gap:5px;align-items:center;min-width:0}.sttin input{flex:1;min-width:0;font-size:12.5px;padding:5px 8px}.sttsug{flex:0 1 auto;font-size:11px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .pmats{border-bottom:1px solid var(--line);padding:8px 12px 10px;max-height:46%;overflow:auto;flex:none}
+    .pmh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:13px}.pmhint{font-size:11px;flex-basis:100%}
+    .pmr{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0}
+    .pmr.on .pmcnt{background:#eef2ff;border-color:var(--accent,#2f54eb);color:var(--accent,#2f54eb)}
+    .pmsw{width:34px;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.18);cursor:pointer;padding:0}.pmsw:hover{box-shadow:0 0 0 2px var(--accent,#2f54eb)}
+    .pmsw.none{background:#fde8e6;color:#b42318;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:default}.pmsw.edge{height:8px;border-radius:3px;background:#cfc8b8;cursor:default}
+    .pmn{display:flex;flex-direction:column;gap:2px;min-width:0}.pmn input{width:100%;box-sizing:border-box;font-size:13px;font-weight:600;padding:6px 9px}.pmn small{font-size:11px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .pmn .smlink{font-weight:400;font-size:12px;padding:4px 8px}
+    .pmcnt{font:inherit;font-size:12px;white-space:nowrap;border:1px solid var(--line2);border-radius:999px;background:var(--panel);padding:4px 10px;cursor:pointer}.pmcnt:hover{border-color:var(--accent,#2f54eb)}.pmcnt.off{cursor:default;color:var(--ink2)}
+    .pmiss .pmn input{border-color:#f0b4ad}.pmeh{font-size:11.5px;font-weight:600;color:var(--ink2);margin:8px 0 2px}.pme .pmn input{font-weight:400;font-size:12.5px;padding:4px 8px}
+    .stepquick small{color:var(--ink2);font-size:11px}.stepbox .chip.on{background:#eef2ff;border-color:var(--accent,#2f54eb);color:var(--accent,#2f54eb);font-weight:600}
+    .steplist{min-height:150px}.stepapply{gap:6px;padding:8px 12px}.stepapply .sarow input.stepedge{font-size:12.5px;padding:4px 8px}.stepapply .chip{font-size:12px;padding:2px 9px}
+    .sachips{display:flex;gap:5px;flex-wrap:wrap;align-items:center;min-width:0}.pmchip{display:inline-flex;align-items:center;gap:5px}.pmchip i{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.15);display:inline-block}
+    .sanew input{width:190px;font-size:12.5px;padding:4px 8px}
     .stepfilt{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12.5px;background:#eef2ff;border-bottom:1px solid var(--line)}
     .stepbox .chip{font:inherit;font-size:12px;padding:3px 9px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer}
     .stepbox .chip:hover{border-color:var(--accent)}
