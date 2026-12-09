@@ -276,7 +276,8 @@
       list.forEach(q => { const d = Math.max(...q.bb.map((v, k) => Math.abs(v - ib[k]))); if (d < bd) { second = bd; bd = d; best = q; } else if (d < second) second = d; });
       if (best && (bd <= 2.5 || (bd <= 8 && second > 3 * bd + 5))) {
         const k = keyOf(it), cur = picks.get(k) || {};
-        picks.set(k, { mat: best.mat || cur.mat || '', edges: best.edges.some(Boolean) ? best.edges.slice() : (cur.edges || ['', '', '', '']), code: best.code || '' }); n++;
+        /* sw: the material SolidWorks gave it (panels.txt), kept when it is renamed here; a saved pick carries its own */
+        picks.set(k, { mat: best.mat || cur.mat || '', edges: best.edges.some(Boolean) ? best.edges.slice() : (cur.edges || ['', '', '', '']), code: best.code || '', sw: best.sw != null ? best.sw : (best.mat || cur.sw || '') }); n++;
       }
     });
     return n;

@@ -110,7 +110,7 @@
     if (!ST.cls) return;
     S.stepPicks = S.stepPicks || {};
     const list = [];
-    boards().forEach(it => { const p = ST.picks.get(keyOf(it)); if (p && (p.mat || (p.edges || []).some(Boolean))) list.push({ bb: it.raw || it.bb, mat: p.mat || '', edges: (p.edges || ['', '', '', '']).slice(0, 4), code: p.code || '' }); });
+    boards().forEach(it => { const p = ST.picks.get(keyOf(it)); if (p && (p.mat || (p.edges || []).some(Boolean))) list.push({ bb: it.raw || it.bb, mat: p.mat || '', edges: (p.edges || ['', '', '', '']).slice(0, 4), code: p.code || '', sw: p.sw || '' }); });
     S.stepPicks[ST.key] = list;
     if (typeof root.saveNow === 'function') root.saveNow();
   }
@@ -293,13 +293,21 @@
     const LK = looseKeys(), uses = list => { const c = {}; list.forEach(it => { const k = catOf(it, LK); if (k) c[k] = (c[k] || 0) + 1; });
       return CATS.filter(x => c[x[0]]).map(x => catName(x[0]) + ' ' + c[x[0]]).join(' · '); };
     const linkName = n => { const id = (S.bldLink || {})['b:' + nkey(n)], m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
+    /* where the name comes from: SolidWorks (panels.txt) — the same or renamed here — or given here */
+    const src = (n, list) => { const sw = new Map(); let here = 0; list.forEach(it => { const w = pickOf(it).sw || ''; if (w) sw.set(w, (sw.get(w) || 0) + 1); else here++; });
+      const other = [...sw.keys()].filter(w => w !== n);
+      const bits = [];
+      if (sw.has(n) && !other.length && !here) bits.push(`<span class="pmsrc sw">SolidWorks</span>`);
+      else { if (sw.size) bits.push(`<span class="pmsrc sw">SolidWorks: ${esc([...sw.keys()].join(', '))}</span>`); if (here) bits.push(`<span class="pmsrc here">${L2('priskirta čia', 'given here')}${sw.size ? ' ' + here : ''}</span>`); }
+      return bits.join(' '); };
+    const usedIn = list => `<small title="${L2('Kokioms detalėms ši medžiaga priskirta (programa detales skirsto pagal paskirtį)', 'Which parts have this material (the app sorts parts by what they are)')}">${L2('Detalės', 'Parts')}: ${esc(uses(list))}</small>`;
     const rows = mats.map(([n, list]) => {
       const on = ST.filter === 'm|' + n;
       if (!n) return `<div class="pmr pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
-        <div class="pmn"><input class="pmname" data-old="" value="" placeholder="${L2('be medžiagos — įrašykite pavadinimą visoms', 'no material — type a name for them all')}" autocomplete="off" spellcheck="false"><small class="stepmiss">${esc(uses(list))}</small></div>
+        <div class="pmn"><input class="pmname" data-old="" value="" placeholder="${L2('be medžiagos — įrašykite pavadinimą visoms', 'no material — type a name for them all')}" autocomplete="off" spellcheck="false"><small class="stepmiss">${L2('Detalės', 'Parts')}: ${esc(uses(list))}</small></div>
         <button class="pmcnt" data-m="" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
       return `<div class="pmr${on ? ' on' : ''}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
-        <div class="pmn"><input class="pmname" data-old="${esc(n)}" value="${esc(n)}" autocomplete="off" spellcheck="false" title="${L2('Pavadinimas brėžiniuose — pakeitus keičiasi visoms šios medžiagos detalėms', 'The name on the drawings — changing it changes it for every part with this material')}"><small>${esc(uses(list))}</small>
+        <div class="pmn"><input class="pmname" data-old="${esc(n)}" value="${esc(n)}" autocomplete="off" spellcheck="false" title="${L2('Pavadinimas brėžiniuose — pakeitus keičiasi visoms šios medžiagos detalėms', 'The name on the drawings — changing it changes it for every part with this material')}"><div class="pmsub">${src(n, list)} ${usedIn(list)}</div>
           ${DRW() ? '' : `<input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">`}</div>
         <button class="pmcnt" data-m="${esc(n)}" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
     }).join('');
@@ -690,6 +698,8 @@
     .pmsw{width:34px;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.18);cursor:pointer;padding:0}.pmsw:hover{box-shadow:0 0 0 2px var(--accent,#2f54eb)}
     .pmsw.none{background:#fde8e6;color:#b42318;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:default}.pmsw.edge{height:8px;border-radius:3px;background:#cfc8b8;cursor:default}
     .pmn{display:flex;flex-direction:column;gap:2px;min-width:0}.pmn input{width:100%;box-sizing:border-box;font-size:13px;font-weight:600;padding:6px 9px}.pmn small{font-size:11px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .pmsub{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;min-width:0}.pmsrc{font-size:10.5px;font-weight:600;border-radius:5px;padding:1px 6px;white-space:nowrap}
+    .pmsrc.sw{background:#e8f0fe;color:#1a56c4}.pmsrc.here{background:#fff4e0;color:#9a5b00}
     .pmn .smlink{font-weight:400;font-size:12px;padding:4px 8px}
     .pmcnt{font:inherit;font-size:12px;white-space:nowrap;border:1px solid var(--line2);border-radius:999px;background:var(--panel);padding:4px 10px;cursor:pointer}.pmcnt:hover{border-color:var(--accent,#2f54eb)}.pmcnt.off{cursor:default;color:var(--ink2)}
     .pmiss .pmn input{border-color:#f0b4ad}.pmeh{font-size:11.5px;font-weight:600;color:var(--ink2);margin:8px 0 2px}.pme .pmn input{font-weight:400;font-size:12.5px;padding:4px 8px}
