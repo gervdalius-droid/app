@@ -260,18 +260,28 @@
   /* ------------------------------------------------------------------ the room: walls from the way the cabinets look */
   function layout(cabs, extra) {
     if (!cabs.length) return null;
-    const nk = n => n.join(','), have = new Set(cabs.map(c => nk(c.n)));
+    const nk = n => n.join(',');
+    /* an island: the cabinets facing one way whose backs stand well inside the room the other cabinets make (a kitchen island,
+       a bar with its seating overhang behind) — no wall behind them. They go on that side's wall, which is open (not drawn),
+       with the free floor behind them as their gap. */
+    const backOf = (c, n) => n[0] === 1 ? c.bbw[0] : n[0] === -1 ? c.bbw[3] : n[2] === 1 ? c.bbw[2] : c.bbw[5];
+    const isl = new Set(), byN = {}; cabs.forEach(c => { (byN[nk(c.n)] = byN[nk(c.n)] || []).push(c); });
+    Object.keys(byN).forEach(k => { const n = byN[k][0].n, others = cabs.filter(c => nk(c.n) !== k); if (!others.length) return;
+      const back = n[0] === 1 || n[2] === 1 ? Math.min(...byN[k].map(c => backOf(c, n))) : Math.max(...byN[k].map(c => backOf(c, n)));
+      const ax = n[0] ? 0 : 2, lo = Math.min(...others.map(c => c.bbw[ax])), hi = Math.max(...others.map(c => c.bbw[ax + 3]));
+      if ((n[0] === 1 || n[2] === 1) ? back > lo + 150 : back < hi - 150) byN[k].forEach(c => isl.add(c)); });
+    const wallCabs = cabs.filter(c => !isl.has(c)), have = new Set(wallCabs.map(c => nk(c.n)));
     const order = [[0, 0, 1], [-1, 0, 0], [0, 0, -1], [1, 0, 0]];
     let start = 0;
     for (let s = 0; s < 4; s++) { const seq = [0, 1, 2, 3].map(i => order[(s + i) % 4]); let k = -1; seq.forEach((n, i) => { if (have.has(nk(n))) k = i; });
       if (seq.slice(0, k + 1).every(n => have.has(nk(n)))) { start = s; break; } }
-    const seq = [0, 1, 2, 3].map(i => order[(start + i) % 4]); let nw = 0; seq.forEach((n, i) => { if (have.has(nk(n))) nw = i + 1; });
+    const seq = [0, 1, 2, 3].map(i => order[(start + i) % 4]); let nw = 0; seq.forEach((n, i) => { if (have.has(nk(n)) || [...isl].some(c => nk(c.n) === nk(n))) nw = i + 1; });
     const rot = { '0,0,1': (x, z) => [x, z], '-1,0,0': (x, z) => [z, -x], '0,0,-1': (x, z) => [-x, -z], '1,0,0': (x, z) => [-z, x] }[nk(seq[0])];
     const wi = {}; seq.slice(0, nw).forEach((n, i) => { wi[nk(n)] = i; });
     const floor = Math.min(...cabs.map(c => c.bbw[1] - (c.legH || 0)));
     const foot = cabs.map(c => { const b = c.bbw, pts = [[b[0], b[2]], [b[0], b[5]], [b[3], b[2]], [b[3], b[5]]].map(p => rot(p[0], p[1]));
       return { c, x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])) }; });
-    const line = i => { const fs = foot.filter(q => wi[nk(q.c.n)] === i); if (!fs.length) return null;
+    const line = i => { const fs = foot.filter(q => wi[nk(q.c.n)] === i && !isl.has(q.c)); if (!fs.length) return null;
       return [Math.min(...fs.map(q => q.y0)), Math.max(...fs.map(q => q.x1)), Math.max(...fs.map(q => q.y1)), Math.min(...fs.map(q => q.x0))][i]; };
     const allx = foot.flatMap(q => [q.x0, q.x1]), ally = foot.flatMap(q => [q.y0, q.y1]);
     // the row's ends: every board of the cabinets (an imitation front, a filler) and the boards by them (worktop, plinth, end panels)
@@ -279,7 +289,7 @@
     let xmin = line(3), xmax = line(1), ymin = line(0), ymax = line(2);
     if (xmin == null) xmin = Math.min(...allx); if (xmax == null) xmax = Math.max(...allx); if (ymin == null) ymin = Math.min(...ally); if (ymax == null) ymax = Math.max(...ally);
     const P = [[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]], d = [[1, 0], [0, 1], [-1, 0], [0, -1]], lens = [xmax - xmin, ymax - ymin, xmax - xmin, ymax - ymin];
-    const walls = []; for (let i = 0; i < nw; i++) walls.push({ len: Math.max(300, Math.round(lens[i])) });
+    const walls = []; for (let i = 0; i < nw; i++) { walls.push({ len: Math.max(300, Math.round(lens[i])) }); if (line(i) == null) walls[i].open = true; }   // no cabinet against it: an open side of the room
     const items = {}, hung = [];
     foot.forEach(q => { const i = wi[nk(q.c.n)];
       const a = Math.min(...[[q.x0, q.y0], [q.x0, q.y1], [q.x1, q.y0], [q.x1, q.y1]].map(p => (p[0] - P[i][0]) * d[i][0] + (p[1] - P[i][1]) * d[i][1]));
@@ -288,7 +298,8 @@
       /* off the wall: a cabinet that stands in front of it in the model (fronts in line with deeper ones) keeps that gap behind
          its back — the room's "Atitraukta nuo sienos" (layout item gap), as the builder has it */
       const gap = [q.y0 - ymin, xmax - q.x1, ymax - q.y1, q.x0 - xmin][i];
-      if (gap > 3 && gap < 1000) it.gap = r1(gap);
+      if (gap > 3 && (gap < 1000 || isl.has(q.c))) it.gap = r1(gap);
+      if (isl.has(q.c)) it.island = true;
       if (q.c.dish && !q.c.def.hang) { const up = r1(q.c.bbw[1] - floor);   // the rails where they are: the unit from the floor up to them
         if (up > 5) { q.c.def.H = r1(q.c.def.H + up); q.c.def.legH = 0; q.c.def.cnc.legs = false; q.c.def.cnc.feet = false;
           (q.c.r.panels || []).forEach(p => { if (p.place && p.place.o) p.place.o[2] = r1(p.place.o[2] + up); });
