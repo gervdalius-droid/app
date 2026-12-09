@@ -261,7 +261,9 @@
   API.toOffer = function () {
     if (!ST.cls) return;
     const miss = boards().filter(it => !pickOf(it).mat).length;
-    if (miss && !confirm(L2(`${miss} detalės dar be medžiagos — jos bus skaičiuojamos numatyta kaina. Tęsti?`, `${miss} parts have no material yet — they are priced at the default. Continue?`))) return;
+    const drw = typeof DRAW_ONLY !== 'undefined' && DRAW_ONLY;   // the drawings app: no prices — the BOM shows the model's names for them
+    if (miss && !confirm(drw ? L2(`${miss} detalės dar be medžiagos — brėžinių sąrašuose jų medžiaga liks tuščia. Tęsti?`, `${miss} parts have no material yet — their material stays empty in the drawings' lists. Continue?`)
+      : L2(`${miss} detalės dar be medžiagos — jos bus skaičiuojamos numatyta kaina. Tęsti?`, `${miss} parts have no material yet — they are priced at the default. Continue?`))) return;
     const feed = Q().feed(ST.cls, ST.picks, { pid: ST.key, name: ST.cls.root || ST.key });
     /* each cabinet's exact boards in their places (views, Baldai, drawings), where the cabinets stand, the worktop pieces */
     if (root.DBStepCab) try {
