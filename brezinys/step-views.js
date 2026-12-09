@@ -19,7 +19,11 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const nkey = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const toast = m => { if (typeof root.toast === 'function') root.toast(m); };
-  const geoOf = c => (c && c.bld && c.bld.step && c.bld.geo && c.bld.geo.r && c.bld.geo.def) ? c.bld.geo : null;
+  const geoOf = c => { const G = (c && c.bld && c.bld.step && c.bld.geo && c.bld.geo.r && c.bld.geo.def) ? c.bld.geo : null;
+    if (G && G.def._D > 0) {   // imported on 7–8 Dec: the gap behind the cabinet was put in its depth — now it is the layout's gap, the cabinet its own depth
+      const gap = Math.round((+G.def.D - +G.def._D) * 10) / 10; G.def.D = G.def._D; delete G.def._D;
+      const it = typeof S !== 'undefined' && S && S.layout && S.layout.items && S.layout.items[c.id]; if (it && gap > 0 && !(+it.gap > 0)) it.gap = gap; }
+    return G; };
   const hasS = () => typeof S !== 'undefined' && S;
   const stepCabs = () => (hasS() && S.cabinets || []).filter(c => geoOf(c));
   const byId = id => (hasS() && S.cabinets || []).find(c => c.id === id);
@@ -189,7 +193,7 @@
   let libBP = null;
   function libB() {
     if (root.DBBuilderLib) return Promise.resolve(root.DBBuilderLib);
-    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261208';
+    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261209';
       s.onload = () => (root.DBBuilderLib ? res(root.DBBuilderLib) : rej(new Error('DBBuilderLib'))); s.onerror = () => { libBP = null; rej(new Error('builder-drawlib.js')); }; document.head.appendChild(s); });
     return libBP;
   }

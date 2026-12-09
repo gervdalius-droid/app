@@ -285,10 +285,10 @@
       const a = Math.min(...[[q.x0, q.y0], [q.x0, q.y1], [q.x1, q.y0], [q.x1, q.y1]].map(p => (p[0] - P[i][0]) * d[i][0] + (p[1] - P[i][1]) * d[i][1]));
       const it = { wall: i, x: r1(a + (q.c.xshift || 0)) };
       if (q.c.def.hang) { it.z = r1(q.c.bbw[1] - floor); hung.push(it.z); }
-      /* off the wall: the room puts a cabinet's back at the wall; one that stands in front of it (fronts in line with deeper ones)
-         is as deep as from the wall to its front — its own depth stays in _D (lists, sizes) */
+      /* off the wall: a cabinet that stands in front of it in the model (fronts in line with deeper ones) keeps that gap behind
+         its back — the room's "Atitraukta nuo sienos" (layout item gap), as the builder has it */
       const gap = [q.y0 - ymin, xmax - q.x1, ymax - q.y1, q.x0 - xmin][i];
-      if (gap > 3 && gap < 600 && !q.c.def._D) { q.c.def._D = q.c.def.D; q.c.def.D = r1(q.c.def.D + gap); }
+      if (gap > 3 && gap < 1000) it.gap = r1(gap);
       if (q.c.dish && !q.c.def.hang) { const up = r1(q.c.bbw[1] - floor);   // the rails where they are: the unit from the floor up to them
         if (up > 5) { q.c.def.H = r1(q.c.def.H + up); q.c.def.legH = 0; q.c.def.cnc.legs = false; q.c.def.cnc.feet = false;
           (q.c.r.panels || []).forEach(p => { if (p.place && p.place.o) p.place.o[2] = r1(p.place.o[2] + up); });
