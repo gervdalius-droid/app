@@ -647,18 +647,80 @@
     if (DW.only !== 'all' && DW.only !== 'furn' && !(S.cabinets || []).some(c => 'c:' + c.id === DW.only)) DW.only = 'all';
     DW.busy = true;
     return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', extraOnly: DW.only === 'extra', only: DW.only === 'extra' ? -1 : null, furn: DW.only === 'furn', textPt: DW.pt > 0 ? DW.pt : null, tex: false, builder: true }).then(o => {
-      DW.busy = false; DW.list = o ? o.list : []; DW.key = dwKey(); DW.lib = o && o.LIB; DW.cabs = o ? o.order : []; return DW.list; });
+      DW.busy = false; DW.list = o ? o.list : []; DW.key = dwKey(); DW.lib = o && o.LIB; DW.cabs = o ? o.order : [];
+      DW.parts = o ? { of: o.partsOf || [], names: o.cabNames || [], extra: o.extraParts || [] } : null; return DW.list; });
   }
   const thumb = x => x._uri || (x._uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg));
+  /* ------------------------------------------------------------------ the PDF's hidden text layer
+     The PDF pages are pictures, so nothing on them can be found by its text. Each page gets an invisible
+     line of text: |sheet title|cabinet name|each of its parts' SolidWorks name, label code, name| — the
+     assembly station (ShopFlow Surinkimas) opens the page holding the scanned part's cabinet by it, and
+     any PDF viewer's search finds a cabinet. Added as an incremental update (the picture pages stay as
+     DBDraw.pdf wrote them); if anything in the file is not as expected the PDF is left as it was. */
+  function pageTags(list) {
+    const P = DW.parts || { of: [], names: [], extra: [] };
+    return list.map(x => {
+      if (!x || x.part) return [];
+      const t = [x.title || ''];
+      if (x.cab != null) return t.concat(P.names[x.cab] || [], P.of[x.cab] || []);
+      if (x.extra) return t.concat(P.extra);
+      return t;
+    });
+  }
+  function pdfTag(bytes, tags) {
+    try {
+      if (!tags.some(t => t && t.length) || typeof TextDecoder !== 'function') return bytes;
+      const L1 = new TextDecoder('latin1'), enc = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+      const tail = L1.decode(bytes.subarray(Math.max(0, bytes.length - 1024)));
+      const sx = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(tail), sz = /\/Size (\d+)/.exec(tail.slice(tail.lastIndexOf('trailer')));
+      if (!sx || !sz) return bytes;
+      const xref = +sx[1], size = +sz[1];
+      const xt = L1.decode(bytes.subarray(xref, Math.min(bytes.length, xref + 32 + 20 * size)));
+      const hd = /^xref\s+0 (\d+)\s*\n/.exec(xt); if (!hd || +hd[1] !== size) return bytes;
+      const offs = []; xt.slice(hd[0].length).replace(/(\d{10}) \d{5} ([nf])/g, (m0, o, f) => { offs.push(f === 'n' ? +o : -1); return m0; });
+      if (offs.length < size) return bytes;
+      const objAt = n => { const o = offs[n]; if (!(o >= 0)) return null; const t = L1.decode(bytes.subarray(o, Math.min(bytes.length, o + 2048))), e = t.indexOf('endobj'), h = t.indexOf(' obj');
+        return e > 0 && h > 0 ? t.slice(h + 4, e).trim() : null; };
+      const pages = objAt(2), kids = pages && /\/Kids \[([^\]]*)\]/.exec(pages); if (!kids) return bytes;
+      const pnums = kids[1].trim().split(/\s+0\s+R\s*/).filter(Boolean).map(Number);
+      if (pnums.length !== tags.length) return bytes;
+      const esc = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[„“”]/g, '"').replace(/[^\x20-\x7e]/g, '?').replace(/\|/g, '/').replace(/[()\\]/g, m => '\\' + m);
+      let out = '', next = size; const base = bytes.length, add = [], fontN = next++;
+      const put = (n, body) => { add.push([n, base + out.length]); out += n + ' 0 obj\n' + body + '\nendobj\n'; };
+      put(fontN, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+      let done = 0;
+      pnums.forEach((pn, i) => {
+        const items = [...new Set((tags[i] || []).map(esc).map(v => v.trim()).filter(Boolean))]; if (!items.length) return;
+        const dict = objAt(pn); if (!dict || dict.indexOf('/Resources <<') < 0 || !/\/Contents \d+ 0 R/.test(dict)) return;
+        const mb = /\/MediaBox \[\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(dict), ph = mb ? +mb[2] : 842;
+        const lines = []; let cur = '|';
+        items.forEach(v => { if (cur.length + v.length > 180 && cur.length > 1) { lines.push(cur); cur = '|'; } cur += v + '|'; }); lines.push(cur);
+        const cs = 'BT 3 Tr /DBT 2 Tf 2.4 TL 6 ' + (ph - 6).toFixed(2) + ' Td ' + lines.map(l => '(' + l + ') Tj T*').join(' ') + ' ET';
+        const tn = next++;
+        put(tn, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+        put(pn, dict.replace('/Resources <<', '/Resources << /Font << /DBT ' + fontN + ' 0 R >>').replace(/\/Contents (\d+ 0 R)/, '/Contents [$1 ' + tn + ' 0 R]'));
+        done++;
+      });
+      if (!done) return bytes;
+      add.sort((a, b) => a[0] - b[0]);
+      const x0 = base + out.length; let xs = 'xref\n';
+      add.forEach(([n, o]) => { xs += n + ' 1\n' + ('0000000000' + o).slice(-10) + ' 00000 n \n'; });
+      const tr = /trailer\s*<<([\s\S]*?)>>\s*startxref/.exec(tail), keep = tr ? tr[1].replace(/\/Size \d+/, '').replace(/\/Prev \d+/, '').trim() : '/Root 1 0 R';
+      out += xs + 'trailer\n<< /Size ' + next + ' ' + keep + ' /Prev ' + xref + ' >>\nstartxref\n' + x0 + '\n%%EOF\n';
+      const res = new Uint8Array(base + out.length); res.set(bytes, 0); res.set(enc(out), base); return res;
+    } catch (e) { if (root.console) console.warn('PDF text layer', e); return bytes; }
+  }
   function savePdf(list, sfx) {
     if (!list || !list.length || !DW.lib) return;
     toast(L2('Ruošiamas PDF…', 'Making the PDF…'));
-    DW.lib.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF: lapas ${i} iš ${n}…`, `PDF: sheet ${i} of ${n}…`)) }).then(bytes => {
+    const tags = pageTags(list);
+    DW.lib.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF: lapas ${i} iš ${n}…`, `PDF: sheet ${i} of ${n}…`)) }).then(bytes => pdfTag(bytes, tags)).then(bytes => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = fileName(sfx + '.pdf');
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       toast(L2(`PDF atsisiųstas: ${list.length} lap.`, `PDF downloaded: ${list.length} sheets`));
     }).catch(e => toast(L2('PDF nepavyko: ', 'The PDF failed: ') + (e && e.message || e)));
   }
+  API._pdfTag = pdfTag;   // for tests
   API.tab = function (el) {
     el = el || document.getElementById('drwTab'); if (!el) return;
     if (!API.count()) { el.innerHTML = `<div class="card drwempty"><h2>${L2('Brėžiniai', 'Drawings')}</h2><p class="muted">${L2('Dar nėra spintelių. Įkelkite failą (JSON, STEP) arba sukurkite spinteles skiltyje „Spintelės“.', 'No cabinets yet. Load a file (JSON, STEP) or make cabinets in “Cabinets”.')}</p></div>`; return; }

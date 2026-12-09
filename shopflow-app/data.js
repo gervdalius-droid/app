@@ -1962,17 +1962,27 @@ var Store = {
       var at = s.stations.findIndex(x => x.id === "eg-appr");
       s.stations.splice(at >= 0 ? at + 1 : s.stations.length, 0, _objectSpread({}, tpl));
     }
-    /* cabinets of STEP / panels-converter jobs were grouped by panel name — regroup the untouched ones */
-    (s.orders || []).forEach(o => { try { D.fixCabinets(o); } catch (e) { console.warn("[cabinets]", o && o.num, e); } });
-    /* production orders handed off before drawings travelled with them: once, the ones named for them */
-    (s.orders || []).forEach(o => {
+    this.fixOrders(s);
+    this.save();
+  },
+  /* One-off repairs of orders that must also run on a state that comes from the
+     cloud (Sync replaces the whole state without migrate()). Idempotent; returns
+     true when it changed something, so Sync pushes the repair back up.
+     - cabinets of STEP / panels-converter jobs were grouped by panel name: regroup the untouched ones
+     - production orders handed off before drawings travelled with them: once, the ones named for them */
+  fixOrders(s) {
+    s = s || this.state;
+    var changed = false;
+    (s && s.orders || []).forEach(o => {
+      try { if (D.fixCabinets(o)) changed = true; } catch (e) { console.warn("[cabinets]", o && o.num, e); }
       if (o.drawings || o.type === "eng" || o.archived || !o.fromEngId) return;
       try {
         var ids = D.guessDrawings(o, D.engDrawingFiles(o), false);
         o.drawings = ids.map(id => ({ id: uid("dr"), fileId: id, v: 1, at: Date.now(), by: null, from: "handoff" }));
+        changed = true;
       } catch (e) { console.warn("[drawings]", o.num, e); }
     });
-    this.save();
+    return changed;
   },
   /* The cloud is a mirror, not the live store: every change is written here
      first so the shop keeps working when the wifi on the floor drops, and the
@@ -4874,7 +4884,7 @@ var D = {
     var o = null;
     if (!ctx) {
       o = this._partOrder(p);
-      if (o && o.cabV === 1) return this._cabinetOfOld(p, project);
+      if (o && o.cabV !== 2) return this._cabinetOfOld(p, project);   // checklist not (yet) regrouped: keep pointing at it
       ctx = o ? o.parts : null;
     }
     if (ctx && p && p.solid) {

@@ -249,12 +249,15 @@ var Sync = {
     var ae = document.activeElement;
     var typing = ae && (ae.isContentEditable || /^(INPUT|TEXTAREA)$/.test(ae.tagName || ""));
     this._applying = true;
+    var fixed = false;
     try {
       Store.state = state;
+      try { fixed = Store.fixOrders(state); } catch (e) { console.warn("[sync] fixOrders", e); }
       Store.save();
     } finally {
       this._applying = false;
     }
+    if (fixed) this.schedulePush();                              // the repair goes back up once; the next copy has nothing to fix
     if (typeof Notif !== "undefined") Notif.flushLive();
     if (!typing && typeof App !== "undefined" && App.render) App.render();
     this.paint();

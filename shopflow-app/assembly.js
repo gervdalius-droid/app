@@ -286,7 +286,7 @@ var Assembly = {
   },
   /* a name as it stands in a page's text: whole, its words split by space or _ */
   _rx(name) {
-    var w = String(name || "").toUpperCase().split(/[\s_]+/).filter(Boolean).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    var w = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/[\s_]+/).filter(Boolean).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     return w.length ? new RegExp("(^|[^A-Z0-9ĄČĘĖĮŠŲŪŽ])" + w.join("[\\s_]*") + "(?=$|[^A-Z0-9ĄČĘĖĮŠŲŪŽ])") : null;
   },
   /* The page that names this cabinet: its SolidWorks name (with or without the
@@ -296,7 +296,22 @@ var Assembly = {
   findPage(fileId, key, m) {
     var self = this, o = this.cur && D.order(this.cur.orderId);
     return this.texts(fileId).then(pages => {
-      var up = pages.map(t => String(t || "").toUpperCase());
+      /* Brėžiniai's PDF pages are pictures with a hidden text layer: |name|solid|code|… of the
+         cabinet drawn on that page. The page holding most of this cabinet's parts is its sheet
+         (a continuation sheet holds the same ones and comes after it). */
+      var fold = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+      if (o && pages.some(t => String(t).indexOf("|") >= 0)) {
+        var ids = {};
+        self.partsOf(o, key).forEach(p => { [p.solid, p.code].forEach(v => { if (v) ids[fold(v)] = 1; }); });
+        var bestP = 0, bestC = 0;
+        pages.forEach((t, i) => {
+          var n = 0, seen = {};
+          String(t).split("|").forEach(x => { x = fold(x); if (x && ids[x] && !seen[x]) { seen[x] = 1; n++; } });
+          if (n > bestC) { bestC = n; bestP = i + 1; }
+        });
+        if (bestP) return bestP;
+      }
+      var up = pages.map(t => fold(t));
       var type = o ? self._type(o, key) : key;
       var cands = [key, type];
       if (m && m.name && m.name !== key) cands.push(m.name);
@@ -384,7 +399,6 @@ var Assembly = {
           <div class="asm-files" role="tablist" aria-label="${L("Drawings", "Brėžiniai")}">
             ${mf ? `<button role="tab" class="asm-file a3 ${is3d ? "on" : ""}" id="asm-3d" aria-selected="${is3d}">${icon("cube", 14)} ${L("3-D cabinet", "3D spintelė")}</button>` : ""}
             ${draws.length ? draws.slice(0, 8).map(d => `<button role="tab" class="asm-file ${!is3d && d.f.id === c.fileId ? "on" : ""}" data-file="${d.f.id}" aria-selected="${!is3d && d.f.id === c.fileId}" title="${esc(d.f.name)}${d.src !== "own" ? " · " + esc(d.from.num) : ""}">${icon(/pdf/i.test(d.f.type) ? "ruler" : "eye", 13)} ${esc(this._base(d.f.name))}${d.cab ? ` <i>${L("cabinet", "spintelė")}</i>` : ""}</button>`).join("") : ""}
-            ${draws.hidden && !c.all ? `<button class="asm-file more" id="asm-more" title="${L("Drawings of the same client's other orders", "To paties kliento kitų užsakymų brėžiniai")}">${L("Other drawings", "Kiti brėžiniai")} (${draws.hidden})</button>` : ""}
           </div>
           <div class="asm-canvas" id="asm-canvas">${draws.length || is3d ? `<div class="sync-spinner"></div>` : `<div class="asm-empty">${icon("ruler", 40, "", 1.4)}<b>${L("No drawing on this project yet", "Šiame projekte dar nėra brėžinio")}</b><span>${L("Add the PDF to the project in ShopFlow (or to its engineering project) and it opens here.", "Pridėkite PDF prie projekto ShopFlow'e (arba prie jo projektavimo projekto) — jis atsidarys čia.")}</span></div>`}</div>
           <div class="asm-tools" id="asm-tools" hidden>
@@ -430,8 +444,6 @@ var Assembly = {
       self.render(); self.showFile(false);
     };
     $$("[data-file]", host).forEach(b => b.onclick = () => { c.view = "drw"; self.remember(); c.fileId = b.dataset.file; c.page = 1; c.zoom = 1; c.found = false; self.render(); self.showFile(true); });
-    var mo = $("#asm-more", host);
-    if (mo) mo.onclick = () => { c.all = true; self.render(); self.showFile(false); };
     var b3 = $("#asm-3d", host);
     if (b3) b3.onclick = () => { c.view = "3d"; self.remember(); self.render(); self.showFile(false); };
     $$("[data-part]", host).forEach(b => b.onclick = () => self.pick("", b.dataset.part));
