@@ -195,6 +195,52 @@ var Assembly = {
     return list;
   },
 
+  /* ---------- pdf.js ---------- */
+  _lib() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (this._libP) return this._libP;
+    var self = this;
+    this._libP = new Promise((resolve, reject) => {
+      var s = document.createElement("script");
+      s.src = self.PDFJS; s.async = true;
+      s.onload = () => {
+        if (!window.pdfjsLib) return reject(new Error("pdf.js"));
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = self.PDFJS_WORKER;
+        resolve(window.pdfjsLib);
+      };
+      s.onerror = () => { self._libP = null; reject(new Error(self.L("Could not load the PDF viewer — check the internet connection", "Nepavyko įkelti PDF peržiūros — patikrinkite internetą"))); };
+      document.head.appendChild(s);
+    });
+    return this._libP;
+  },
+  doc(fileId) {
+    if (this._docs[fileId]) return this._docs[fileId];
+    var self = this;
+    var p = Promise.all([this._lib(), Files.url(fileId)]).then(r => {
+      if (!r[1]) throw new Error(self.L("The file is not in the cloud yet", "Failas dar neįkeltas į debesį"));
+      return fetch(r[1]).then(x => x.arrayBuffer()).then(buf => r[0].getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise);
+    });
+    p.catch(() => { delete self._docs[fileId]; });
+    this._docs[fileId] = p;
+    return p;
+  },
+  texts(fileId) {
+    if (this._texts[fileId]) return this._texts[fileId];
+    var p = this.doc(fileId).then(doc => {
+      var out = [], i = 1;
+      var next = () => {
+        if (i > doc.numPages) return out;
+        return doc.getPage(i).then(pg => pg.getTextContent()).then(tc => {
+          out.push(tc.items.map(t => t.str).join(" "));
+          i++;
+          return next();
+        });
+      };
+      return next();
+    });
+    this._texts[fileId] = p;
+    return p;
+  },
   /* the cabinet's name without the project and copy number:
      PAK_PLAUSAS_2xFAS_2xLENT_ANTANAS_1 → PAK_PLAUSAS_2xFAS_2xLENT */
   _type(o, key) {
