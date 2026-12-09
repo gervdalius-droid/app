@@ -779,5 +779,20 @@
     }
     return out;
   }
-  window.XlLabel={render:render, qrTexts:qrTexts, labelInfo:labelInfo, canvasToZPL:canvasToZPL, printDialog:printDialog, printHTML:printHTML, open:openWorkbook, _parseRange:parseRange};
+  // The shapes of a label's part drawing (image area of the label range) as
+  // plain data in EMU — for drawing the part again, larger and clearer.
+  async function drawingPrims(buf, sheetName, range, cacheKey){
+    var wb=await openWorkbook(buf, cacheKey), sh=parseSheet(wb, sheetName||'LABEL'), R=parseRange(range), out=[];
+    readAnchors(wb, sh).forEach(function(a){
+      var f=a.from; if(!f) return;
+      if(f.r<R.r0+2||f.r>R.r0+6||f.c<R.c0+2||f.c>R.c0+3) return;
+      (function walk(items){ items.forEach(function(it){
+        if(it.type==='group'){ walk(it.items||[]); return; }
+        if(!it.xf) return;
+        out.push({type:it.type, geom:it.geom, x:it.xf.x, y:it.xf.y, w:it.xf.cx, h:it.xf.cy, fh:it.xf.fh, fv:it.xf.fv, fill:it.fill, line:it.line, dash:it.dash, lw:it.lw});
+      }); })(a.items);
+    });
+    return out;
+  }
+  window.XlLabel={render:render, qrTexts:qrTexts, labelInfo:labelInfo, drawingPrims:drawingPrims, canvasToZPL:canvasToZPL, printDialog:printDialog, printHTML:printHTML, open:openWorkbook, _parseRange:parseRange};
 })();
