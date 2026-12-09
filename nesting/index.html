@@ -18259,7 +18259,9 @@ async function lblPrint80(p, lay){
       markPartPrinted(p, true);
       return {ok:true, msg:'80×100 → '+(dev.name||'Zebra')};
     }
-    lblDialogAdd(_l80Mono(await _l80Canvas(svg, 3))); markPartPrinted(p, true);
+    // print window: vector, so the printer driver draws every line and letter at its
+    // own 203 dpi (a picture gets resampled by the browser on the way → jagged)
+    lblDialogAdd(svg.replace('<svg ','<svg shape-rendering="crispEdges" text-rendering="geometricPrecision" ').replace(/<circle /g,'<circle shape-rendering="geometricPrecision" ').replace(/<path /g,'<path shape-rendering="geometricPrecision" ')); markPartPrinted(p, true);
     return {ok:true, msg:t_lq('lblDialog')};
   }catch(e){ return {ok:false, msg:String(e.message||e)}; }
 }
