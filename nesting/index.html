@@ -18217,7 +18217,6 @@ async function lbl80SVG(p, lay){
   var nE=['top','bottom','left','right'].filter(function(k){ return E[k]; }).length;
   var ix=box+2.2, iw=W-2*box-4.4, iy=qy+2.9;
   var line2=function(k,v,sz){ b+=_l80T(ix,iy,k,1.9,{w:400}); iy+=sz+0.3; b+=_l80T(ix,iy,v,_l80fit(v,sz,iw,true)); iy+=2.7; };
-  line2('TOLIAU', nE?'Laminavimas':(d.qr[0]?'CNC':'Surinkimas'), 3.0);
   line2('LAMINUOJAMA', nE===4?'visi 4 kraštai':nE?nE+' iš 4 kraštų':'nelaminuojama', 2.6);
   if(drawn && (drawn.face||drawn.edge)){
     var leg=function(sym,txt){ b+=sym+_l80T(ix+2.8,iy+0.9,txt,_l80fit(txt,2.4,iw-3,true)); iy+=3.2; };
