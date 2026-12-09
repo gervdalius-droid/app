@@ -123,7 +123,8 @@
     const xl = sides.length ? Math.min(...sides.map(b => b.x0)) : 0, xr = sides.length ? Math.max(...sides.map(b => b.x1)) : W;
     const legsB = B.filter(b => b.role === 'legs');
     const legH = legsB.length ? r1(-Math.min(...legsB.map(b => b.z0))) : 0;
-    const hang = !legsB.length && !!g.hung;
+    const dish = /INDAPLOV|DISHWASH/i.test(String(g.short || '') + ' ' + String(g.name || ''));   // the dishwasher's place: rails (surišimas) up under the worktop, the machine under them
+    const hang = !legsB.length && !!g.hung && !dish;
     const type = hang ? 'PAKABINAMOS' : H > 1000 ? 'ŪKINĖ' : 'PASTATOMOS';
     const matOf = it => { const pk = picks.get(keyOf(it)) || {}; return pk.mat || pk.code || ''; };
     const pick = it => picks.get(keyOf(it)) || {};
@@ -149,7 +150,7 @@
       const pl = place(b); let name = base + '_' + key; while (names.has(name)) name += '_'; names.add(name);
       const pk = pick(b.it), e = pk.edges || ['', '', '', ''];
       const p = { name, role, L: pl.L, W: pl.W, T: pl.T, mat: matOf(b.it), place: pl.place, holes: [], edges: [], warnings: [],
-        eb: { y0: e[0] || '', y1: e[1] || '', x0: e[2] || '', x1: e[3] || '' }, key, cab: ci + 1, short: (ci + 1) + '-' + key.replace(/_/g, '-'), stepKey: keyOf(b.it), code: pk.code || '' };
+        eb: { y0: e[0] || '', y1: e[1] || '', x0: e[2] || '', x1: e[3] || '' }, key, cab: ci + 1, short: (ci + 1) + '-' + key.replace(/_/g, '-'), stepKey: keyOf(b.it), code: pk.code || '', solid: String(b.it.name || ''), detale: String(b.it.short || '') };
       if (extra) Object.assign(p, extra);
       panels.push(p); b.panel = p; return p;
     };
@@ -253,7 +254,7 @@
       sections: [], extras: [], worktop: { on: false, mat: '', T: 38, over: 20, left: 0, right: 0, edge: '' }, vis: { L: false, R: false, B: false }, leds: [], hang };
     const r = { panels, warnings: [], hardware, legs, joints: Object.keys(kinds).map(k => ({ type: k })), seams: [],
       visual: { doors, drawers, hb: 0, leds: [] }, shelfInfo: [], dims: { W: r1(W), H: r1(H), D: r1(D), t: r1(t) }, fgaps: {} };
-    return { key: g.key, no: g.no, def, r, n, bbw: union(body.map(it => it.bb)), bbAll: union(items.filter(it => it.kind === 'board').map(it => it.bb)), xshift, legH, tf: { T, X0: X0 + xshift, ZF, Y0 }, picks };
+    return { key: g.key, no: g.no, dish, def, r, n, bbw: union(body.map(it => it.bb)), bbAll: union(items.filter(it => it.kind === 'board').map(it => it.bb)), xshift, legH, tf: { T, X0: X0 + xshift, ZF, Y0 }, picks };
   }
 
   /* ------------------------------------------------------------------ the room: walls from the way the cabinets look */
@@ -284,6 +285,16 @@
       const a = Math.min(...[[q.x0, q.y0], [q.x0, q.y1], [q.x1, q.y0], [q.x1, q.y1]].map(p => (p[0] - P[i][0]) * d[i][0] + (p[1] - P[i][1]) * d[i][1]));
       const it = { wall: i, x: r1(a + (q.c.xshift || 0)) };
       if (q.c.def.hang) { it.z = r1(q.c.bbw[1] - floor); hung.push(it.z); }
+      /* off the wall: a cabinet that stands in front of it in the model (fronts in line with deeper ones) keeps that gap behind
+         its back — the room's "Atitraukta nuo sienos" (layout item gap), as the builder has it */
+      const gap = [q.y0 - ymin, xmax - q.x1, ymax - q.y1, q.x0 - xmin][i];
+      if (gap > 3 && gap < 1000) it.gap = r1(gap);
+      if (q.c.dish && !q.c.def.hang) { const up = r1(q.c.bbw[1] - floor);   // the rails where they are: the unit from the floor up to them
+        if (up > 5) { q.c.def.H = r1(q.c.def.H + up); q.c.def.legH = 0; q.c.def.cnc.legs = false; q.c.def.cnc.feet = false;
+          (q.c.r.panels || []).forEach(p => { if (p.place && p.place.o) p.place.o[2] = r1(p.place.o[2] + up); });
+          ((q.c.r.visual && q.c.r.visual.doors) || []).forEach(d => { d.z = r1((+d.z || 0) + up); });
+          ((q.c.r.visual && q.c.r.visual.drawers) || []).forEach(d => { d.bottom = r1((+d.bottom || 0) + up); });
+          if (q.c.r.dims) q.c.r.dims.H = q.c.def.H; q.c.tf.Y0 -= up; q.c.legH = 0; } }
       items[q.c.key] = it; });
     const tops = cabs.map(c => c.bbw[4] - floor).concat((extra || []).map(b => b[4] - floor));   // a loose board above the cabinets (a filler to the ceiling) is in the room too
     const cnt = {}; hung.forEach(z => { cnt[z] = (cnt[z] || 0) + 1; });
@@ -311,11 +322,36 @@
         } else if ((u.includes('PLINT') || u.includes('COKOL') || it.role === 'plinth' || (th === 1 && b.z1 <= 5 && b.z1 - b.z0 < 200)) && b.z1 <= 5 && c.def.cnc.legs) {
           const d3 = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
           c.def.extras.push({ kind: 'plinth', name: 'COKOLIS', L: r1(Math.min(W, ov)), W: r1(b.z1 - b.z0), T: r1(Math.min(...d3)), qty: 1, mat: matOf(it), edgeMat: matOf(it),
-            e1: true, e2: false, e3: false, e4: false, between: false, yf: r1(Math.max(0, b.y0)), _full: r1(Math.max(d3[0], d3[1])), _vx0: r1(Math.max(0, b.x0)), _vx1: r1(Math.min(W, b.x1)) });
+            e1: true, e2: false, e3: false, e4: false, between: false, yf: r1(Math.max(0, b.y0)), solid: String(it.name || ''), _full: r1(Math.max(d3[0], d3[1])), _vx0: r1(Math.max(0, b.x0)), _vx1: r1(Math.min(W, b.x1)) });
           (c.plinthOf = c.plinthOf || []).push([it, c.def.extras[c.def.extras.length - 1]]);
         }
       });
     });
+  }
+  /* a worktop's openings (sink, hob, tap holes) — from the model's inner face boundaries, measured as the workshop marks them:
+     from the piece's left end (looking at its front) and from its front edge; named by the cabinet under them */
+  function cutsOf(it, cs, model) {
+    if (!model || typeof model.inner !== 'function' || it.i == null) return [];
+    let loops = []; try { loops = model.inner(it.i); } catch (e) { return []; }
+    const c0 = cs[0], P = toCab(c0, it.bb), out = [];
+    loops.forEach(pts => {
+      const bb = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))).concat([0, 1, 2].map(k => Math.max(...pts.map(p => p[k]))));
+      const q = toCab(c0, bb);
+      if (q.z1 - q.z0 > 1) return;   // a boundary on an edge face, not an opening through the top
+      const w = q.x1 - q.x0, dd = q.y1 - q.y0; if (w < 8 || dd < 8) return;
+      const x = q.x0 - P.x0, y = q.y0 - P.y0, z = r1(Math.max(0, P.z1 - q.z1));   // z: how deep under the top the boundary is
+      const same = out.find(o => Math.abs(o.x - x) < 1 && Math.abs(o.y - y) < 1 && Math.abs(o.w - w) < 1 && Math.abs(o.d - dd) < 1);
+      if (same) { same.z = Math.min(same.z, z); return; }   // top and bottom face: one opening
+      const round = Math.abs(w - dd) < 1 && pts.length > 8 && w < 80;
+      const under = cs.find(c => { const u = toCab(c, bb); return (u.x0 + u.x1) / 2 >= 0 && (u.x0 + u.x1) / 2 <= c.def.W; });
+      const nm = String(under ? under.def.name : '').toUpperCase();
+      const kind = w < 150 || dd < 150 ? 'hole' : /KRIAUK|PLAUT|SINK/.test(nm) ? 'sink' : /KAIT|VIRYK|HOB|PLIT/.test(nm) ? 'hob' : 'cut';
+      out.push({ kind, x: r1(x), y: r1(y), w: r1(w), d: r1(dd), z, round });
+    });
+    /* an opening around another one, starting lower: a rebate (the hob sits flush) — its depth is where the inner one starts */
+    out.forEach(o => { const i = out.find(p => p !== o && p.x > o.x - 0.5 && p.y > o.y - 0.5 && p.x + p.w < o.x + o.w + 0.5 && p.y + p.d < o.y + o.d + 0.5 && p.z > o.z + 0.5);
+      if (i) { o.rebate = r1(i.z - o.z); i.inner = true; } });
+    return out.sort((a, b) => a.x - b.x || b.w - a.w);
   }
   function build(cls, picks, o) {
     o = o || {}; picks = picks || new Map();
@@ -342,8 +378,8 @@
         c.r.worktop = { mat: w.mat, edge: w.edge, T: w.T, over: w.over, left: w.left, right: w.right, L: r1(W + w.left + w.right), W: r1(D + 18 + w.over),
           x0: -w.left, x1: r1(W + w.right), y0: -(18 + w.over), y1: D, z0: H, z1: r1(H + w.T), room: k === 0 ? { x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: H, z1: r1(H + w.T) } : null }; });
       const d = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]].sort((a, b) => b - a), w0 = cs[0].def.worktop;
-      pieces.push({ name: String(it.short || 'STALVIRŠIS').slice(0, 40), ids: cs.map(c => c.key), cab: cabs.indexOf(cs[0]) + 1, mat: w0.mat, L: r1(d[0]), W: r1(d[1]), T: r1(d[2]), qty: 1, worktop: true,
-        eb: { eb1: w0.edge !== w0.mat ? w0.edge : '', eb2: '', eb3: '', eb4: '' } });
+      pieces.push({ name: String(it.short || 'STALVIRŠIS').slice(0, 40), solid: String(it.name || ''), ids: cs.map(c => c.key), cab: cabs.indexOf(cs[0]) + 1, mat: w0.mat, L: r1(d[0]), W: r1(d[1]), T: r1(d[2]), qty: 1, worktop: true,
+        eb: { eb1: w0.edge !== w0.mat ? w0.edge : '', eb2: '', eb3: '', eb4: '' }, cuts: cutsOf(it, cs, o.model) });
     });
     // every other loose board (a wall panel between the worktop and the wall cabinets, fillers, imitation fronts, covers, end strips):
     // drawn where the model has it, with the cabinet nearest to it (DBEngine.sidePanels → the room views and the drawings' room sheets)
@@ -357,7 +393,7 @@
       if (!host || best > 1500) return;
       const b = toCab(host, it.bb), e = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], th = e.indexOf(Math.min(...e));
       const pk = picks.get(keyOf(it)) || {}, eg = pk.edges || ['', '', '', ''];
-      (host.loose = host.loose || []).push({ name: String(it.short || it.name || 'PLOKŠTĖ').slice(0, 40), key: keyOf(it),
+      (host.loose = host.loose || []).push({ name: String(it.short || it.name || 'PLOKŠTĖ').slice(0, 40), solid: String(it.name || ''), key: keyOf(it),
         x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: r1(b.z0), z1: r1(b.z1),
         L: r1(ds[0]), W: r1(ds[1]), T: r1(ds[2]), g: [0, 1, 2].filter(k => k !== th).sort((p, q) => e[q] - e[p])[0],   // its grain: its length
         mat: pk.mat || pk.code || '', code: pk.code || '', eb: { y0: eg[0] || '', y1: eg[1] || '', x0: eg[2] || '', x1: eg[3] || '' } });

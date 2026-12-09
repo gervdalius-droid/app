@@ -241,7 +241,7 @@
           (pk.edges || []).forEach((e, k) => { if (!e) return; out.edges[e] = (out.edges[e] || 0) + (k < 2 ? it.L : it.W) / 1000; });
         }
         const cnt = { L: 0, W: 0 }; (pk.edges || []).forEach((e, k) => { if (e) cnt[k < 2 ? 'L' : 'W']++; });
-        out.parts.push({ n: it.short, role: LBL[it.role] || it.role, kind, mat, L: it.L, W: it.W, T: it.T, eb: (cnt.L ? cnt.L + 'L ' : '') + (cnt.W ? cnt.W + 'W' : ''), vis: false, key: keyOf(it), front: it.role === 'front' || /IMITAC|FASAD/i.test(it.name || '') });
+        out.parts.push({ n: it.short, solid: it.name, role: LBL[it.role] || it.role, kind, mat, L: it.L, W: it.W, T: it.T, eb: (cnt.L ? cnt.L + 'L ' : '') + (cnt.W ? cnt.W + 'W' : ''), vis: false, key: keyOf(it), front: it.role === 'front' || /IMITAC|FASAD/i.test(it.name || '') });
         if (kind === 'facade') out.mats.facade = out.mats.facade || mat; else if (kind === 'carc') out.mats.carc = out.mats.carc || mat; else if (kind === 'back') out.mats.back = out.mats.back || mat;
       });
       out.boards = Object.values(bmap).map(b => { b.m2 = n3(b.m2); const ts = Object.keys(b.t); b.t = ts.length ? +ts.sort((x, y) => b.t[y] - b.t[x])[0] : 0; return b; });   // t: the thickness most of it has

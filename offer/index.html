@@ -523,6 +523,10 @@
     .opk .opk-art{height:96px}.opk .opk-art svg{height:84px;max-height:84px}
     .opk-h h2{font-size:20px}
   }
+/* drawings only (/brezinys/): every price, cost and total out of sight */
+html.drawonly .ows-cp,html.drawonly .cprice,html.drawonly .ows-big,html.drawonly .brkdet,html.drawonly .matf>input[type=number],html.drawonly .mpr,
+html.drawonly .drw-hide,html.drawonly .impwarn,html.drawonly #dbImpBtn,html.drawonly #dbImpBtn2{display:none!important}
+html.drawonly .drwgo{border:1px solid var(--line2);background:var(--ink,#1c1c1a);color:#fff;border-radius:10px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
 </style>
 </head>
 <body>
@@ -558,6 +562,7 @@
     </div>
   </section>
 
+  <section class="panel" id="p-drawings"><div id="drwTab"></div></section>
   <section class="panel" id="p-room">
     <div class="orm-head"><div><h2 data-i="roomT">Baldai</h2><p data-i="roomD">Sustatykite spinteles prie sienų kaip kliento eskize: tempkite jas iš kairės, keiskite dydį tempdami kraštus. Kaina — viršuje, iš spintelių.</p></div></div>
     <div id="room" class="orm"></div>
@@ -1317,10 +1322,17 @@ function calcBoard(b){
   return {detM2,totM2,unitNet,unitLam,total:unitLam*qty};
 }
 
+/* ===================== DRAWINGS ONLY (/brezinys/) =====================
+   The same app at another address: cabinets, Baldai and the drawings (as the cabinet builder draws them) — no prices, costs or quote anywhere. */
+const DRAW_ONLY=/\/brezinys(\/|$)/i.test(location.pathname)||/[?&]draw=1\b/.test(location.search);
+if(DRAW_ONLY){document.documentElement.classList.add('drawonly');document.title='Brėžiniai · Dėdės Baldai';
+  I18N.lt.appShort='Brėžiniai';I18N.en.appShort='Drawings';I18N.lt.tabDrawings='Brėžiniai';I18N.en.tabDrawings='Drawings';
+  I18N.lt.roomD='Sustatykite spinteles prie sienų: tempkite jas iš kairės, keiskite dydį tempdami kraštus. Brėžiniuose — išdėstymas ir kiekvienos sienos vaizdas.';
+  I18N.en.roomD='Place the cabinets at the walls: drag them in from the left, drag their edges to resize. The drawings show the layout and every wall.';}
 /* ===================== TABS ===================== */
-const TABS=[{id:"cabinets",ic:"01",k:"tabCabinets"},{id:"room",ic:"02",k:"tabRoom"},{id:"boards",ic:"02",k:"tabBoards"},{id:"materials",ic:"03",k:"tabMaterials"},{id:"rates",ic:"04",k:"tabRates"},{id:"quote",ic:"05",k:"tabQuote"},{id:"prelim",ic:"⚡",k:"tabPrelim"}];
+const TABS=DRAW_ONLY?[{id:"cabinets",ic:"01",k:"tabCabinets"},{id:"room",ic:"02",k:"tabRoom"},{id:"drawings",ic:"03",k:"tabDrawings"}]:[{id:"cabinets",ic:"01",k:"tabCabinets"},{id:"room",ic:"02",k:"tabRoom"},{id:"boards",ic:"02",k:"tabBoards"},{id:"materials",ic:"03",k:"tabMaterials"},{id:"rates",ic:"04",k:"tabRates"},{id:"quote",ic:"05",k:"tabQuote"},{id:"prelim",ic:"⚡",k:"tabPrelim"}];
 let activeTab="cabinets";
-const STAGE_L={cabinets:['Spintelės','Cabinets'],room:['Baldai','Layout'],boards:['Plokštės','Boards'],materials:['Medžiagos','Materials'],rates:['Kaštai','Costs'],quote:['Pasiūlymas','Quote'],prelim:['Greitas','Quick']};
+const STAGE_L={drawings:['Brėžiniai','Drawings'],cabinets:['Spintelės','Cabinets'],room:['Baldai','Layout'],boards:['Plokštės','Boards'],materials:['Medžiagos','Materials'],rates:['Kaštai','Costs'],quote:['Pasiūlymas','Quote'],prelim:['Greitas','Quick']};
 function renderTabs(){const bar=document.getElementById('tabbar');if(!bar)return;let h='';
   TABS.forEach((tb,k)=>{const on=tb.id===activeTab,L=STAGE_L[tb.id]||[t(tb.k),t(tb.k)];
     const cnt=tb.id==='cabinets'?`<i class="sb" id="wsTabN">${S.cabinets.length}</i>`:tb.id==='boards'&&S.boards.length?`<i class="sb">${S.boards.length}</i>`:'';
@@ -1911,7 +1923,7 @@ function wsCanvas(i,r){
 function wsCFoot(c,r){
   const over=(r.colUsed||[]).some(u=>u.over);
   return `${over?`<div class="ows-issue">⚠ ${escapeHtml(t('overH'))} ${LL('Sumažinkite sekcijų aukščius arba įjunkite „Užima likusį aukštį“.','Lower the section heights or switch on “Takes the rest”.')}</div>`:''}
-    <div class="ows-cfoot"><span>${LL('Fasadai','Fronts')} <b>${fx(r.facadeM2,2)} m²</b></span><span>${LL('Karkasas','Carcass')} <b>${fx(r.carcM2,2)} m²</b></span>${r.drawerM2>0?`<span>${LL('Stalčių dėžės','Drawer boxes')} <b>${fx(r.drawerM2,2)} m²</b></span>`:''}<span>${LL('Furnitūra','Fittings')} <b>€ ${eur(r.hwCost)}</b></span>
+    <div class="ows-cfoot"><span>${LL('Fasadai','Fronts')} <b>${fx(r.facadeM2,2)} m²</b></span><span>${LL('Karkasas','Carcass')} <b>${fx(r.carcM2,2)} m²</b></span>${r.drawerM2>0?`<span>${LL('Stalčių dėžės','Drawer boxes')} <b>${fx(r.drawerM2,2)} m²</b></span>`:''}${DRAW_ONLY?'':`<span>${LL('Furnitūra','Fittings')} <b>€ ${eur(r.hwCost)}</b></span>`}
     <span class="ows-big">${LL('Spintelės kaina','Cabinet price')} <b>€ ${eur(r.withHw)}</b></span></div>`;
 }
 
@@ -1942,7 +1954,7 @@ function wsMatsGrp(c,i){
   const carcF=matField(dish?LL('Lentyna','Shelf'):LL('Karkasas','Carcass'),'KARKASAS',c.carcMat,c.carcPrice,`upCab(${i},'carcMat',this.value)`,UC('carcPrice'));
   /* sections that keep a front price of their own (an older project, or set on purpose) */
   const own=dish?[]:(c.sections||[]).filter(s=>s.kind!=='open'&&s.kind!=='oven'&&(s.facadeMat||num(s.facadePrice)>0)&&!(s.facadeMat===c.defFacadeMat&&(s.facadeMat||Math.abs(num(s.facadePrice)-num(c.defFacadePrice))<0.005)));
-  return `<section class="og"><h4>${LL('Medžiagos ir kainos','Materials and prices')} <small>€/m²</small></h4><div class="omats">${facF}${carcF}</div>
+  return `<section class="og"><h4>${DRAW_ONLY?LL('Medžiagos','Materials'):LL('Medžiagos ir kainos','Materials and prices')+' <small>€/m²</small>'}</h4><div class="omats">${facF}${carcF}</div>
     ${own.length?`<p class="og-hint">${LL(`${wsPl(own.length,['sekcija turi','sekcijos turi','sekcijų turi'],['',''])} savo fasadą.`,`${own.length} section${own.length===1?' has':'s have'} a front of its own.`)} <button type="button" class="btn sm" onclick="wsFacAll(${i})">${LL('Visoms kaip spintelės','All as the cabinet')}</button></p>`:''}</section>`;
 }
 function wsFacAll(i){const c=S.cabinets[i];(c.sections||[]).forEach(s=>{s.facadeMat='';s.facadePrice=0;});renderCabinets();recalc();saveNow();}
@@ -2018,7 +2030,7 @@ function wsCardHTML(c,i,r,on){
   const last=i===S.cabinets.length-1,brkKey='brk_'+c.id;
   const main=on&&plainCab(c)?wsSizeGrp(c,i)+wsMatsGrp(c,i)+(c.dishwasher?'':wsInsideGrp(c,i,r))+wsAdvGrp(c,i)
     :on&&editBld(c)?wsSizeGrp(c,i)+wsInsideGrp(c,i,r)+'<div class="bldmain"></div>':'';
-  const side=on?`<details class="more" ${OPEN.has(brkKey)?'open':''} ontoggle="tglOpen('${brkKey}',this.open)"><summary>${LL('Kainos detalės','Cost breakdown')}</summary>
+  const side=on?`<details class="more brkdet" ${OPEN.has(brkKey)?'open':''} ontoggle="tglOpen('${brkKey}',this.open)"><summary>${LL('Kainos detalės','Cost breakdown')}</summary>
       <div class="brk" id="brk_${c.id}">${cabBreakdown(c,r)}</div><div class="brk" id="hwsplit_${c.id}" style="margin-top:12px">${hwSplitHTML(r)}</div></details>`:'';
   return `<div class="card cab${on?' sel':''}" data-id="${c.id}">
     <div class="head"><span class="pill">${i+1}</span>
@@ -2190,7 +2202,8 @@ function wsSoft(){
 const RMS={P:null,infos:[],sel:null,selId:null,undo:[],confirm:null};
 function rmT(k){const D=window.DBRoomT||{};return (D[LANG]&&D[LANG][k]!==undefined)?D[LANG][k]:(D.lt&&D.lt[k]!==undefined?D.lt[k]:k);}
 function rmProxy(){
-  const cabs=S.cabinets.map(c=>{if(hasBldDef(c))return Object.assign(JSON.parse(JSON.stringify(c.bldDef)),{id:c.id});   // a cabinet from a project file: its own definition (worktop and all)
+  const cabs=S.cabinets.map(c=>{if(window.DBStepViews&&DBStepViews.isStep&&DBStepViews.isStep(c))return DBStepViews.defOf(c);   // a cabinet from a STEP model: as it stands in the model (off the wall, the dishwasher's rails)
+    if(hasBldDef(c))return Object.assign(JSON.parse(JSON.stringify(c.bldDef)),{id:c.id});   // a cabinet from a project file: its own definition (worktop and all)
     const d=wsDef(c)||{id:c.id,name:c.name||'',type:c.type||'PASTATOMOS',W:num(c.W)||600,H:num(c.H)||720,D:num(c.D)||560,sections:[],cnc:{legs:true},mat:{},extras:[],leds:[],vis:{}};
     const hung=d.hang!=null?!!d.hang:d.type==='PAKABINAMOS';
     if(d.worktop)d.worktop.on=!hung&&(!!d.dishwasher||d.type==='PASTATOMOS');
@@ -2244,7 +2257,7 @@ function roomMount(focus){
   if(RMS.selId!=null){const k=S.cabinets.findIndex(c=>c.id===RMS.selId);RMS.sel=k>=0?k:null;if(k<0)RMS.selId=null;}
   DBRoom.attach(el,{proj:P,infos:RMS.infos,sel:RMS.sel,t:rmT,toast:m=>toast(m),presets:rmPresets(),canUndo:RMS.undo.length>0,focusStage:!!focus,confirmDel:RMS.confirm==='rmdel'+RMS.sel,
     frontArt:rmArt,
-    priceOf:i=>{const c=S.cabinets[i];if(!c)return '';try{return '€ '+eur(calcCabinet(c).withHw);}catch(e){return '';}},   // the list of what is in the offer
+    priceOf:i=>{const c=S.cabinets[i];if(!c||DRAW_ONLY)return '';try{return '€ '+eur(calcCabinet(c).withHw);}catch(e){return '';}},   // the list of what is in the offer
     onSelect:i=>{rmSetSel(i);RMS.confirm=null;roomMount(true);},
     onLayout:(fn,o)=>{o=o||{};rmUndoPush();fn(RMS.P);rmSyncBack(RMS.P);if(o.sel!==undefined)rmSetSel(o.sel);rmAfter(!!o.focus);if(o.msg)toast(o.msg);},
     onCab:(i,patch,after)=>{const d=RMS.P.cabinets[i];if(!d)return;rmUndoPush();Object.assign(d,patch);if(patch.W&&d.dishwasher)d.dishWidth=patch.W;if(after)after(RMS.P);rmSyncBack(RMS.P);rmAfter();},
@@ -2267,7 +2280,7 @@ function roomMount(focus){
     onEdit:i=>{const c=S.cabinets[i];if(!c)return;WS.sel=c.id;WS.sec=null;WS.pick=false;goTab('cabinets');renderCabinets();},
     onUndo:()=>{const u=RMS.undo.pop();if(!u)return;const o=JSON.parse(u);S.cabinets=o.cabinets;S.layout=o.layout;RMS.confirm=null;rmAfter(true);toast(LL('Atšaukta','Undone'));}});
 }
-function goTab(id){activeTab=id;document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));const p=document.getElementById('p-'+id);if(p)p.classList.add('on');renderTabs();window.scrollTo({top:0});if(id==='room')roomMount(true);}
+function goTab(id){if(DRAW_ONLY&&!TABS.some(x=>x.id===id))id='cabinets';activeTab=id;document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));const p=document.getElementById('p-'+id);if(p)p.classList.add('on');renderTabs();window.scrollTo({top:0});if(id==='room')roomMount(true);if(id==='drawings'&&window.DBStepViews&&DBStepViews.tab)DBStepViews.tab();}
 /* Ctrl+Z in Baldai takes back the last change there */
 document.addEventListener('keydown',e=>{if(activeTab!=='room'||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||e.shiftKey)return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
   if(RMS.undo.length){e.preventDefault();const u=RMS.undo.pop(),o=JSON.parse(u);S.cabinets=o.cabinets;S.layout=o.layout;RMS.confirm=null;rmAfter(true);toast(LL('Atšaukta','Undone'));}});
@@ -2949,6 +2962,7 @@ document.addEventListener('keydown',e=>{const el=e.target;if(!el||el.tagName==='
 /* ===================== boot ===================== */
 function recalc(){renderLadder();renderSummary();accNote('quote');}
 function renderSummary(){const el=document.getElementById('summaryBar');if(!el)return;
+  if(DRAW_ONLY){el.innerHTML=`<button type="button" class="drwgo" onclick="goTab('drawings')">${LANG==='lt'?'📐 Brėžiniai':'📐 Drawings'}</button>`;return;}
   const T=totals(),Q=computeQuote();
   const goQuote=`activeTab='quote';document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));document.getElementById('p-quote').classList.add('on');renderTabs();window.scrollTo({top:0,behavior:'smooth'})`;
   el.innerHTML=`
@@ -2969,6 +2983,7 @@ window.addEventListener('beforeunload',()=>saveNow());
 <script src="import-module.js"></script>
 <script src="render-module.js"></script>
 <script src="room-module.js"></script>
+<script>if(DRAW_ONLY&&window.DBRoomT){if(DBRoomT.lt)DBRoomT.lt.rmInProj='Projekte';if(DBRoomT.en)DBRoomT.en.rmInProj='In the project';}</script>
 <script src="builder-feed.js"></script>
 <script src="builder-sync.js"></script>
 <script src="step-read.js"></script>

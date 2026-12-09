@@ -227,6 +227,7 @@
   const linkKey = (kind, name) => (kind === 'edge' ? 'e:' : 'b:') + nkey(name);
   const linkOf = (kind, name) => { const id = (S.bldLink || {})[linkKey(kind, name)]; return id && (S.materials || []).some(x => x.id === id) ? id : ''; };
 
+  const DRW = () => typeof DRAW_ONLY !== 'undefined' && DRAW_ONLY;   // the drawings app (/brezinys/): materials without prices
   function bldMainHTML(i, c, r) {
     const B = c.bld, types = { 'PASTATOMOS': L2('Pastatoma', 'Base'), 'PAKABINAMOS': L2('Pakabinama', 'Wall'), 'ŪKINĖ': L2('Aukšta', 'Tall') };
     /* one row per material of the model (same name + use merged): what it is · the material from the price list · €/m² · amount */
@@ -241,7 +242,7 @@
         : `<input type="number" step="0.01" value="${fx(own, 2)}" onchange="DBBuilderSync.setPrice('${kind}',${qa(name)},this.value,${i})" title="${edge ? L2('Briaunos juosta €/m', 'Edge tape €/m') : '€/' + unit}">`)
         + (edge ? `<small class="muted mono" title="${L2('Laminavimo darbas (Kaštai)', 'Edging work (Costs)')}">+${L2('darbas', 'work')} ${fx(pr.work, 2)}</small>` : '');
       return `<div class="bmr${pr.ok ? '' : ' new'}">
-        <div class="bmh"><span><b>${what}</b>${sub ? ' · ' + sub : ''}${pr.ok ? '' : ` <span class="impflag" title="${L2('Pasirinkite medžiagą iš kainyno arba įrašykite kainą', 'Pick the material from the price list or type the price')}">${L2('be kainos', 'no price')}</span>`}</span><span class="mono">${fx(qty, edge ? 1 : 2)} ${unit} · <b>€ ${eur(qty * pr.p)}</b></span></div>
+        <div class="bmh"><span><b>${what}</b>${sub ? ' · ' + sub : ''}${pr.ok || DRW() ? '' : ` <span class="impflag" title="${L2('Pasirinkite medžiagą iš kainyno arba įrašykite kainą', 'Pick the material from the price list or type the price')}">${L2('be kainos', 'no price')}</span>`}</span><span class="mono">${fx(qty, edge ? 1 : 2)} ${unit}${DRW() ? '' : ` · <b>€ ${eur(qty * pr.p)}</b>`}</span></div>
         ${name && !edge ? `<div class="bmm muted">${L2('Modelyje', 'In the model')}: ${esc(name)}${root.DBStepViews && S.bld && S.bld.step ? root.DBStepViews.lookBtn(name) : ''}</div>` : ''}
         <div class="matf">${name ? pickHTML('', edge, lk, `DBBuilderSync.linkMat('${kind}',${qa(name)},this.value)`, L2('Kaina ranka · rašykite ieškoti kainyne…', 'Price by hand · type to search…')) : `<span class="muted" style="flex:1;font-size:12px">${L2('be pavadinimo', 'no name')}</span>`}${price}</div></div>`;
     };
@@ -269,7 +270,7 @@
     const openP = OPEN.has('bldP_' + c.id) ? 'open' : '', openH = OPEN.has('bldH_' + c.id) ? 'open' : '';
     const useB = (v, l) => `<button type="button" class="${c.use === v || (!c.use && v === 'VIRTUVĖ') ? 'on' : ''}" onclick="upCab(${i},'use','${v}')">${l}</button>`;
     return `
-      <section class="og"><h4>${L2('Medžiagos ir kainos', 'Materials and prices')}</h4><p class="og-hint" style="margin:-4px 0 8px">${L2('Pasirinkta medžiaga galioja visoms spintelėms su tuo pačiu pavadinimu modelyje.', 'A material picked here is used by every cabinet with the same name in the model.')}</p>
+      <section class="og"><h4>${DRW() ? L2('Medžiagos', 'Materials') : L2('Medžiagos ir kainos', 'Materials and prices')}</h4><p class="og-hint" style="margin:-4px 0 8px">${L2('Pasirinkta medžiaga galioja visoms spintelėms su tuo pačiu pavadinimu modelyje.', 'A material picked here is used by every cabinet with the same name in the model.')}</p>
         ${nNew ? `<div class="note impwarn">⚠ ${L2(`${nNew} kain${nNew === 1 ? 'a' : 'os'} dar nepasirinkt${nNew === 1 ? 'a' : 'os'} — pasirinkite medžiagą iš kainyno arba įrašykite kainą (pažymėta „be kainos“)`, `${nNew} price${nNew === 1 ? '' : 's'} not set — pick the material from the price list or type the price (marked “no price”)`)}</div>` : ''}
         <div class="bmlist">${mats}</div>
         ${edges ? `<h5 class="bmsub">${L2('Briaunos', 'Edges')} <small>€/m</small></h5><div class="bmlist">${edges}</div>` : ''}
@@ -280,7 +281,7 @@
         <details class="more" ${openP || selP ? 'open' : ''} ontoggle="tglOpen('bldP_${c.id}',this.open)"><summary>${L2('Detalių sąrašas', 'Parts list')}</summary>
         <div class="tblwrap"><table class="imptbl bldparts"><thead><tr><th>${L2('Detalė', 'Part')}</th><th>${L2('Medžiaga', 'Material')}</th><th class="num">L×W×T</th><th>${L2('Briaunos', 'Edges')}</th></tr></thead><tbody>${parts}</tbody></table></div></details>
       </section>
-      <section class="og"><details class="more" ${openH} ontoggle="tglOpen('bldH_${c.id}',this.open)"><summary>${L2('Furnitūra', 'Fittings')} (${Object.keys(r.hwBreak || {}).length}) · € ${eur(r.hwCost)}</summary>
+      <section class="og${DRW() ? ' drw-hide' : ''}"><details class="more" ${openH} ontoggle="tglOpen('bldH_${c.id}',this.open)"><summary>${L2('Furnitūra', 'Fittings')} (${Object.keys(r.hwBreak || {}).length}) · € ${eur(r.hwCost)}</summary>
         <div class="tblwrap"><table class="imptbl"><thead><tr><th>${L2('Furnitūra', 'Fitting')}</th><th class="num">${L2('Kiekis', 'Qty')}</th><th class="num">€/vnt</th><th class="num">€</th></tr></thead><tbody>${hw}</tbody></table></div></details></section>
       <section class="og bldfoot"><div class="bmh"><span class="muted">${L2('Projektavimas ir surinkimas kaip', 'Design and assembly as')}</span><span class="bmseg">${useB('VIRTUVĖ', t('useKitchen'))}${useB('SPINTA', t('useWardrobe'))}</span></div>
         <div class="impsrc" style="margin-top:8px">${B.step ? '🧊 ' + esc((S.bld && S.bld.file) || 'STEP') + ' · ' + L2('tikros modelio detalės', 'the model\'s real parts') : c.bldDef ? '📄 ' + esc((S.bld && S.bld.file) || L2('Failas', 'File')) : '🔗 ' + L2('Spintelių kūrėjas', 'Cabinet builder')} · SP-${B.no} · ${B.kind === 'panel' ? L2('Plokštė', 'Panel') : types[c.type] || esc(c.type || '')}${B.legH ? ' · ' + L2('kojelės ', 'legs ') + B.legH : ''}</div></section>`;
@@ -392,6 +393,8 @@
         const m = p.mat ? findBoard(p.mat) : null, fac = !!p.front || p.kind === 'facade' || !!(m && String(m.cat || '').toUpperCase() === 'FASADAS');
         const wall = !m && !fac && num(p.T) >= 6 && num(p.T) <= 13;   // a thin board with no material: the HPL wall panel (sheets.js: bought whole)
         const b = old[id] || { id: root.uid(), bldId: id, qty: 1, waste: 20, markup: 5, mat: m ? m.id : '', m2price: m ? root.netM2(m) : (fac ? DEF.facade : wall ? DEF.wall : DEF.carc) };
+        if (p.mat) b.smat = p.mat;   // the model's material of it (the drawings: what it was assigned in Medžiagos, else this)
+        if (p.solid) b.solid = p.solid;   // the model's name of the board (SWOOD SOLIDNAME): the drawings name it as its label
         Object.assign(b, { T: num(p.T), L: num(p.L), W: num(p.W), lamL: cnt('L'), lamW: cnt('W'), note: (all.length > 1 ? (p.n || L2('Plokštė', 'Panel')) : (fc.name || p.n || L2('Plokštė', 'Panel'))) + ' · ' + num(p.T) + ' mm' });
         if (!b.mat && m) { b.mat = m.id; b.m2price = root.netM2(m); }
         rows.push(b);
@@ -427,7 +430,7 @@
         const m = q.mat ? findBoard(q.mat) : null, fac = !!(m && String(m.cat || '').toUpperCase() === 'FASADAS') || /IMITAC|FASAD/i.test(q.name || '');
         const wall = !m && !fac && num(q.T) >= 6 && num(q.T) <= 13, e = q.eb || {};
         S.boards.push({ id: root.uid(), bldId: id, qty: 1, waste: 20, markup: 5, mat: m ? m.id : '', m2price: m ? root.netM2(m) : (fac ? DEF.facade : wall ? DEF.wall : DEF.carc),
-          T: num(q.T), L: num(q.L), W: num(q.W), lamL: (e.y0 ? 1 : 0) + (e.y1 ? 1 : 0), lamW: (e.x0 ? 1 : 0) + (e.x1 ? 1 : 0), note: (q.name || L2('Plokštė', 'Panel')) + ' · ' + num(q.T) + ' mm' });
+          T: num(q.T), L: num(q.L), W: num(q.W), lamL: (e.y0 ? 1 : 0) + (e.y1 ? 1 : 0), lamW: (e.x0 ? 1 : 0) + (e.x1 ? 1 : 0), note: (q.name || L2('Plokštė', 'Panel')) + ' · ' + num(q.T) + ' mm', solid: q.solid || undefined });
         have.add(id); olds.add(pre); n++;
       });
     });
@@ -518,22 +521,26 @@
     const wOf = c => num(c.bld && c.bld.W) || num(c.dishwasher ? c.dishWidth : c.W);
     const on = w => Object.keys(L.items || {}).filter(id => byId[id] && L.items[id] && +L.items[id].wall === w);
     const last = L.walls.length - 1;
-    const ids0 = on(0);
+    const ids0 = on(0), pad = { s: 0, e: 0 };
     if (ids0.length) {
       const min0 = Math.min.apply(null, ids0.map(id => num(L.items[id].x)));
       const shift = WALL_M - Math.min(0, min0) - Math.max(0, Math.min(min0, WALL_M));
       if (shift > 0) {
-        ids0.forEach(id => { L.items[id].x = num(L.items[id].x) + shift; });
+        pad.s = shift;
+        Object.keys(L.items || {}).forEach(id => { const it = L.items[id]; if (it && +it.wall === 0) it.x = num(it.x) + shift; });
         (L.openings || []).forEach(o => { if (+o.wall === 0 && o.x != null) o.x = num(o.x) + shift; });
         L.walls[0].len = num(L.walls[0].len) + shift;
       }
     }
     const idsL = on(last);
-    if (idsL.length) { const end = Math.max.apply(null, idsL.map(id => num(L.items[id].x) + wOf(byId[id]))); L.walls[last].len = Math.max(num(L.walls[last].len), Math.ceil(end + WALL_M)); }
+    if (idsL.length) { const end = Math.max.apply(null, idsL.map(id => num(L.items[id].x) + wOf(byId[id]))), l0 = num(L.walls[last].len); L.walls[last].len = Math.max(l0, Math.ceil(end + WALL_M)); pad.e = L.walls[last].len - l0; }
+    L.pad = { s: pad.s, e: pad.e, len0: num(L.walls[0].len), lenL: num(L.walls[last].len), last };   // what was added for editing — the drawings show the room as in the file
     let top = 0; Object.keys(L.items || {}).forEach(id => { const c = byId[id], it = L.items[id]; if (!c) return;
       const up = c.bldDef && c.bldDef.cnc && c.bldDef.cnc.fg && num(c.bldDef.cnc.fg.top) < 0 ? -num(c.bldDef.cnc.fg.top) : 0;
       top = Math.max(top, (it.z != null ? num(it.z) : num(c.bldDef && c.bldDef.legH) || 0) + num(c.H) + up); });
+    const h0 = num(L.roomH);
     if (top > 0 && !(num(L.roomH) >= top + 100)) L.roomH = Math.ceil((top + 150) / 10) * 10;
+    if (L.pad && num(L.roomH) !== h0) { L.pad.h0 = h0; L.pad.h = num(L.roomH); }
   }
   API.importJSON = function (obj, fname) {
     const F = FD();
@@ -554,6 +561,13 @@
       S.bld.notes = (Array.isArray(obj.notes) ? obj.notes : []).map(String).slice(0, 80)
         .map(n => n.replace(/\s*—\s*Builder juos nukerpa iki korpuso\s*$/i, ' — pasiūlyme skaičiuojami visi'));   // taller fronts: the offer counts and draws them whole
       S.bld.errors = feed.errors.slice(0, 40);
+      const defs = {}; (feed.defs || []).forEach(d => { if (d && d.id) defs[d.id] = d; });
+      S.bld.panels = feed.cabinets.filter(fc => fc && fc.kind === 'panel' && defs[fc.id]).map(fc => ({ id: fc.id, no: fc.no, def: JSON.parse(JSON.stringify(defs[fc.id])),
+        item: obj.layout && obj.layout.items && obj.layout.items[fc.id] ? JSON.parse(JSON.stringify(obj.layout.items[fc.id])) : null }));
+      if (obj.look && typeof obj.look === 'object') { S.looks = S.looks || {};   // the model's colours / photos per material, unless set here already
+        Object.keys(obj.look).forEach(n => { const l = obj.look[n]; if (!l || S.looks[n]) return; const o = {};
+          if (/^#[0-9a-f]{6}$/i.test(l.color || '')) o.color = l.color; if (typeof l.tex === 'string' && /^data:image\//.test(l.tex)) o.tex = l.tex; if (+l.mm > 0) o.mm = +l.mm; if (l.rot) o.rot = true;
+          if (o.color || o.tex) S.looks[n] = o; }); }
       if (same || !S.projectName) { S.projectName = obj.name || S.projectName; const pn = document.getElementById('projName'); if (pn) pn.value = S.projectName || ''; }
       const idMap = {}; S.cabinets.forEach(c => { if (c.bldId) idMap[c.bldId] = c.id; });
       takeLayout(obj.layout, idMap);
