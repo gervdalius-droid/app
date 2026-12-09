@@ -241,6 +241,22 @@ var Assembly = {
     this._texts[fileId] = p;
     return p;
   },
+  /* The SP numbers of the drawings: Brėžiniai's PDF says on each cabinet's page
+     |SP10 "NAME"|NAME|its parts' solids and codes| (older exports: Spintelė 10 / Cabinet 10).
+     The cabinet whose parts are on the page takes its number. Resolves to how many changed. */
+  numberFrom(o, fileId) {
+    return this.texts(fileId).then(pages => {
+      var rows = [], seen = {};
+      pages.forEach(t => {
+        var it = String(t || "").split("|").map(x => x.trim()).filter(Boolean);
+        var mm = it.length && /^(?:SP\s*-?\s*|Spintel[eė]\s+|Cabinet\s+)(\d+)\b/i.exec(it[0]);
+        if (!mm || seen[mm[1]]) return;                                    // a continuation sheet repeats its cabinet
+        seen[mm[1]] = 1;
+        rows.push({ num: "SP" + mm[1], name: it[1] || "", ids: it.slice(1) });
+      });
+      return rows.length ? M.numberCabinets(o.id, rows, App.me && App.me.id) : 0;
+    }).catch(() => 0);
+  },
   /* the cabinet's name without the project and copy number:
      PAK_PLAUSAS_2xFAS_2xLENT_ANTANAS_1 → PAK_PLAUSAS_2xFAS_2xLENT */
   _type(o, key) {
@@ -319,6 +335,11 @@ var Assembly = {
     if (typeof ScanStation !== "undefined" && ScanStation.camera) { this._camWas = true; ScanStation.stopCamera(); }
     this.render();
     this.showFile(true);
+    /* the cabinets take the SP numbers of the drawing — once they change, the names on screen follow */
+    var f0 = this.cur.fileId && D.file(this.cur.fileId), self = this, cur0 = this.cur;
+    if (f0 && /pdf/i.test(f0.type || "") && !f0.drw) this.numberFrom(o, f0.id).then(n => {
+      if (n && self.cur === cur0) { var fnd = cur0.found; self.render(); self.showFile(!fnd); }
+    });
   },
   close() {
     this._ifr = null;

@@ -579,6 +579,9 @@
         else if (opt.extraOnly) out = [];
       }
       if (opt.furn) { out = list.filter(x => x.cab == null && !x.extra); out.forEach((x, k) => { x.svg = x.svg.replace(/>\d+ \/ \d+</, '>' + (k + 1) + ' / ' + out.length + '<'); }); }
+      /* the workshop calls the cabinets SP1, SP2 … (ShopFlow and Surinkimas too): "Spintelė 10 „X“" → "SP10 „X“" */
+      out.forEach(x => { if (!x) return; if (x.title) x.title = String(x.title).replace(/^(Spintelė|Cabinet) (\d+)\b/, 'SP$2');
+        if (x.svg) x.svg = x.svg.replace(/>(Spintelė|Cabinet) (\d+)\b/g, '>SP$2'); });
       /* every drawn cabinet's parts as ShopFlow knows them (the assembly station opens the sheet of a scanned part's cabinet):
          the model's solid (SWOOD SOLIDNAME), its label code, the builder's part name */
       const pIds = (q, add) => { if (!q) return; [q.solid, q.code, q.name].forEach(v => { if (v) add(String(v)); }); const m = q.solid && swMatch(q.solid); if (m && m.c) add(m.c); };

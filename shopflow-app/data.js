@@ -7209,6 +7209,38 @@ var M = {
     Store.save();
     return m;
   },
+  /* SP numbers from the drawings PDF: rows [{num: "SP10", name, ids: [solid / code …]}], one per
+     cabinet page. Each cabinet takes the row holding most of its parts (best pairs first, each row
+     and cabinet once); a loose piece drawn with a cabinet keeps its own name. The cabinet is also
+     named as on the drawing unless someone renamed it. Returns how many changed. */
+  numberCabinets(orderId, rows, byId) {
+    var o = D.order(orderId);
+    var mods = o ? D.orderModules(o) : [];
+    if (!mods.length || !rows || !rows.length) return 0;
+    var fold = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+    var proj = o.swood && o.swood.project;
+    var sets = rows.map(r => new Set((r.ids || []).map(fold)));
+    var pairs = [];
+    mods.forEach(m => {
+      var key = m.key || m.name, ids = [];
+      (o.parts || []).forEach(p => { if ((p.solid ? D.cabinetOf(p, p.proj || proj) : p.name) === key) [p.solid, p.code].forEach(v => { if (v) ids.push(fold(v)); }); });
+      rows.forEach((r, i) => { var n = 0; ids.forEach(v => { if (sets[i].has(v)) n++; }); if (n) pairs.push({ m: m, r: r, n: n }); });
+    });
+    pairs.sort((a, b) => b.n - a.n);
+    var usedM = new Set(), usedR = new Set(), changed = 0;
+    pairs.forEach(x => {
+      if (usedM.has(x.m) || usedR.has(x.r)) return;
+      usedM.add(x.m); usedR.add(x.r);
+      if (x.m.num !== x.r.num) { x.m.num = x.r.num; changed++; }
+      var key = x.m.key || x.m.name;
+      if (x.r.name && x.m.name === key && x.r.name !== x.m.name) { if (!x.m.key) x.m.key = key; x.m.name = x.r.name; changed++; }
+    });
+    if (!changed) return 0;
+    o.modules = D.sortModules(o.modules);
+    this.log(byId || null, `took the SP numbers from the drawings on ${o.num} · ${usedM.size} of ${mods.length} cabinets`, { orderId });
+    Store.save();
+    return changed;
+  },
   /* A cabinet list from the drawing tool: one row per cabinet with its number,
      name and part codes (column D). Cabinets are matched by their part codes,
      so the SolidWorks names never have to agree. Returns {matched, missed}. */

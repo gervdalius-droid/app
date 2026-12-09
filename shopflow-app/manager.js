@@ -5094,7 +5094,7 @@ Confirm.del('appliance','prietaisą',Confirm.nm(D.appliances(o).find(x => x.id =
       var blocked = bs.filter(b => cutFor(b) === "no");
       return `<label class="mod-row ${m.done >= (m.qty || 1) ? "on" : ""}">
             <input type="checkbox" data-mod="${m.id}" ${m.done >= (m.qty || 1) ? "checked" : ""} ${canEdit ? "" : "disabled"}>
-            <span class="grow"><span class="mod-title">${m.num || canEdit ? `<b class="mod-num ${m.num ? "" : "empty"}" ${canEdit ? `data-mod-num="${m.id}" title="${esc(I18N.t("Number on the drawings"))}"` : ""}>${esc(m.num || "SP-?")}</b>` : ""}<b ${canEdit ? `data-mod-name="${m.id}" title="Click to rename"` : ""}>${esc(m.name)}</b></span>${m.key && m.key !== m.name ? `<span class="mod-key">${esc(m.key)}</span>` : ""}
+            <span class="grow"><span class="mod-title">${m.num || canEdit ? `<b class="mod-num ${m.num ? "" : "empty"}" ${canEdit ? `data-mod-num="${m.id}" title="${esc(I18N.t("Number on the drawings"))}"` : ""}>${esc(m.num || "SP?")}</b>` : ""}<b ${canEdit ? `data-mod-name="${m.id}" title="Click to rename"` : ""}>${esc(m.name)}</b></span>${m.key && m.key !== m.name ? `<span class="mod-key">${esc(m.key)}</span>` : ""}
               ${bs.length || nm.length ? `<span class="mod-mats">${bs.map(b => `<span class="mod-mat ${cutFor(b) || ""}">${esc(b)}</span>`).join("")}${nm.length ? `<span class="mod-mat nomat" title="${esc(nm.map(p => p.code + " " + p.name).join(", "))}">${icon("alert", 11)} <span>no material</span> · ${esc(nm.map(p => p.code).join(", "))}</span>` : ""}</span>` : ""}
               ${ps.length ? `<span class="mod-codes" title="${esc(ps.map(p => p.code + " — " + p.name).join("\n"))}">${ps.length} <span>parts</span>: ${esc(ps.map(p => p.code).join(", "))}</span>` : ""}</span>
             ${(m.qty || 1) > 1 ? `<span class="qty-pill">${m.done}/${m.qty}</span>` : ""}
@@ -5724,9 +5724,9 @@ Confirm.del('item','detalę',Confirm.nm(D.detail(o, b.dataset.dtDel))).then(ok =
       e.preventDefault();
       e.stopPropagation();
       var m = D.module(o, b.dataset.modNum);
-      var next = prompt(I18N.t("Number on the drawings (e.g. SP-1)"), m.num || "SP-");
+      var next = prompt(I18N.t("Number on the drawings (e.g. SP-1)"), m.num || "SP");
       if (next === null) return;
-      M.setModuleNum(o.id, m.id, next === "SP-" ? "" : next, App.me.id);
+      M.setModuleNum(o.id, m.id, next === "SP" ? "" : next, App.me.id);
       App.render();
       Drawer.refresh();
     });

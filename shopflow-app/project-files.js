@@ -547,6 +547,13 @@ var ProdDrawings = {
         if (was) { M.replaceProdDrawing(o.id, was, ids[0], App.me.id); Toast.show(_pfLt("New version — the assembly tablet shows it from now on", "Nauja versija — surinkimo planšetė nuo dabar rodo ją"), { emoji: "check" }); }
         else { M.addProdDrawings(o.id, ids, App.me.id, "upload"); Toast.show(_pfLt("Added for production", "Pridėta gamybai"), { emoji: "check" }); }
         App.render(); redraw();
+        /* the cabinets take the drawing's SP numbers (Brėžiniai PDFs carry them) */
+        if (typeof Assembly !== "undefined" && Assembly.numberFrom) {
+          var pdfs = ids.map(id => D.file(id)).filter(f => f && /pdf/i.test(f.type || ""));
+          pdfs.reduce((p, f) => p.then(n => Assembly.numberFrom(o, f.id).then(k => n + k)), Promise.resolve(0)).then(n => {
+            if (n) { Toast.show(_pfLt("Cabinets numbered as on the drawing (SP…)", "Spintelės sunumeruotos kaip brėžinyje (SP…)"), { emoji: "check" }); App.render(); redraw(); }
+          });
+        }
       });
     };
     $$("[data-pd-rm]", root).forEach(b => b.onclick = () => {
