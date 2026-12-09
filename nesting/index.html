@@ -18073,18 +18073,24 @@ function _l80Part(d, X, Y, W, H){
   }
   // a hole drilled into an edge: a slot from that edge into the panel (depth along
   // the panel, width = the drill), drawn like the reportlist's drawings
-  var slotMax=Math.min(pw,ph)*0.35;
-  var arrow=function(side, c, b){
+  // EMU per real mm (the panel's horizontal side in the drawing is d.hor long)
+  var emm=P.w/Math.max(1,d.hor);
+  // an edge hole: a frame from the edge into the panel, in true proportion
+  // (drill Ø × depth); magnified together when the true size is too small to see
+  var frame=function(side, c, depthMm, diaMm){
     edge++;
-    // true depth and drill size from the reportlist's dashed box (kept readable)
+    diaMm=diaMm||8; depthMm=Math.max(diaMm, depthMm||22);
+    var m=Math.max(k*emm, 0.95/diaMm), wid=diaMm*m, len=Math.min(depthMm*m, Math.min(pw,ph)*0.45), hw=wid/2, st='stroke="#000" stroke-width="0.26" fill="none"';
+    var dpath;
+    if(side==='left')  dpath='M'+f(px)+' '+f(c-hw)+'H'+f(px+len)+'V'+f(c+hw)+'H'+f(px);
+    else if(side==='right') dpath='M'+f(px+pw)+' '+f(c-hw)+'H'+f(px+pw-len)+'V'+f(c+hw)+'H'+f(px+pw);
+    else if(side==='top') dpath='M'+f(c-hw)+' '+f(py)+'V'+f(py+len)+'H'+f(c+hw)+'V'+f(py);
+    else dpath='M'+f(c-hw)+' '+f(py+ph)+'V'+f(py+ph-len)+'H'+f(c+hw)+'V'+f(py+ph);
+    out+='<path d="'+dpath+'" '+st+'/>';
+  };
+  var arrow=function(side, c, b){   // reportlists from the Builder: a dashed box per edge hole
     var deep=(side==='left'||side==='right')?(b.x1-b.x0):(b.y1-b.y0), wide=(side==='left'||side==='right')?(b.y1-b.y0):(b.x1-b.x0);
-    var slotL=Math.max(2.8, Math.min(Math.min(4.2, slotMax), deep*k*1.2)), slotW=0.95;
-    var x, y, w, h;
-    if(side==='top'){ x=c-slotW/2; y=py; w=slotW; h=slotL; }
-    else if(side==='bottom'){ x=c-slotW/2; y=py+ph-slotL; w=slotW; h=slotL; }
-    else if(side==='left'){ x=px; y=c-slotW/2; w=slotL; h=slotW; }
-    else { x=px+pw-slotL; y=c-slotW/2; w=slotL; h=slotW; }
-    out+='<rect x="'+f(x)+'" y="'+f(y)+'" width="'+f(w)+'" height="'+f(h)+'" fill="#fff" stroke="#000" stroke-width="0.32"/>';
+    frame(side, c, deep/emm, Math.min(12, Math.max(5, wide/emm)));
   };
   boxes.forEach(function(b){
     var bw=b.x1-b.x0, bh=b.y1-b.y0, near=Math.max(bw,bh)*0.8+tol;
@@ -18099,36 +18105,70 @@ function _l80Part(d, X, Y, W, H){
       out+='<rect x="'+f(mx(b.x0))+'" y="'+f(my(b.y0))+'" width="'+f(Math.max(0.6,bw*k))+'" height="'+f(Math.max(0.6,bh*k))+'" fill="none" stroke="#000" stroke-width="0.25" stroke-dasharray="0.7 0.5"/>';
     }
   });
-  var holes=[];
   prims.forEach(function(q){
     if(q===P) return;
     var cx=q.x+q.w/2, cy=q.y+q.h/2;
-    if(q.type==='sp' && q.geom==='ellipse'){
-      if(!inside(cx,cy)) return;
-      face++;
-      // the reportlist draws a hole at its real size (small ones at a minimum
-      // mark size) and dashed when it is drilled from the other face
-      holes.push({x:mx(cx), y:my(cy), dia:q.w*k, back:!!(q.dash && q.dash!=='solid')});
-    } else if(q.type==='cxnSp' && !(q.dash && q.dash!=='solid')){
+    if(q.type==='sp' && q.geom==='ellipse') return;                    // holes: below
+    if(q.type==='cxnSp' && !(q.dash && q.dash!=='solid')){
       var x0=q.x, y0=q.y, x1=q.x+q.w, y1=q.y+q.h;
       if(q.fh){ var t=x0; x0=x1; x1=t; } if(q.fv){ var u=y0; y0=y1; y1=u; }
       var onEdge=(Math.abs(y0-y1)<tol && (Math.abs(y0-P.y)<tol || Math.abs(y0-P.y-P.h)<tol)) || (Math.abs(x0-x1)<tol && (Math.abs(x0-P.x)<tol || Math.abs(x0-P.x-P.w)<tol));
-      if(q.arrow) return;                                              // the grain arrow: drawn as the hollow arrow
-      if(onEdge || !inside(x0,y0) || !inside(x1,y1)) return;          // outline / banding marks: drawn above
+      if(q.arrow) return;
+      if(onEdge || !inside(x0,y0) || !inside(x1,y1)) return;
       out+='<line x1="'+f(mx(x0))+'" y1="'+f(my(y0))+'" x2="'+f(mx(x1))+'" y2="'+f(my(y1))+'" stroke="#000" stroke-width="0.4"/>';
-    } else if(q.type==='sp' && q.w>0 && q.h>0 && inside(cx,cy)){
+    } else if(q.type==='sp' && q.w>0 && q.h>0 && inside(cx,cy) && !(q.w>P.w*0.9 && q.h>P.h*0.9)){
       out+='<rect x="'+f(mx(q.x))+'" y="'+f(my(q.y))+'" width="'+f(q.w*k)+'" height="'+f(q.h*k)+'" fill="'+(q.fill&&/^#?0{6}$/.test(q.fill.replace('#',''))?'#000':'none')+'" stroke="#000" stroke-width="0.3"/>';
     }
   });
-  // face holes last, on top: a clean ring each, sized so neighbours never touch;
-  // two marks on the same spot are one hole
-  var uniq=[], minMark=0;
-  holes.forEach(function(h){ if(!minMark || h.dia<minMark) minMark=h.dia; });
-  holes.forEach(function(h){ if(!uniq.some(function(u){ return Math.hypot(u.x-h.x,u.y-h.y)<0.3 && u.back===h.back; })) uniq.push(h); });
-  var faceA=0, faceB=0;
-  uniq.forEach(function(h){
-    if(h.back){ faceB++; out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="0.36" fill="#fff" stroke="#000" stroke-width="0.2"/>'; }
-    else { faceA++; out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="0.3" fill="#000"/>'; }
+  /* Holes. SWOOD reportlists: white = drilled in this face, grey dashed = from
+     the other face, BLUE = a horizontal hole: one dot where it enters the edge and
+     one where it ends (or it ends at a face hole on the same line — a minifix
+     cam). Small holes are drawn at one minimum mark size; bigger ones (hinge
+     cups) at their real size. */
+  var ells=prims.filter(function(q){ return q.type==='sp' && q.geom==='ellipse'; }).map(function(q){
+    return {x:q.x+q.w/2, y:q.y+q.h/2, w:q.w, blue:/0070C0/i.test(q.fill||''), back:!!(q.dash && q.dash!=='solid'), used:false};
+  }).filter(function(e){ return inside(e.x,e.y); });
+  var minW=ells.reduce(function(a,e){ return Math.min(a,e.w); }, Infinity);
+  var tE=Math.max(tol, minW*0.6);
+  var sideOf=function(e){
+    var dl=Math.abs(e.x-P.x), dr=Math.abs(e.x-P.x-P.w), dt=Math.abs(e.y-P.y), db=Math.abs(e.y-P.y-P.h), m=Math.min(dl,dr,dt,db);
+    if(m>tE) return null;
+    return m===dl?'left':m===dr?'right':m===dt?'top':'bottom';
+  };
+  ells.forEach(function(e){
+    if(!e.blue || e.used) return;
+    var sd=sideOf(e); if(!sd) return;
+    e.used=true;
+    var horiz=(sd==='left'||sd==='right'), best=null, bd=Infinity;
+    ells.forEach(function(o){
+      if(o===e || (o.blue && o.used)) return;
+      var off=horiz?Math.abs(o.y-e.y):Math.abs(o.x-e.x);
+      if(off>tE*0.7) return;
+      var dist=sd==='left'?o.x-e.x:sd==='right'?e.x-o.x:sd==='top'?o.y-e.y:e.y-o.y;
+      if(dist<=emm*3 || dist>emm*90) return;
+      if(dist<bd){ bd=dist; best=o; }
+    });
+    var depth=best?bd/emm:22;
+    if(best && best.blue) best.used=true;                    // the end dot belongs to this hole
+    frame(sd, horiz?my(e.y):mx(e.x), depth, 8);
+  });
+  var faceA=0, faceB=0, done=[];
+  ells.forEach(function(e){
+    if(e.blue && e.used) return;
+    var X0=mx(e.x), Y0=my(e.y);
+    if(done.some(function(u){ return Math.hypot(u[0]-X0,u[1]-Y0)<0.3; })) return;
+    done.push([X0,Y0]);
+    var big=e.w>minW*1.2;                                      // real size: hinge cup etc.
+    if(e.back) faceB++; else faceA++;
+    if(big){
+      var r=e.w*k/2, room=Math.min(X0-px, px+pw-X0, Y0-py, py+ph-Y0)-0.2;
+      r=Math.max(r, Math.min(1.3, room));                       // visible, but kept inside the panel
+      out+='<circle cx="'+f(X0)+'" cy="'+f(Y0)+'" r="'+f(r)+'" fill="none" stroke="#000" stroke-width="0.3"'+(e.back?' stroke-dasharray="0.55 0.4"':'')+'/>';
+      out+='<circle cx="'+f(X0)+'" cy="'+f(Y0)+'" r="0.22" fill="#000"/>';
+    } else {
+      out+=e.back?'<circle cx="'+f(X0)+'" cy="'+f(Y0)+'" r="0.3" fill="none" stroke="#000" stroke-width="0.17"/>'
+                 :'<circle cx="'+f(X0)+'" cy="'+f(Y0)+'" r="0.3" fill="#000"/>';
+    }
   });
   return {svg:out, face:faceA+faceB, faceA:faceA, faceB:faceB, edge:edge, g:{px:px,py:py,pw:pw,ph:ph}};
 }
