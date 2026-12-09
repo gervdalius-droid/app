@@ -238,8 +238,29 @@
     if (c.hasBack === false && !c.cnc) d.cnc.back = 'none';
     return d;
   }
+  /* the materials picked in the offer (Spintelės → Medžiagos: the model's material → a price-list material) — the drawings list what
+     was assigned, not the model's template name (SWOOD templates: AKMUO20 → the worktop really ordered) */
+  const nk = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function linked(name, edge) {
+    if (!name || !hasS() || !S.bldLink) return name;
+    const id = S.bldLink[(edge ? 'e:' : 'b:') + nk(name)], m = id && (S.materials || []).find(x => x.id === id);
+    return m && m.name ? m.name : name;
+  }
+  function linkedAll(r, d) {
+    if (!hasS() || !S.bldLink || !Object.keys(S.bldLink).length) return r;
+    ((r && r.panels) || []).forEach(p => { p.mat = linked(p.mat); if (p.eb) Object.keys(p.eb).forEach(k => { if (p.eb[k]) p.eb[k] = linked(p.eb[k], true); });
+      (p.edges || []).forEach(e => { if (e && e.mat) e.mat = linked(e.mat, true); }); });
+    if (r && r.worktop) { r.worktop.mat = linked(r.worktop.mat); if (r.worktop.edge) r.worktop.edge = linked(r.worktop.edge, true); }
+    if (d) {
+      if (d.mat) Object.keys(d.mat).forEach(k => { if (typeof d.mat[k] === 'string') d.mat[k] = linked(d.mat[k]); });
+      if (d.worktop) { d.worktop.mat = linked(d.worktop.mat); if (d.worktop.edge) d.worktop.edge = linked(d.worktop.edge, true); }
+      (d.stepLoose || []).forEach(q => { q.mat = linked(q.mat); if (q.eb) Object.keys(q.eb).forEach(k => { if (q.eb[k]) q.eb[k] = linked(q.eb[k], true); }); });
+      (d.extras || []).forEach(x => { if (!x) return; if (x.mat) x.mat = linked(x.mat); if (x.edgeMat) x.edgeMat = linked(x.edgeMat, true); });
+    }
+    return r;
+  }
   function anyDef(c, E, idx, def, B) {
-    if (!def && geoOf(c)) { const d = defOf(c); return { d, r: swNameAll(clone(geoOf(c).r), d) }; }
+    if (!def && geoOf(c)) { const d = defOf(c); return { d, r: linkedAll(swNameAll(clone(geoOf(c).r), d), d) }; }
     if (!def && c.dishwasher && !c.bldDef) return null;
     let d;
     if (def) d = clone(def); else if (c.bldDef) { d = clone(c.bldDef); d.id = c.id; d.name = c.name || d.name; } else d = ownDef(c, E);
@@ -247,9 +268,11 @@
       if (B) { d = B.norm(d); const pn = B.DBEngine.safeName(S.projectName || 'PROJEKTAS');   // as the builder opens and builds it (normCab, engineDef, its settings)
         const r = B.build(d, idx || 0, /[A-Za-z0-9]/.test(pn) ? pn : 'PROJEKTAS');
         const pm = d.partMat || {}; (r.panels || []).forEach(p => { if (p.key && pm[p.key]) p.mat = pm[p.key]; });
+        if (c.bldDef) linkedAll(r, null);
         return { d, r }; }
       const r = d.kind === 'box' ? E.buildBox(d, idx || 0, S.projectName || '') : E.buildCabinet(d, idx || 0, S.projectName || '');
       const pm = d.partMat || {}; (r.panels || []).forEach(p => { if (p.key && pm[p.key]) p.mat = pm[p.key]; });
+      if (c.bldDef) linkedAll(r, null);
       return { d, r };
     } catch (e) { if (root.console) console.error('drawing', c.name, e); return null; }
   }
@@ -394,14 +417,14 @@
     const items = [];
     (S.boards || []).forEach(b => { if (!(numv(b.L) > 0 && numv(b.W) > 0)) return;
       const note = String(b.note || ''), sm = swMatch(b.solid), name = sm ? swLabel(sm) : note.split(' · ')[0] || L2('Plokštė', 'Panel'), tm = /(\d+(?:[.,]\d+)?) ?mm/.exec(note);
-      items.push({ kind: 'panel', name, qty: Math.max(1, numv(b.qty) || 1), L: numv(b.L), W: numv(b.W), T: numv(b.T) || (tm ? numv(tm[1]) : 18), mat: mn(b.mat) || '',
+      items.push({ kind: 'panel', name, qty: Math.max(1, numv(b.qty) || 1), L: numv(b.L), W: numv(b.W), T: numv(b.T) || (tm ? numv(tm[1]) : 18), mat: mn(b.mat) || linked(b.smat) || '',
         eL: Math.min(2, numv(b.lamL)), eW: Math.min(2, numv(b.lamW)) }); });
     const noOf = id => { const k = all.findIndex(o => o.d.id === id || (o.c && o.c.id === id)); return k >= 0 ? k + 1 : null; };
     (wts || []).forEach(w => { if (!(numv(w.L) > 0 && numv(w.W) > 0)) return;
       const e = w.eb || {}, eL = ['eb1', 'eb2'].filter(k => e[k]).length, eW = ['eb3', 'eb4'].filter(k => e[k]).length;
       const cabs = (w.ids || []).map(noOf).filter(Boolean);
       items.push({ kind: 'top', name: w.name || L2('Stalviršis', 'Worktop'), qty: Math.max(1, numv(w.qty) || 1), L: numv(w.L), W: numv(w.W), T: numv(w.T), mat: w.mat || '', eL, eW,
-        where: cabs.length ? L2('ant ', 'on ') + cabs.join(', ') : '' }); });
+        where: cabs.length ? L2('ant ', 'on ') + cabs.join(', ') : '', cuts: Array.isArray(w.cuts) ? w.cuts : [] }); });
     return items;
   }
   function extraSheets(LIB, items, meta, textPt, paper) {
@@ -409,7 +432,11 @@
     const SW = 420, SH = 297, FR = 10, TBW = 180, TBH = 34;
     const fs = textPt > 0 ? textPt * 0.35278 / (String(paper).toUpperCase() === 'A4' ? 0.7071 : 1) : 2.4, rh = Math.max(4.4, fs * 1.6);
     const DEN = [1, 2, 2.5, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100];
-    const PER = 8, pages = []; for (let i = 0; i < items.length; i += PER) pages.push(items.slice(i, i + PER));
+    /* the panels 8 a sheet, the worktops on sheets of their own (2 a sheet: their openings are measured) */
+    const PER = 8, pages = [], pan0 = items.filter(it => it.kind !== 'top'), top0 = items.filter(it => it.kind === 'top');
+    for (let i = 0; i < pan0.length; i += PER) pages.push(pan0.slice(i, i + PER));
+    for (let i = 0; i < top0.length; i += 2) pages.push(top0.slice(i, i + 2));
+    let k0 = 0;
     const edgesTxt = it => [it.eL ? it.eL + 'L' : '', it.eW ? it.eW + 'W' : ''].filter(Boolean).join(' ') || '—';
     pages.forEach((pg, pi) => {
       let svg = K.sheetOpen();
@@ -418,7 +445,7 @@
       /* the list, bottom left beside the title block */
       const cols = [{ w: 8, label: 'Nr' }, { w: 52, label: lt ? 'Pavadinimas' : 'Name' }, { w: 11, label: lt ? 'Vnt.' : 'Qty', align: 'end' }, { w: 14, label: 'L', align: 'end' },
         { w: 13, label: 'W', align: 'end' }, { w: 9, label: 'T', align: 'end' }, { w: 50, label: lt ? 'Medžiaga' : 'Material' }, { w: 15, label: lt ? 'Kr.' : 'Edges' }, { w: 30, label: lt ? 'Vieta' : 'Where' }];
-      const k0 = pi * PER, rows = pg.map((it, j) => [String(k0 + j + 1), it.name, String(it.qty), String(Math.round(it.L)), String(Math.round(it.W)), String(Math.round(it.T)) || '', it.mat || '—', edgesTxt(it), it.where || (it.kind === 'top' ? '' : (lt ? 'atskirai' : 'loose'))]);
+      if (pi) k0 += pages[pi - 1].length; const rows = pg.map((it, j) => [String(k0 + j + 1), it.name, String(it.qty), String(Math.round(it.L)), String(Math.round(it.W)), String(Math.round(it.T)) || '', it.mat || '—', edgesTxt(it), it.where || (it.kind === 'top' ? '' : (lt ? 'atskirai' : 'loose'))]);
       const cw = cols.reduce((a, c) => a + c.w, 0), sc = Math.min(1, (SW - FR - TBW - 8 - (FR + 6)) / cw); cols.forEach(c => { c.w *= sc; });
       const tH = rh * (rows.length + 1), tY = SH - FR - 6 - tH;
       svg += K.txt(FR + 6, tY - 2, lt ? 'Sąrašas' : 'List', Math.max(3.2, fs * 1.1), { bold: true }) + K.table(FR + 6, tY, cols, rows, { rh, fs: Math.min(fs, rh / 1.5) }).svg;
@@ -426,13 +453,16 @@
       /* panels in a grid of up to 4 a row, a worktop piece (long) on a row of its own */
       const gx = FR + 6, gy = FR + 16, gw = SW - 2 * FR - 12, gh = tY - 12 - gy;
       const pan = pg.filter(it => it.kind !== 'top'), tops = pg.filter(it => it.kind === 'top'), nc = Math.max(1, Math.min(4, pan.length));
-      const nRows = Math.ceil(pan.length / nc) + tops.length, chei = gh / Math.max(1, nRows), cellOf = {};
-      pan.forEach((it, k) => { cellOf[pg.indexOf(it)] = [gx + (k % nc) * (gw / nc), gy + Math.floor(k / nc) * chei, gw / nc]; });
-      tops.forEach((it, k) => { cellOf[pg.indexOf(it)] = [gx, gy + (Math.ceil(pan.length / nc) + k) * chei, gw]; });
-      pg.forEach((it, j) => {
-        const [cx, cy, cwid] = cellOf[j], room = [cwid - 26, chei - 24];
+      /* row heights: a worktop with openings gets more room (its dimensions must read) */
+      const pRows = Math.ceil(pan.length / nc), wTop = it => (it.cuts || []).some(q => !q.inner) ? 2.4 : 1.2;
+      const unit = gh / Math.max(1, pRows + tops.reduce((a, it) => a + wTop(it), 0)), cellOf = {}, cellH = {};
+      pan.forEach((it, k) => { const j = pg.indexOf(it); cellOf[j] = [gx + (k % nc) * (gw / nc), gy + Math.floor(k / nc) * unit, gw / nc]; cellH[j] = unit; });
+      let ty = gy + pRows * unit; tops.forEach(it => { const j = pg.indexOf(it); cellOf[j] = [gx, ty, gw]; cellH[j] = unit * wTop(it); ty += cellH[j]; });
+      pg.forEach((it, j) => { const chei = cellH[j];
+        const nCut = (it.cuts || []).filter(q => !q.inner).length;   // room for the openings' dimensions (above, right) and their note (below)
+        const [cx, cy, cwid] = cellOf[j], room = [cwid - 26 - nCut * 14, chei - 24 - nCut * (6 + Math.max(3.4, fs * 1.4))];
         const want = Math.min(room[0] / it.L, room[1] / it.W), den = DEN.find(d => 1 / d <= want) || Math.ceil(1 / want), s = 1 / den;
-        const w = it.L * s, h = it.W * s, x = cx + (cwid - w) / 2 + 4, y = cy + 12 + (room[1] - h) / 2;
+        const w = it.L * s, h = it.W * s, x = cx + (cwid - nCut * 14 - w) / 2 + 4, y = cy + 12 + nCut * 6 + (room[1] - h) / 2;
         const fill = it.kind === 'top' ? '#e9e4d8' : '#f6f5f1';
         svg += K.txt(cx + 2, cy + 5, (k0 + j + 1) + '. ' + K.clip(it.name, 34), 2.8, { bold: true }) + K.txt(cx + 2, cy + 9, '1:' + den + ' · ' + Math.round(it.T) + ' mm' + (it.qty > 1 ? ' · ' + it.qty + (lt ? ' vnt.' : ' pcs') : ''), 2.2, { fill: '#55605a' });
         svg += K.rect(x, y, w, h, { w: 0.35, fill });
@@ -440,7 +470,26 @@
         if (it.eL >= 1) svg += heavy([x, y + h], [x + w, y + h]); if (it.eL >= 2) svg += heavy([x, y], [x + w, y]);
         if (it.eW >= 1) svg += heavy([x, y], [x, y + h]); if (it.eW >= 2) svg += heavy([x + w, y], [x + w, y + h]);
         svg += K.dim([x, y + h], [x + w, y + h], [0, 1], 6, String(Math.round(it.L))) + K.dim([x, y + h], [x, y], [-1, 0], 6, String(Math.round(it.W)));
-        if (it.where) svg += K.txt(x + w / 2, y + h / 2 + 1, it.where, Math.max(2.4, fs), { anchor: 'middle', fill: '#55605a' });
+        const cuts = it.cuts || [];
+        if (it.where && !cuts.length) svg += K.txt(x + w / 2, y + h / 2 + 1, it.where, Math.max(2.4, fs), { anchor: 'middle', fill: '#55605a' });
+        /* the openings (sink, hob, tap holes): drawn where they are, measured from the left end and from the front edge (bottom) */
+        let up = 0, side = 0; const r0 = v => String(Math.round(v * 10) / 10);
+        cuts.forEach((q, n) => {
+          const qx = x + q.x * s, qw = q.w * s, qd = q.d * s, qy = y + h - (q.y + q.d) * s;
+          if (q.kind === 'hole') { svg += q.round ? `<circle cx="${(qx + qw / 2).toFixed(2)}" cy="${(qy + qd / 2).toFixed(2)}" r="${(qw / 2).toFixed(2)}" fill="#fff" stroke="#1d2320" stroke-width="0.3"/>` : K.rect(qx, qy, qw, qd, { w: 0.3, fill: '#fff' }); }
+          else svg += K.rect(qx, qy, qw, qd, { w: q.inner ? 0.3 : 0.45, fill: q.rebate ? '#f3efe6' : '#fff' });
+          if (q.inner) return;   // the cut inside a rebate: its size is in the note, the rebate carries the places
+          up++; side++;
+          svg += K.dim([x, y], [qx, y], [0, -1], 6 * up, r0(q.x)) + K.dim([qx, y], [qx + qw, y], [0, -1], 6 * up, r0(q.w));
+          svg += K.dim([x + w, y + h], [x + w, qy + qd], [1, 0], 7 * side, r0(q.y)) + K.dim([x + w, qy + qd], [x + w, qy], [1, 0], 7 * side, r0(q.d));
+        });
+        if (cuts.length) {   // in words too, as the workshop reads them
+          const nm = q => q.kind === 'sink' ? L2('Plautuvė', 'Sink') : q.kind === 'hob' ? L2('Kaitlentė', 'Hob') : q.kind === 'hole' ? (q.round ? L2('Skylė Ø', 'Hole Ø') : L2('Skylė', 'Hole')) : L2('Išpjova', 'Cut-out');
+          const lines = cuts.filter(q => !q.inner).map(q => { const inn = cuts.find(p => p.inner && p.x >= q.x && p.x + p.w <= q.x + q.w + 0.5 && p.y >= q.y && p.y + p.d <= q.y + q.d + 0.5);
+            return nm(q) + ': ' + (q.kind === 'hole' && q.round ? r0(q.w) : r0(q.w) + '×' + r0(q.d)) + (q.rebate ? ' ' + L2('įleidimas, gylis ', 'rebate, depth ') + r0(q.rebate) + (inn ? ' · ' + L2('išpjova ', 'cut ') + r0(inn.w) + '×' + r0(inn.d) : '') : '')
+              + ' · ' + L2('nuo kairės ', 'from left ') + r0(q.x) + ' · ' + L2('nuo priekio ', 'from front ') + r0(q.y); });
+          lines.forEach((t, k) => { svg += K.txt(cx + 2, cy + chei - 6 - (lines.length - 1 - k) * Math.max(3.4, fs * 1.4), t, Math.max(2.3, fs * 0.95), { fill: '#1d2320' }); });
+        }
       });
       svg += K.txt(FR + 6, SH - FR - 2, lt ? 'Storos linijos — laminuoti kraštai (stalviršio — oranžinės). Matmenys mm.' : 'Heavy lines — banded edges (worktops: orange). Sizes in mm.', 2, { fill: '#6b736e' });
       out.push({ title: title + (pages.length > 1 ? ' ' + (pi + 1) : ''), extra: true, make: m => svg + K.titleBlock(Object.assign({}, meta, m, { title, scale: lt ? 'kaip nurodyta' : 'as shown' })) + '</svg>' });
@@ -491,7 +540,7 @@
           e1: !!e.y0, e2: !!e.y1, e3: !!e.x0, e4: !!e.x1 }); }); });
       if (LIB.DBLook) LIB.DBLook.set(proj.look);
       const wts = ((S.bld && S.bld.stepWorktops) || []).map(p => { const m = swMatch(p.solid);
-        return Object.assign({}, p, { cab: all.findIndex(o => o.d.id === p.ids[0]) + 1 }, m ? { name: swLabel(m), label: swLabel(m), code: m.c || '' } : {}); }).filter(p => p.cab > 0);
+        return Object.assign({}, p, { cab: all.findIndex(o => o.d.id === p.ids[0]) + 1, mat: linked(p.mat) }, m ? { name: swLabel(m), label: swLabel(m), code: m.c || '' } : {}); }).filter(p => p.cab > 0);
       try {   // the other cabinets' worktops: joined as the cabinet builder joins them
         const sub = { name, cabinets: all.map(o => geoOf(o.c) ? Object.assign({}, o.d, { worktop: null }) : o.d), layout: lay, look };
         (B ? B.worktopPieces(sub) : worktopPieces(sub, LIB.DBEngine, LIB.DBRoom)).pieces.forEach(p => { if (!wts.some(q => q.ids && q.ids.some(id => p.ids.indexOf(id) >= 0))) wts.push(p); });

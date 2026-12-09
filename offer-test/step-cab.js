@@ -328,6 +328,31 @@
       });
     });
   }
+  /* a worktop's openings (sink, hob, tap holes) — from the model's inner face boundaries, measured as the workshop marks them:
+     from the piece's left end (looking at its front) and from its front edge; named by the cabinet under them */
+  function cutsOf(it, cs, model) {
+    if (!model || typeof model.inner !== 'function' || it.i == null) return [];
+    let loops = []; try { loops = model.inner(it.i); } catch (e) { return []; }
+    const c0 = cs[0], P = toCab(c0, it.bb), out = [];
+    loops.forEach(pts => {
+      const bb = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))).concat([0, 1, 2].map(k => Math.max(...pts.map(p => p[k]))));
+      const q = toCab(c0, bb);
+      if (q.z1 - q.z0 > 1) return;   // a boundary on an edge face, not an opening through the top
+      const w = q.x1 - q.x0, dd = q.y1 - q.y0; if (w < 8 || dd < 8) return;
+      const x = q.x0 - P.x0, y = q.y0 - P.y0, z = r1(Math.max(0, P.z1 - q.z1));   // z: how deep under the top the boundary is
+      const same = out.find(o => Math.abs(o.x - x) < 1 && Math.abs(o.y - y) < 1 && Math.abs(o.w - w) < 1 && Math.abs(o.d - dd) < 1);
+      if (same) { same.z = Math.min(same.z, z); return; }   // top and bottom face: one opening
+      const round = Math.abs(w - dd) < 1 && pts.length > 8 && w < 80;
+      const under = cs.find(c => { const u = toCab(c, bb); return (u.x0 + u.x1) / 2 >= 0 && (u.x0 + u.x1) / 2 <= c.def.W; });
+      const nm = String(under ? under.def.name : '').toUpperCase();
+      const kind = w < 150 || dd < 150 ? 'hole' : /KRIAUK|PLAUT|SINK/.test(nm) ? 'sink' : /KAIT|VIRYK|HOB|PLIT/.test(nm) ? 'hob' : 'cut';
+      out.push({ kind, x: r1(x), y: r1(y), w: r1(w), d: r1(dd), z, round });
+    });
+    /* an opening around another one, starting lower: a rebate (the hob sits flush) — its depth is where the inner one starts */
+    out.forEach(o => { const i = out.find(p => p !== o && p.x > o.x - 0.5 && p.y > o.y - 0.5 && p.x + p.w < o.x + o.w + 0.5 && p.y + p.d < o.y + o.d + 0.5 && p.z > o.z + 0.5);
+      if (i) { o.rebate = r1(i.z - o.z); i.inner = true; } });
+    return out.sort((a, b) => a.x - b.x || b.w - a.w);
+  }
   function build(cls, picks, o) {
     o = o || {}; picks = picks || new Map();
     const cabs = [];
@@ -354,7 +379,7 @@
           x0: -w.left, x1: r1(W + w.right), y0: -(18 + w.over), y1: D, z0: H, z1: r1(H + w.T), room: k === 0 ? { x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: H, z1: r1(H + w.T) } : null }; });
       const d = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]].sort((a, b) => b - a), w0 = cs[0].def.worktop;
       pieces.push({ name: String(it.short || 'STALVIRŠIS').slice(0, 40), solid: String(it.name || ''), ids: cs.map(c => c.key), cab: cabs.indexOf(cs[0]) + 1, mat: w0.mat, L: r1(d[0]), W: r1(d[1]), T: r1(d[2]), qty: 1, worktop: true,
-        eb: { eb1: w0.edge !== w0.mat ? w0.edge : '', eb2: '', eb3: '', eb4: '' } });
+        eb: { eb1: w0.edge !== w0.mat ? w0.edge : '', eb2: '', eb3: '', eb4: '' }, cuts: cutsOf(it, cs, o.model) });
     });
     // every other loose board (a wall panel between the worktop and the wall cabinets, fillers, imitation fronts, covers, end strips):
     // drawn where the model has it, with the cabinet nearest to it (DBEngine.sidePanels → the room views and the drawings' room sheets)

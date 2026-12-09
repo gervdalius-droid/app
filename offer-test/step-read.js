@@ -262,7 +262,31 @@
       });
     }
     roots.forEach(r => walk(r, I3(), [], 0, []));
-    return { root: roots.length ? pdName[roots[0]] : '', unit: scale, solids, warnings, verts };
+    /* the openings of a solid (a worktop's sink / hob cut-outs, holes): every inner boundary (FACE_BOUND, not the outer one) of its
+       faces, as points in the STEP's coordinates — a through cut-out shows on the top face and on the bottom one */
+    function loopPts(lid) {   // the points of one loop: its vertices and the arcs between them (verts walks the same topology)
+      return verts(lid);
+    }
+    function inner(i) {
+      const so = solids[i]; if (!so) return [];
+      const out = [];
+      solidsOfPD(so.pid).forEach(sv => {
+        const T = mul(so.T, sv.M), st = [sv.id], seen = new Set();
+        while (st.length) {
+          const id = st.pop(); if (seen.has(id)) continue; seen.add(id); const e = E.get(id); if (!e) continue;
+          switch (e.t) {
+            case 'MANIFOLD_SOLID_BREP': case 'FACETED_BREP': st.push(idOf(e.a[1])); break;
+            case 'BREP_WITH_VOIDS': st.push(idOf(e.a[1])); break;
+            case 'ORIENTED_CLOSED_SHELL': st.push(idOf(e.a[2])); break;
+            case 'CLOSED_SHELL': case 'OPEN_SHELL': case 'SHELL_BASED_SURFACE_MODEL': (e.a[1] || []).forEach(r => st.push(idOf(r))); break;
+            case 'ADVANCED_FACE': case 'FACE_SURFACE': (e.a[1] || []).forEach(r => { const b = E.get(idOf(r)); if (b && b.t === 'FACE_BOUND') out.push(loopPts(idOf(b.a[1])).map(p => app(T, p))); }); break;
+            default: break;
+          }
+        }
+      });
+      return out.filter(l => l.length >= 2);
+    }
+    return { root: roots.length ? pdName[roots[0]] : '', unit: scale, solids, warnings, verts, inner };
   }
 
   const API = { read, parseEntity, decodeStr };
