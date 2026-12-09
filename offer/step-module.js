@@ -241,7 +241,7 @@
         const sug = !m && last[c] ? `<button class="chip sttsug" data-cat="${c}" data-mat="" data-v="${esc(last[c])}" onclick="DBStepImport.applyType(this.dataset.cat,this.dataset.v,this.dataset.mat)" title="${L2('Kaip praeitą kartą', 'As last time')}">↺ ${esc(last[c])}</button>` : '';
         return `<div class="sttr${on ? ' on' : ''}${k ? ' sttsub' : ''}">
           <button class="sttf" data-cat="${c}" data-mat="${esc(m)}" onclick="DBStepImport.typeFilter(this.dataset.cat,this.dataset.mat)" title="${L2('Rodyti ir pažymėti tik šias detales', 'Show and select only these parts')}"><b>${k ? '↳ ' : ''}${catName(c)}</b><small>${list.length}${m ? '' : ` · <span class="stepmiss">${L2('be medž.', 'no mat.')}</span>`}</small></button>
-          <div class="sttin"><input class="sttype" data-cat="${c}" data-mat="${esc(m)}" value="${esc(m)}" placeholder="${L2('be medžiagos — rašykite ieškoti…', 'no material — type to search…')}" autocomplete="off" spellcheck="false" title="${L2('Keičiama tik šios eilutės detalių medžiaga', 'Changes the material of this row\'s parts only')}">${sug}</div></div>`;
+          <div class="sttin"><input class="sttype" data-cat="${c}" data-mat="${esc(m)}" value="${esc(m)}" placeholder="${DRW() ? L2('be medžiagos — įrašykite pavadinimą', 'no material — type its name') : L2('be medžiagos — rašykite ieškoti…', 'no material — type to search…')}" autocomplete="off" spellcheck="false" title="${L2('Keičiama tik šios eilutės detalių medžiaga', 'Changes the material of this row\'s parts only')}">${sug}</div></div>`;
       }).join('');
     }).join('');
     return `<details class="sttypes"${ST.typesOpen === false ? '' : ' open'} ontoggle="DBStepImport.typesOpen(this.open)"><summary>${L2('Medžiagos pagal paskirtį', 'Materials by use')}
@@ -395,6 +395,7 @@
   }
   /* every material name of the model (panels.txt / picked here): its look and its price-list material — for every part with it */
   function matsHTML() {
+    if (typeof DRAW_ONLY !== 'undefined' && DRAW_ONLY) return '';   // prices of the model's materials: not in the drawings app
     const mats = new Map(); boards().forEach(it => { const m = pickOf(it).mat; if (m) mats.set(m, (mats.get(m) || 0) + 1); });
     if (!mats.size) return '';
     const linkName = n => { const id = (S.bldLink || {})['b:' + nkey(n)], m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
@@ -417,7 +418,19 @@
     ST.picks.forEach(p => { if (edge) (p.edges || []).forEach(e => e && s.add(e)); else if (p.mat) s.add(p.mat); });
     return [...s].sort((a, b) => a.localeCompare(b, 'lt'));
   }
+  const DRW = () => typeof DRAW_ONLY !== 'undefined' && DRAW_ONLY;   // the drawings app: a material is the name it gets on the drawings
   function bindPickers(m) {
+    if (DRW()) {   // no price list: what is typed (or came from panels.txt, edited) is the material
+      m.querySelectorAll('.sttype').forEach(inp => {
+        const go = () => { const v = inp.value.trim(); if (v && v !== (inp.dataset.mat || '')) API.applyType(inp.dataset.cat, v, inp.dataset.mat); };
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+        inp.addEventListener('change', go);
+      });
+      [['.stepmat', false], ['.stepedge', true]].forEach(([sel, edge]) => { const inp = m.querySelector(sel); if (!inp) return;
+        inp.addEventListener('input', () => { if (edge) ST.edgeMat = inp.value; else ST.mat = inp.value; });
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } }); });
+      return;
+    }
     const MP = root.MatPick; if (!MP) return;
     m.querySelectorAll('.smlink').forEach(inp => inp.addEventListener('focus', () => MP.open(inp, {
       lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: true, free: false,

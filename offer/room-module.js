@@ -236,6 +236,10 @@ function planRect(c, it, G) {
   return { pts:pts, x0:Math.min.apply(null, xs), x1:Math.max.apply(null, xs), y0:Math.min.apply(null, ys), y1:Math.max.apply(null, ys) };
 }
 /* the side panels in plan, with their height range */
+function shapePlan(q, c, it, G) {   // a shaped loose board's outline in plan (lying flat)
+  var g = G[it.wall], D0 = cabD(c) + gapOf(it);
+  return q.outline.map(function (pt) { var w = window.DBPoly.P(q.fr, pt[0], pt[1], 0), a = it.x + w[0], b = D0 - w[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; });
+}
 function sideRects(c, it, G, L) {
   var g = G[it.wall], z0 = z0Of(c, it, L), D0 = cabD(c), p = function (a, b) { return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; };
   D0 += gapOf(it);
@@ -434,6 +438,8 @@ function frontCab(c, i, it, bad, act) {
   var s = '<g class="rm-cab lv-' + level(c) + (sel ? ' sel' : '') + (bad ? ' bad' : '') + (act ? ' act' : '') + '" data-cab="' + i + '">';
   var lh = legH(c), art = C.o.frontArt ? C.o.frontArt(i, V.nofr) : null;
   sideP(c).forEach(function (q) { var col = window.DBFront ? window.DBFront.matColor(q.mat, '#d5cbbd') : '#d5cbbd';
+    if (q.outline && q.fr && Math.abs(q.fr.n[1]) > 0.9 && window.DBPoly) {   // a shaped board standing face-on: its outline
+      s += '<polygon class="rm-side' + (q.loose ? ' loose' : '') + '" points="' + q.outline.map(function (pt) { var w = window.DBPoly.P(q.fr, pt[0], pt[1], 0); return (x0 + w[0] * k).toFixed(1) + ',' + fY(z0 + w[2]).toFixed(1); }).join(' ') + '" style="fill:' + col + '"/>'; return; }
     s += '<rect class="rm-side' + (q.loose ? ' loose' : '') + '" x="' + (x0 + q.x0 * k).toFixed(1) + '" y="' + fY(z0 + q.z1).toFixed(1) + '" width="' + Math.max(1.2, (q.x1 - q.x0) * k).toFixed(1) + '" height="' + ((q.z1 - q.z0) * k).toFixed(1) + '" style="fill:' + col + '"/>'; });
   if (lh && !c.dishwasher && !art) [55, w - 55].forEach(function (lx) { s += '<rect class="rm-leg" x="' + (x0 + (lx - 15) * k).toFixed(1) + '" y="' + fY(lh).toFixed(1) + '" width="' + Math.max(1.5, 30 * k).toFixed(1) + '" height="' + (lh * k).toFixed(1) + '"/>'; });
   if (c.dishwasher && lh) s += '<rect class="rm-plinth" x="' + x0.toFixed(1) + '" y="' + fY(lh).toFixed(1) + '" width="' + (w * k).toFixed(1) + '" height="' + (lh * k).toFixed(1) + '" style="fill:' + (window.DBFront ? window.DBFront.matColor((c.mat || {}).facade, '#9aa39c') : '#9aa39c') + '"/>';   // its plinth: in the front colour, as in 3D
@@ -576,7 +582,8 @@ function drawPlan() {
     var it = drag && drag.id === o.c.id ? drag.it : o.it, r = planRect(o.c, it, G), sel = C.o.sel === o.i;
     var cls = 'rm-pcab lv-' + level(o.c) + (sel ? ' sel' : '') + ((prob.bad[o.c.id] || (drag && drag.id === o.c.id && drag.bad)) ? ' bad' : '') + (drag && drag.id === o.c.id ? ' act' : '');
     s += '<g class="' + cls + '" data-cab="' + o.i + '"><polygon points="' + r.pts.map(function (q) { return pX(q[0]).toFixed(1) + ',' + pY(q[1]).toFixed(1); }).join(' ') + '"/>';
-    sideRects(o.c, it, G, L).forEach(function (q) { s += '<polygon class="rm-pside" points="' + q.pts.map(function (v) { return pX(v[0]).toFixed(1) + ',' + pY(v[1]).toFixed(1); }).join(' ') + '"/>'; });
+    sideRects(o.c, it, G, L).forEach(function (q) { var sp = q.q && q.q.outline && q.q.fr && Math.abs(q.q.fr.n[2]) > 0.9 && window.DBPoly ? shapePlan(q.q, o.c, it, G) : null;   // a shaped shelf: its outline from above
+      s += '<polygon class="rm-pside" points="' + (sp || q.pts).map(function (v) { return pX(v[0]).toFixed(1) + ',' + pY(v[1]).toFixed(1); }).join(' ') + '"/>'; });
     var g = G[it.wall], fa = [g.P[0] + g.d[0] * it.x + g.n[0] * (cabD(o.c) + gapOf(it)), g.P[1] + g.d[1] * it.x + g.n[1] * (cabD(o.c) + gapOf(it))], fb = [fa[0] + g.d[0] * cabW(o.c), fa[1] + g.d[1] * cabW(o.c)];
     s += '<line class="rm-pfront" x1="' + pX(fa[0]).toFixed(1) + '" y1="' + pY(fa[1]).toFixed(1) + '" x2="' + pX(fb[0]).toFixed(1) + '" y2="' + pY(fb[1]).toFixed(1) + '"/>';
     var cx = pX((r.x0 + r.x1) / 2), cy = pY((r.y0 + r.y1) / 2);
@@ -680,6 +687,7 @@ function items3d(proj, infos) {
       var pm = p.mat || (front ? mat.facade : p.role === 'NUGARA' ? (mat.back || mat.carc) : mat.carc), ga = Math.abs(q.u[0]) > 0.5 ? 0 : Math.abs(q.u[1]) > 0.5 ? 1 : 2;   // the grain: the part's length
       if (p.mat && !hdf) col = r3mat(p.mat, col);
       add(tr, mn[0], mx[0], mn[1], mx[1], mn[2], mx[2], col, { cab:o.i, front:front, wood:wd && !hdf, tex:hdf ? null : { name:pm, g:ga } }, front ? 'front' : hdf ? 'hdf' : 'part');
+      if (p.outline && out.length) { var lst = out[out.length - 1]; lst.shape = { fr:p.place, pts:p.outline, T:p.T }; }   // a shaped board (a STEP model's): drawn by its outline
     });
     else add(tr, 0, cabW(c), 0, D0, 0, cabH(c), c.dishwasher ? fac : carc, { cab:o.i, front:true, wood:R3WOOD.test(mat.facade || '') });
     if (inf && inf.r && inf.r.legs) inf.r.legs.forEach(function (lg) { var rr = Math.min(25, (lg.d || 32) / 2); add(tr, lg.x - rr, lg.x + rr, lg.y - rr, lg.y + rr, -legH(c), 0, '#343b3a', { cab:o.i, metal:true }, 'leg'); });
@@ -687,7 +695,8 @@ function items3d(proj, infos) {
     var pl = inf && inf.r && inf.r.visual && inf.r.visual.plinth;
     if (pl) add(tr, pl.x0, pl.x1, pl.y0, pl.y0 + pl.t, pl.z0, pl.z1, r3mat(pl.mat, fac), { cab:o.i, front:true, wood:R3WOOD.test(pl.mat || ''), tex:{ name:pl.mat, g:0 } }, 'front');
     else if (c.dishwasher && legH(c)) add(tr, 0, cabW(c), 40, D0, -legH(c), 0, fac, opt);
-    sideP(c).forEach(function (q) { add(tr, q.x0, q.x1, q.y0, q.y1, q.z0, q.z1, r3mat(q.mat, fac), { cab:o.i, front:true, wood:R3WOOD.test(q.mat || ''), tex:{ name:q.mat, g:q.g != null ? q.g : 2 } }, 'front'); });   // side panels: the grain up (a loose board: along its length)
+    sideP(c).forEach(function (q) { add(tr, q.x0, q.x1, q.y0, q.y1, q.z0, q.z1, r3mat(q.mat, fac), { cab:o.i, front:true, wood:R3WOOD.test(q.mat || ''), tex:{ name:q.mat, g:q.g != null ? q.g : 2 } }, 'front');
+      if (q.outline && q.fr && out.length) out[out.length - 1].shape = { fr:q.fr, pts:q.outline, T:q.T }; });   // side panels: the grain up (a loose board: along its length)
     var wt = L.worktop && wtOf(c); if (wt) add(tr, wt.x0, wt.x1, wt.y0, wt.y1, wt.z0, wt.z1, r3mat(wt.mat, '#b98a55'), { cab:o.i, wood:!wt.mat || R3WOOD.test(wt.mat), tex:{ name:wt.mat, g:0 } }, 'top');
   });
   return out;
@@ -713,6 +722,18 @@ function faces3d() {
       face(pts, color, o, tex ? LK.frame(tex.name, c[0], axes, tex.g || 0, r3unit(r3cross(r3sub(pts[1], pts[0]), r3sub(pts[2], pts[0]))), [x1 - x0, y1 - y0, z1 - z0]) : null);
     });
   };
+  /* a shaped board: its outline's two faces in triangles and a side face for every edge, each turned outwards */
+  var prism = function (q) {
+    var S = q.shape, DP = window.DBPoly, o0 = W3(q.tr([0, 0, 0]));
+    var nOf = function (n) { var w = W3(q.tr(n)); return [w[0] - o0[0], w[1] - o0[1], w[2] - o0[2]]; };
+    var put = function (cabPts, nCab) { var pts = cabPts.map(q.tr), w = pts.map(W3), nn = r3cross(r3sub(w[1], w[0]), r3sub(w[2], w[0]));
+      if (r3dot(nn, nOf(nCab)) < 0) pts.reverse(); face(pts, q.color, q.o, null); };
+    DP.tris(S.pts).forEach(function (t) {
+      put(t.map(function (i) { return DP.P(S.fr, S.pts[i][0], S.pts[i][1], 0); }), S.fr.n);
+      put(t.map(function (i) { return DP.P(S.fr, S.pts[i][0], S.pts[i][1], S.T); }), S.fr.n.map(function (v) { return -v; }));
+    });
+    DP.faces(S.fr, S.pts, S.T).slice(2).forEach(function (f) { put(f.pts, f.n); });
+  };
   // walls: only those whose room side faces the viewer (a doll's house view)
   G.forEach(function (g, wi) {
     var nW = [g.n[0], -g.n[1], 0]; if (r3dot(nW, depthDir) > -0.05) return;
@@ -724,7 +745,7 @@ function faces3d() {
     ptsOf(L).forEach(function (pt, k) { if (pt.wall !== wi) return; ptParts(pt).forEach(function (q) { var e = q.e; box(tr, e[0], e[1], e[2], e[3], e[4], e[5], q.color, { pt:k, metal:q.kind === 'pipe' }); }); });
   });
   if (RMM()) RMM().obst3d(L, G, box);
-  items3d(proj, C.o.infos).forEach(function (q) { box(q.tr, q.e[0], q.e[1], q.e[2], q.e[3], q.e[4], q.e[5], q.color, q.o); });
+  items3d(proj, C.o.infos).forEach(function (q) { if (q.shape && window.DBPoly) prism(q); else box(q.tr, q.e[0], q.e[1], q.e[2], q.e[3], q.e[4], q.e[5], q.color, q.o); });
   return { faces:F, depthDir:depthDir, H:H, G:G };
 }
 function render3d(st) {
