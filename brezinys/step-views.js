@@ -714,10 +714,10 @@
     if (!list || !list.length || !DW.lib) return;
     toast(L2('Ruošiamas PDF…', 'Making the PDF…'));
     const tags = pageTags(list);
-    DW.lib.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF: lapas ${i} iš ${n}…`, `PDF: sheet ${i} of ${n}…`)) }).then(bytes => pdfTag(bytes, tags)).then(bytes => {
+    DW.lib.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF: lapas ${i} iš ${n}…`, `PDF: sheet ${i} of ${n}…`)) }).then(raw => { const bytes = pdfTag(raw, tags), tagged = bytes !== raw;
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = fileName(sfx + '.pdf');
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      toast(L2(`PDF atsisiųstas: ${list.length} lap.`, `PDF downloaded: ${list.length} sheets`));
+      toast(L2(`PDF atsisiųstas: ${list.length} lap.`, `PDF downloaded: ${list.length} sheets`) + (tagged ? L2(' · su spintelių žymomis Surinkimui ✓', ' · with cabinet markers for Surinkimas ✓') : ''));
     }).catch(e => toast(L2('PDF nepavyko: ', 'The PDF failed: ') + (e && e.message || e)));
   }
   API._pdfTag = pdfTag;   // for tests
