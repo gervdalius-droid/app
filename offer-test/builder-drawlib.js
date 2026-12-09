@@ -4507,7 +4507,11 @@ function overlap2(P, Q) {
 function M(s, ox, oy) { return function (q) { return [ox + q[0] * s, oy - q[1] * s]; }; }
 function drawBoxes(order, m, o) {
   o = o || {}; var out = '', lw = o.lw || 0.3, extra = o.after || {};
+  if (o.wire) markInner(order, o.V);
   order.forEach(function (b, bi) {
+    if (o.wire && b.front && !b._inner && !b.plinth && !b.sidePanel) {   // a front as a wireframe: its outline, what is behind it seen through
+      b.faces.forEach(function (f) { out += '<polygon points="' + f.pts.map(m).map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="none" stroke="' + COL.line + '" stroke-width="' + f2(lw * 0.9) + '" stroke-linejoin="round"/>'; });
+      if (extra[bi]) out += extra[bi]; return; }
     if (b.p && b.p.name) out += '<g data-p="' + esc(b.p.name) + '">';   // the panel's name: the assembly station highlights it
     b.faces.forEach(function (f) {
       var pts = f.pts.map(m), fill = b.fill;
@@ -4712,17 +4716,26 @@ function table(x, y, cols, rows, o) {   // cols: [{ w, label, align }], rows: ar
 
 /* ---------------------------------------------------------------- cabinet views */
 /* front and door details on a front view: opening lines (apex on the handle side), an X on a drawer front, and the front size */
+/* a front wholly behind another front (drawers inside a wardrobe, behind its doors): an inner front — drawn as a part, no opening sign */
+function markInner(order, V) {
+  if (!V || !V.d || V.iso) return; var k = V.d[0] ? 0 : V.d[1] ? 1 : 2, sg = V.d[k] > 0 ? 1 : -1, ax = [0, 1, 2].filter(function (i) { return i !== k; });
+  var fr = order.filter(function (b) { return b.front && b.p; });
+  fr.forEach(function (b) { b._inner = fr.some(function (c) { if (c === b) return false;
+    var cFar = sg > 0 ? c.e[k][1] : -c.e[k][0], bNear = sg > 0 ? b.e[k][0] : -b.e[k][1]; if (cFar > bNear + 2) return false;
+    var ov = ax.map(function (i) { return Math.max(0, Math.min(b.e[i][1], c.e[i][1]) - Math.max(b.e[i][0], c.e[i][0])); });
+    return ov[0] * ov[1] > 0.4 * (b.e[ax[0]][1] - b.e[ax[0]][0]) * (b.e[ax[1]][1] - b.e[ax[1]][0]); }); });
+}
 function frontMarks(order, m, V, o) {
-  var s = '';
+  var s = ''; markInner(order, V);
   order.forEach(function (b) {
     if (!b.front || !b.p) return;
     var x0 = b.e[0][0], x1 = b.e[0][1], z0 = b.e[2][0], z1 = b.e[2][1];
     var P = function (x, z) { return m(V.pr([x, 0, z])); };
-    if (b.door && b.hingeLeft != null && o.open !== false) {
+    if (b.door && b.hingeLeft != null && o.open !== false && !b._inner) {
       var hx = b.hingeLeft ? x0 : x1, ox = b.hingeLeft ? x1 : x0, zm = (z0 + z1) / 2;
       s += line(P(hx, z0), P(ox, zm), 0.18, COL.thin, '2.4 1.2') + line(P(hx, z1), P(ox, zm), 0.18, COL.thin, '2.4 1.2');
     }
-    if (b.drawer && o.open !== false)   // a drawer: corner to corner, in the same dashed line as the doors' sign
+    if (b.drawer && o.open !== false && !b._inner)   // a drawer: corner to corner, in the same dashed line as the doors' sign
       s += line(P(x0, z0), P(x1, z1), 0.18, COL.thin, '2.4 1.2') + line(P(x0, z1), P(x1, z0), 0.18, COL.thin, '2.4 1.2');
     if (o.sizes !== false && !(o.skipSize && o.skipSize(b))) {
       var a = P(x0, z0), c = P(x1, z1), w = Math.abs(c[0] - a[0]), h = Math.abs(c[1] - a[1]), lab = nm(x1 - x0) + ' × ' + nm(z1 - z0);
@@ -4771,7 +4784,7 @@ function sheetViews(c, r, nr, meta) {
   var zMin = b3[2][0];
   /* front */
   V = viewOrtho('front'); var oF = solve(cabBoxes(r, {}), V), mF = M(s, x0 - b3[0][0] * s, yBase + zMin * s);
-  svg += viewTitle(x0, top, L.front, sc.label) + drawBoxes(oF, mF, { lw:0.3 }) + frontMarks(oF, mF, V, {});
+  svg += viewTitle(x0, top, L.front, sc.label) + drawBoxes(oF, mF, { lw:0.3, wire:true, V:V }) + frontMarks(oF, mF, V, {});
   var Pf = function (x, z) { return mF([x, z]); }, H0 = r.dims.H;
   svg += dim(Pf(b3[0][0], zMin), Pf(b3[0][1], zMin), [0, 1], 8, nm(W));
   var lv = [zMin, 0, H0].filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
@@ -5015,7 +5028,7 @@ function viewsBlock(r, s, x0, y0, two, c) {   // two: front | left on the first 
   /* front */
   V = viewOrtho('front'); var oF = solve(cabBoxes(r, { worktop:true }), V), mF = M(s, x0 - b3[0][0] * s, yB + zMin * s);
   var Pf = function (x, z) { return mF([x, z]); }, fd = frontDims(oF, Pf, b3);
-  svg += viewTitle(x0 - VB_LEFT, y0, L.front, lab) + drawBoxes(oF, mF, { lw:0.28 }) + frontMarks(oF, mF, V, { skipSize:fd ? fd.skip : null }) + (fd ? fd.svg : '');
+  svg += viewTitle(x0 - VB_LEFT, y0, L.front, lab) + drawBoxes(oF, mF, { lw:0.28, wire:true, V:V }) + frontMarks(oF, mF, V, { skipSize:fd ? fd.skip : null }) + (fd ? fd.svg : '');
   var H0 = hasInner ? r.dims.H : bc[2][1], wt = r.worktop;   // only a front (dishwasher): its own height, as in its part row
   svg += dim(Pf(bc[0][0], zMin), Pf(bc[0][1], zMin), [0, 1], 7, nm(bc[0][1] - bc[0][0]), { size:2.3 });
   if (wt && (wt.left > 0.4 || wt.right > 0.4)) svg += dim(Pf(b3[0][0], zMin), Pf(b3[0][1], zMin), [0, 1], 13, nm(W), { size:2.3 });   // the worktop past the sides
@@ -5331,7 +5344,7 @@ function sheetWall(proj, infos, RM, wi, meta) {
   var V = viewOrtho('elev'), mine = boxes.filter(function (b) { return b.wall === wi; });
   var areaW = SW - 2 * FR - 60, areaH = SH - 2 * FR - TB.h - 46, sc = pickScale([g.len, H], [areaW, areaH]), s = sc.s;
   var x0 = FR + 30 + (areaW - g.len * s) / 2, yF = FR + 26 + H * s, m = M(s, x0, yF);
-  svg += viewTitle(FR + 6, FR + 9, L.elev + ' ' + 'ABCDEFGH'.charAt(wi), sc.label);
+  svg += viewTitle(FR + 6, FR + 9, L.elev + ' ' + 'ABCDEFGH'.charAt(wi) + (meta && meta.nofr ? ' — ' + L.inner.toLowerCase() : ''), sc.label);
   svg += rect(x0, yF - roomH0 * s, g.len * s, roomH0 * s, { w:0.25, fill:'#fbfaf7', stroke:'#8b928e' }) + line([x0 - 8, yF], [x0 + g.len * s + 8, yF], 0.5);
   var P = function (a, z) { return m([a, z]); }, OPS = (RM.opsOf ? RM.opsOf(Lo) : []).filter(function (op) { return op.wall === wi; }), OL = opLabels(Lo, RM);
   OPS.forEach(function (op) {   // a door with its casing, leaf and opening sign; a window with its frame, sashes and sill
@@ -5344,7 +5357,14 @@ function sheetWall(proj, infos, RM, wi, meta) {
       svg += R2(x0 - 30, x1 + 30, z0 - 25, z0, { w:0.2, fill:'#ffffff' }) + R2(x0, x1, z0, z1, { w:0.25, fill:'#ffffff' });
       (op.w > 1000 ? [[x0 + f, (x0 + x1) / 2 - 40], [(x0 + x1) / 2 + 40, x1 - f]] : [[x0 + f, x1 - f]]).forEach(function (qq) { svg += R2(qq[0], qq[1], z0 + f, z1 - f, { w:0.2, fill:'#e6eff3', stroke:COL.dim }); }); }
   });
-  var order = solve(boxes, V); svg += drawBoxes(order, m, { lw:0.3 }) + frontMarks(order, m, V, { sizes:false });
+  var NF = !!(meta && meta.nofr); if (NF) boxes = boxes.filter(function (b) { return !b.front || b.plinth || b.sidePanel; });   // without fronts: what is inside
+  var order = solve(boxes, V); svg += drawBoxes(order, m, { lw:0.3, wire:!NF, V:V });
+  if (NF) { var byCab = {}; order.forEach(function (b) { if (b.cab != null && b.p) (byCab[b.cab] = byCab[b.cab] || []).push(b); });   // each cabinet: its columns' widths and the clear heights between shelves
+    var bbOf = function (bs) { return [0, 2].map(function (i) { return [Math.min.apply(null, bs.map(function (b) { return b.e[i][0]; })), Math.max.apply(null, bs.map(function (b) { return b.e[i][1]; }))]; }); };
+    Object.keys(byCab).forEach(function (k) { var bs = byCab[k], bb = bbOf(bs), top = bb[1][1];
+      var under = Object.keys(byCab).some(function (k2) { if (k2 === k) return false; var o2 = bbOf(byCab[k2]); return Math.abs(o2[1][0] - top) < 25 && Math.min(o2[0][1], bb[0][1]) - Math.max(o2[0][0], bb[0][0]) > 50; });
+      svg += openingDims(bs, m, V, { topZ:under ? top - 6 / s - 70 : top }); }); }   // a cabinet with another on it: its widths inside its top
+  else svg += frontMarks(order, m, V, { sizes:false });
   if (typeof window !== 'undefined' && window.DBRoomM) svg += window.DBRoomM.sheetWall(Lo, wi, P, s, { txt:txt });   // the wall as measured (41-survey.js)
   var PTS = (RM.ptsOf ? RM.ptsOf(Lo) : []).filter(function (pt) { return pt.wall === wi; }).sort(function (a, b) { return a.x - b.x; });
   PTS.forEach(function (pt) {   // sockets and pipes over the cabinets (they are in the wall behind): a symbol, its code and height
@@ -5421,6 +5441,7 @@ function sheets(proj, infos, opts) {
     if (hasLayout) {
       list.push({ id:'layout', title:L.layout, make:function (m) { return sheetLayout(proj, infos, RM, m); } });
       RM.geo(proj.layout).forEach(function (g, wi) { if (RM.placed(proj).some(function (o) { return o.it.wall === wi; })) list.push({ id:'wall' + wi, title:L.elev + ' ' + 'ABCDEFGH'.charAt(wi), make:function (m) { return sheetWall(proj, infos, RM, wi, m); } }); });
+      if (opts.nofrWalls) RM.geo(proj.layout).forEach(function (g, wi) { if (RM.placed(proj).some(function (o) { return o.it.wall === wi; })) list.push({ id:'wallnf' + wi, title:L.elev + ' ' + 'ABCDEFGH'.charAt(wi) + ' — ' + L.inner.toLowerCase(), make:function (m) { return sheetWall(proj, infos, RM, wi, Object.assign({}, m, { nofr:true })); } }); });   // for the customer: the walls without fronts, measured inside
     } else if (proj.cabinets.length > 1) list.push({ id:'all', title:L.allFronts, make:function (m) { return sheetAllFronts(proj, infos, RM, m); } });
   }
   proj.cabinets.forEach(function (c, i) {
