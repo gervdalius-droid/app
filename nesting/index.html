@@ -18054,7 +18054,7 @@ function _l80Part(d, X, Y, W, H){
     var gl=Math.min(pw*0.45, 34), gx=px+(pw-gl)/2, gy=py+ph/2, hh=Math.min(1.5, ph*0.14), sh=Math.min(0.55, hh*0.38), ah=Math.min(2.6, gl*0.12);
     out+='<path d="M'+f(gx)+' '+f(gy)+'L'+f(gx+ah)+' '+f(gy-hh)+'L'+f(gx+ah)+' '+f(gy-sh)+'L'+f(gx+gl-ah)+' '+f(gy-sh)+'L'+f(gx+gl-ah)+' '+f(gy-hh)+'L'+f(gx+gl)+' '+f(gy)+'L'+f(gx+gl-ah)+' '+f(gy+hh)+'L'+f(gx+gl-ah)+' '+f(gy+sh)+'L'+f(gx+ah)+' '+f(gy+sh)+'L'+f(gx+ah)+' '+f(gy+hh)+'Z" fill="#fff" stroke="#000" stroke-width="0.25"/>';
   }
-  if(!P) return {svg:out, face:0, edge:0};
+  if(!P) return {svg:out, face:0, edge:0, g:{px:px,py:py,pw:pw,ph:ph}};
   var tol=Math.max(P.w,P.h)*0.012;
   var inside=function(x,y){ return x>=P.x-tol && x<=P.x+P.w+tol && y>=P.y-tol && y<=P.y+P.h+tol; };
   // dashed lines → boxes (hidden features / edge holes)
@@ -18093,16 +18093,14 @@ function _l80Part(d, X, Y, W, H){
       out+='<rect x="'+f(mx(b.x0))+'" y="'+f(my(b.y0))+'" width="'+f(Math.max(0.6,bw*k))+'" height="'+f(Math.max(0.6,bh*k))+'" fill="none" stroke="#000" stroke-width="0.25" stroke-dasharray="0.7 0.5"/>';
     }
   });
+  var holes=[];
   prims.forEach(function(q){
     if(q===P) return;
     var cx=q.x+q.w/2, cy=q.y+q.h/2;
     if(q.type==='sp' && q.geom==='ellipse'){
       if(!inside(cx,cy)) return;
       face++;
-      // a face hole: thin circle with a centre cross, like a drawing — not a blob
-      var r=Math.max(0.6, Math.min(0.95, q.w*k*0.45)), X0=mx(cx), Y0=my(cy), cl=r+0.45;
-      out+='<circle cx="'+f(X0)+'" cy="'+f(Y0)+'" r="'+f(r)+'" fill="#fff" stroke="#000" stroke-width="0.26"/>'
-        +'<path d="M'+f(X0-cl)+' '+f(Y0)+'H'+f(X0+cl)+'M'+f(X0)+' '+f(Y0-cl)+'V'+f(Y0+cl)+'" stroke="#000" stroke-width="0.14"/>';
+      holes.push({x:mx(cx), y:my(cy)});
     } else if(q.type==='cxnSp' && !(q.dash && q.dash!=='solid')){
       var x0=q.x, y0=q.y, x1=q.x+q.w, y1=q.y+q.h;
       if(q.fh){ var t=x0; x0=x1; x1=t; } if(q.fv){ var u=y0; y0=y1; y1=u; }
@@ -18114,7 +18112,16 @@ function _l80Part(d, X, Y, W, H){
       out+='<rect x="'+f(mx(q.x))+'" y="'+f(my(q.y))+'" width="'+f(q.w*k)+'" height="'+f(q.h*k)+'" fill="'+(q.fill&&/^#?0{6}$/.test(q.fill.replace('#',''))?'#000':'none')+'" stroke="#000" stroke-width="0.3"/>';
     }
   });
-  return {svg:out, face:face, edge:edge};
+  // face holes last, on top: a clean ring each, sized so neighbours never touch;
+  // two marks on the same spot are one hole
+  var uniq=[];
+  holes.forEach(function(h){ if(!uniq.some(function(u){ return Math.hypot(u.x-h.x,u.y-h.y)<0.35; })) uniq.push(h); });
+  uniq.forEach(function(h){
+    var nn=9; uniq.forEach(function(o){ if(o!==h){ var dd=Math.hypot(o.x-h.x,o.y-h.y); if(dd<nn) nn=dd; } });
+    var r=Math.max(0.42, Math.min(0.95, nn*0.42));
+    out+='<circle cx="'+f(h.x)+'" cy="'+f(h.y)+'" r="'+f(r)+'" fill="#fff" stroke="#000" stroke-width="0.27"/>';
+  });
+  return {svg:out, face:face, edge:edge, g:{px:px,py:py,pw:pw,ph:ph}};
 }
 async function lbl80Data(p){
   var part=p.part, d={short:String(part.origName||part.name||''), full:String(part.name||''), L:Math.round(part.l), W:Math.round(part.w), T:part.thick||'',
@@ -18146,8 +18153,8 @@ async function lbl80SVG(p, lay){
   // header
   b+='<rect x="0" y="0" width="'+W+'" height="10" fill="#000"/>';
   if(w.no!=='') b+=_l80T(2,8,'#'+w.no,8.4,{fill:'#fff'});
-  if(w.sheet){ b+=_l80T(W-2,4.3,t_lq('lblSheet').toUpperCase(),2.2,{fill:'#fff',a:'end',w:400}); b+=_l80T(W-2,8.4,w.sheet+' / '+w.sheets,4.4,{fill:'#fff',a:'end'}); }
-  if(sIdx>=0) b+=_l80T(W/2+3,6.6,sheetCode(sIdx),2.6,{fill:'#fff',a:'middle',w:400});
+  if(w.sheet) b+=_l80T(W-2,7.6,t_lq('lblSheet')+' '+w.sheet+'/'+w.sheets,4.2,{fill:'#fff',a:'end'});
+  if(sIdx>=0) b+=_l80T(W/2+2,7.3,sheetCode(sIdx),3.3,{fill:'#fff',a:'middle'});
   // names
   b+=_l80T(0.5,18.4,d.short,_l80fit(d.short,7.6,W-1,true));
   if(d.full && d.full!==d.short) b+=_l80T(0.5,22.3,d.full,_l80fit(d.full,2.5,W-1,false),{w:400});
@@ -18161,7 +18168,10 @@ async function lbl80SVG(p, lay){
   // drawing + edges with lengths
   var dx=7, dy=39.6, dw=W-14, dh=24.4, E=d.edges||{};
   var drawn=null;
-  if(d.prims && _l80PanelOf(d.prims)){ drawn=_l80Part(d, dx-5, dy-3.2, dw+10, dh+3.2); b+=drawn.svg; }
+  if(d.prims && _l80PanelOf(d.prims)){
+    var bx0=0.5+(E.left?3.4:0), bx1=W-0.5-(E.right?3.4:0), by0=35+(E.top?3.2:0), by1=68.8-(E.bottom?3.4:0);
+    drawn=_l80Part(d, bx0, by0, bx1-bx0, by1-by0); b+=drawn.svg;
+  }
   else if(d.drawing){
     b+=d.drawing.replace(/<svg\b[^>]*viewBox="([^"]+)"[^>]*>/, function(m,vb){ return '<svg x="'+dx+'" y="'+dy+'" width="'+dw+'" height="'+dh+'" viewBox="'+vb+'" preserveAspectRatio="xMidYMid meet">'; });
   } else {
@@ -18175,11 +18185,13 @@ async function lbl80SVG(p, lay){
   }
   var et=function(s,len){ return s?(s+' · '+nf(len)):''; };
   var eTop=et(E.top,d.hor), eBot=et(E.bottom,d.hor), eL=et(E.left,d.ver), eR=et(E.right,d.ver);
-  var tY=drawn?dy-4.0:dy-1.6, bY=drawn?dy+dh+3.3:dy+dh+3.6, lX=drawn?dx-6.2:dx-2.2, rX=drawn?dx+dw+6.2:dx+dw+2.2;
-  if(eTop) b+=_l80T(W/2,tY,eTop,_l80fit(eTop,2.5,W-2,true),{a:'middle'});
-  if(eBot) b+=_l80T(W/2,bY,eBot,_l80fit(eBot,2.5,W-2,true),{a:'middle'});
-  if(eL) b+=_l80T(lX,dy+dh/2,eL,_l80fit(eL,2.5,dh+8,true),{a:'middle',rot:-90});
-  if(eR) b+=_l80T(rX,dy+dh/2,eR,_l80fit(eR,2.5,dh+8,true),{a:'middle',rot:90});
+  var tY=dy-1.6, bY=dy+dh+3.6, lX=dx-2.2, rX=dx+dw+2.2;
+  if(drawn){ var G=drawn.g; tY=G.py-(E.top?1.5:0)-0.8; bY=G.py+G.ph+(E.bottom?1.5:0)+2.8; lX=G.px-(E.left?1.5:0)-0.9; rX=G.px+G.pw+(E.right?1.5:0)+0.9; }
+  var midX=drawn?drawn.g.px+drawn.g.pw/2:W/2, midY=drawn?drawn.g.py+drawn.g.ph/2:dy+dh/2;
+  if(eTop) b+=_l80T(midX,tY,eTop,_l80fit(eTop,2.6,W-2,true),{a:'middle'});
+  if(eBot) b+=_l80T(midX,bY,eBot,_l80fit(eBot,2.6,W-2,true),{a:'middle'});
+  if(eL) b+=_l80T(lX,midY,eL,_l80fit(eL,2.6,34,true),{a:'middle',rot:-90});
+  if(eR) b+=_l80T(rX,midY,eR,_l80fit(eR,2.6,34,true),{a:'middle',rot:90});
   b+='<line x1="0" y1="69.4" x2="'+W+'" y2="69.4" stroke="#000" stroke-width="0.3"/>';
   // QR boxes + info
   var qy=70.6, box=23.6, lt=(typeof _lang!=='undefined'&&_lang==='lt')||true;
@@ -18193,11 +18205,11 @@ async function lbl80SVG(p, lay){
   var nE=['top','bottom','left','right'].filter(function(k){ return E[k]; }).length;
   var ix=2*box+3.6, iy=qy+3;
   var info=function(k,v,sz){ b+=_l80T(ix,iy,k,2.0,{w:400}); iy+=sz*0.95+0.6; b+=_l80T(ix,iy,v,_l80fit(v,sz,W-ix,true)); iy+=3.0; };
-  info('TOLIAU', nE?'Kraštavimas':(d.qr[0]?'CNC':'Surinkimas'), 3.4);
-  info('KRAŠTAI', nE===4?'visi 4':nE+' iš 4', 2.7);
+  info('TOLIAU', nE?'Laminavimas':(d.qr[0]?'CNC':'Surinkimas'), 3.4);
+  info('LAMINUOJAMA', nE===4?'visi 4 kraštai':nE?nE+' iš 4':'nelaminuojama', 2.7);
   if(drawn && (drawn.face||drawn.edge)){
     iy-=0.4;
-    b+='<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+(iy+0.2).toFixed(2)+'" r="0.75" fill="#fff" stroke="#000" stroke-width="0.26"/><path d="M'+(ix-0.3).toFixed(2)+' '+(iy+0.2).toFixed(2)+'h2.4M'+(ix+0.9).toFixed(2)+' '+(iy-1).toFixed(2)+'v2.4" stroke="#000" stroke-width="0.14"/>'+_l80T(ix+3.0,iy+1.1,drawn.face+' plokštumoje',2.5);
+    b+='<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+(iy+0.2).toFixed(2)+'" r="0.8" fill="#fff" stroke="#000" stroke-width="0.27"/>'+_l80T(ix+3.0,iy+1.1,drawn.face+' plokštumoje',2.5);
     iy+=3.6;
     b+='<rect x="'+(ix-0.2).toFixed(2)+'" y="'+(iy-0.3).toFixed(2)+'" width="2.3" height="1" fill="#fff" stroke="#000" stroke-width="0.3"/>'+_l80T(ix+3.0,iy+1.1,drawn.edge+' briaunoje',2.5);
   } else info('STORIS', (d.T?nf(d.T):'?')+' mm', 2.7);
@@ -18211,6 +18223,21 @@ function _l80Canvas(svg, scale){
     im.src=url;
   });
 }
+// 1-bit picture at the printer's own 203 dpi (640 × 800 dots): every dot is
+// black or white, so the driver has nothing to blur or dither
+function _l80Mono(cv){
+  var cur=cv;
+  while(cur.width/2>=640 && cur.height/2>=800 && cur.width%2===0 && cur.height%2===0){
+    var h=document.createElement('canvas'); h.width=cur.width/2; h.height=cur.height/2;
+    var g=h.getContext('2d'); g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high'; g.drawImage(cur,0,0,h.width,h.height); cur=h;
+  }
+  var o=document.createElement('canvas'); o.width=640; o.height=800;
+  var go=o.getContext('2d'); go.fillStyle='#fff'; go.fillRect(0,0,640,800); go.imageSmoothingEnabled=true; go.imageSmoothingQuality='high'; go.drawImage(cur,0,0,640,800);
+  var im=go.getImageData(0,0,640,800), px=im.data;
+  for(var i=0;i<px.length;i+=4){ var v=(px[i]*0.3+px[i+1]*0.59+px[i+2]*0.11)<150?0:255; px[i]=px[i+1]=px[i+2]=v; px[i+3]=255; }
+  go.putImageData(im,0,0);
+  return o;
+}
 async function lblPrint80(p, lay){
   try{
     var svg=await lbl80SVG(p, lay||_lblLayOf(p));
@@ -18221,7 +18248,7 @@ async function lblPrint80(p, lay){
       markPartPrinted(p, true);
       return {ok:true, msg:'80×100 → '+(dev.name||'Zebra')};
     }
-    lblDialogAdd(svg); markPartPrinted(p, true);
+    lblDialogAdd(_l80Mono(await _l80Canvas(svg, 3))); markPartPrinted(p, true);
     return {ok:true, msg:t_lq('lblDialog')};
   }catch(e){ return {ok:false, msg:String(e.message||e)}; }
 }

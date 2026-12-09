@@ -725,6 +725,7 @@
       +'.pg{position:relative;display:block;width:'+ww+'mm;height:'+hh+'mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid;break-after:page;page-break-after:always}'
       +'.pg:last-child{break-after:auto;page-break-after:auto}'
       +'.pg svg,.pg img{position:absolute;left:0;top:0;display:block;width:100%;height:100%}'
+      +'.pg img{image-rendering:pixelated;image-rendering:crisp-edges}'
       +'*{-webkit-print-color-adjust:exact;print-color-adjust:exact}'
       +'</style></head><body>'+pages.join('')+'</body></html>';
   }
