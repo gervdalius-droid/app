@@ -18030,7 +18030,7 @@ function _l80PanelOf(prims){
 function _l80Part(d, X, Y, W, H){
   var E=d.edges||{}, out='', face=0, edge=0;
   var prims=d.prims||[], P=_l80PanelOf(prims);
-  var BT=3.0, BG=0.45, bandOff=BT+BG;   // banding bar thickness / gap to the panel
+  var BT=1.0, BG=0.45, TXT=2.9, bandOff=BT+BG+TXT;   // bar, gap to the panel, room for its text outside
   var mT=E.top?bandOff+0.3:0.6, mB=E.bottom?bandOff+0.3:0.6, mL=E.left?bandOff+0.3:0.6, mR=E.right?bandOff+0.3:0.6;
   var iw=W-mL-mR, ih=H-mT-mB;
   var Pw=P?P.w:Math.max(1,d.hor), Ph=P?P.h:Math.max(1,d.ver);
@@ -18041,11 +18041,11 @@ function _l80Part(d, X, Y, W, H){
   // edge banding: bars outside the banded sides
   var nfb=function(v){ return String(Math.round(+v*10)/10).replace(/\.0$/,''); };
   var etx=function(t,len){ return t+' · '+nfb(len); };
-  var barT=function(txt,cx,cy,len,rot){ var sz=_l80fit(txt,2.3,len-2,true); return _l80T(cx+(rot?(rot<0?sz*0.36:-sz*0.36):0),cy+(rot?0:sz*0.36),txt,sz,{a:'middle',fill:'#fff',rot:rot}); };
-  if(E.top){ out+='<rect x="'+f(px)+'" y="'+f(py-bandOff)+'" width="'+f(pw)+'" height="'+BT+'" fill="#000"/>'+barT(etx(E.top,d.hor),px+pw/2,py-bandOff+BT/2,pw,0); }
-  if(E.bottom){ out+='<rect x="'+f(px)+'" y="'+f(py+ph+BG)+'" width="'+f(pw)+'" height="'+BT+'" fill="#000"/>'+barT(etx(E.bottom,d.hor),px+pw/2,py+ph+BG+BT/2,pw,0); }
-  if(E.left){ out+='<rect x="'+f(px-bandOff)+'" y="'+f(py)+'" width="'+BT+'" height="'+f(ph)+'" fill="#000"/>'+barT(etx(E.left,d.ver),px-bandOff+BT/2,py+ph/2,ph,-90); }
-  if(E.right){ out+='<rect x="'+f(px+pw+BG)+'" y="'+f(py)+'" width="'+BT+'" height="'+f(ph)+'" fill="#000"/>'+barT(etx(E.right,d.ver),px+pw+BG+BT/2,py+ph/2,ph,90); }
+  var tx=function(txt,x,y,len,rot){ var sz=_l80fit(txt,2.4,Math.max(12,len),true); return _l80T(x,y,txt,sz,{a:'middle',rot:rot}); };
+  if(E.top){ out+='<rect x="'+f(px)+'" y="'+f(py-BG-BT)+'" width="'+f(pw)+'" height="'+BT+'" fill="#000"/>'+tx(etx(E.top,d.hor),px+pw/2,py-BG-BT-0.6,pw,0); }
+  if(E.bottom){ out+='<rect x="'+f(px)+'" y="'+f(py+ph+BG)+'" width="'+f(pw)+'" height="'+BT+'" fill="#000"/>'+tx(etx(E.bottom,d.hor),px+pw/2,py+ph+BG+BT+2.4,pw,0); }
+  if(E.left){ out+='<rect x="'+f(px-BG-BT)+'" y="'+f(py)+'" width="'+BT+'" height="'+f(ph)+'" fill="#000"/>'+tx(etx(E.left,d.ver),px-BG-BT-0.6,py+ph/2,ph,-90); }
+  if(E.right){ out+='<rect x="'+f(px+pw+BG)+'" y="'+f(py)+'" width="'+BT+'" height="'+f(ph)+'" fill="#000"/>'+tx(etx(E.right,d.ver),px+pw+BG+BT+0.6,py+ph/2,ph,90); }
   // the reportlist's grain arrow (a line with arrow heads) says the part has grain and which way
   var ga=prims.filter(function(q){ return q.type==='cxnSp' && q.arrow; })[0];
   var gVert=ga ? ga.h>ga.w : false;
@@ -18160,10 +18160,11 @@ async function lbl80SVG(p, lay){
   var w=_lblPlace(p)||{no:'',sheet:'',sheets:''};
   var sIdx=lay?layouts.indexOf(lay):(w.sheet?w.sheet-1:-1);
   // header
-  b+='<rect x="0" y="0" width="'+W+'" height="10" fill="#000"/>';
-  if(w.no!=='') b+=_l80T(2,8,'#'+w.no,8.4,{fill:'#fff'});
-  if(w.sheet) b+=_l80T(W-2,7.6,t_lq('lblSheet')+' '+w.sheet+'/'+w.sheets,4.2,{fill:'#fff',a:'end'});
-  if(sIdx>=0) b+=_l80T(W/2+2,7.3,sheetCode(sIdx),3.3,{fill:'#fff',a:'middle'});
+  // no white-on-black anywhere: a thermal head fills small white letters in
+  b+='<rect x="0" y="9.6" width="'+W+'" height="0.8" fill="#000"/>';
+  if(w.no!=='') b+=_l80T(0.5,8.4,'#'+w.no,9.2);
+  if(w.sheet) b+=_l80T(W-0.5,8.0,t_lq('lblSheet')+' '+w.sheet+'/'+w.sheets,4.4,{a:'end'});
+  if(sIdx>=0) b+=_l80T(W/2+3,7.6,sheetCode(sIdx),3.4,{a:'middle',w:400});
   // names
   b+=_l80T(0.5,18.4,d.short,_l80fit(d.short,7.6,W-1,true));
   if(d.full && d.full!==d.short) b+=_l80T(0.5,22.3,d.full,_l80fit(d.full,2.5,W-1,false),{w:400});
@@ -18172,7 +18173,7 @@ async function lbl80SVG(p, lay){
   var dims=nf(d.L)+' × '+nf(d.W)+(d.T?' × '+nf(d.T):'');
   var mat=d.mat||'', mw=Math.max(18, Math.min(32, _l80w(mat,3.6,true)+5));
   b+=_l80T(0.5,31.4,dims,_l80fit(dims,6.2,W-mw-2,true));
-  if(mat) b+='<rect x="'+(W-mw)+'" y="25.4" width="'+mw+'" height="7.4" rx="0.8" fill="#000"/>'+_l80T(W-mw/2,30.4,mat,_l80fit(mat,3.6,mw-2,true),{a:'middle',fill:'#fff'});
+  if(mat) b+='<rect x="'+(W-mw+0.3)+'" y="25.7" width="'+(mw-0.6)+'" height="6.8" rx="0.8" fill="#fff" stroke="#000" stroke-width="0.6"/>'+_l80T(W-mw/2,30.6,mat,_l80fit(mat,3.8,mw-2.4,true),{a:'middle'});
   b+='<line x1="0" y1="34.2" x2="'+W+'" y2="34.2" stroke="#000" stroke-width="0.3"/>';
   // drawing + edges with lengths
   var dx=7, dy=39.6, dw=W-14, dh=24.4, E=d.edges||{};
@@ -18207,7 +18208,7 @@ async function lbl80SVG(p, lay){
   // QR boxes + info
   var qy=LY+0.8, box=drawn?20:23.6, qrH=96-(qy+3.8);
   var qrBox=function(x,tag,text){
-    var o='<rect x="'+x+'" y="'+qy+'" width="'+box+'" height="3.2" fill="#000"/>'+_l80T(x+box/2,qy+2.45,tag,2.6,{a:'middle',fill:'#fff'});
+    var o=_l80T(x+box/2,qy+2.75,tag,3.2,{a:'middle'})+'<rect x="'+x+'" y="'+(qy+3.2)+'" width="'+box+'" height="0.45" fill="#000"/>';
     if(text) o+=_l80QR(text, x+(box-Math.min(box,qrH))/2, qy+3.8, Math.min(box,qrH));
     else o+='<rect x="'+(x+0.5)+'" y="'+(qy+4)+'" width="'+(box-1)+'" height="'+(qrH-0.4)+'" fill="none" stroke="#000" stroke-width="0.3" stroke-dasharray="0.9 0.7"/>'+_l80T(x+box/2,qy+4+qrH/2+1,'NEREIKIA',2.6,{a:'middle'});
     return o;
