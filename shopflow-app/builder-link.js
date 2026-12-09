@@ -145,11 +145,14 @@ BuilderLink.attachDrawings = function (o, builderId, sheets, whole, keepIdb) {
   next(0);
 };
 /* ---------- drawings from the Offer app / Brėžiniai (any project, not only the builder's) ----------
-   The offer's "Į ShopFlow" (offer/step-views.js) leaves its A3 assembly sheets — each with the parts of its cabinet (the
-   model's SOLIDNAME, the label code, the builder's part name) — in IndexedDB "db-handoff" → "drawings_offer", a note in
-   localStorage "dbShopflowDrawings", and opens /shopflow-app/?from=drawings. Here someone who may edit projects picks the
-   project (those whose parts match the sheets first) and the sheets are attached as the builder's are (f.drw), replacing the
-   ones sent before from the same offer project. The assembly station then opens the scanned part's cabinet sheet. */
+   Brėžiniai's "Į ShopFlow" makes the same PDF as its PDF button (pages with the hidden cabinet text the assembly station
+   reads) and leaves it in IndexedDB "db-handoff" → "drawings_offer" ({ project, name, pdf, parts }), a note in
+   localStorage "dbShopflowDrawings", and opens /shopflow-app/?from=drawings. Here the PDF goes to the projects that had
+   it before — a file sent from the same Brėžiniai project (f.drwKey) or one of the same name (the PDF attached by hand) —
+   without asking: on each it becomes the production drawing's new version (the old one stays as history, the assembly
+   tablet shows only the new), and an older copy only attached is removed. The first time, or when asked to choose again,
+   a list of projects (those whose parts match ticked, with their job's other projects) is shown. Older sends as single
+   sheets (f.drw from the same project) are cleared. */
 var DrawLink = {
   KEY: "dbShopflowDrawings",
   MAX_AGE: 60 * 60 * 1000,
@@ -163,62 +166,112 @@ var DrawLink = {
   boot() {
     var h = this.take(); if (!h) return;
     var tries = 0, wait = () => {
-      var ready = typeof App !== "undefined" && App.me && typeof Modal !== "undefined" && typeof D !== "undefined" && typeof Files !== "undefined";
+      var ready = typeof App !== "undefined" && App.me && typeof Modal !== "undefined" && typeof D !== "undefined" && typeof Files !== "undefined" && Store.state && Store.state.orders;
       if (!ready) { if (tries++ < 3600) setTimeout(wait, 500); return; }
       if (!App.can("orders.edit")) {
-        if (typeof Toast !== "undefined") Toast.show(this.L("Only someone who edits projects can attach drawings — sign in as a manager.", "Brėžinius projektui gali priskirti tik tas, kas redaguoja projektus — prisijunkite kaip vadovas."), { emoji: "alert", ms: 7000 });
+        if (typeof Toast !== "undefined") Toast.show(this.L("Only someone who edits projects can attach drawings — sign in as a manager.", "Brėžinius projektui gali priskirti tik tas, kas redaguoja projektus — prisijunkite kaip vadovas."), { emoji: "alert", ms: 8000 });
         return;
       }
       try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
       BuilderLink.idb("readonly", st => st.get("drawings_offer")).then(v => {
-        if (!v || !Array.isArray(v.sheets) || !v.sheets.length || (h.key && v.project && v.project !== h.key)) { this.drop(); return; }
-        this.pick(h, v);
+        if (!v || !v.pdf || (h.key && v.project && v.project !== h.key)) { this.drop(); return; }
+        var t = h.pick ? [] : this.targets(v);
+        if (t.length) this.send(v, t); else this.pick(h, v);
       }).catch(e => console.warn("[draw-link]", e));
     };
     setTimeout(wait, 400);
   },
-  /* how many of the sheets' parts this project has (its parts' SolidWorks names and codes) */
+  nk(s) { return String(s || "").trim().toUpperCase(); },
+  /* a file of this order that is this drawing: sent from the same Brėžiniai project, or the same PDF's name */
+  same(f, v) { return f && f.kind !== "email" && (f.drwKey === v.project || (/pdf/i.test(f.type || "") && this.nk(f.name) === this.nk(v.name))); },
+  /* the projects that already have this drawing */
+  targets(v) {
+    var self = this, live = {};
+    (Store.state.orders || []).forEach(o => { if (!o.archived) live[o.id] = o; });
+    var ids = [];
+    D.files().forEach(f => { if (f.orderId && live[f.orderId] && self.same(f, v) && ids.indexOf(f.orderId) < 0) ids.push(f.orderId); });
+    return ids.map(id => live[id]);
+  },
   score(o, want) {
-    var n = 0; (o.parts || []).forEach(p => { if (want[String(p.solid || "").toUpperCase()] || want[String(p.code || "").toUpperCase()]) n++; });
+    var n = 0; (o.parts || []).forEach(p => { if (want[this.nk(p.solid)] || want[this.nk(p.code)]) n++; });
     return n;
+  },
+  /* the PDF onto each project, one after another */
+  send(v, orders) {
+    var self = this, by = App.me && App.me.id, done = [], i = 0;
+    self.drop();
+    BuilderLink.idb("readwrite", st => st.delete("drawings_offer")).catch(() => {});
+    var next = () => {
+      if (i >= orders.length) {
+        App.render();
+        if (typeof Toast !== "undefined") Toast.show(self.L("Drawings updated: ", "Brėžiniai atnaujinti: ") + done.join(", "), { emoji: "check", ms: 9000 });
+        return;
+      }
+      var o = orders[i++];
+      self.one(o, v, by).then(r => { if (r) done.push(o.num + (r > 1 ? " (v" + r + ")" : "")); }).catch(e => {
+        console.warn("[draw-link]", e);
+        if (typeof Toast !== "undefined") Toast.show(o.num + ": " + (e && e.message || e), { emoji: "alert", ms: 8000 });
+      }).then(next);
+    };
+    next();
+  },
+  one(o, v, by) {
+    var self = this, file;
+    try { file = new File([v.pdf], v.name, { type: "application/pdf" }); } catch (e) { file = new Blob([v.pdf], { type: "application/pdf" }); file.name = v.name; }
+    /* what is there now: the production drawing it replaces, the copies only attached, older single sheets */
+    var cur = D.prodDrawings(o).find(d => self.same(D.file(d.fileId), v));
+    var olds = D.files().filter(f => f.orderId === o.id && (self.same(f, v) || (f.drw && f.drw.builderId === v.project)) && !(cur && f.id === cur.fileId));
+    var inHist = {}; (o.drawings || []).forEach(d => { inHist[d.fileId] = 1; });
+    return Files.attach(file, { orderId: o.id }, by).then(meta => {
+      if (!meta || !meta.id) throw new Error(self.L("could not attach the PDF", "nepavyko pridėti PDF"));
+      var f = D.file(meta.id); if (f) { f.drwKey = v.project; Store.save(); }
+      var nd = cur ? M.replaceProdDrawing(o.id, cur.id, meta.id, by) : null;
+      if (!nd) M.addProdDrawings(o.id, [meta.id], by, "drawings");
+      /* an older copy that was only attached goes (a replaced production drawing stays as history) */
+      return olds.filter(x => !inHist[x.id]).reduce((p, x) => p.then(() => (Files.remove ? Files.remove(x.id, by) : M.removeFile(x.id, by))).catch(() => {}), Promise.resolve()).then(() => {
+        if (typeof Assembly !== "undefined" && Assembly.numberFrom) Assembly.numberFrom(o, meta.id).catch(() => {});
+        return nd ? nd.v : 1;
+      });
+    });
   },
   pick(h, v) {
     var self = this, want = {};
-    v.sheets.forEach(sh => (sh.parts || []).forEach(n => { want[String(n).toUpperCase()] = 1; }));
+    (v.parts || []).forEach(n => { want[self.nk(n)] = 1; });
     var all = (Store.state.orders || []).filter(o => !o.archived && o.type !== "eng");
     all.forEach(o => { o._dl = self.score(o, want); });
-    var hint = String(h.project || "").toUpperCase();
-    all.sort((a, b) => b._dl - a._dl || (hint && (String(b.product || "").toUpperCase().indexOf(hint) >= 0) - (String(a.product || "").toUpperCase().indexOf(hint) >= 0)) || (b.createdAt || 0) - (a.createdAt || 0));
-    var row = o => {
-      var had = D.files().some(f => f.orderId === o.id && f.drw && f.drw.builderId === v.project);
-      return '<button type="button" class="dl-row" data-dl="' + esc(o.id) + '" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface,#fff);cursor:pointer;font:inherit;color:inherit">' +
-        "<span><b>" + esc(o.num || "") + "</b> · " + esc(o.product || o.name || "") + (o.client ? ' <span style="color:var(--text-3)">· ' + esc(o.client) + "</span>" : "") +
-        (had ? '<br><small style="color:var(--text-3)">' + esc(self.L("has drawings from this offer — they will be replaced", "jau turi šio pasiūlymo brėžinius — jie bus pakeisti")) + "</small>" : "") + "</span>" +
-        (o._dl ? '<span style="white-space:nowrap;color:#1f7a4a;font-weight:600">' + o._dl + " " + esc(self.L("parts match", "detalių sutampa")) + "</span>" : "<span></span>") + "</button>";
-    };
+    /* the matching projects' job (portfolio): its other projects are listed with them */
+    var pfs = {}; all.forEach(o => { if (o._dl && o.portfolioId) pfs[o.portfolioId] = 1; });
+    var hint = self.nk(h.project);
+    var rank = o => (o._dl ? 2 : 0) + (o.portfolioId && pfs[o.portfolioId] ? 1 : 0);
+    all.sort((a, b) => rank(b) - rank(a) || b._dl - a._dl || (hint && (self.nk(b.product).indexOf(hint) >= 0) - (self.nk(a.product).indexOf(hint) >= 0)) || (b.createdAt || 0) - (a.createdAt || 0));
+    var sel = {}; all.forEach(o => { if (o._dl) sel[o.id] = 1; });
+    var pfName = o => { var p = o.portfolioId && D.portfolio && D.portfolio(o.portfolioId); return p ? p.name : ""; };
+    var row = o => '<label class="dl-row" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);cursor:pointer">' +
+      '<input type="checkbox" data-dl="' + esc(o.id) + '"' + (sel[o.id] ? " checked" : "") + ' style="width:20px;height:20px">' +
+      "<span><b>" + esc(o.num || "") + "</b> · " + esc(o.product || o.name || "") + (o.client ? ' <span style="color:var(--text-3)">· ' + esc(o.client) + "</span>" : "") +
+      (pfName(o) ? '<br><small style="color:var(--text-3)">' + esc(pfName(o)) + "</small>" : "") + "</span>" +
+      (o._dl ? '<span style="white-space:nowrap;color:#1f7a4a;font-weight:600">' + o._dl + " " + esc(self.L("parts match", "detalių sutampa")) + "</span>" : "<span></span>") + "</label>";
     var list = q => {
-      q = String(q || "").trim().toUpperCase();
-      var xs = all.filter(o => !q || [o.num, o.product, o.name, o.client].join(" ").toUpperCase().indexOf(q) >= 0);
-      if (!q) { var good = xs.filter(o => o._dl > 0); xs = good.length ? good.concat(xs.filter(o => !o._dl).slice(0, 15)) : xs.slice(0, 25); }
+      q = self.nk(q);
+      var xs = all.filter(o => !q || self.nk([o.num, o.product, o.name, o.client, pfName(o)].join(" ")).indexOf(q) >= 0 || sel[o.id]);
+      if (!q) { var top = xs.filter(o => rank(o) > 0); xs = top.length ? top.concat(xs.filter(o => !rank(o)).slice(0, 15)) : xs.slice(0, 25); }
       return xs.slice(0, 60).map(row).join("") || '<p style="color:var(--text-3)">' + esc(self.L("No project found.", "Projekto nerasta.")) + "</p>";
     };
+    var n = () => Object.keys(sel).length;
     Modal.open(
-      "<header><h2>📐 " + esc(this.L("Drawings into a project", "Brėžiniai į projektą")) + '</h2><button class="icon-btn" data-close>✕</button></header>' +
-      '<div class="modal-body"><p style="margin:0 0 10px;color:var(--text-2)">' + esc(h.project || "") + " · " + v.sheets.length + " " + esc(this.L("sheets", "lapai")) + ". " +
-      esc(this.L("Pick the project — the assembly station opens the sheet of the scanned part's cabinet.", "Pasirinkite projektą — Surinkime nuskenavus detalę atsidarys jos spintelės lapas.")) + "</p>" +
-      '<input type="search" id="dl-q" placeholder="' + esc(this.L("Search: number, name, client…", "Paieška: numeris, pavadinimas, klientas…")) + '" style="width:100%;margin-bottom:10px">' +
+      "<header><h2>📐 " + esc(this.L("Drawings into projects", "Brėžiniai į projektus")) + '</h2><button class="icon-btn" data-close>✕</button></header>' +
+      '<div class="modal-body"><p style="margin:0 0 10px;color:var(--text-2)"><b>' + esc(v.name || "") + "</b> · " + (v.n || "") + " " + esc(this.L("sheets", "lapai")) + ". " +
+      esc(this.L("Tick the projects it is for. Next time it goes to them by itself and replaces the previous drawings.", "Pažymėkite projektus. Kitą kartą brėžiniai į juos nueis patys ir pakeis ankstesnius.")) + "</p>" +
+      '<input type="search" id="dl-q" placeholder="' + esc(this.L("Search: number, name, client, job…", "Paieška: numeris, pavadinimas, klientas, darbas…")) + '" style="width:100%;margin-bottom:10px">' +
       '<div id="dl-list" style="display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto">' + list("") + "</div></div>" +
-      '<footer><button class="btn" data-close>' + esc(this.L("Cancel", "Atšaukti")) + "</button></footer>",
+      '<footer><button class="btn" data-close>' + esc(this.L("Cancel", "Atšaukti")) + '</button><button class="btn primary" id="dl-ok"></button></footer>',
       m => {
-        var q = m.querySelector("#dl-q"), box = m.querySelector("#dl-list");
+        var q = m.querySelector("#dl-q"), box = m.querySelector("#dl-list"), ok = m.querySelector("#dl-ok");
+        var upd = () => { ok.textContent = self.L("Attach", "Priskirti") + (n() ? " (" + n() + ")" : ""); ok.disabled = !n(); };
+        upd();
         if (q) q.oninput = () => { box.innerHTML = list(q.value); };
-        m.addEventListener("click", e => {
-          var b = e.target.closest("[data-dl]"); if (!b) return;
-          var o = D.order(b.getAttribute("data-dl")); if (!o) return;
-          Modal.close(); self.drop();
-          BuilderLink.idb("readwrite", st => st.delete("drawings_offer")).catch(() => {});
-          BuilderLink.attachDrawings(o, v.project, v.sheets, null, true);
-        });
+        box.addEventListener("change", e => { var c = e.target.closest("[data-dl]"); if (!c) return; if (c.checked) sel[c.getAttribute("data-dl")] = 1; else delete sel[c.getAttribute("data-dl")]; upd(); });
+        ok.onclick = () => { var os = Object.keys(sel).map(id => D.order(id)).filter(Boolean); if (!os.length) return; Modal.close(); self.send(v, os); };
       });
   }
 };
