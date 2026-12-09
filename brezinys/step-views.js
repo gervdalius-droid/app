@@ -351,12 +351,27 @@
     const k = sol.length + ':' + sol[0]; if (swTried[k]) return Promise.resolve(null); swTried[k] = 1;
     return Promise.race([API.swoodAuto(), new Promise(res => setTimeout(res, 6000))]);
   }
-  /* from the workshop: the reportlist rows (ShopFlow) or Nesting parts with these solids — the project that has most of them */
+  /* several reportlists together (a project of several STEP files, each its own SWOOD project): S.swood.parts = [{ src, map, n }],
+     S.swood.map = all of them in one (a later one over an earlier one) */
+  function swParts() { const o = hasS() && S.swood; if (!o) return []; if (Array.isArray(o.parts)) return o.parts.slice();
+    return o.map ? [{ src: String(o.src || ''), map: o.map }] : []; }
+  const isFile = p => String(p && p.src || '').indexOf('file:') === 0;
+  function swPut(parts, extra) {
+    parts = parts.filter(p => p && p.map && Object.keys(p.map).length);
+    if (!parts.length) { swSet(null); return null; }
+    const map = {}; parts.forEach(p => Object.assign(map, p.map));
+    const sol = stepSolids(), f = matcher(map);
+    parts.forEach(p => { const g = matcher(p.map); p.n = sol.filter(v => g(v)).length; });
+    swSet(Object.assign({ src: parts[0].src, parts, map, at: Date.now(), n: sol.filter(v => f(v)).length, of: sol.length }, extra || {}));
+    return S.swood;
+  }
+  /* from the workshop: the reportlist rows (ShopFlow) or Nesting parts with these solids — the projects that cover them (one for each
+     STEP file of the model), most first; the reportlist files loaded by hand stay and win */
   API.swoodAuto = function (force) {
     if (!hasS()) return Promise.resolve(null);
     const sol = stepSolids(); if (!sol.length) return Promise.resolve(null);
-    const sig = sol.length + ':' + sol.slice().sort().join('|').length;
-    if (S.swood && !force && (String(S.swood.src || '').indexOf('file:') === 0 || (S.swood.sig === sig && Date.now() - (+S.swood.at || 0) < 6e5))) return Promise.resolve(S.swood);
+    const sig = sol.length + ':' + sol.slice().sort().join('|').length, o = S.swood;
+    if (o && !force && ((+o.n >= sol.length && +o.of === sol.length) || (o.sig === sig && Date.now() - (+o.at || 0) < 6e5) || (!o.sig && swParts().some(isFile) && o.of === sol.length))) return Promise.resolve(o);
     const WA = root.WorkshopAuth; if (!WA || !WA.rest || (WA.signedIn && !WA.signedIn())) return Promise.resolve(null);
     if (swBusy) return swBusy;
     const ask = new Set(sol); sol.forEach(v => { const m = /^(.*)_\d+$/.exec(v); if (m) ask.add(m[1]); });   // and without the model's copy counter
@@ -364,19 +379,23 @@
       swBusy = null; rows = Array.isArray(rows) ? rows : [];
       const by = new Map(); rows.forEach(r => { if (!r || !r.solid) return; const k = r.src + '\u0001' + r.project; if (!by.has(k)) by.set(k, { src: r.src, project: r.project, at: r.at || '', map: {} });
         const g = by.get(k); if (!g.map[r.solid] || (!g.map[r.solid].c && r.code)) g.map[r.solid] = { c: String(r.code || '').trim(), n: String(r.name || '').trim() }; });
-      let best = null;
-      by.forEach(g => { const f = matcher(g.map); g.n = sol.filter(v => f(v)).length;
-        if (!best || g.n > best.n || (g.n === best.n && (g.src === 'shopflow') > (best.src === 'shopflow')) || (g.n === best.n && g.src === best.src && String(g.at) > String(best.at))) best = g; });
-      if (!best || !best.n) { if (S.swood && String(S.swood.src || '').indexOf('file:') !== 0) swSet(null); return null; }
-      const map = Object.assign({}, best.map);   // the same project's other copy (ShopFlow ↔ Nesting) fills what one of them lacks
-      by.forEach(g => { if (g !== best && g.n >= best.n * 0.5) Object.keys(g.map).forEach(k => { if (!map[k]) map[k] = g.map[k]; }); });
-      const f = matcher(map);
-      swSet({ src: best.src + ':' + best.project, sig, at: Date.now(), n: sol.filter(v => f(v)).length, of: sol.length, map });
-      return S.swood;
+      const files = swParts().filter(isFile), fileF = files.length ? matcher(Object.assign({}, ...files.map(p => p.map))) : null;
+      const left = new Set(sol.filter(v => !(fileF && fileF(v)))), groups = [...by.values()], pick = [];
+      groups.forEach(g => { g.f = matcher(g.map); });
+      const better = (g, b) => !b || ((g.src === 'shopflow') - (b.src === 'shopflow')) > 0 || (g.src === b.src && String(g.at) > String(b.at));
+      while (pick.length < 12) {   // the project covering most of what is still without a code, then the next one
+        let best = null, bn = 0;
+        groups.forEach(g => { if (pick.includes(g)) return; let n = 0; left.forEach(v => { if (g.f(v)) n++; });
+          if (n > bn || (n === bn && n > 0 && better(g, best))) { best = g; bn = n; } });
+        if (!best || bn < 2) break; pick.push(best); [...left].forEach(v => { if (best.f(v)) left.delete(v); });
+      }
+      if (!pick.length && !files.length) { if (S.swood) swSet(null); return null; }
+      return swPut(pick.map(g => ({ src: g.src + ':' + g.project, map: g.map })).concat(files), { sig });
     }).catch(e => { swBusy = null; if (root.console) console.warn('swood_names', e); return null; });
     return swBusy;
   };
-  /* from the reportlist file (SWOOD "Report Lists to Excel", .xlsm / .xlsx): PARTLIST — SOLIDNAME, DETALĖS KODAS, DETALĖ */
+  /* from the reportlist file (SWOOD "Report Lists to Excel", .xlsm / .xlsx): PARTLIST — SOLIDNAME, DETALĖS KODAS, DETALĖ — added to
+     the ones already there (the same file again replaces itself) */
   API.swoodFile = function (file) {
     if (!file) return Promise.resolve(null);
     if (typeof XLSX === 'undefined') { toast(L2('Excel failui skaityti reikia interneto', 'Reading Excel needs internet')); return Promise.resolve(null); }
@@ -392,21 +411,24 @@
           const map = {}; rows.slice(h + 1).forEach(r => { const so = String(r[cS] == null ? '' : r[cS]).trim(); if (!so || /^\d+ ?mm$/i.test(so)) return;
             map[so] = { c: String(r[cC] == null ? '' : r[cC]).trim(), n: String(r[cn] == null ? '' : r[cn]).trim() }; });
           if (!Object.keys(map).length) continue;
-          const sol = stepSolids(), f = matcher(map), n = sol.filter(v => f(v)).length;
-          swSet({ src: 'file:' + file.name, at: Date.now(), n, of: sol.length, map });
-          toast(L2(`Ataskaita įkelta: ${n} iš ${sol.length} modelio detalių su kodais`, `Report loaded: ${n} of ${sol.length} model parts have codes`));
+          const src = 'file:' + file.name, before = S.swood ? +S.swood.n || 0 : 0;
+          const o = swPut(swParts().filter(p => p.src !== src).concat([{ src, map }]), S.swood && S.swood.sig ? { sig: S.swood.sig } : {});
+          const mine = (o.parts.find(p => p.src === src) || {}).n || 0;
+          toast(L2(`„${file.name}“: ${mine} detalių atpažinta · iš viso su kodais ${o.n} iš ${o.of}`, `“${file.name}”: ${mine} parts matched · ${o.n} of ${o.of} with codes in all`)
+            + (mine === 0 ? L2(' — šio failo detalių modelyje nėra', ' — none of its parts are in the model') : o.n === before ? L2(' (naujų nepridėta)', ' (nothing new)') : ''));
           return S.swood;
         }
       }
-      toast(L2('Faile nėra PARTLIST su stulpeliu „DETALĖS KODAS“', 'No PARTLIST with a “DETALĖS KODAS” column in the file')); return null;
+      toast(L2(`„${file.name}“: nėra PARTLIST su stulpeliu „DETALĖS KODAS“`, `“${file.name}”: no PARTLIST with a “DETALĖS KODAS” column`)); return null;
     }).catch(e => { toast(L2('Ataskaitos perskaityti nepavyko: ', 'Could not read the report: ') + (e && e.message || e)); return null; });
   };
-  API.swoodPick = function () {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsm,.xlsx,.xls';
-    inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) API.swoodFile(f).then(() => API.tab()); }; inp.click();
+  API.swoodPick = function () {   // one or several reportlists at once
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsm,.xlsx,.xls'; inp.multiple = true;
+    inp.onchange = () => { const fs = [...(inp.files || [])]; fs.reduce((pr, f) => pr.then(() => API.swoodFile(f)), Promise.resolve()).then(() => API.tab()); }; inp.click();
   };
   API.swoodFind = function () { toast(L2('Ieškoma kodų ShopFlow ir Nesting…', 'Looking for the codes in ShopFlow and Nesting…'));
-    API.swoodAuto(true).then(o => { toast(o ? L2(`Rasta: ${o.n} iš ${o.of} detalių`, `Found: ${o.n} of ${o.of} parts`) : L2('Kodų nerasta — įkelkite SWOOD ataskaitą', 'No codes found — load the SWOOD report')); API.tab(); }); };
+    API.swoodAuto(true).then(o => { toast(o ? L2(`Su kodais: ${o.n} iš ${o.of} detalių`, `With codes: ${o.n} of ${o.of} parts`) : L2('Kodų nerasta — įkelkite SWOOD ataskaitą', 'No codes found — load the SWOOD report')); API.tab(); }); };
+  API.swoodDrop = function (k) { const ps = swParts(); ps.splice(+k, 1); swPut(ps, S.swood && S.swood.sig ? { sig: S.swood.sig } : {}); API.tab(); };
   API.swoodOff = function () { swSet(null); API.tab(); };
 
   /* ------------------------------------------------------------------ the extra panels and worktops sheet(s)
@@ -620,15 +642,19 @@
       el.innerHTML = h;
     }).catch(e => { DW.busy = false; if (root.console) console.error(e); el.innerHTML = `<div class="card drwempty"><p class="err">${L2('Brėžinių nubraižyti nepavyko: ', 'The drawings failed: ')}${esc(e && e.message || e)}</p></div>`; });
   };
-  function swLine(T) {   // a STEP model: are the parts named as on the labels?
-    if (!stepSolids().length) return '';
-    const o = S.swood, src = o && String(o.src || ''), where = !o ? '' : src.indexOf('file:') === 0 ? T('failas „', 'file “') + esc(src.slice(5)) + T('“', '”')
+  function swLine(T) {   // a STEP model: are the parts named as on the labels? (each reportlist used, the counts now)
+    const sol = stepSolids(); if (!sol.length) return '';
+    const ps = swParts(), o = S.swood, f = o && o.map ? matcher(o.map) : null, n = f ? sol.filter(v => f(v)).length : 0;
+    const nm = src => src.indexOf('file:') === 0 ? T('failas „', 'file “') + esc(src.slice(5)) + T('“', '”')
       : src.indexOf('shopflow:') === 0 ? 'ShopFlow · ' + esc(src.slice(9)) : src.indexOf('nesting:') === 0 ? 'Nesting · ' + esc(src.slice(8)) : esc(src);
-    const btn = (f, l) => `<button type="button" class="btn sm" onclick="DBStepViews.${f}()">${l}</button>`;
-    return `<div class="drwsw${o && o.n ? ' ok' : ''}">${o && o.n
-      ? `<span>✓ ${T('Detalių kodai ir pavadinimai — kaip etiketėse ir programose', 'Part codes and names — as on the labels and programs')} <b>(${o.n} / ${o.of})</b> · ${where}</span>`
+    const chips = ps.map((p, k) => { const g = matcher(p.map), m = sol.filter(v => g(v)).length;
+      return `<span class="drwsrc${m ? '' : ' none'}" title="${T('Atpažinta modelio detalių', 'Model parts matched')}: ${m}">${nm(String(p.src || ''))} <b>${m}</b><button type="button" onclick="DBStepViews.swoodDrop(${k})" title="${T('Nebenaudoti šios ataskaitos', 'Stop using this report')}">×</button></span>`; }).join('');
+    const btn = (fn, l) => `<button type="button" class="btn sm" onclick="DBStepViews.${fn}()">${l}</button>`;
+    return `<div class="drwsw${n ? ' ok' : ''}">${n
+      ? `<span>✓ ${T('Detalių kodai ir pavadinimai — kaip etiketėse ir programose', 'Part codes and names — as on the labels and programs')} <b>(${n} / ${sol.length})</b>${n < sol.length ? ' · ' + (sol.length - n) + T(' be kodo — pridėkite kitų STEP failų ataskaitas', ' without a code — add the other STEP files\' reports') : ''}</span>`
       : `<span>${T('Etikečių kodų nerasta — detalės pavadintos kaip modelyje. Įkelkite SWOOD ataskaitą (.xlsm), kad brėžiniuose būtų tie patys kodai.', 'No label codes found — parts are named as in the model. Load the SWOOD report (.xlsm) to get the same codes on the drawings.')}</span>`}
-      ${btn('swoodFind', T('Ieškoti ShopFlow / Nesting', 'Look in ShopFlow / Nesting'))}${btn('swoodPick', T('Įkelti ataskaitą', 'Load report'))}${o ? btn('swoodOff', T('Be kodų', 'No codes')) : ''}</div>`;
+      ${btn('swoodFind', T('Ieškoti ShopFlow / Nesting', 'Look in ShopFlow / Nesting'))}${btn('swoodPick', ps.length ? T('Pridėti ataskaitą', 'Add report') : T('Įkelti ataskaitą', 'Load report'))}${o ? btn('swoodOff', T('Be kodų', 'No codes')) : ''}
+      ${chips ? `<div class="drwsrcs">${chips}</div>` : ''}</div>`;
   }
   API.dwSet = v => { DW.set = v === 'parts' ? 'parts' : 'asm'; DW.open = null; API.tab(); };
   API.dwOnly = v => { DW.only = v; DW.open = null; API.tab(); };
@@ -644,6 +670,7 @@
   st.textContent = `.drw{display:grid;gap:16px}.drwhead{display:grid;gap:12px}.drwhead h2{margin:0;font-size:22px}.drwempty{padding:28px}.drwhead{padding:20px 22px}
 .drwseg{display:inline-flex;gap:6px}.drwctl{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}.drwctl .f{display:flex;flex-direction:column;gap:4px;margin:0}.drwctl .f>span{font-size:12px;color:var(--muted)}
 .drwctl .f>div{display:flex;gap:6px}.drwctl select{padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel,#fff);font:inherit;min-width:240px}.drwctl select.drwpt{min-width:190px}
+.drwsrcs{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}.drwsrc{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 4px 2px 9px;border:1px solid #cfe2d5;border-radius:999px;background:#fff}.drwsrc.none{border-color:#ecd9b3;color:#8a5a12}.drwsrc button{border:0;background:none;cursor:pointer;font-size:14px;line-height:1;padding:0 4px;color:#6b736e}
 .drwsw{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;padding:8px 10px;border-radius:8px;background:#fbf3e4;border:1px solid #ecd9b3}.drwsw.ok{background:#eef5f0;border-color:#cfe2d5}.drwsw>span{flex:1;min-width:240px}
 .drw .btn.on{background:var(--ink,#1c1c1a);color:#fff;border-color:var(--ink,#1c1c1a)}
 .drwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
