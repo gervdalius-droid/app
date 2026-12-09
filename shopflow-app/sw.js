@@ -16,38 +16,29 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
    BUILD is rewritten by tools/deploy-pages.sh with the git sha, so a new
    deploy lands in a new cache and the old one is dropped on activate.
    ============================================================ */
-var BUILD = "dbl1209z2";
+var BUILD = "dbl1209z3";
 var CACHE = `shopflow-${BUILD}`;
 
 /* The shell. Optional files (realdata.js is dev-only, sync-config.js only
    exists once the shop is wired to Supabase) must not fail the install. */
-var SHELL = [".", "index.html", "styles.css", "legacy-polyfills.js", "icons.js", "i18n.js", "data.js", "app.js", "manager.js", "worker.js", "wb.js", "scan.js", "gpm.js", "swood.js", "sheet-export.js", "reports.js", "insights.js", "files.js", "project-files.js", "gdrive.js", "ms-auth.html", "bridge.js", "sync.js", "cechas-link.js", "machines-link.js", "nest-sheets.js", "scanlog.js", "revisions.js", "engflow.js", "engpieces.js", "ctxmenu.js", "builder-link.js", "nesting-link.js", "assembly.js", "kainynas-shopflow.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-64.png", "icons/logo-mask.png"];
-var OPTIONAL = ["sync-config.js", "realdata.js", "../hub/core.js"];
+var SHELL = [".", "index.html", "styles.css", "legacy-polyfills.js", "icons.js", "i18n.js", "data.js", "app.js", "manager.js", "worker.js", "wb.js", "scan.js", "gpm.js", "swood.js", "sheet-export.js", "reports.js", "insights.js", "files.js", "project-files.js", "gdrive.js", "ms-auth.html", "bridge.js", "sync.js", "sync-safe.js", "cechas-link.js", "machines-link.js", "nest-sheets.js", "scanlog.js", "revisions.js", "engflow.js", "engpieces.js", "ctxmenu.js", "builder-link.js", "nesting-link.js", "assembly.js", "kainynas-shopflow.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-64.png", "icons/logo-mask.png"];
+var OPTIONAL = ["sync-config.js", "../hub/core.js"];
+/* Install: each file is asked of the server with its last ETag ("no-cache"),
+   so a file that didn't change since the last version comes back as a tiny
+   304 instead of being downloaded again — most deploys touch two or three
+   files of forty. It is stored under the exact address the page asks for
+   (file.js?v=BUILD), so the page then loads it from here, not a second time
+   from the network. */
 self.addEventListener("install", e => {
-  e.waitUntil(_asyncToGenerator(/*#__PURE__*/_regeneratorRuntime().mark(function _callee() {
-    var cache;
-    return _regeneratorRuntime().wrap(function _callee$(_context) {
-      while (1) switch (_context.prev = _context.next) {
-        case 0:
-          _context.next = 2;
-          return caches.open(CACHE);
-        case 2:
-          cache = _context.sent;
-          _context.next = 5;
-          return Promise.allSettled(SHELL.map(u => cache.add(new Request(u, {
-            cache: "reload"
-          }))));
-        case 5:
-          _context.next = 7;
-          return Promise.allSettled(OPTIONAL.map(u => cache.add(new Request(u, {
-            cache: "reload"
-          }))));
-        case 7:
-        case "end":
-          return _context.stop();
-      }
-    }, _callee);
-  }))());
+  e.waitUntil(caches.open(CACHE).then(cache => {
+    var one = u => fetch(new Request(u, { cache: "no-cache" })).then(res => {
+      if (!res || !res.ok) return;
+      var puts = [cache.put(u, res.clone())];
+      if (/\.(js|css)$/.test(u)) puts.push(cache.put(u + "?v=" + BUILD, res.clone()));
+      return Promise.all(puts);
+    }).catch(() => {});
+    return Promise.all(SHELL.map(one)).then(() => Promise.all(OPTIONAL.map(one)));
+  }));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(_asyncToGenerator(/*#__PURE__*/_regeneratorRuntime().mark(function _callee2() {

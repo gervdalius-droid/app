@@ -50,6 +50,9 @@ out = '''<!DOCTYPE html>
 </html>
 ''' % (ver, ver, guard, '\n'.join(scripts))
 open(os.path.join(ROOT, 'surinkimas/index.html'), 'w', encoding='utf-8').write(out)
+# the logo is drawn from icons/logo-mask.png next to the page
+import shutil
+shutil.copyfile(os.path.join(ROOT, 'shopflow-app/icons/logo-mask.png'), os.path.join(ROOT, 'surinkimas/icons/logo-mask.png'))
 # installed on the tablet as an app of its own (no address bar): the manifest, and a service worker (ShopFlow's
 # App.boot registers "sw.js" next to the page when the page has a manifest) — network first, the last copy offline
 import json

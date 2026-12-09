@@ -5805,7 +5805,9 @@ var M = {
     if (parsed.item) cands = cands.filter(op => op.itemId === parsed.item.id);
     var op = cands.find(op => D.opReady(o, op)) || cands[0];
     if (!op) {
-      var routed = o.ops.some(op => op.stationId === st.id);
+      /* "already complete" only when THIS part's material passed here — a material that
+         never comes to this station (back panels at drilling) is "not routed here" */
+      var routed = o.ops.some(op => op.stationId === st.id && (!parsed.item || op.itemId === parsed.item.id));
       return push(routed ? "stationDone" : "notrouted", {
         order: o,
         station: st

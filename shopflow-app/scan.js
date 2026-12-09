@@ -223,7 +223,7 @@ var ScanStation = {
     } else if (res.status === "notrouted") {
       ico = "alert";
       title = "Not routed here";
-      sub = `${o.num} doesn’t pass ${res.station.name}`;
+      sub = `${o.num} — ${res.parsed && res.parsed.item ? esc(res.parsed.item.name) + " doesn’t go through" : "doesn’t pass"} ${res.station.name}`;
     } else if (res.status === "stationDone") {
       ico = "check-circle";
       title = "Already complete";
