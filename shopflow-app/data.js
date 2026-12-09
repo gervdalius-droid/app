@@ -5717,6 +5717,7 @@ var M = {
     var clamped = Math.max(0, Math.min(qty, upper));
     if (clamped === op.qtyDone) return op.qtyDone;
     op.qtyDone = clamped;
+    op.lastActAt = Date.now();   // something happened here (IdleCheck)
     if (op.qtyDone >= item.qty) {
       op.loggedMs = D.opElapsed(op);
       op.startedAt = null;
@@ -7115,6 +7116,7 @@ var M = {
        them as two numbers somebody has to reconcile is how they drift apart */
     var op = D.assemblyOp(o);
     if (op) {
+      op.lastActAt = Date.now();   // a cabinet ticked is work going on (IdleCheck)
       var total = D.modulesDone(o);
       var item = D.item(o, op.itemId);
       op.qtyDone = Math.min(total, item ? item.qty : total);

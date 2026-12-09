@@ -231,6 +231,27 @@ function reconcile(sf, plan, now) {
     (o.ops || []).filter(op => op.stationId === ist && op.status !== "done" && op.fromInst !== +i.done)
       .forEach(op => { op.fromInst = +i.done; M.completeOp(o, op, who ? who.id : null); did++; });
   });
+  // nothing happening on a running step: after 15 working minutes (30 at assembly / finishing)
+  // ShopFlow asks on the screens; nobody answered for 15 more → paused, counted until it went quiet
+  const sh = sf.shift || DEFAULT_SHIFT;
+  const limitMin = op => { const s = D.station(op.stationId); return s && /surink|assem|apdail|da[žz]|paint|finish|lak/i.test(String(s.id) + " " + String(s.name || "")) ? 30 : 15; };
+  orders.forEach(o => {
+    if (o.archived || o.type === "eng") return;
+    (o.ops || []).forEach(op => {
+      if (op.status !== "running" || !op.startedAt) return;
+      const last = Math.max(+op.startedAt || 0, +op.lastScanAt || 0, +op.lastActAt || 0, +op.idleOkAt || 0);
+      const lim = limitMin(op) * 60000;
+      if (!last || workMsBetween(sh, last, now) < lim + 15 * 60000) return;
+      let lo = last, hi = now;
+      for (let i = 0; i < 40 && hi - lo > 1000; i++) { const mid = Math.floor((lo + hi) / 2); if (workMsBetween(sh, last, mid) < lim) lo = mid; else hi = mid; }
+      const cut = hi;
+      op.loggedMs = (op.loggedMs || 0) + workMsBetween(sh, op.startedAt, Math.min(cut, D.runUntil(op)));
+      op.startedAt = null; op.status = "paused"; op.pausedAt = now; op.pausedByHand = true; op.idlePausedAt = cut;
+      const p = zParts(cut);
+      M.log(null, `paused **${D.opName(o, op)}** on ${o.num} — nobody answered whether anyone is still on it; counted until ${String(p.h).padStart(2, "0")}:${String(p.mi).padStart(2, "0")}`, { orderId: o.id });
+      did++;
+    });
+  });
   return { did, added };
 }
 // ---- core end ----
