@@ -120,7 +120,7 @@ var Assembly = {
     if (op.status === "running") return { state: "running", op: op, who: D.opAssignees(op).map(m => m.name) };
     var others = o.ops.filter(x => x !== op && x.status === "running");
     if (others.length && !force) return { state: "elsewhere", op: op, others: others };
-    M.startOp(o.id, op.id, me);
+    M.startOp(o.id, op.id, me, { self: true });   // whoever is signed in at the bench is the one assembling
     return { state: "started", op: op };
   },
 

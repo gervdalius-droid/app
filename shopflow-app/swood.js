@@ -1066,7 +1066,9 @@ var SwoodImport = {
       var engPar = eng.parentId ? D.order(eng.parentId) : null;
       this.form.name = engPar ? engPar.product + " · " + eng.product : eng.product;
       this.form.client = eng.client || "";
-      if (eng.due) this.form.due = new Date(eng.due).toISOString().slice(0, 10);
+      /* the engineering deadline only if it is still ahead — a design due weeks ago made every
+         handed-off job show "late 57 d." on its first day in production */
+      if (eng.due && eng.due >= Date.now() - 864e5) this.form.due = new Date(eng.due).toISOString().slice(0, 10);
     }
     if (!this.target && !eng) {
       var sug = this.suggest();

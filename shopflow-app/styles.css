@@ -3438,3 +3438,18 @@ button.qty-edit:hover { border-style: solid; background: var(--surface-3); color
 #idle-root .idle-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 200px; font-size: 13px; color: var(--text-2); }
 #idle-root .idle-row .grow > b { font-size: 15px; color: var(--text); }
 #idle-root .idle-ico { color: var(--orange); }
+/* board: a project as one card (manager.js projCard) */
+.order-card.proj .pc-steps { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
+.order-card.proj .pc-step { display: flex; align-items: center; gap: 7px; font-size: 13px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2, rgba(120,120,128,.08)); }
+.order-card.proj .pc-step b { font-weight: 600; }
+.order-card.proj .pc-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: 0 0 auto; }
+.order-card.proj .pc-step.running .pc-dot { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
+.order-card.proj .pc-step.paused .pc-dot { background: var(--orange); }
+.order-card.proj .pc-step.blocked .pc-dot { background: var(--red); }
+.order-card.proj .pc-who { font-size: 12px; font-weight: 600; color: var(--green); display: inline-flex; gap: 5px; }
+.order-card.proj .pc-bad { font-size: 12px; font-weight: 600; color: var(--red); }
+.order-card.proj .bottom { gap: 8px; }
+.order-card.proj .pc-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2, rgba(120,120,128,.15)); overflow: hidden; }
+.order-card.proj .pc-bar > i { display: block; height: 100%; background: var(--green); border-radius: 3px; }
+.order-card.proj .pc-step b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.order-card.proj .pc-step .t-num, .order-card.proj .pc-who, .order-card.proj .pc-step .t-caption { white-space: nowrap; flex: 0 0 auto; }

@@ -5669,11 +5669,13 @@ var M = {
       _iterator64.f();
     }
   },
-  startOp(orderId, opId, memberId) {
+  startOp(orderId, opId, memberId, opts) {
     var o = D.order(orderId);
     var op = o.ops.find(x => x.id === opId);
     /* someone starting a job that already has its people picked (e.g. a teammate pressing start for them) starts
-       it for those people: they stay the assignees and the starter is not put on it */
+       it for those people: they stay the assignees and the starter is not put on it.
+       At a bench (opts.self) the one signed in there is the one working: the time is theirs. */
+    if (opts && opts.self && memberId) op.assigneeIds = [memberId];
     var picked = Array.isArray(op.assigneeIds) && op.assigneeIds.length ? op.assigneeIds : null;
     var forTeam = picked && memberId && !picked.includes(memberId);
     if (!forTeam) this._pauseOtherRunning(memberId);
@@ -6911,7 +6913,7 @@ var M = {
       client: eng.client,
       unit: "vnt",
       priority: eng.priority,
-      due: eng.due,
+      due: eng.due && eng.due >= Date.now() - 864e5 ? eng.due : undefined,   // a passed design deadline isn't the production one
       notes: eng.notes,
       portfolioId: eng.portfolioId,
       oneDriveUrl: eng.oneDriveUrl,

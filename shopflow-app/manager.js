@@ -1259,6 +1259,10 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     var filterPrio = bp.prio || "";
     var hideEmpty = !!bp.hideEmpty;
     var byJob = bp.byJob !== false; // grouping is the default; it is what the shop asked for
+    /* one card per project, in the column of the step it has got to — instead of a
+       card in every column that has some of its materials (the default) */
+    var oneCard = kind === "prod" && bp.oneCard !== false;
+    this._oneCard = oneCard;
 
     // columns already partition by station kind, so mixed projects (e.g. a design
     // project with production tasks) still surface their tasks on the right board
@@ -1278,6 +1282,11 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     if (kind === "eng" && typeof EngPieces !== "undefined") {
       cols = EngPieces.columns(filterWho, filterPrio);
       ready = null;
+    }
+    if (oneCard) {
+      var home = {};
+      cols.forEach((c, ci) => c.q.forEach(x => { if (home[x.order.id] === undefined) home[x.order.id] = ci; }));
+      cols.forEach((c, ci) => { c.q = c.q.filter(x => home[x.order.id] === ci); });
     }
     var rb = kind === "prod" ? D.readyBeforeStation() : null;
     var readyCol = null;
@@ -1306,6 +1315,10 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
         </select>
         <span class="ctx-hint" title="Right-click a card for quick actions — problem, urgent, remark…">${icon("cursor", 13)} <span>Right-click a card for quick actions — problem, urgent, remark…</span></span>
         <div class="grow"></div>
+        ${kind === "prod" ? `<div class="segmented" id="bf-one" title="${esc(I18N.lang === "lt" ? "Projektas viena kortele — ten, kur jis dabar; arba kortelė kiekviename etape" : "A project as one card where it has got to, or a card at every step")}">
+          <button data-one="1" class="${oneCard ? "active" : ""}">${I18N.lang === "lt" ? "Projektais" : "By project"}</button>
+          <button data-one="0" class="${oneCard ? "" : "active"}">${I18N.lang === "lt" ? "Etapais" : "By step"}</button>
+        </div>` : ""}
         <div class="segmented" id="bf-density">
           <button data-d="comfortable" class="${density === "comfortable" ? "active" : ""}">Comfortable</button>
           <button data-d="compact" class="${density === "compact" ? "active" : ""}">Compact</button>
@@ -1398,6 +1411,14 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
      its own route, so a column would otherwise show the same project once per
      material. The materials become rows inside the one card instead. */
   cardsFor(q) {
+    if (this._oneCard) {
+      var seen = {};
+      return q.filter(x => !x.op || x.order.type !== "eng").map(x => {
+        if (seen[x.order.id]) return "";
+        seen[x.order.id] = 1;
+        return x.op ? this.projCard(x.order, q.filter(y => y.order === x.order).map(y => y.op)) : this.orderCard(x.order, null);
+      }).join("");
+    }
     var groups = [], at = {};
     q.forEach(x => {
       var k = x.order.id;
@@ -1406,6 +1427,63 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       groups[at[k]].ops.push(x.op);
     });
     return groups.map(g => g.ops.length === 1 ? this.orderCard(g.order, g.ops[0]) : this.orderCardMulti(g.order, g.ops)).join("");
+  },
+  /* The project as one card: where it is (the steps it is at right now, how far
+     each, who is on them), and one bar for how far the whole job is. */
+  projCard(order, ops) {
+    var LT = (en, lt) => I18N.lang === "lt" ? lt : en;
+    var due = fmtDue(order.due);
+    var showNum = order.num !== order.product;
+    var showClient = order.client && order.client !== order.product;
+    var short = D.orderShortages(order).length;
+    var order0 = Store.state.stations.map(x => x.id);
+    var act = order.ops.filter(op => op.status !== "done" && (op.status !== "queued" || D.opReady(order, op)));
+    var by = {};
+    act.forEach(op => { (by[op.stationId] = by[op.stationId] || []).push(op); });
+    var sts = Object.keys(by).sort((a, b) => order0.indexOf(a) - order0.indexOf(b));
+    var pcs = list => list.reduce((a, op) => { var it = D.item(order, op.itemId), q = it ? it.qty : 1; a[0] += Math.min(op.qtyDone || 0, q); a[1] += q; return a; }, [0, 0]);
+    var all = order.ops.reduce((a, op) => { var it = D.item(order, op.itemId), q = it ? it.qty : 1; a[0] += op.status === "done" ? q : Math.min(op.qtyDone || 0, q); a[1] += q; return a; }, [0, 0]);
+    var pct = all[1] ? Math.round(all[0] / all[1] * 100) : 0;
+    var live = order.ops.some(op => op.status === "running");
+    var blocked = order.ops.filter(op => op.status === "blocked");
+    var people = [];
+    order.ops.filter(op => op.status === "running").forEach(op => D.opAssignees(op).forEach(m => { if (people.indexOf(m) < 0) people.push(m); }));
+    var first = ops[0];
+    var rows = sts.slice(0, 3).map(id => {
+      var st = D.station(id) || { name: "?" };
+      var list = by[id], n = pcs(list);
+      var run = list.filter(op => op.status === "running");
+      var who = [];
+      run.forEach(op => D.opAssignees(op).forEach(m => { if (who.indexOf(m.name) < 0) who.push(m.name.split(" ")[0]); }));
+      var state = list.some(op => op.status === "blocked") ? "blocked" : run.length ? "running" : list.some(op => op.status === "paused" || op.qtyDone > 0) ? "paused" : "ready";
+      return `<div class="pc-step ${state}">
+          <span class="pc-dot"></span>
+          <b>${esc(st.name)}</b>
+          ${n[1] > 1 ? `<span class="t-num">${n[0]}/${n[1]}</span>` : ""}
+          <span class="grow"></span>
+          ${run.length ? `<span class="pc-who">${esc(who.join(", "))} <span class="t-num" data-timer="${order.id}/${run[0].id}" data-timer-style="clock">${fmtClock(D.opElapsed(run[0]))}</span></span>` : state === "paused" ? `<span class="t-caption">${LT("paused", "sustabdyta")}</span>` : state === "blocked" ? `<span class="pc-bad">${LT("problem", "problema")}</span>` : `<span class="t-caption">${LT("waiting", "laukia")}</span>`}
+        </div>`;
+    }).join("") + (sts.length > 3 ? `<div class="t-caption" style="padding-left:14px">+${sts.length - 3} ${LT("more steps", "etapai")}</div>` : "");
+    return `<div class="order-card proj ${live ? "live" : ""}" draggable="true" data-order="${order.id}" ${first && ops.length === 1 ? `data-op="${first.id}"` : ""}>
+      <div class="top">
+        ${showNum ? `<span class="num">${esc(order.num)}</span>` : ""}
+        ${prioHtml(order.priority)}
+        ${short ? `<span title="Material shortage" style="color:var(--red)">${icon("trend-down", 13)}</span>` : ""}
+        <span class="grow"></span>
+        ${odCloudHtml(order)}
+        <span class="due-chip ${due.cls}">${due.label}</span>
+      </div>
+      <div class="title">${esc(order.product)}</div>
+      ${showClient ? `<div class="client">${esc(order.client)}</div>` : ""}
+      ${blocked.length ? `<div class="blocked-note">${icon("ban", 12)} ${esc(blocked[0].blockNote || LT("Problem", "Problema"))}</div>` : ""}
+      ${rows ? `<div class="pc-steps">${rows}</div>` : ""}
+      ${(() => { var n = D.unreadComments(order, App.me.id); return n ? `<div class="card-remarks">${icon("send", 12)}<span>${n} <span>new remark${n === 1 ? "" : "s"}</span></span></div>` : ""; })()}
+      <div class="bottom">
+        <span class="pc-bar"><i style="width:${pct}%"></i></span>
+        <span class="t-caption t-num">${pct}%</span>
+        ${people.length ? `<span class="avatar-stack">${people.slice(0, 3).map(m => avatarHtml(m, "sm")).join("")}</span>` : ""}
+      </div>
+    </div>`;
   },
   orderCardMulti(order, ops) {
     var due = fmtDue(order.due);
@@ -1522,6 +1600,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     $("#bf-prio", root).onchange = e => setBp({
       prio: e.target.value
     });
+    $$("#bf-one button", root).forEach(b => b.onclick = () => setBp({ oneCard: b.dataset.one === "1" }));
     $$("#bf-density button", root).forEach(b => b.onclick = () => setBp({
       density: b.dataset.d
     }));
