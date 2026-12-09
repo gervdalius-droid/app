@@ -2273,6 +2273,10 @@ function rmSyncBack(P){
   S.layout=P.layout;
 }
 function rmAfter(focus){renderCabinets();renderTabs();recalc();saveNow();roomMount(focus);}
+/* the room as the Baldai view has it (the project and each cabinet's parts), for the realistic pictures */
+function rmData(){if(!window.DBRoom||!window.DBEngine)return null;const P=rmProxy();DBRoom.ensure(P);
+  const infos=P.cabinets.map((d,i)=>{try{const c=S.cabinets[i];if(c&&hasBldDef(c))return {r:DBFeed.engine.buildCabinet(DBFeed.engineDef(DBFeed.norm(d)),i,'OFFER')};return {r:DBEngine.buildCabinet(d,i,'OFFER')};}catch(e){return {r:null};}});
+  return {proj:P,infos};}
 function roomMount(focus){
   const el=document.getElementById('room');if(!el||!window.DBRoom||!window.DBEngine)return;
   if(activeTab!=='room'&&!focus)return;
@@ -3008,6 +3012,7 @@ window.addEventListener('beforeunload',()=>saveNow());
 </script>
 <script src="import-module.js"></script>
 <script src="render-module.js"></script>
+<script src="photo-view.js"></script>
 <script src="room-module.js"></script>
 <script>if(DRAW_ONLY&&window.DBRoomT){if(DBRoomT.lt)DBRoomT.lt.rmInProj='Projekte';if(DBRoomT.en)DBRoomT.en.rmInProj='In the project';}</script>
 <script src="builder-feed.js"></script>
