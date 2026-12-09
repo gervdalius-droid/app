@@ -1,5 +1,9 @@
 /* ============================================================
    Offer (Pasiūlymai) — workshop database + managers-only access
+   The same file runs Brėžiniai (/brezinys/, copied by tools/sync-brezinys.sh):
+   there the page asks for the area 'brezinys' — managers, and whoever has a
+   'brezinys' grant (the engineer, db/workshop/0022_brezinys.sql) — and only
+   managers delete projects. Pasiūlymai itself stays managers-only.
 
    Loads after the app's own script and replaces its cloud "seams"
    (cloudOn / cloudHeaders / cloudBase / cloudList / cloudSave /
@@ -20,6 +24,7 @@
   var lt = function () { return typeof LANG === "undefined" || LANG === "lt"; };
   var OLD = "dedesBaldai.cloud", MIGRATED = "dedesBaldai.cloudMigrated";
   var who = null;
+  var DRAW = /\/brezinys(\/|$)/.test(location.pathname);   // Brėžiniai: the Offer app without prices
 
   /* ---- seams ---- */
   window.cloudOn = function () { return W.signedIn() && !!who; };
@@ -29,7 +34,10 @@
   var _list = cloudList, _save = cloudSave, _del = cloudDelete;
   window.cloudList = function () { return W.token().then(function () { return _list(); }); };
   window.cloudSave = function (n, d) { return W.token().then(function () { return _save(n, d); }); };
-  window.cloudDelete = function (n, ts) { return W.token().then(function () { return _del(n, ts); }); };
+  window.cloudDelete = function (n, ts) {
+    if (DRAW && who && !W.isManager(who)) return Promise.reject(new Error(lt() ? "projektus ištrinti gali tik vadovai" : "only managers delete projects"));
+    return W.token().then(function () { return _del(n, ts); });
+  };
   window.saveCloudCfg = window.testCloud = function () { return syncNow(); };
   window.disconnectCloud = function () {
     if (!confirm(lt() ? "Atsijungti? Tada šiame kompiuteryje galės prisijungti kitas žmogus." : "Sign out? Someone else can then sign in on this computer.")) return;
@@ -92,7 +100,7 @@
   /* ---- start: managers only ---- */
   function start() {
     tidyPanel();
-    W.requireArea("offers", { lang: lt() ? "lt" : "en", title: lt() ? "Pasiūlymai" : "Offers" })
+    W.requireArea(DRAW ? "brezinys" : "offers", { lang: lt() ? "lt" : "en", title: DRAW ? (lt() ? "Brėžiniai" : "Drawings") : (lt() ? "Pasiūlymai" : "Offers") })
       .then(function (me) {
         who = me; renderCloudStatus();
         return W.token().then(migrate).then(function (n) {

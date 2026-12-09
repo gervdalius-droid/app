@@ -1,5 +1,6 @@
 #!/bin/sh
 # Brėžiniai (/brezinys/) is the Offer app without prices: the same files, the mode is chosen by the address.
+# workshop-cloud.js picks the access by the address: /brezinys/ asks for the area "brezinys" (managers + the engineer), the rest for "offers".
 # Copy the app's files into it after every change:  sh tools/sync-brezinys.sh [offer|offer-test]   (default: offer)
 set -e
 cd "$(dirname "$0")/.."
