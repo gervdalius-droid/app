@@ -390,6 +390,7 @@
     var wb=await openWorkbook(buf, cacheKey);
     var sh=parseSheet(wb, sheetName||'LABEL');
     var R=parseRange(range), st=wb.styles;
+    if(opts.drawingOnly) st={xfs:[],fills:[],borders:[],fonts:[]};   // only the drawing (shapes, pictures)
     // grid in px (96 dpi)
     var xs=[0], ys=[0];
     for(var c=R.c0;c<=R.c1;c++) xs.push(xs[xs.length-1]+colWpx(sh,c));
@@ -752,5 +753,31 @@
     var wb=await openWorkbook(buf, cacheKey), sh=parseSheet(wb, sheetName||'LABEL'), R=parseRange(range);
     return [0,5].map(function(dc){ var c=sh.cells[(R.r0+1)+','+(R.c0+dc)]; return c?(qrFromFormula(c.f, wb, sh)||''):''; });
   }
-  window.XlLabel={render:render, qrTexts:qrTexts, canvasToZPL:canvasToZPL, printDialog:printDialog, printHTML:printHTML, open:openWorkbook, _parseRange:parseRange};
+  // What a reportlist label says, as data (for other label layouts):
+  // names, size, material, the four edge texts and which part side lies
+  // horizontally in its drawing, and the QR texts.
+  async function labelInfo(buf, sheetName, range, cacheKey){
+    var wb=await openWorkbook(buf, cacheKey), sh=parseSheet(wb, sheetName||'LABEL'), R=parseRange(range);
+    var v=function(dr,dc){ var c=sh.cells[(R.r0+dr)+','+(R.c0+dc)]; if(!c) return ''; return c.num?fmtNum(c.v):String(c.v==null?'':c.v); };
+    var out={full:v(0,1), short:v(7,3), dims:v(7,0), mat:v(8,0), edges:{top:v(1,2), bottom:v(6,2), left:v(1,1), right:v(1,4)}, hor:null, ver:null, qr:['','']};
+    var q=await qrTexts(buf, sheetName, range, cacheKey); out.qr=q;
+    var dm=/(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)(?:\s*[xX×]\s*(\d+(?:[.,]\d+)?))?/.exec(out.dims);
+    if(dm){
+      var L=+dm[1].replace(',','.'), W=+dm[2].replace(',','.'); out.L=L; out.W=W; out.T=dm[3]?+dm[3].replace(',','.'):null;
+      out.hor=L; out.ver=W;
+      var colX=function(c){ var x=0; for(var i=0;i<c;i++) x+=colWpx(sh,i); return x; }, rowY=function(r){ var y=0; for(var i=0;i<r;i++) y+=rowHpx(sh,i); return y; };
+      var pt=function(p){ return {x:colX(p.c)+p.co/EMU_PX, y:rowY(p.r)+p.ro/EMU_PX}; };
+      var bb=null;
+      readAnchors(wb, sh).forEach(function(a){
+        if(!a.from||!a.to||a.items.every(function(it){return it.type==='pic';})) return;
+        if(a.from.r<R.r0+2||a.to.r>R.r0+6||a.from.c<R.c0+2||a.to.c>R.c0+3) return;
+        var p1=pt(a.from), p2=pt(a.to);
+        bb=bb?{x0:Math.min(bb.x0,p1.x),y0:Math.min(bb.y0,p1.y),x1:Math.max(bb.x1,p2.x),y1:Math.max(bb.y1,p2.y)}:{x0:p1.x,y0:p1.y,x1:p2.x,y1:p2.y};
+      });
+      if(bb){ var bw=bb.x1-bb.x0, bh=bb.y1-bb.y0; if(Math.abs(bw-bh)>2){ var big=Math.max(L,W), sm=Math.min(L,W); out.hor=bw>bh?big:sm; out.ver=bw>bh?sm:big; } }
+      out.hasDrawing=!!bb;
+    }
+    return out;
+  }
+  window.XlLabel={render:render, qrTexts:qrTexts, labelInfo:labelInfo, canvasToZPL:canvasToZPL, printDialog:printDialog, printHTML:printHTML, open:openWorkbook, _parseRange:parseRange};
 })();

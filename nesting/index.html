@@ -1255,7 +1255,7 @@ body.print-mode{background:#fff}
        Tells the operator that clicking Print will produce N labels (one per piece). -->
   <div id="mmerged" style="display:none;background:#FCE6CE;color:#5C3A1A;border:1px solid #C28F5E;border-radius:6px;padding:7px 10px;margin-bottom:7px;font-size:12px;font-weight:600">🔗 <span id="mmerged-txt"></span></div>
   <div class="lw">
-    <div style="font-size:9px;color:#888;margin-bottom:5px">99×50mm label</div>
+    <div style="font-size:10px;color:#667085;margin-bottom:5px;display:flex;align-items:center;gap:6px"><span data-i18n="lblSizeLbl">Label</span><select id="lbl-size" onchange="lblSetSize(this.value)" style="font-size:10px;padding:1px 4px;border:1px solid #d0d5dd;border-radius:4px;width:auto"><option value="99x50">99 × 50 mm</option><option value="80x100">80 × 100 mm</option></select></div>
     <div class="lbl-outer" id="lprev"></div>
   </div>
   <div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
@@ -1292,6 +1292,7 @@ body.print-mode{background:#fff}
         <span id="bp-scope-all-n" style="font-size:10px;color:#667085;font-family:monospace"></span>
       </label>
     </div>
+    <div style="font-size:11px;color:#667085;margin:6px 0;display:flex;align-items:center;gap:8px"><span data-i18n="lblSizeLbl">Label</span><select id="bp-lbl-size" onchange="lblSetSize(this.value)" style="font-size:11px;padding:2px 6px;border:1px solid #d0d5dd;border-radius:4px;width:auto"><option value="99x50">99 × 50 mm</option><option value="80x100">80 × 100 mm</option></select></div>
     <div id="bp-status" style="font-size:11px;color:#667085;min-height:16px"></div>
     <div class="bp-prog" id="bp-prog-wrap" style="display:none"><div class="bp-prog-bar" id="bp-prog-bar"></div></div>
     <div class="bp-log" id="bp-log" style="display:none"></div>
@@ -4093,6 +4094,7 @@ var I18N={
     sfOpened:'ShopFlow opened: {f} report list(s) + {p} other part(s) — check and press Create project',
     sfFailed:'Could not hand over to ShopFlow:',
     lblSheet:'Sheet',
+    lblSizeLbl:'Label',
     lblDrawing:'Drawing the label…',
     lblNoPrinter:'No printer here — install Zebra Browser Print on this PC',
     lblModeBrowser:'Labels: drawn in the browser',
@@ -4454,6 +4456,7 @@ var I18N={
     sfOpened:'Atidarytas ShopFlow: {f} reportlist + {p} kitos detalės — patikrinkite ir spauskite „Create project“',
     sfFailed:'Nepavyko perduoti į ShopFlow:',
     lblSheet:'Lapas',
+    lblSizeLbl:'Lipdukas',
     lblDrawing:'Piešiamas lipdukas…',
     lblNoPrinter:'Čia nėra spausdintuvo — įdiekite Zebra Browser Print šiame kompiuteryje',
     lblModeBrowser:'Lipdukai: piešiami naršyklėje',
@@ -17156,6 +17159,14 @@ function partToSVG(pw, ph, hasCNC, idx){
 
 function buildLabel(p,lay){
   var part=p.part;
+  var _ls=document.getElementById('lbl-size'); if(_ls) _ls.value=lblSize();
+  if (lblIs80()){
+    var lp0=document.getElementById('lprev');
+    if(lp0){ lp0.classList.add('simple'); lp0.innerHTML='<div style="color:#667085;font-size:11px;padding:20px;text-align:center">…</div>'; }
+    lbl80SVG(p, lay).then(function(svg){ var lp=document.getElementById('lprev'); if(!lp||_labelPart!==p) return; lp.innerHTML='<div style="max-width:260px;margin:0 auto;border:1px solid #e3e6ea;border-radius:6px;overflow:hidden;background:#fff">'+svg.replace('width="80mm" height="100mm"','width="100%" style="display:block;height:auto"')+'</div>'; })
+      .catch(function(e){ console.warn(e); });
+    return;
+  }
   // Branch on whether this part came from a SWOOD .xlsm (labelRange) or is
   // a standalone part (DXF import / manual add). Different preview layouts
   // because they print via completely different paths (Excel vs ZPL).
@@ -17957,7 +17968,7 @@ function lblDialogFlush(){
   clearTimeout(_lblDlg.timer);
   if(_bpRunning||_lblDlg.hold){ _lblDlg.timer=setTimeout(lblDialogFlush, 800); return; }
   var q=_lblDlg.q; _lblDlg.q=[];
-  if(q.length) XlLabel.printDialog(q, LBL_W, LBL_H);
+  if(q.length){ var pm=lblPageMm(); XlLabel.printDialog(q, pm.w, pm.h); }
 }
 // Draw + send one reportlist label (any computer)
 function _lblLayOf(pl){ for(var i=0;i<layouts.length;i++){ if((layouts[i].placements||[]).indexOf(pl)>=0) return layouts[i]; } return null; }
@@ -17986,6 +17997,126 @@ async function lblPrintReportlist(p){
     return _printLabelBrowserCore(p, _lblLayOf(p));
   }
 }
+// ═══════════════════════════════════════════════════════════════
+// 80 × 100 mm LABEL (portrait) — big part number, size, drill drawing with
+// edge lengths, large 1OP / 2OP QR codes. Drawn here for every part: from the
+// reportlist when there is one, else from the part's own data.
+// ═══════════════════════════════════════════════════════════════
+function lblSize(){ try{ return localStorage.getItem('nest.lblSize')||'99x50'; }catch(e){ return '99x50'; } }
+function lblIs80(){ return lblSize()==='80x100'; }
+function lblSetSize(v){ try{ localStorage.setItem('nest.lblSize', v); }catch(e){} try{ if(_labelPart) buildLabel(_labelPart, _lblLayOf(_labelPart)||layouts[curSheet]); }catch(e){} try{ refreshXlsmInfo(); }catch(e){} }
+function lblPageMm(){ return lblIs80()?{w:80,h:100}:{w:LBL_W,h:LBL_H}; }
+var _l80mc=null;
+function _l80w(text, size, bold){ if(!_l80mc) _l80mc=document.createElement('canvas').getContext('2d'); _l80mc.font=(bold?'700 ':'400 ')+'100px Calibri, Carlito, Arial, sans-serif'; return _l80mc.measureText(String(text)).width/100*size; }
+function _l80fit(text, size, maxW, bold){ var w=_l80w(text,size,bold); return w>maxW?size*maxW/w:size; }
+function _l80T(x,y,s,size,o){ o=o||{}; return '<text x="'+x.toFixed(2)+'" y="'+y.toFixed(2)+'" font-size="'+size.toFixed(2)+'" font-family="Calibri, Carlito, Arial, sans-serif" font-weight="'+(o.w||700)+'" fill="'+(o.fill||'#000')+'" text-anchor="'+(o.a||'start')+'"'+(o.rot?' transform="rotate('+o.rot+' '+x.toFixed(2)+' '+y.toFixed(2)+')"':'')+'>'+esc(s)+'</text>'; }
+function _l80QR(text, x, y, box){
+  var m=(window.QR&&QR.encode)?QR.encode(text):null; if(!m) return '';
+  var n=m.length, DOT=25.4/203, dots=Math.max(2, Math.floor(box/n/DOT)), mod=dots*DOT, sz=mod*n;
+  var ox=Math.round((x+(box-sz)/2)/DOT)*DOT, oy=Math.round(y/DOT)*DOT, d='';
+  for(var r=0;r<n;r++) for(var c=0;c<n;c++) if(m[r][c]) d+='M'+(ox+c*mod).toFixed(3)+' '+(oy+r*mod).toFixed(3)+'h'+mod.toFixed(3)+'v'+mod.toFixed(3)+'h-'+mod.toFixed(3)+'z';
+  return '<path d="'+d+'" fill="#000"/>';
+}
+async function lbl80Data(p){
+  var part=p.part, d={short:String(part.origName||part.name||''), full:String(part.name||''), L:Math.round(part.l), W:Math.round(part.w), T:part.thick||'',
+    mat:String(part.mat||''), edges:{top:'',bottom:'',left:'',right:''}, hor:Math.round(part.l), ver:Math.round(part.w), qr:[part.op1||'', part.op2||''], drawing:null};
+  var eb=part.eb||{};
+  d.edges={top:eb.eb1||'', bottom:eb.eb2||'', left:eb.eb3||'', right:eb.eb4||''};
+  var wb=null; try{ wb=part.labelRange?await lblWorkbook(part):null; }catch(e){ wb=null; }
+  if(wb){
+    try{
+      var sp=_lblSplit(part.labelRange), info=await XlLabel.labelInfo(wb.buf, sp.sheet, sp.range, wb.key);
+      if(info.short) d.short=info.short; if(info.full) d.full=info.full;
+      if(info.L){ d.L=info.L; d.W=info.W; if(info.T) d.T=info.T; d.hor=info.hor; d.ver=info.ver; }
+      if(info.mat) d.mat=info.mat.replace(/^MAT:\s*/i,'');
+      d.edges=info.edges;
+      if(info.qr[0]) d.qr[0]=info.qr[0]; if(info.qr[1]) d.qr[1]=info.qr[1];
+      var R=XlLabel._parseRange(sp.range), col=function(c){ var s='',n=c+1; while(n>0){ var m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=Math.floor((n-1)/26); } return s; };
+      var img=col(R.c0+2)+(R.r0+3)+':'+col(R.c0+3)+(R.r0+6);
+      d.drawing=await XlLabel.render(wb.buf, sp.sheet, img, {widthMm:62, heightMm:25, dpmm:8, svg:true, drawingOnly:true, grow:true, edgeDims:false}, wb.key);
+    }catch(e){ console.warn('80x100 label data', e); }
+  }
+  return d;
+}
+async function lbl80SVG(p, lay){
+  var d=await lbl80Data(p), W=76, H=96, b='', nf=function(v){ return String(Math.round(+v*10)/10).replace(/\.0$/,''); };
+  var w=_lblPlace(p)||{no:'',sheet:'',sheets:''};
+  var sIdx=lay?layouts.indexOf(lay):(w.sheet?w.sheet-1:-1);
+  // header
+  b+='<rect x="0" y="0" width="'+W+'" height="10" fill="#000"/>';
+  if(w.no!=='') b+=_l80T(2,8,'#'+w.no,8.4,{fill:'#fff'});
+  if(w.sheet){ b+=_l80T(W-2,4.3,t_lq('lblSheet').toUpperCase(),2.2,{fill:'#fff',a:'end',w:400}); b+=_l80T(W-2,8.4,w.sheet+' / '+w.sheets,4.4,{fill:'#fff',a:'end'}); }
+  if(sIdx>=0) b+=_l80T(W/2+3,6.6,sheetCode(sIdx),2.6,{fill:'#fff',a:'middle',w:400});
+  // names
+  b+=_l80T(0.5,18.4,d.short,_l80fit(d.short,7.6,W-1,true));
+  if(d.full && d.full!==d.short) b+=_l80T(0.5,22.3,d.full,_l80fit(d.full,2.5,W-1,false),{w:400});
+  // size + material
+  b+='<line x1="0" y1="24" x2="'+W+'" y2="24" stroke="#000" stroke-width="0.3"/>';
+  var dims=nf(d.L)+' × '+nf(d.W)+(d.T?' × '+nf(d.T):'');
+  var mat=d.mat||'', mw=Math.max(18, Math.min(32, _l80w(mat,3.6,true)+5));
+  b+=_l80T(0.5,31.4,dims,_l80fit(dims,6.2,W-mw-2,true));
+  if(mat) b+='<rect x="'+(W-mw)+'" y="25.4" width="'+mw+'" height="7.4" rx="0.8" fill="#000"/>'+_l80T(W-mw/2,30.4,mat,_l80fit(mat,3.6,mw-2,true),{a:'middle',fill:'#fff'});
+  b+='<line x1="0" y1="34.2" x2="'+W+'" y2="34.2" stroke="#000" stroke-width="0.3"/>';
+  // drawing + edges with lengths
+  var dx=7, dy=39.6, dw=W-14, dh=24.4, E=d.edges||{};
+  if(d.drawing){
+    b+=d.drawing.replace(/<svg\b[^>]*viewBox="([^"]+)"[^>]*>/, function(m,vb){ return '<svg x="'+dx+'" y="'+dy+'" width="'+dw+'" height="'+dh+'" viewBox="'+vb+'" preserveAspectRatio="xMidYMid meet">'; });
+  } else {
+    // no drawing in a reportlist: the part to scale, banded edges thick
+    var k=Math.min((dw-4)/Math.max(1,d.hor), (dh-4)/Math.max(1,d.ver)), pw=d.hor*k, ph=d.ver*k, px=dx+(dw-pw)/2, py=dy+(dh-ph)/2;
+    b+='<rect x="'+px.toFixed(2)+'" y="'+py.toFixed(2)+'" width="'+pw.toFixed(2)+'" height="'+ph.toFixed(2)+'" fill="#fff" stroke="#000" stroke-width="0.3"/>';
+    if(E.top) b+='<rect x="'+px.toFixed(2)+'" y="'+(py-1.4).toFixed(2)+'" width="'+pw.toFixed(2)+'" height="1" fill="#000"/>';
+    if(E.bottom) b+='<rect x="'+px.toFixed(2)+'" y="'+(py+ph+0.4).toFixed(2)+'" width="'+pw.toFixed(2)+'" height="1" fill="#000"/>';
+    if(E.left) b+='<rect x="'+(px-1.4).toFixed(2)+'" y="'+py.toFixed(2)+'" width="1" height="'+ph.toFixed(2)+'" fill="#000"/>';
+    if(E.right) b+='<rect x="'+(px+pw+0.4).toFixed(2)+'" y="'+py.toFixed(2)+'" width="1" height="'+ph.toFixed(2)+'" fill="#000"/>';
+  }
+  var et=function(s,len){ return s?(s+' · '+nf(len)):''; };
+  var eTop=et(E.top,d.hor), eBot=et(E.bottom,d.hor), eL=et(E.left,d.ver), eR=et(E.right,d.ver);
+  if(eTop) b+=_l80T(W/2,dy-1.6,eTop,_l80fit(eTop,2.6,W-2,true),{a:'middle'});
+  if(eBot) b+=_l80T(W/2,dy+dh+3.6,eBot,_l80fit(eBot,2.6,W-2,true),{a:'middle'});
+  if(eL) b+=_l80T(dx-2.2,dy+dh/2,eL,_l80fit(eL,2.6,dh+8,true),{a:'middle',rot:-90});
+  if(eR) b+=_l80T(dx+dw+2.2,dy+dh/2,eR,_l80fit(eR,2.6,dh+8,true),{a:'middle',rot:90});
+  b+='<line x1="0" y1="69.4" x2="'+W+'" y2="69.4" stroke="#000" stroke-width="0.3"/>';
+  // QR boxes + info
+  var qy=70.6, box=23.6, lt=(typeof _lang!=='undefined'&&_lang==='lt')||true;
+  var qrBox=function(x,tag,text){
+    var o='<rect x="'+x+'" y="'+qy+'" width="'+box+'" height="3.6" fill="#000"/>'+_l80T(x+box/2,qy+2.75,tag,2.7,{a:'middle',fill:'#fff'});
+    if(text) o+=_l80QR(text, x, qy+4.4, box);
+    else o+='<rect x="'+(x+0.5)+'" y="'+(qy+4.6)+'" width="'+(box-1)+'" height="'+(box-4.4)+'" fill="none" stroke="#000" stroke-width="0.3" stroke-dasharray="0.9 0.7"/>'+_l80T(x+box/2,qy+15.2,'NEREIKIA',2.8,{a:'middle'});
+    return o;
+  };
+  b+=qrBox(0,'1OP',d.qr[0]); b+=qrBox(box+1.6,'2OP',d.qr[1]);
+  var nE=['top','bottom','left','right'].filter(function(k){ return E[k]; }).length;
+  var ix=2*box+3.6, iy=qy+3;
+  var info=function(k,v,sz){ b+=_l80T(ix,iy,k,2.0,{w:400}); iy+=sz*0.95+0.6; b+=_l80T(ix,iy,v,_l80fit(v,sz,W-ix,true)); iy+=3.0; };
+  info('TOLIAU', nE?'Kraštavimas':(d.qr[0]?'CNC':'Surinkimas'), 3.4);
+  info('KRAŠTAI', nE===4?'visi 4':nE+' iš 4', 2.7);
+  info('STORIS', (d.T?nf(d.T):'?')+' mm', 2.7);
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="100mm" viewBox="0 0 80 100"><rect width="80" height="100" fill="#fff"/><g transform="translate(2 2)">'+b+'</g></svg>';
+}
+function _l80Canvas(svg, scale){
+  return new Promise(function(res, rej){
+    var im=new Image(), url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+    im.onload=function(){ var c=document.createElement('canvas'); c.width=640*scale; c.height=800*scale; var g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c); };
+    im.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('label render failed')); };
+    im.src=url;
+  });
+}
+async function lblPrint80(p, lay){
+  try{
+    var svg=await lbl80SVG(p, lay||_lblLayOf(p));
+    var dev=await lblZebraDevice();
+    if(dev){
+      var cv=await _l80Canvas(svg, 3);
+      await lblZebraSend(dev, XlLabel.canvasToZPL(cv, false, 150, 640, 800));
+      markPartPrinted(p, true);
+      return {ok:true, msg:'80×100 → '+(dev.name||'Zebra')};
+    }
+    lblDialogAdd(svg); markPartPrinted(p, true);
+    return {ok:true, msg:t_lq('lblDialog')};
+  }catch(e){ return {ok:false, msg:String(e.message||e)}; }
+}
+
 // Real label as the preview in the print window
 function lblPreviewAsync(part, pl){
   if(lblMode()==='excel' || !window.XlLabel) return;
@@ -18057,6 +18188,7 @@ async function toShopflow(){
 
 // Promise core — resolves {ok, msg}. Marks the part printed on success.
 function _printLabelExcelCore(p){
+  if (lblIs80()) return lblPrint80(p, _lblLayOf(p));
   if (lblMode()!=='excel' && window.XlLabel){
     return lblPrintReportlist(p).then(function(res){
       res=res||{ok:false, msg:'label'};
@@ -18147,6 +18279,7 @@ function _lblSimpleCanvas(p, lay){
   });
 }
 function _printLabelBrowserCore(p, lay){
+  if (lblIs80()) return lblPrint80(p, lay||_lblLayOf(p));
   return lblZebraDevice().then(function(dev){
     if (dev) return _printLabelBrowserZebra(p, lay);
     try{
@@ -18254,6 +18387,7 @@ function _bpJobs(scope){
 }
 
 function openBatchPrint(){
+  var _bs=document.getElementById('bp-lbl-size'); if(_bs) _bs.value=lblSize();
   if (!layouts.length){ alert(t('noLayouts')); return; }
   _bpRunning = false; _bpCancel = false;
   _bpScope = 'sheet';
