@@ -152,7 +152,10 @@ BuilderLink.attachDrawings = function (o, builderId, sheets, whole, keepIdb) {
    without asking: on each it becomes the production drawing's new version (the old one stays as history, the assembly
    tablet shows only the new), and an older copy only attached is removed. The first time, or when asked to choose again,
    a list of projects (those whose parts match ticked, with their job's other projects) is shown. Older sends as single
-   sheets (f.drw from the same project) are cleared. */
+   sheets (f.drw from the same project) are cleared.
+   An engineering project (ENG) takes the PDF as drawings sent for checking (EngFlow: M.submitDrawings), named _v1, _v2, _v3 …
+   by its round — a manager confirms them or returns them with remarks; a corrected PDF sent again is the next version, until
+   they are confirmed for manufacturing (then no more is sent there). The engineer (role engineer) may send to ENG projects only. */
 var DrawLink = {
   KEY: "dbShopflowDrawings",
   MAX_AGE: 60 * 60 * 1000,
@@ -168,13 +171,16 @@ var DrawLink = {
     var tries = 0, wait = () => {
       var ready = typeof App !== "undefined" && App.me && typeof Modal !== "undefined" && typeof D !== "undefined" && typeof Files !== "undefined" && Store.state && Store.state.orders;
       if (!ready) { if (tries++ < 3600) setTimeout(wait, 500); return; }
-      if (!App.can("orders.edit")) {
+      this.engOnly = !App.can("orders.edit");   // the engineer: his engineering projects only
+      if (this.engOnly && !(App.me.role === "engineer" || App.isManager())) {
         if (typeof Toast !== "undefined") Toast.show(this.L("Only someone who edits projects can attach drawings — sign in as a manager.", "Brėžinius projektui gali priskirti tik tas, kas redaguoja projektus — prisijunkite kaip vadovas."), { emoji: "alert", ms: 8000 });
         return;
       }
       try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
       BuilderLink.idb("readonly", st => st.get("drawings_offer")).then(v => {
         if (!v || !v.pdf || (h.key && v.project && v.project !== h.key)) { this.drop(); return; }
+        var done = (Store.state.orders || []).filter(o => o.type === "eng" && !o.archived && M.drawState(o) === "ok" && D.files().some(f => f.orderId === o.id && this.same(f, v)));
+        if (done.length && typeof Toast !== "undefined") Toast.show(done.map(o => o.num).join(", ") + ": " + this.L("the drawings are confirmed for manufacturing — no new version is sent there", "brėžiniai patvirtinti gamybai — nauja versija ten nesiunčiama"), { emoji: "check", ms: 9000 });
         var t = h.pick ? [] : this.targets(v);
         if (t.length) this.send(v, t); else this.pick(h, v);
       }).catch(e => console.warn("[draw-link]", e));
@@ -184,10 +190,13 @@ var DrawLink = {
   nk(s) { return String(s || "").trim().toUpperCase(); },
   /* a file of this order that is this drawing: sent from the same Brėžiniai project, or the same PDF's name */
   same(f, v) { return f && f.kind !== "email" && (f.drwKey === v.project || (/pdf/i.test(f.type || "") && this.nk(f.name) === this.nk(v.name))); },
+  /* an engineering project still taking drawings: not handed off, its drawings not confirmed yet */
+  engOpen(o) { return o.type === "eng" && !o.archived && !o.handedOffTo && M.drawState(o) !== "ok"; },
+  allowed(o) { return !o.archived && (o.type === "eng" ? this.engOpen(o) : !this.engOnly); },
   /* the projects that already have this drawing */
   targets(v) {
     var self = this, live = {};
-    (Store.state.orders || []).forEach(o => { if (!o.archived) live[o.id] = o; });
+    (Store.state.orders || []).forEach(o => { if (self.allowed(o)) live[o.id] = o; });
     var ids = [];
     D.files().forEach(f => { if (f.orderId && live[f.orderId] && self.same(f, v) && ids.indexOf(f.orderId) < 0) ids.push(f.orderId); });
     return ids.map(id => live[id]);
@@ -208,7 +217,7 @@ var DrawLink = {
         return;
       }
       var o = orders[i++];
-      self.one(o, v, by).then(r => { if (r) done.push(o.num + (r > 1 ? " (v" + r + ")" : "")); }).catch(e => {
+      (o.type === "eng" ? self.eng(o, v, by) : self.one(o, v, by)).then(r => { if (r) done.push(o.num + (o.type === "eng" ? " → " + self.L("for checking", "patikrai") + " v" + r : r > 1 ? " (v" + r + ")" : "")); }).catch(e => {
         console.warn("[draw-link]", e);
         if (typeof Toast !== "undefined") Toast.show(o.num + ": " + (e && e.message || e), { emoji: "alert", ms: 8000 });
       }).then(next);
@@ -234,10 +243,31 @@ var DrawLink = {
       });
     });
   },
+  /* an engineering project: the PDF as the next version sent for checking (_v1, _v2 …) */
+  eng(o, v, by) {
+    var self = this, rounds = M.drawReviews(o), last = rounds[rounds.length - 1];
+    if (last && last.status === "ok") return Promise.reject(new Error(self.L("the drawings are already confirmed for manufacturing", "brėžiniai jau patvirtinti gamybai")));
+    var n = rounds.length + 1, name = String(v.name || "breziniai.pdf").replace(/(_v\d+)?\.pdf$/i, "") + "_v" + n + ".pdf", file;
+    try { file = new File([v.pdf], name, { type: "application/pdf" }); } catch (e) { file = new Blob([v.pdf], { type: "application/pdf" }); file.name = name; }
+    return Files.attach(file, { orderId: o.id }, by).then(meta => {
+      if (!meta || !meta.id) throw new Error(self.L("could not attach the PDF", "nepavyko pridėti PDF"));
+      var f = D.file(meta.id); if (f) f.drwKey = v.project;
+      if (last && last.status === "pending") { last.status = "replaced"; last.replacedAt = Date.now(); }   // not checked yet: the newer one is checked instead
+      M.submitDrawings(o.id, { note:v.note || self.L("From Brėžiniai", "Iš Brėžinių programos"), fileIds:[meta.id] }, by);
+      if (typeof Assembly !== "undefined" && Assembly.numberFrom) Assembly.numberFrom(o, meta.id).catch(() => {});
+      return n;
+    });
+  },
+  engLabel(o) {
+    var st = M.drawState(o), r = M.drawReviews(o), n = r.length;
+    var t = st === "pending" ? this.L("v" + n + " waiting for the check", "v" + n + " laukia patikros") : st === "remarks" ? this.L("v" + n + " returned with remarks", "v" + n + " grąžinta su pastabomis")
+      : st === "ok" ? this.L("confirmed for manufacturing", "patvirtinta gamybai") : st === "replaced" ? "v" + n : this.L("no drawings yet", "brėžinių dar nėra");
+    return "ENG · " + t + (st !== "ok" ? " → v" + (n + 1) : "");
+  },
   pick(h, v) {
     var self = this, want = {};
     (v.parts || []).forEach(n => { want[self.nk(n)] = 1; });
-    var all = (Store.state.orders || []).filter(o => !o.archived && o.type !== "eng");
+    var all = (Store.state.orders || []).filter(o => self.allowed(o));
     all.forEach(o => { o._dl = self.score(o, want); });
     /* the matching projects' job (portfolio): its other projects are listed with them */
     var pfs = {}; all.forEach(o => { if (o._dl && o.portfolioId) pfs[o.portfolioId] = 1; });
@@ -249,7 +279,7 @@ var DrawLink = {
     var row = o => '<label class="dl-row" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);cursor:pointer">' +
       '<input type="checkbox" data-dl="' + esc(o.id) + '"' + (sel[o.id] ? " checked" : "") + ' style="width:20px;height:20px">' +
       "<span><b>" + esc(o.num || "") + "</b> · " + esc(o.product || o.name || "") + (o.client ? ' <span style="color:var(--text-3)">· ' + esc(o.client) + "</span>" : "") +
-      (pfName(o) ? '<br><small style="color:var(--text-3)">' + esc(pfName(o)) + "</small>" : "") + "</span>" +
+      (pfName(o) || o.type === "eng" ? '<br><small style="color:var(--text-3)">' + esc([o.type === "eng" ? self.engLabel(o) : "", pfName(o)].filter(Boolean).join(" · ")) + "</small>" : "") + "</span>" +
       (o._dl ? '<span style="white-space:nowrap;color:#1f7a4a;font-weight:600">' + o._dl + " " + esc(self.L("parts match", "detalių sutampa")) + "</span>" : "<span></span>") + "</label>";
     var list = q => {
       q = self.nk(q);
@@ -261,7 +291,8 @@ var DrawLink = {
     Modal.open(
       "<header><h2>📐 " + esc(this.L("Drawings into projects", "Brėžiniai į projektus")) + '</h2><button class="icon-btn" data-close>✕</button></header>' +
       '<div class="modal-body"><p style="margin:0 0 10px;color:var(--text-2)"><b>' + esc(v.name || "") + "</b> · " + (v.n || "") + " " + esc(this.L("sheets", "lapai")) + ". " +
-      esc(this.L("Tick the projects it is for. Next time it goes to them by itself and replaces the previous drawings.", "Pažymėkite projektus. Kitą kartą brėžiniai į juos nueis patys ir pakeis ankstesnius.")) + "</p>" +
+      esc(this.engOnly ? this.L("Tick the engineering project. The PDF is sent for checking as the next version (_v1, _v2 …); next time it goes there by itself, until the drawings are confirmed for manufacturing.", "Pažymėkite inžinerinį projektą. PDF pateikiamas patikrai kaip kita versija (_v1, _v2 …); kitą kartą nueis pats, kol brėžiniai bus patvirtinti gamybai.")
+        : this.L("Tick the projects it is for. Next time it goes to them by itself and replaces the previous drawings. An ENG project gets it for checking as the next version (_v2, _v3 …).", "Pažymėkite projektus. Kitą kartą brėžiniai į juos nueis patys ir pakeis ankstesnius. ENG projektui — patikrai kaip kita versija (_v2, _v3 …).")) + "</p>" +
       '<input type="search" id="dl-q" placeholder="' + esc(this.L("Search: number, name, client, job…", "Paieška: numeris, pavadinimas, klientas, darbas…")) + '" style="width:100%;margin-bottom:10px">' +
       '<div id="dl-list" style="display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto">' + list("") + "</div></div>" +
       '<footer><button class="btn" data-close>' + esc(this.L("Cancel", "Atšaukti")) + '</button><button class="btn primary" id="dl-ok"></button></footer>',

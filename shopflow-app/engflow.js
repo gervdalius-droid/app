@@ -64,7 +64,7 @@ var EngFlow = {
         okStatus: "ok",
         submit: (id, res) => M.submitDrawings(id, res, App.me.id),
         review: (id, rid, ok, res) => M.reviewDrawings(id, rid, ok, res, App.me.id),
-        title: { pending: L("Drawings waiting for a check", "Brėžiniai laukia patikros"), ok: L("Drawings confirmed", "Brėžiniai patvirtinti"), remarks: L("Drawings returned with remarks", "Brėžiniai grąžinti su pastabomis") },
+        title: { pending: L("Drawings waiting for a check", "Brėžiniai laukia patikros"), ok: L("Drawings confirmed", "Brėžiniai patvirtinti"), remarks: L("Drawings returned with remarks", "Brėžiniai grąžinti su pastabomis"), replaced: L("Replaced by a newer version before the check", "Pakeista naujesne versija dar prieš patikrą") },
         okBy: L("Confirmed by", "Patvirtino"),
         okBtn: L("Confirm", "Patvirtinti"),
         okToast: L("Drawings confirmed — the engineer is told", "Brėžiniai patvirtinti — inžinieriui pranešta"),
