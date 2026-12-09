@@ -18092,8 +18092,10 @@ function _l80Part(d, X, Y, W, H){
     if(q.type==='sp' && q.geom==='ellipse'){
       if(!inside(cx,cy)) return;
       face++;
-      var r=Math.max(0.75, Math.min(1.6, q.w*k*0.75));
-      out+='<circle cx="'+f(mx(cx))+'" cy="'+f(my(cy))+'" r="'+f(r)+'" fill="#000"/>';
+      // a face hole: thin circle with a centre cross, like a drawing — not a blob
+      var r=Math.max(0.6, Math.min(0.95, q.w*k*0.45)), X0=mx(cx), Y0=my(cy), cl=r+0.45;
+      out+='<circle cx="'+f(X0)+'" cy="'+f(Y0)+'" r="'+f(r)+'" fill="#fff" stroke="#000" stroke-width="0.26"/>'
+        +'<path d="M'+f(X0-cl)+' '+f(Y0)+'H'+f(X0+cl)+'M'+f(X0)+' '+f(Y0-cl)+'V'+f(Y0+cl)+'" stroke="#000" stroke-width="0.14"/>';
     } else if(q.type==='cxnSp' && !(q.dash && q.dash!=='solid')){
       var x0=q.x, y0=q.y, x1=q.x+q.w, y1=q.y+q.h;
       if(q.fh){ var t=x0; x0=x1; x1=t; } if(q.fv){ var u=y0; y0=y1; y1=u; }
@@ -18187,9 +18189,9 @@ async function lbl80SVG(p, lay){
   info('KRAŠTAI', nE===4?'visi 4':nE+' iš 4', 2.7);
   if(drawn && (drawn.face||drawn.edge)){
     iy-=0.4;
-    b+='<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+(iy+0.2).toFixed(2)+'" r="0.9" fill="#000"/>'+_l80T(ix+2.6,iy+1.1,drawn.face+' plokštumoje',2.5);
+    b+='<circle cx="'+(ix+0.9).toFixed(2)+'" cy="'+(iy+0.2).toFixed(2)+'" r="0.75" fill="#fff" stroke="#000" stroke-width="0.26"/><path d="M'+(ix-0.3).toFixed(2)+' '+(iy+0.2).toFixed(2)+'h2.4M'+(ix+0.9).toFixed(2)+' '+(iy-1).toFixed(2)+'v2.4" stroke="#000" stroke-width="0.14"/>'+_l80T(ix+3.0,iy+1.1,drawn.face+' plokštumoje',2.5);
     iy+=3.6;
-    b+='<rect x="'+(ix-0.2).toFixed(2)+'" y="'+(iy-0.3).toFixed(2)+'" width="2.3" height="1" fill="#fff" stroke="#000" stroke-width="0.3"/>'+_l80T(ix+2.6,iy+1.1,drawn.edge+' briaunoje',2.5);
+    b+='<rect x="'+(ix-0.2).toFixed(2)+'" y="'+(iy-0.3).toFixed(2)+'" width="2.3" height="1" fill="#fff" stroke="#000" stroke-width="0.3"/>'+_l80T(ix+3.0,iy+1.1,drawn.edge+' briaunoje',2.5);
   } else info('STORIS', (d.T?nf(d.T):'?')+' mm', 2.7);
   return '<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="100mm" viewBox="0 0 80 100"><rect width="80" height="100" fill="#fff"/><g transform="translate(2 2)">'+b+'</g></svg>';
 }
