@@ -221,6 +221,8 @@
       if(kid(ln,'noFill',NS_A)) o.line=null;
       else { var lf=kid(ln,'solidFill',NS_A); o.line=lf?drawClr(lf):'#000000'; }
       var pd=kid(ln,'prstDash',NS_A); if(pd) o.dash=pd.getAttribute('val');
+      var he=kid(ln,'headEnd',NS_A), te=kid(ln,'tailEnd',NS_A);
+      o.arrow=!!((he&&he.getAttribute('type')&&he.getAttribute('type')!=='none')||(te&&te.getAttribute('type')&&te.getAttribute('type')!=='none'));
     } else if(style){ var lr=deep(style,'lnRef'); o.line=(lr&&+lr.getAttribute('idx')>0)?'#000000':null; }
     if(s.localName==='pic'){
       var bl=deep(s,'blip'); var rid=bl&&(bl.getAttributeNS(NS_R,'embed')||bl.getAttribute('r:embed'));
@@ -789,7 +791,7 @@
       (function walk(items){ items.forEach(function(it){
         if(it.type==='group'){ walk(it.items||[]); return; }
         if(!it.xf) return;
-        out.push({type:it.type, geom:it.geom, x:it.xf.x, y:it.xf.y, w:it.xf.cx, h:it.xf.cy, fh:it.xf.fh, fv:it.xf.fv, fill:it.fill, line:it.line, dash:it.dash, lw:it.lw});
+        out.push({type:it.type, geom:it.geom, x:it.xf.x, y:it.xf.y, w:it.xf.cx, h:it.xf.cy, fh:it.xf.fh, fv:it.xf.fv, fill:it.fill, line:it.line, dash:it.dash, lw:it.lw, arrow:!!it.arrow});
       }); })(a.items);
     });
     return out;

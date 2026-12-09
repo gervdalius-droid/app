@@ -18043,8 +18043,15 @@ function _l80Part(d, X, Y, W, H){
   if(E.bottom) out+='<rect x="'+f(px)+'" y="'+f(py+ph+0.4)+'" width="'+f(pw)+'" height="1" fill="#000"/>';
   if(E.left) out+='<rect x="'+f(px-0.4-1)+'" y="'+f(py)+'" width="1" height="'+f(ph)+'" fill="#000"/>';
   if(E.right) out+='<rect x="'+f(px+pw+0.4)+'" y="'+f(py)+'" width="1" height="'+f(ph)+'" fill="#000"/>';
-  if(d.grain){
-    var gl=Math.min(pw*0.62, 40), gx=px+(pw-gl)/2, gy=py+ph/2, hh=Math.min(1.5, ph*0.14), sh=Math.min(0.55, hh*0.38), ah=Math.min(2.6, gl*0.12);
+  // the reportlist's grain arrow (a line with arrow heads) says the part has grain and which way
+  var ga=prims.filter(function(q){ return q.type==='cxnSp' && q.arrow; })[0];
+  var gVert=ga ? ga.h>ga.w : false;
+  if(ga) d.grain=true;
+  if(d.grain && gVert){
+    var gl2=Math.min(ph*0.45, 34), gx2=px+pw/2, gy2=py+(ph-gl2)/2, hh2=Math.min(1.5, pw*0.14), sh2=Math.min(0.55, hh2*0.38), ah2=Math.min(2.6, gl2*0.12);
+    out+='<path d="M'+f(gx2)+' '+f(gy2)+'L'+f(gx2+hh2)+' '+f(gy2+ah2)+'L'+f(gx2+sh2)+' '+f(gy2+ah2)+'L'+f(gx2+sh2)+' '+f(gy2+gl2-ah2)+'L'+f(gx2+hh2)+' '+f(gy2+gl2-ah2)+'L'+f(gx2)+' '+f(gy2+gl2)+'L'+f(gx2-hh2)+' '+f(gy2+gl2-ah2)+'L'+f(gx2-sh2)+' '+f(gy2+gl2-ah2)+'L'+f(gx2-sh2)+' '+f(gy2+ah2)+'L'+f(gx2-hh2)+' '+f(gy2+ah2)+'Z" fill="#fff" stroke="#000" stroke-width="0.25"/>';
+  } else if(d.grain){
+    var gl=Math.min(pw*0.45, 34), gx=px+(pw-gl)/2, gy=py+ph/2, hh=Math.min(1.5, ph*0.14), sh=Math.min(0.55, hh*0.38), ah=Math.min(2.6, gl*0.12);
     out+='<path d="M'+f(gx)+' '+f(gy)+'L'+f(gx+ah)+' '+f(gy-hh)+'L'+f(gx+ah)+' '+f(gy-sh)+'L'+f(gx+gl-ah)+' '+f(gy-sh)+'L'+f(gx+gl-ah)+' '+f(gy-hh)+'L'+f(gx+gl)+' '+f(gy)+'L'+f(gx+gl-ah)+' '+f(gy+hh)+'L'+f(gx+gl-ah)+' '+f(gy+sh)+'L'+f(gx+ah)+' '+f(gy+sh)+'L'+f(gx+ah)+' '+f(gy+hh)+'Z" fill="#fff" stroke="#000" stroke-width="0.25"/>';
   }
   if(!P) return {svg:out, face:0, edge:0};
@@ -18100,6 +18107,7 @@ function _l80Part(d, X, Y, W, H){
       var x0=q.x, y0=q.y, x1=q.x+q.w, y1=q.y+q.h;
       if(q.fh){ var t=x0; x0=x1; x1=t; } if(q.fv){ var u=y0; y0=y1; y1=u; }
       var onEdge=(Math.abs(y0-y1)<tol && (Math.abs(y0-P.y)<tol || Math.abs(y0-P.y-P.h)<tol)) || (Math.abs(x0-x1)<tol && (Math.abs(x0-P.x)<tol || Math.abs(x0-P.x-P.w)<tol));
+      if(q.arrow) return;                                              // the grain arrow: drawn as the hollow arrow
       if(onEdge || !inside(x0,y0) || !inside(x1,y1)) return;          // outline / banding marks: drawn above
       out+='<line x1="'+f(mx(x0))+'" y1="'+f(my(y0))+'" x2="'+f(mx(x1))+'" y2="'+f(my(y1))+'" stroke="#000" stroke-width="0.4"/>';
     } else if(q.type==='sp' && q.w>0 && q.h>0 && inside(cx,cy)){
