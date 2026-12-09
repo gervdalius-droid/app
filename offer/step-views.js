@@ -638,7 +638,7 @@
         (B ? B.worktopPieces(sub) : worktopPieces(sub, LIB.DBEngine, LIB.DBRoom)).pieces.forEach(p => { if (!wts.some(q => q.ids && q.ids.some(id => p.ids.indexOf(id) >= 0))) wts.push(p); });
       } catch (e) { if (root.console) console.warn('worktops', e); }
       const list = LIB.DBDraw.sheets(proj, infos, { lang: typeof LANG !== 'undefined' && LANG === 'en' ? 'en' : 'lt', project: name, date: new Date().toISOString().slice(0, 10),
-        paper: paper || 'A4', only: opt.onlyId ? Math.max(-1, all.findIndex(o => o.c && o.c.id === opt.onlyId)) : opt.only == null ? null : opt.only, worktops: wts.length ? wts : null, RM: LIB.DBRoom, parts: !!opt.parts, textPt: opt.textPt === undefined ? 11 : opt.textPt });
+        paper: paper || 'A4', only: opt.onlyId ? Math.max(-1, all.findIndex(o => o.c && o.c.id === opt.onlyId)) : opt.only == null ? null : opt.only, worktops: wts.length ? wts : null, RM: LIB.DBRoom, parts: !!opt.parts, nofrWalls: !!opt.nofrWalls, textPt: opt.textPt === undefined ? 11 : opt.textPt });
       let out = list;
       if (!opt.parts && !opt.furn && opt.extra !== false && (opt.only == null && !opt.onlyId || opt.extraOnly)) {   // the extra panels and worktops: after the cabinets
         const ex = extraSheets(LIB, extraItems(wts, all), { project: name, date: new Date().toISOString().slice(0, 10), paper: paper || 'A4' }, opt.textPt === undefined ? 11 : opt.textPt, paper || 'A4');
@@ -823,7 +823,7 @@
   /* the pages: a cover, a page per picture, then (if wanted) the layout and the wall views as the drawings have them */
   function custBuild() {
     const sh = CU.shots || []; if (!sh.length) { CU.sheets = []; return Promise.resolve(); }
-    const more = CU.withViews ? API.sheets(DW.paper, { builder: true, textPt: DW.pt > 0 ? DW.pt : 0, tex: true }).then(o => { CU.LIB = o && o.LIB; return o ? o.list.filter(x => x && !x.part && x.cab == null && (x.id === 'layout' || /^wall\d/.test(x.id || ''))) : []; }).catch(() => [])
+    const more = CU.withViews ? API.sheets(DW.paper, { builder: true, textPt: DW.pt > 0 ? DW.pt : 0, tex: true, nofrWalls: true }).then(o => { CU.LIB = o && o.LIB; return o ? o.list.filter(x => x && !x.part && x.cab == null && (x.id === 'layout' || /^wallnf\d/.test(x.id || ''))) : []; }).catch(() => [])
       : libB().then(LIB => { CU.LIB = LIB; return []; }).catch(() => []);
     return more.then(views => {
       const n = 1 + sh.length + views.length;
@@ -862,7 +862,7 @@
       <p class="muted" style="margin:4px 0 10px;max-width:760px">${T('Realistiški patalpos vaizdai perspektyvoje (spalvos ir tekstūros — iš medžiagų išvaizdos, su šešėliais), baldų išdėstymas ir sienų vaizdai. Be surinkimo ir detalių brėžinių.', 'Realistic pictures of the room in perspective (colours and textures from the materials’ looks, with shadows), the furniture layout and the wall views. No assembly or part drawings.')}</p>
       <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}${seg('cust', T('Klientui', 'For the customer'))}</div></div>
       <div class="drwctl"><button type="button" class="btn ${CU.shots ? '' : 'primary '}big" onclick="DBStepViews.custMake()"${CU.busy ? ' disabled' : ''}>📷 ${CU.shots ? T('Perkurti vaizdus', 'Make the pictures again') : T('Kurti vaizdus', 'Make the pictures')}</button>
-        <label class="f drwck"><input type="checkbox"${CU.withViews ? ' checked' : ''} onchange="DBStepViews.custViews(this.checked)"> ${T('Pridėti išdėstymą ir sienų vaizdus', 'Add the layout and wall views')}</label>
+        <label class="f drwck"><input type="checkbox"${CU.withViews ? ' checked' : ''} onchange="DBStepViews.custViews(this.checked)"> ${T('Pridėti išdėstymą ir sienų vaizdus be fasadų (su vidaus matmenimis)', 'Add the layout and the walls without fronts (measured inside)')}</label>
         <button type="button" class="btn ${CU.shots ? 'primary ' : ''}big" onclick="DBStepViews.custPdf()"${list.length && !CU.busy ? '' : ' disabled'}>⬇ ${T('PDF klientui', 'Customer PDF')}${list.length ? ' · ' + list.length + ' ' + T('lap.', 'sheets') : ''}</button></div>
       ${CU.busy ? `<p class="drwprog"><span class="spin"></span><span id="custProg">${xe(CU.prog)}</span></p>` : ''}
       ${CU.err ? `<p class="err">${T('Vaizdų sukurti nepavyko: ', 'The pictures failed: ')}${xe(CU.err)}</p>` : ''}</div>`;
