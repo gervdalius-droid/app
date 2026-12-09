@@ -3453,3 +3453,11 @@ button.qty-edit:hover { border-style: solid; background: var(--surface-3); color
 .order-card.proj .pc-bar > i { display: block; height: 100%; background: var(--green); border-radius: 3px; }
 .order-card.proj .pc-step b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .order-card.proj .pc-step .t-num, .order-card.proj .pc-who, .order-card.proj .pc-step .t-caption { white-space: nowrap; flex: 0 0 auto; }
+/* project card: earlier steps with pieces still to do */
+.order-card.proj .pc-left { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.order-card.proj .pc-left > .t-caption { margin-right: 2px; }
+.order-card.proj .pc-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; white-space: nowrap; background: color-mix(in srgb, var(--orange) 14%, transparent); color: color-mix(in srgb, var(--orange) 75%, var(--text)); }
+.order-card.proj .pc-chip.running { background: color-mix(in srgb, var(--green) 14%, transparent); color: color-mix(in srgb, var(--green) 75%, var(--text)); }
+.order-card.proj .pc-chip.running .pc-dot { background: var(--green); }
+.order-card.proj .pc-chip.blocked { background: color-mix(in srgb, var(--red) 14%, transparent); color: color-mix(in srgb, var(--red) 80%, var(--text)); }
+.order-card.proj .pc-chip.blocked .pc-dot { background: var(--red); }

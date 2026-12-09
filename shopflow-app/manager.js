@@ -1284,8 +1284,11 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       ready = null;
     }
     if (oneCard) {
+      /* the card sits at the furthest step the work has reached (frames cut and
+         at assembly → Surinkimas); what is still left at earlier steps shows on
+         the card as small "liko" chips */
       var home = {};
-      cols.forEach((c, ci) => c.q.forEach(x => { if (home[x.order.id] === undefined) home[x.order.id] = ci; }));
+      cols.forEach((c, ci) => c.q.forEach(x => { home[x.order.id] = ci; }));
       cols.forEach((c, ci) => { c.q = c.q.filter(x => home[x.order.id] === ci); });
     }
     var rb = kind === "prod" ? D.readyBeforeStation() : null;
@@ -1449,12 +1452,30 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
     var people = [];
     order.ops.filter(op => op.status === "running").forEach(op => D.opAssignees(op).forEach(m => { if (people.indexOf(m) < 0) people.push(m); }));
     var first = ops[0];
-    var rows = sts.slice(0, 3).map(id => {
+    var homeId = first ? first.stationId : sts[sts.length - 1];
+    var hi = order0.indexOf(homeId);
+    var left = op => { var it = D.item(order, op.itemId), q = it ? it.qty : 1; return op.status === "done" ? 0 : Math.max(0, q - Math.min(op.qtyDone || 0, q)); };
+    var whoOf = list => { var w = []; list.filter(op => op.status === "running").forEach(op => D.opAssignees(op).forEach(m => { var n = m.name.split(" ")[0]; if (w.indexOf(n) < 0) w.push(n); })); return w; };
+    /* earlier steps that still have pieces to do */
+    var before = {};
+    order.ops.forEach(op => { var i = order0.indexOf(op.stationId); if (op.status !== "done" && i >= 0 && i < hi) (before[op.stationId] = before[op.stationId] || []).push(op); });
+    var chips = Object.keys(before).sort((a, b) => order0.indexOf(a) - order0.indexOf(b)).map(id => {
+      var list = before[id], n = list.reduce((a, op) => a + left(op), 0);
+      if (!n && !list.some(op => op.status === "running" || op.status === "blocked")) return "";
       var st = D.station(id) || { name: "?" };
-      var list = by[id], n = pcs(list);
+      var cls = list.some(op => op.status === "blocked") ? "blocked" : list.some(op => op.status === "running") ? "running" : "";
+      var w = whoOf(list);
+      return `<span class="pc-chip ${cls}" title="${esc(st.name)}: ${LT("left", "liko")} ${n} ${LT("pcs", "vnt.")}${w.length ? " · " + esc(w.join(", ")) : ""}">${cls ? `<span class="pc-dot"></span>` : ""}${esc(st.name)} <span class="t-num">${n}</span></span>`;
+    }).join("");
+    /* the step the card is at: how far, who, state */
+    var rows = (() => {
+      if (!homeId) return "";
+      var st = D.station(homeId) || { name: "?" };
+      var all0 = order.ops.filter(op => op.stationId === homeId);
+      var n = all0.reduce((a, op) => { var it = D.item(order, op.itemId), q = it ? it.qty : 1; a[0] += q - left(op); a[1] += q; return a; }, [0, 0]);
+      var list = all0.filter(op => op.status !== "done");
       var run = list.filter(op => op.status === "running");
-      var who = [];
-      run.forEach(op => D.opAssignees(op).forEach(m => { if (who.indexOf(m.name) < 0) who.push(m.name.split(" ")[0]); }));
+      var who = whoOf(list);
       var state = list.some(op => op.status === "blocked") ? "blocked" : run.length ? "running" : list.some(op => op.status === "paused" || op.qtyDone > 0) ? "paused" : "ready";
       return `<div class="pc-step ${state}">
           <span class="pc-dot"></span>
@@ -1463,7 +1484,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
           <span class="grow"></span>
           ${run.length ? `<span class="pc-who">${esc(who.join(", "))} <span class="t-num" data-timer="${order.id}/${run[0].id}" data-timer-style="clock">${fmtClock(D.opElapsed(run[0]))}</span></span>` : state === "paused" ? `<span class="t-caption">${LT("paused", "sustabdyta")}</span>` : state === "blocked" ? `<span class="pc-bad">${LT("problem", "problema")}</span>` : `<span class="t-caption">${LT("waiting", "laukia")}</span>`}
         </div>`;
-    }).join("") + (sts.length > 3 ? `<div class="t-caption" style="padding-left:14px">+${sts.length - 3} ${LT("more steps", "etapai")}</div>` : "");
+    })();
     return `<div class="order-card proj ${live ? "live" : ""}" draggable="true" data-order="${order.id}" ${first && ops.length === 1 ? `data-op="${first.id}"` : ""}>
       <div class="top">
         ${showNum ? `<span class="num">${esc(order.num)}</span>` : ""}
@@ -1476,6 +1497,7 @@ Confirm.del('portfolio','portfelį',p.name,'Projects in it are not deleted.','Ja
       <div class="title">${esc(order.product)}</div>
       ${showClient ? `<div class="client">${esc(order.client)}</div>` : ""}
       ${blocked.length ? `<div class="blocked-note">${icon("ban", 12)} ${esc(blocked[0].blockNote || LT("Problem", "Problema"))}</div>` : ""}
+      ${chips ? `<div class="pc-left"><span class="t-caption">${LT("Left:", "Liko:")}</span>${chips}</div>` : ""}
       ${rows ? `<div class="pc-steps">${rows}</div>` : ""}
       ${(() => { var n = D.unreadComments(order, App.me.id); return n ? `<div class="card-remarks">${icon("send", 12)}<span>${n} <span>new remark${n === 1 ? "" : "s"}</span></span></div>` : ""; })()}
       <div class="bottom">
