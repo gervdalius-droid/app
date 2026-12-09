@@ -18206,20 +18206,20 @@ async function lbl80SVG(p, lay){
   if(w.sheet) b+=_l80T(W-0.5,6.0,t_lq('lblSheet')+' '+w.sheet+'/'+w.sheets,3.4,{a:'end'});
   if(sIdx>=0) b+=_l80T(W/2+3,5.8,sheetCode(sIdx),2.8,{a:'middle',w:400});
   // names
-  b+=_l80T(0.5,13.4,d.short,_l80fit(d.short,5.4,W-1,true));
-  if(d.full && d.full!==d.short) b+=_l80T(0.5,16.6,d.full,_l80fit(d.full,2.2,W-1,false),{w:400});
+  b+=_l80T(0.5,12.5,d.short,_l80fit(d.short,4.2,W-1,true));
+  if(d.full && d.full!==d.short) b+=_l80T(0.5,15.6,d.full,_l80fit(d.full,2.2,W-1,false),{w:400});
   // size + material
-  b+='<line x1="0" y1="17.8" x2="'+W+'" y2="17.8" stroke="#000" stroke-width="0.3"/>';
+  b+='<line x1="0" y1="16.8" x2="'+W+'" y2="16.8" stroke="#000" stroke-width="0.3"/>';
   var dims=nf(d.L)+' × '+nf(d.W)+(d.T?' × '+nf(d.T):'');
   var mat=d.mat||'', mw=Math.max(16, Math.min(30, _l80w(mat,3.0,true)+4));
-  b+=_l80T(0.5,23.0,dims,_l80fit(dims,4.6,W-mw-2,true));
-  if(mat) b+='<rect x="'+(W-mw+0.3)+'" y="18.8" width="'+(mw-0.6)+'" height="5.2" rx="0.7" fill="#fff" stroke="#000" stroke-width="0.5"/>'+_l80T(W-mw/2,22.6,mat,_l80fit(mat,3.0,mw-2,true),{a:'middle'});
-  b+='<line x1="0" y1="25.0" x2="'+W+'" y2="25.0" stroke="#000" stroke-width="0.3"/>';
+  b+=_l80T(0.5,22.0,dims,_l80fit(dims,4.6,W-mw-2,true));
+  if(mat) b+='<rect x="'+(W-mw+0.3)+'" y="17.8" width="'+(mw-0.6)+'" height="5.2" rx="0.7" fill="#fff" stroke="#000" stroke-width="0.5"/>'+_l80T(W-mw/2,21.6,mat,_l80fit(mat,3.0,mw-2,true),{a:'middle'});
+  b+='<line x1="0" y1="24.0" x2="'+W+'" y2="24.0" stroke="#000" stroke-width="0.3"/>';
   // drawing + edges with lengths
-  var dx=7, dy=30, dw=W-14, dh=26, E=d.edges||{};
+  var dx=7, dy=29, dw=W-14, dh=26, E=d.edges||{};
   var drawn=null;
   if((d.prims && _l80PanelOf(d.prims)) || !d.drawing){
-    var bx0=0.5, bx1=W-0.5, by0=25.8, by1=62.6;
+    var bx0=0.5, bx1=W-0.5, by0=24.8, by1=62.6;
     drawn=_l80Part(d, bx0, by0, bx1-bx0, by1-by0); b+=drawn.svg;
   }
   else if(d.drawing){
