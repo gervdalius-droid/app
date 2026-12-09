@@ -108,7 +108,7 @@ var Assembly = {
   title(o, m, key) {
     var f = this.sheetFor(o, key || (m && (m.key || m.name)));
     if (f) return this._base(f.name).replace(/^(Spintelė|Cabinet)\s+/i, "");
-    return m ? this.label(m) : key || "";
+    return m ? this.label(m) : key ? D.cabinetLabel(o, key) : "";
   },
 
   /* ---------- start the assembly step ---------- */

@@ -1975,6 +1975,14 @@ var Store = {
     var changed = false;
     (s && s.orders || []).forEach(o => {
       try { if (D.fixCabinets(o)) changed = true; } catch (e) { console.warn("[cabinets]", o && o.num, e); }
+      try {   // cabinets named by their whole key (…_ANTANAS2_1): the short name, unless someone renamed them
+        if (o.cabV === 2) D.orderModules(o).forEach(m => {
+          var key = m.key || m.name;
+          if (m.name !== key) return;
+          var sn = D.cabinetLabel(o, key);
+          if (sn && sn !== m.name) { m.key = key; m.name = sn; changed = true; }
+        });
+      } catch (e) { console.warn("[cabinet names]", o && o.num, e); }
       if (o.drawings || o.type === "eng" || o.archived || !o.fromEngId) return;
       try {
         var ids = D.guessDrawings(o, D.engDrawingFiles(o), false);
@@ -4639,6 +4647,33 @@ var D = {
   orderModules(o) {
     return o && o.modules || [];
   },
+  /* What a cabinet is called on screen: its key without the project and copy number —
+     ANT_PAS_BUITx2_ANTANAS2_1 → ANT_PAS_BUITx2, PLINTUSAS_ANTANAS2 → PLINTUSAS. The key (what the
+     parts point at) keeps them. When the job has the same cabinet more than once the copy stays: "UKINE_LENT_1xFAS · 2". */
+  shortCab(key, projs, keys) {
+    var k = String(key || ""), list = (projs || []).filter(Boolean).slice().sort((a, b) => String(b).length - String(a).length);
+    var cut = x => {
+      for (var i = 0; i < list.length; i++) {
+        var m = new RegExp("_" + String(list[i]).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:_(\\d+))?$", "i").exec(x);
+        if (m && m.index > 0) return { base: x.slice(0, m.index), n: m[1] || "" };
+      }
+      return null;
+    };
+    var c = cut(k);
+    if (!c) return k;
+    var twin = (keys || []).some(o2 => o2 !== k && (cut(String(o2)) || {}).base === c.base);
+    return twin && c.n ? c.base + " · " + c.n : c.base;
+  },
+  cabProjects(o) {
+    var out = [], add = p => { if (p && out.indexOf(p) < 0) out.push(p); };
+    add(o && o.swood && o.swood.project);
+    this.swoodLists(o).forEach(l => add(l.project));
+    (o && o.parts || []).forEach(p => add(p.proj));
+    return out;
+  },
+  cabinetLabel(o, key) {
+    return this.shortCab(key, this.cabProjects(o), this.orderModules(o).map(m => m.key || m.name));
+  },
   /* numbered cabinets in drawing order (SP-2 before SP-10), the rest after */
   sortModules(mods) {
     var n = m => { var d = /(\d+)/.exec(m.num || ""); return d ? +d[1] : Infinity; };
@@ -4978,7 +5013,8 @@ var D = {
     var touched = old.some(m => (m.done || 0) > 0 || m.num || (m.key && m.name !== m.key));
     if (!old.length || touched) { o.cabV = 1; return true; }
     var scope = o.swood && o.swood.scope || old[0].qty || 1;
-    o.modules = names.map(name => ({ id: uid("mod"), key: name, name: name, qty: scope, done: 0 }));
+    var projs = this.cabProjects(o);
+    o.modules = names.map(name => ({ id: uid("mod"), key: name, name: this.shortCab(name, projs, names), qty: scope, done: 0 }));
     var op = this.assemblyOp(o), item = op && this.item(o, op.itemId);
     if (item) {
       var was = item.qty || 1;
@@ -6030,7 +6066,7 @@ var M = {
     var modules = (plan.moduleNames || []).map(name => ({
       id: uid("mod"),
       key: name, // what the parts point at; the name can be changed
-      name,
+      name: D.shortCab(name, [plan.project], plan.moduleNames),
       qty: mult,
       done: 0
     }));
@@ -7110,14 +7146,15 @@ var M = {
     /* With a checklist, regroup what is there. Without one — a job imported
        before any of this existed — the parts are the only place the cabinets'
        names could still be. */
-    var source = old.length ? old.map(m => m.name) : D.moduleNamesFromParts(o);
+    var source = old.length ? old.map(m => m.key || m.name) : D.moduleNamesFromParts(o);
     var names = source.length === n ? source : D.regroupModules(source, n);
     var recovered = !!names;
     o.modules = (names || Array.from({
       length: n
-    }, (_, i) => `Cabinet ${i + 1}`)).map(name => ({
+    }, (_, i) => `Cabinet ${i + 1}`)).map((name, i, all) => ({
       id: uid("mod"),
-      name,
+      key: name,
+      name: D.shortCab(name, D.cabProjects(o), all),
       qty: scope,
       done: 0
     }));
@@ -7233,7 +7270,7 @@ var M = {
       usedM.add(x.m); usedR.add(x.r);
       if (x.m.num !== x.r.num) { x.m.num = x.r.num; changed++; }
       var key = x.m.key || x.m.name;
-      if (x.r.name && x.m.name === key && x.r.name !== x.m.name) { if (!x.m.key) x.m.key = key; x.m.name = x.r.name; changed++; }
+      if (x.r.name && (x.m.name === key || x.m.name === D.cabinetLabel(o, key)) && x.r.name !== x.m.name) { if (!x.m.key) x.m.key = key; x.m.name = x.r.name; changed++; }
     });
     if (!changed) return 0;
     o.modules = D.sortModules(o.modules);
