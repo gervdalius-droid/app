@@ -4251,7 +4251,9 @@ function cabBoxes(r, o) {
   o = o || {}; var out = [];
   (r.panels || []).forEach(function (p, i) {
     if (!p.place) return; var fr = isFront(p); if (fr && o.fronts === false) return; if (!fr && o.carcass === false) return;
-    out.push({ e:pbox(p), fill:partFill(p), p:p, front:fr, door:p.role === 'DURYS', drawer:!!p.drawer, hingeLeft:p.hingeLeft, pi:i, att:p.drawerOf || undefined });
+    var bxp = { e:pbox(p), fill:partFill(p), p:p, front:fr, door:p.role === 'DURYS', drawer:!!p.drawer, hingeLeft:p.hingeLeft, pi:i, att:p.drawerOf || undefined };
+    if (p.outline && page.DBPoly) { bxp.polys = page.DBPoly.faces(p.place, p.outline, p.T, true); bxp.e0 = bxp.e.map(function (r2) { return r2.slice(); }); }   // a shaped board (a STEP model's): its own outline
+    out.push(bxp);
   });
   if (o.legs !== false) (r.legs || []).forEach(function (l) { var d = l.d || 40; out.push({ e:[[l.x - d / 2, l.x + d / 2], [l.y - d / 2, l.y + d / 2], [-l.h, 0]], fill:COL.leg, leg:true, fit:'leg' }); });
   var pl = r.visual && r.visual.plinth;
@@ -5226,12 +5228,14 @@ function roomScene(proj, infos, RM) {
     var tr = function (p) { var a = it.x + p[0], b = D0 + (RM.gapOf ? RM.gapOf(it) : 0) - p[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, -(g.P[1] + g.d[1] * a + g.n[1] * b), z0 + p[2]]; };
     var add = function (e, extra) { var cs = []; for (var i = 0; i < 8; i++) cs.push(tr(corner(e, i)));
       var ee = [0, 1, 2].map(function (k) { return [Math.min.apply(null, cs.map(function (q) { return q[k]; })), Math.max.apply(null, cs.map(function (q) { return q[k]; }))]; });
-      out.push(Object.assign({ e:ee, cab:o.i, wall:it.wall }, extra)); };
+      var xo = Object.assign({ e:ee, cab:o.i, wall:it.wall }, extra);
+      if (xo.polys) { var o0 = tr([0, 0, 0]); xo.polys = xo.polys.map(function (pg) { var nn = tr(pg.n), n2 = [nn[0] - o0[0], nn[1] - o0[1], nn[2] - o0[2]]; return { n:n2, pts:pg.pts.map(tr) }; }); xo.e0 = ee.map(function (r2) { return r2.slice(); }); }   // a shaped board: its faces into the room
+      out.push(xo); };
     var bx = inf && inf.r && inf.r.panels && inf.r.panels.length ? cabBoxes(inf.r, {}) : [];
     if (!bx.some(function (b) { return !b.leg; })) bx = bx.concat([{ e:[[0, RM.cabW(c)], [0, D0], [0, RM.cabH(c)]], fill:lookFill(c.mat && c.mat.facade, COL.front), front:true }]);   // a cabinet without placed parts (dishwasher): its outline
-    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm }); });
+    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm, polys:b.polys }); });
     var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt && wt.room !== null) { var we = wt.room || wt; add([[we.x0, we.x1], [we.y0, we.y1], [we.z0, we.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true, wtRoom:!!wt.room, tm:wt.mat }); }
-    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat }); });   // side panels (extra parts set beside it)
+    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat, polys:q.outline && q.fr && page.DBPoly ? page.DBPoly.faces(q.fr, q.outline, q.T, true) : undefined }); });   // side panels (extra parts set beside it)
   });
   return out;
 }
@@ -5311,9 +5315,14 @@ function sheetWall(proj, infos, RM, wi, meta) {
   /* the scene in the wall's own coordinates: a along the wall, b out from it into the room, z up */
   var toLocal = function (e) { var cs = []; for (var i = 0; i < 8; i++) { var p = corner(e, i), pl = [p[0], -p[1]], a = (pl[0] - g.P[0]) * g.d[0] + (pl[1] - g.P[1]) * g.d[1], b = (pl[0] - g.P[0]) * g.n[0] + (pl[1] - g.P[1]) * g.n[1]; cs.push([a, b, p[2]]); }
     return [0, 1, 2].map(function (k) { return [Math.min.apply(null, cs.map(function (q) { return q[k]; })), Math.max.apply(null, cs.map(function (q) { return q[k]; }))]; }); };
-  var boxes = roomScene(proj, infos, RM).map(function (b) { return Object.assign({}, b, { e:toLocal(b.e) }); })
+  var locP = function (p) { var pl = [p[0], -p[1]]; return [(pl[0] - g.P[0]) * g.d[0] + (pl[1] - g.P[1]) * g.d[1], (pl[0] - g.P[0]) * g.n[0] + (pl[1] - g.P[1]) * g.n[1], p[2]]; },
+      locN = function (n) { var o0 = locP([0, 0, 0]), q = locP(n); return [q[0] - o0[0], q[1] - o0[1], q[2] - o0[2]]; };   // a shaped board's faces: into the wall's coordinates too
+  var boxes = roomScene(proj, infos, RM).map(function (b) { var lb = Object.assign({}, b, { e:toLocal(b.e) });
+      if (b.polys) { lb.polys = b.polys.map(function (pg) { return { n:locN(pg.n), pts:pg.pts.map(locP) }; }); }
+      return lb; })
     .filter(function (b) { return b.e[0][1] > 0.5 && b.e[0][0] < g.len - 0.5 && b.e[1][0] < 1200 && b.e[1][1] > -1; });
   boxes.forEach(function (b) { b.e[0] = [Math.max(0, b.e[0][0]), Math.min(g.len, b.e[0][1])]; });
+  boxes.forEach(function (b) { if (b.polys) b.e0 = b.e.map(function (r2) { return r2.slice(); }); });   // a shaped board: its faces stay where they are
   var V = viewOrtho('elev'), mine = boxes.filter(function (b) { return b.wall === wi; });
   var areaW = SW - 2 * FR - 60, areaH = SH - 2 * FR - TB.h - 46, sc = pickScale([g.len, H], [areaW, areaH]), s = sc.s;
   var x0 = FR + 30 + (areaW - g.len * s) / 2, yF = FR + 26 + H * s, m = M(s, x0, yF);
@@ -5570,6 +5579,10 @@ function sheetPart(K, c, r, cabNr, g, members, vIdx, vOf, meta) {
   var up1 = 'A'; try { var E0 = root.DBEngine, pr0 = E0 && E0.programs ? E0.programs(p) : null; if (pr0 && pr0.files[0] && pr0.files[0].up) up1 = pr0.files[0].up; } catch (e) { up1 = 'A'; }
   s += head(K, AX0 - 4, 24, up1 === 'A' ? T.faceA : T.faceA1B, scLabel);
   /* ---- the part */
+  if (p.outline && p.outline.length > 2) {   // a shaped board (a STEP model's): its outline, the blank it is cut from dashed
+    s += '<rect x="' + f2(X(0)) + '" y="' + f2(Y(Wp)) + '" width="' + f2(Lp * s0) + '" height="' + f2(Wp * s0) + '" fill="none" stroke="' + EC.hid + '" stroke-width="0.25" stroke-dasharray="1.6 0.9"/>';
+    s += '<path d="M' + p.outline.map(function (q) { return f2(X(q[0])) + ' ' + f2(Y(q[1])); }).join(' L') + ' Z" fill="' + EC.fill + '" stroke="' + EC.line + '" stroke-width="0.5"/>';
+  } else
   s += '<rect x="' + f2(X(0)) + '" y="' + f2(Y(Wp)) + '" width="' + f2(Lp * s0) + '" height="' + f2(Wp * s0) + '" fill="' + EC.fill + '" stroke="' + EC.line + '" stroke-width="0.5"/>';
   // grooves and routed paths (under the holes)
   GR.forEach(function (gv) { var hidd = gv.face === 'B', x0 = X(gv.x0), y0 = Y(gv.y1), w = (gv.x1 - gv.x0) * s0, h = (gv.y1 - gv.y0) * s0;

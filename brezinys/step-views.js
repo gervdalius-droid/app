@@ -40,8 +40,48 @@
   function looseOf(c) {
     const L = (c && c.stepLoose) || ((G => G && G.loose)(geoOf(c && c.id != null ? byId(c.id) : null))) || [];
     return L.map(q => ({ side: 'X', loose: true, name: q.name, x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, z0: q.z0, z1: q.z1,
-      T: q.T, H: q.z1 - q.z0, D: q.y1 - q.y0, g: q.g, mat: q.mat || '' }));
+      T: q.T, H: q.z1 - q.z0, D: q.y1 - q.y0, g: q.g, mat: q.mat || '', fr: q.fr, outline: q.outline }));
   }
+  /* ------------------------------------------------------------------ a shaped board as faces (the drawings and the 3-D views)
+     fr = { o, u, v, n }: point = o + a·u + b·v − t·n (as an engine part's place), pts = its outline (a, b) counter-clockwise, T its thickness.
+     faces(fr, pts, T) → [{ n, pts:[[x,y,z]] }] with outward normals; tris(pts) → triangles of a (possibly hollow-cornered) outline */
+  root.DBPoly = {
+    P(fr, a, b, t) { return [0, 1, 2].map(k => fr.o[k] + a * fr.u[k] + b * fr.v[k] - t * fr.n[k]); },
+    faces(fr, pts, T, merge) {   // merge: an arc's many small side faces as one (a drawing's views: no line at every step of the arc)
+      if (!fr || !Array.isArray(pts) || pts.length < 3) return [];
+      const P = this.P.bind(this), neg = v => v.map(x => -x), out = [];
+      out.push({ n: fr.n.slice(), pts: pts.map(q => P(fr, q[0], q[1], 0)) });
+      out.push({ n: neg(fr.n), pts: pts.slice().reverse().map(q => P(fr, q[0], q[1], T)) });
+      const ed = pts.map((q, k) => { const r = pts[(k + 1) % pts.length], da = r[0] - q[0], db = r[1] - q[1], l = Math.hypot(da, db) || 1; return { q, r, na: db / l, nb: -da / l, l }; });
+      const side = run => { const top = [run[0].q].concat(run.map(e => e.r)), na = run.reduce((s, e) => s + e.na * e.l, 0), nb = run.reduce((s, e) => s + e.nb * e.l, 0), l = Math.hypot(na, nb) || 1;
+        out.push({ n: [0, 1, 2].map(i => (na / l) * fr.u[i] + (nb / l) * fr.v[i]), pts: top.map(q => P(fr, q[0], q[1], 0)).concat(top.slice().reverse().map(q => P(fr, q[0], q[1], T))) }); };
+      if (!merge) { ed.forEach(e => side([e])); return out; }
+      const turn = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.na * b.na + a.nb * b.nb)));
+      let st = ed.findIndex((e, k) => turn(ed[(k - 1 + ed.length) % ed.length], e) > 0.6); if (st < 0) st = 0;   // start at a corner
+      let run = [];
+      for (let k = 0; k < ed.length; k++) { const e = ed[(st + k) % ed.length]; if (run.length && turn(run[run.length - 1], e) > 0.6) { side(run); run = []; } run.push(e); }
+      if (run.length) side(run);
+      return out;
+    },
+    tris(pts) {   // ear clipping (the outline counter-clockwise)
+      const idx = pts.map((_, i) => i), out = [], cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const inside = (p, a, b, c) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+      let guard = 0;
+      while (idx.length > 3 && guard++ < 4000) {
+        let cut = false;
+        for (let k = 0; k < idx.length; k++) {
+          const i0 = idx[(k - 1 + idx.length) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length], a = pts[i0], b = pts[i1], c = pts[i2];
+          if (cross(a, b, c) <= 1e-9) continue;
+          if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inside(pts[j], a, b, c))) continue;
+          out.push([i0, i1, i2]); idx.splice(k, 1); cut = true; break;
+        }
+        if (!cut) break;
+      }
+      if (idx.length === 3) out.push(idx.slice());
+      else if (idx.length > 3) for (let k = 1; k < idx.length - 1; k++) out.push([idx[0], idx[k], idx[k + 1]]);
+      return out;
+    }
+  };
   function withLoose(E) {
     if (!E || E._stepLoose) return; E._stepLoose = 1;
     const sp = E.sidePanels;
@@ -193,7 +233,7 @@
   let libBP = null;
   function libB() {
     if (root.DBBuilderLib) return Promise.resolve(root.DBBuilderLib);
-    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261209';
+    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261209d';
       s.onload = () => (root.DBBuilderLib ? res(root.DBBuilderLib) : rej(new Error('DBBuilderLib'))); s.onerror = () => { libBP = null; rej(new Error('builder-drawlib.js')); }; document.head.appendChild(s); });
     return libBP;
   }
@@ -436,11 +476,12 @@
      here) and every worktop piece as cut — a list (size, material, edges, where) and each one drawn to scale with its sizes and banded edges */
   function extraItems(wts, all) {
     const mn = id => { const m = id && (S.materials || []).find(x => x.id === id); return m ? m.name : ''; };
-    const items = [];
+    const items = [], shapes = {};   // the model's shaped loose boards: their outline by their solid's name
+    (S.cabinets || []).forEach(c => { const G = geoOf(c); ((G && G.loose) || []).forEach(q => { if (q.solid && q.outline) shapes[q.solid] = q.outline; }); });
     (S.boards || []).forEach(b => { if (!(numv(b.L) > 0 && numv(b.W) > 0)) return;
       const note = String(b.note || ''), sm = swMatch(b.solid), name = sm ? swLabel(sm) : note.split(' · ')[0] || L2('Plokštė', 'Panel'), tm = /(\d+(?:[.,]\d+)?) ?mm/.exec(note);
       items.push({ kind: 'panel', name, qty: Math.max(1, numv(b.qty) || 1), L: numv(b.L), W: numv(b.W), T: numv(b.T) || (tm ? numv(tm[1]) : 18), mat: mn(b.mat) || linked(b.smat) || '',
-        eL: Math.min(2, numv(b.lamL)), eW: Math.min(2, numv(b.lamW)) }); });
+        eL: Math.min(2, numv(b.lamL)), eW: Math.min(2, numv(b.lamW)), outline: b.solid && shapes[b.solid] || null }); });
     const noOf = id => { const k = all.findIndex(o => o.d.id === id || (o.c && o.c.id === id)); return k >= 0 ? k + 1 : null; };
     (wts || []).forEach(w => { if (!(numv(w.L) > 0 && numv(w.W) > 0)) return;
       const e = w.eb || {}, eL = ['eb1', 'eb2'].filter(k => e[k]).length, eW = ['eb3', 'eb4'].filter(k => e[k]).length;
@@ -487,6 +528,17 @@
         const w = it.L * s, h = it.W * s, x = cx + (cwid - nCut * 14 - w) / 2 + 4, y = cy + 12 + nCut * 6 + (room[1] - h) / 2;
         const fill = it.kind === 'top' ? '#e9e4d8' : '#f6f5f1';
         svg += K.txt(cx + 2, cy + 5, (k0 + j + 1) + '. ' + K.clip(it.name, 34), 2.8, { bold: true }) + K.txt(cx + 2, cy + 9, '1:' + den + ' · ' + Math.round(it.T) + ' mm' + (it.qty > 1 ? ' · ' + it.qty + (lt ? ' vnt.' : ' pcs') : ''), 2.2, { fill: '#55605a' });
+        if (it.outline && it.outline.length > 2) {   // a shaped board: its outline (the blank dashed); a along its length, b along its width
+          const ol = it.outline, aMax = Math.max(...ol.map(q => q[0])), flip = Math.abs(aMax - it.L) > 1 && Math.abs(aMax - it.W) <= 1;
+          svg += K.rect(x, y, w, h, { w: 0.2, fill: 'none', dash: '1.6 0.9' });
+          svg += `<path d="M${ol.map(q => { const a = flip ? q[1] : q[0], b = flip ? q[0] : q[1]; return (x + a * s).toFixed(2) + ' ' + (y + h - b * s).toFixed(2); }).join(' L')} Z" fill="${fill}" stroke="#1d2320" stroke-width="0.35"/>`;
+          /* where the shape leaves the blank's edges: along the top (from the left) and the left side (from the bottom) */
+          const P2 = ol.map(q => flip ? [q[1], q[0]] : q), r0 = v => String(Math.round(v * 10) / 10);
+          const chain = (vals, mk) => { const v = [...new Set([0].concat(vals, [mk]).map(t => Math.round(t * 10) / 10))].sort((a, b) => a - b); return v.length > 2 ? v : null; };
+          const topA = chain(P2.filter(q => q[1] >= it.W - 0.5).map(q => q[0]), it.L), leftB = chain(P2.filter(q => q[0] <= 0.5).map(q => q[1]), it.W);
+          if (topA) for (let k = 0; k + 1 < topA.length; k++) svg += K.dim([x + topA[k] * s, y], [x + topA[k + 1] * s, y], [0, -1], 5, r0(topA[k + 1] - topA[k]));
+          if (leftB) for (let k = 0; k + 1 < leftB.length; k++) svg += K.dim([x, y + h - leftB[k] * s], [x, y + h - leftB[k + 1] * s], [-1, 0], 13, r0(leftB[k + 1] - leftB[k]));
+        } else
         svg += K.rect(x, y, w, h, { w: 0.35, fill });
         const heavy = (a, b) => K.line(a, b, 0.9, it.kind === 'top' ? '#d9730d' : '#1d2320');
         if (it.eL >= 1) svg += heavy([x, y + h], [x + w, y + h]); if (it.eL >= 2) svg += heavy([x, y], [x + w, y]);

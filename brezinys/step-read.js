@@ -64,7 +64,8 @@
     'NEXT_ASSEMBLY_USAGE_OCCURRENCE', 'CONTEXT_DEPENDENT_SHAPE_REPRESENTATION', 'ITEM_DEFINED_TRANSFORMATION', 'AXIS2_PLACEMENT_3D',
     'CARTESIAN_POINT', 'DIRECTION', 'MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'CLOSED_SHELL', 'OPEN_SHELL',
     'ORIENTED_CLOSED_SHELL', 'SHELL_BASED_SURFACE_MODEL', 'ADVANCED_FACE', 'FACE_SURFACE', 'FACE_BOUND', 'FACE_OUTER_BOUND', 'EDGE_LOOP',
-    'VERTEX_LOOP', 'POLY_LOOP', 'ORIENTED_EDGE', 'EDGE_CURVE', 'VERTEX_POINT', 'MAPPED_ITEM', 'REPRESENTATION_MAP', 'CIRCLE', 'COMPLEX']);
+    'VERTEX_LOOP', 'POLY_LOOP', 'ORIENTED_EDGE', 'EDGE_CURVE', 'VERTEX_POINT', 'MAPPED_ITEM', 'REPRESENTATION_MAP', 'CIRCLE', 'COMPLEX',
+    'B_SPLINE_CURVE_WITH_KNOTS', 'ELLIPSE']);
   function entities(text) {
     const start = text.indexOf('DATA;');
     if (start < 0) throw new Error('Ne STEP failas (nėra DATA sekcijos)');
@@ -267,6 +268,97 @@
     function loopPts(lid) {   // the points of one loop: its vertices and the arcs between them (verts walks the same topology)
       return verts(lid);
     }
+    /* one loop as an ordered polygon: its edges one after another (an arc in 15° steps, a spline by its control points) */
+    function vpt(r) { const v = get(r); return v && v.t === 'VERTEX_POINT' ? point(v.a[1]) : null; }
+    function edgePts(ec, fwd) {   // the points of an EDGE_CURVE from its start to its end (fwd) or back
+      const a = vpt(ec.a[1]), b = vpt(ec.a[2]); if (!a || !b) return [];
+      const cv = get(ec.a[3]), same = !(ec.a[4] && ec.a[4].e === 'F');
+      let pts = [a];
+      if (cv && cv.t === 'CIRCLE') {
+        const P = place(cv.a[1]), r = cv.a[2] * scale, c = [P[9], P[10], P[11]], X = [P[0], P[3], P[6]], Y = [P[1], P[4], P[7]];
+        const ang = p => { const d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return Math.atan2(d[0] * Y[0] + d[1] * Y[1] + d[2] * Y[2], d[0] * X[0] + d[1] * X[1] + d[2] * X[2]); };
+        let a1 = ang(a), a2 = ang(b), sweep = same ? a2 - a1 : a1 - a2; while (sweep <= 1e-9) sweep += 2 * Math.PI;
+        const nS = Math.max(1, Math.ceil(sweep / (Math.PI / 36)), Math.ceil(r * sweep / 25)), dir = same ? 1 : -1;   // every 5° and at most 25 mm apart: a smooth outline
+        for (let k = 1; k < nS; k++) { const t = a1 + dir * sweep * k / nS, ca = Math.cos(t) * r, sa = Math.sin(t) * r;
+          pts.push([c[0] + X[0] * ca + Y[0] * sa, c[1] + X[1] * ca + Y[1] * sa, c[2] + X[2] * ca + Y[2] * sa]); }
+      } else if (cv && cv.t === 'ELLIPSE') {   // an ellipse arc: along it as a circle's
+        const P = place(cv.a[1]), r1 = cv.a[2] * scale, r2 = cv.a[3] * scale, c = [P[9], P[10], P[11]], X = [P[0], P[3], P[6]], Y = [P[1], P[4], P[7]];
+        const ang = p => { const d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return Math.atan2((d[0] * Y[0] + d[1] * Y[1] + d[2] * Y[2]) / r2, (d[0] * X[0] + d[1] * X[1] + d[2] * X[2]) / r1); };
+        let a1 = ang(a), a2 = ang(b), sweep = same ? a2 - a1 : a1 - a2; while (sweep <= 1e-9) sweep += 2 * Math.PI;
+        const nS = Math.max(1, Math.ceil(sweep / (Math.PI / 24))), dir = same ? 1 : -1;
+        for (let k = 1; k < nS; k++) { const t = a1 + dir * sweep * k / nS, ca = Math.cos(t) * r1, sa = Math.sin(t) * r2;
+          pts.push([c[0] + X[0] * ca + Y[0] * sa, c[1] + X[1] * ca + Y[1] * sa, c[2] + X[2] * ca + Y[2] * sa]); }
+      } else if (cv && (cv.t === 'B_SPLINE_CURVE_WITH_KNOTS' || (cv.t === 'COMPLEX' && cv.parts.B_SPLINE_CURVE_WITH_KNOTS))) {   // a spline: points ON it (not its control polygon)
+        const smp = splinePts(cv);
+        if (smp.length > 2) {
+          const near = q => { let bi = 0, bd = Infinity; smp.forEach((s2, k) => { const d = Math.hypot(s2[0] - q[0], s2[1] - q[1], s2[2] - q[2]); if (d < bd) { bd = d; bi = k; } }); return bi; };
+          const ia = near(a), ib = near(b);
+          const mid = ia <= ib ? smp.slice(ia + 1, ib) : smp.slice(ib + 1, ia).reverse();
+          pts = pts.concat(mid);
+        }
+      }
+      pts.push(b);
+      return fwd ? pts : pts.reverse();
+    }
+    /* a B-spline curve (rational or not) sampled along its parameter: de Boor in homogeneous coordinates */
+    const splCache = {};
+    function splinePts(cv) {
+      let deg, cps, mults, knots, w = null;
+      if (cv.t === 'COMPLEX') { const b = cv.parts.B_SPLINE_CURVE, k = cv.parts.B_SPLINE_CURVE_WITH_KNOTS, r = cv.parts.RATIONAL_B_SPLINE_CURVE; if (!b || !k) return [];
+        deg = +b[0]; cps = b[1]; mults = k[0]; knots = k[1]; w = r ? r[0] : null; }
+      else { deg = +cv.a[1]; cps = cv.a[2]; mults = cv.a[6]; knots = cv.a[7]; }
+      if (!Array.isArray(cps) || !Array.isArray(mults) || !Array.isArray(knots) || !(deg >= 1)) return [];
+      const P = cps.map(point), U = []; knots.forEach((kv, i) => { for (let m = 0; m < (+mults[i] || 1); m++) U.push(+kv); });
+      const n = P.length - 1, W = P.map((_, i) => w ? +w[i] || 1 : 1);
+      if (U.length !== n + deg + 2) return P;   // not a curve we can read: its control points
+      const t0 = U[deg], t1 = U[n + 1], N = Math.max(16, Math.min(96, P.length * 8)), out = [];
+      for (let s2 = 0; s2 <= N; s2++) {
+        const t = s2 === N ? t1 - 1e-12 * Math.max(1, Math.abs(t1)) : t0 + (t1 - t0) * s2 / N;
+        let k = deg; while (k < n && U[k + 1] <= t) k++;
+        const d = []; for (let j = 0; j <= deg; j++) { const q = P[k - deg + j], wj = W[k - deg + j]; d.push([q[0] * wj, q[1] * wj, q[2] * wj, wj]); }
+        for (let r = 1; r <= deg; r++) for (let j = deg; j >= r; j--) { const i = k - deg + j, den = U[i + deg - r + 1] - U[i], al = den ? (t - U[i]) / den : 0;
+          for (let c = 0; c < 4; c++) d[j][c] = (1 - al) * d[j - 1][c] + al * d[j][c]; }
+        const h = d[deg]; out.push([h[0] / h[3], h[1] / h[3], h[2] / h[3]]);
+      }
+      return out;
+    }
+    function loopPoly(lid) {
+      const lp = E.get(lid); if (!lp) return [];
+      if (lp.t === 'POLY_LOOP') return (lp.a[1] || []).map(point);
+      if (lp.t !== 'EDGE_LOOP') return [];
+      const out = [];
+      (lp.a[1] || []).forEach(r => { const oe = get(r); if (!oe || oe.t !== 'ORIENTED_EDGE') return; const ec = get(oe.a[3]); if (!ec || ec.t !== 'EDGE_CURVE') return;
+        const pts = edgePts(ec, !(oe.a[4] && oe.a[4].e === 'F')); (out.length ? pts.slice(1) : pts).forEach(p => out.push(p)); });
+      return out;
+    }
+    /* every face of a solid: its outer boundary and its openings as ordered polygons (the STEP's coordinates) */
+    function faces(i) {
+      const so = solids[i]; if (!so) return [];
+      const out = [];
+      solidsOfPD(so.pid).forEach(sv => {
+        const T = mul(so.T, sv.M), st = [sv.id], seen = new Set();
+        while (st.length) {
+          const id = st.pop(); if (seen.has(id)) continue; seen.add(id); const e = E.get(id); if (!e) continue;
+          switch (e.t) {
+            case 'MANIFOLD_SOLID_BREP': case 'FACETED_BREP': case 'BREP_WITH_VOIDS': st.push(idOf(e.a[1])); break;
+            case 'ORIENTED_CLOSED_SHELL': st.push(idOf(e.a[2])); break;
+            case 'CLOSED_SHELL': case 'OPEN_SHELL': case 'SHELL_BASED_SURFACE_MODEL': (e.a[1] || []).forEach(r => st.push(idOf(r))); break;
+            case 'ADVANCED_FACE': case 'FACE_SURFACE': {
+              const bs = (e.a[1] || []).map(r => ({ b: get(r) })).filter(q => q.b);
+              const polys = bs.map(q => ({ outer: q.b.t === 'FACE_OUTER_BOUND', pts: loopPoly(idOf(q.b.a[1])).map(p => app(T, p)) })).filter(q => q.pts.length >= 2);
+              if (!polys.length) break;
+              let oi = polys.findIndex(q => q.outer);
+              if (oi < 0) { const span = q => { let s = 0; for (let k = 0; k < 3; k++) { const vs = q.pts.map(p => p[k]); s += Math.max(...vs) - Math.min(...vs); } return s; };
+                oi = polys.reduce((bi, q, k) => span(q) > span(polys[bi]) ? k : bi, 0); }
+              const sf = get(e.a[2]);
+              out.push({ plane: !!(sf && sf.t === 'PLANE'), outer: polys[oi].pts, inner: polys.filter((q, k) => k !== oi).map(q => q.pts) });
+              break; }
+            default: break;
+          }
+        }
+      });
+      return out;
+    }
     function inner(i) {
       const so = solids[i]; if (!so) return [];
       const out = [];
@@ -286,7 +378,7 @@
       });
       return out.filter(l => l.length >= 2);
     }
-    return { root: roots.length ? pdName[roots[0]] : '', unit: scale, solids, warnings, verts, inner };
+    return { root: roots.length ? pdName[roots[0]] : '', unit: scale, solids, warnings, verts, inner, faces };
   }
 
   const API = { read, parseEntity, decodeStr };

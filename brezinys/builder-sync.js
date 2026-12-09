@@ -220,8 +220,12 @@
 
   /* a material search field (the shared price list + the project's materials, /hub/shared/matpick.js); edges search edges */
   const qa = v => JSON.stringify(String(v == null ? '' : v)).replace(/"/g, '&quot;');
-  function pickHTML(cat, edge, sel, onSel, ph) {
+  function pickHTML(cat, edge, sel, onSel, ph, nameCb, cur) {
     const m = sel ? (S.materials || []).find(x => x.id === sel) : null;
+    if (DRW() && nameCb) {   // the drawings app: the material is just its name (as on the drawings) — typed, no price list
+      return `<span class="mpf"><input type="text" class="drw-mname" value="${esc(m ? m.name.replace(EDGE_SFX, '') : cur || '')}" placeholder="${esc(L2('Pavadinimas brėžiniams', 'Name for the drawings'))}" autocomplete="off" spellcheck="false"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="${nameCb}"></span>`;
+    }
     return `<span class="mpf"><input type="text" class="mp-in" data-mp-cat="${edge ? '' : cat}"${edge ? ' data-mp-unit="m"' : ''} value="${esc(m ? m.name : '')}" placeholder="${esc(ph || L2('Rašykite ieškoti kainyne…', 'Type to search the price list…'))}" autocomplete="off" spellcheck="false"><input type="hidden" class="mp-val" value="${esc(sel || '')}" onchange="${onSel}"></span>`;
   }
   const linkKey = (kind, name) => (kind === 'edge' ? 'e:' : 'b:') + nkey(name);
@@ -244,7 +248,7 @@
       return `<div class="bmr${pr.ok ? '' : ' new'}">
         <div class="bmh"><span><b>${what}</b>${sub ? ' · ' + sub : ''}${pr.ok || DRW() ? '' : ` <span class="impflag" title="${L2('Pasirinkite medžiagą iš kainyno arba įrašykite kainą', 'Pick the material from the price list or type the price')}">${L2('be kainos', 'no price')}</span>`}</span><span class="mono">${fx(qty, edge ? 1 : 2)} ${unit}${DRW() ? '' : ` · <b>€ ${eur(qty * pr.p)}</b>`}</span></div>
         ${name && !edge ? `<div class="bmm muted">${L2('Modelyje', 'In the model')}: ${esc(name)}${root.DBStepViews && S.bld && S.bld.step ? root.DBStepViews.lookBtn(name) : ''}</div>` : ''}
-        <div class="matf">${name ? pickHTML('', edge, lk, `DBBuilderSync.linkMat('${kind}',${qa(name)},this.value)`, L2('Kaina ranka · rašykite ieškoti kainyne…', 'Price by hand · type to search…')) : `<span class="muted" style="flex:1;font-size:12px">${L2('be pavadinimo', 'no name')}</span>`}${price}</div></div>`;
+        <div class="matf">${name ? pickHTML('', edge, lk, `DBBuilderSync.linkMat('${kind}',${qa(name)},this.value)`, L2('Kaina ranka · rašykite ieškoti kainyne…', 'Price by hand · type to search…'), `DBBuilderSync.nameMat('${kind}',${qa(name)},this.value)`, name) : `<span class="muted" style="flex:1;font-size:12px">${L2('be pavadinimo', 'no name')}</span>`}${price}</div></div>`;
     };
     const merged = {}; const order = [];
     (B.boards || []).forEach(b => { const k = b.kind + '|' + nkey(b.mat); if (!merged[k]) { merged[k] = { mat: b.mat, kind: b.kind, m2: 0 }; order.push(k); } merged[k].m2 += num(b.m2); });
@@ -261,7 +265,7 @@
     const selP = hi ? (B.parts || []).find(p => p.key === hi) : null;
     const byName = n => (S.materials || []).find(m => m.unit !== 'm' && nkey(m.name) === nkey(n));
     const selBar = pick ? (selP ? `<div class="bldsel"><div class="bmh"><span>${L2('Pažymėta', 'Selected')}: <b>${esc(selP.n)}</b> <span class="muted mono">${selP.L}×${selP.W}×${selP.T}</span></span><button type="button" class="icon-btn" onclick="DBBuilderSync.hiPart(${i},${qa(selP.key)})" title="${L2('Atžymėti', 'Clear')}">✕</button></div>
-        <div class="matf">${pickHTML('', false, selP.own ? ((byName(selP.mat) || {}).id || '') : '', `DBBuilderSync.setPartMatId(${i},${qa(selP.key)},this.value)`, L2('Kaip modelyje', 'As in the model') + ' (' + (selP.mat || '—') + ') · ' + L2('rašykite ieškoti…', 'type to search…'))}${selP.own ? `<button type="button" class="btn sm" onclick="DBBuilderSync.setPartMat(${i},${qa(selP.key)},'')">${L2('Kaip modelyje', 'As in the model')}</button>` : ''}</div></div>`
+        <div class="matf">${pickHTML('', false, selP.own ? ((byName(selP.mat) || {}).id || '') : '', `DBBuilderSync.setPartMatId(${i},${qa(selP.key)},this.value)`, L2('Kaip modelyje', 'As in the model') + ' (' + (selP.mat || '—') + ') · ' + L2('rašykite ieškoti…', 'type to search…'), `DBBuilderSync.setPartMat(${i},${qa(selP.key)},this.value)`, selP.own ? selP.mat : '')}${selP.own ? `<button type="button" class="btn sm" onclick="DBBuilderSync.setPartMat(${i},${qa(selP.key)},'')">${L2('Kaip modelyje', 'As in the model')}</button>` : ''}</div></div>`
       : `<p class="og-hint">${L2('Spustelėkite detalę sąraše ar paveiksle — galėsite pakeisti jos medžiagą.', 'Click a part in the list or on the picture to change its material.')}</p>`) : '';
     const parts = (B.parts || []).map(p => `<tr class="${p.vis ? 'bldvis' : ''}${pick && p.key ? ' bldpick' : ''}${hi && p.key === hi ? ' on' : ''}"${pick && p.key ? ` onclick="DBBuilderSync.hiPart(${i},${qa(p.key)})"` : ''}><td>${esc(p.n)}</td><td class="${p.own ? 'bldown' : 'muted'}">${esc(p.mat || '')}</td><td class="num mono">${p.L}×${p.W}×${p.T}</td><td class="mono">${esc(p.eb || '')}</td></tr>`).join('');
     const hw = Object.keys(r.hwBreak || {}).map(k => { const e = r.hwBreak[k];
@@ -661,6 +665,15 @@
     if (val === '__cheap__') { const m = root.cheapestNet ? root.cheapestNet(catOf(kind)) : null; val = m ? m.id : ''; }
     if (val) S.bldLink[k] = val; else delete S.bldLink[k];
     root.renderCabinets(); root.recalc(); root.saveNow();
+  };
+  /* the drawings app: a model material named by hand (panels.txt / SWOOD templates: "AKMUO20" → what it really is) — a material of
+     that name (no price) linked to it, so every list and drawing shows the new name; empty = as in the model */
+  API.nameMat = function (kind, name, v) {
+    v = String(v || '').trim(); S.bldLink = S.bldLink || {}; const k = linkKey(kind, name);
+    if (!v || nkey(v) === nkey(name)) delete S.bldLink[k];
+    else { const m = ensureMat(v, kind === 'edge' ? 'edge' : kind, 0); if (kind === 'edge' && m.name !== v) m.name = v; S.bldLink[k] = m.id; }
+    root.renderCabinets(); root.recalc(); root.saveNow();
+    root.toast(v && nkey(v) !== nkey(name) ? L2(`„${name}“ brėžiniuose: „${v}“`, `“${name}” on the drawings: “${v}”`) : L2(`„${name}“ — kaip modelyje`, `“${name}” — as in the model`));
   };
   API.setPartMatId = function (ci, key, id) {
     if (id === '__cheap__') { const m = root.cheapestNet ? root.cheapestNet('KARKASAS') : null; id = m ? m.id : ''; }

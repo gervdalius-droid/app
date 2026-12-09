@@ -149,7 +149,7 @@
     const add = (b, role, key, extra) => {
       const pl = place(b); let name = base + '_' + key; while (names.has(name)) name += '_'; names.add(name);
       const pk = pick(b.it), e = pk.edges || ['', '', '', ''];
-      const p = { name, role, L: pl.L, W: pl.W, T: pl.T, mat: matOf(b.it), place: pl.place, holes: [], edges: [], warnings: [],
+      const p = { _it: b.it, name, role, L: pl.L, W: pl.W, T: pl.T, mat: matOf(b.it), place: pl.place, holes: [], edges: [], warnings: [],
         eb: { y0: e[0] || '', y1: e[1] || '', x0: e[2] || '', x1: e[3] || '' }, key, cab: ci + 1, short: (ci + 1) + '-' + key.replace(/_/g, '-'), stepKey: keyOf(b.it), code: pk.code || '', solid: String(b.it.name || ''), detale: String(b.it.short || '') };
       if (extra) Object.assign(p, extra);
       panels.push(p); b.panel = p; return p;
@@ -319,12 +319,30 @@
           const left = b.x0 < -1 && bare(b.x0, 0) ? -b.x0 : 0, right = b.x1 > W + 1 && bare(W, b.x1) ? b.x1 - W : 0, mat = matOf(it);
           c.def.worktop = { on: true, mat: mat || 'STALVIRŠIS', T: r1(b.z1 - b.z0), over: r1(Math.max(0, -b.y0 - 18)), left: r1(left), right: r1(right), edge: mat || 'STALVIRŠIO KRAŠTAS' };
           c.wtp = it;
-        } else if ((u.includes('PLINT') || u.includes('COKOL') || it.role === 'plinth' || (th === 1 && b.z1 <= 5 && b.z1 - b.z0 < 200)) && b.z1 <= 5 && c.def.cnc.legs) {
-          const d3 = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
-          c.def.extras.push({ kind: 'plinth', name: 'COKOLIS', L: r1(Math.min(W, ov)), W: r1(b.z1 - b.z0), T: r1(Math.min(...d3)), qty: 1, mat: matOf(it), edgeMat: matOf(it),
-            e1: true, e2: false, e3: false, e4: false, between: false, yf: r1(Math.max(0, b.y0)), solid: String(it.name || ''), _full: r1(Math.max(d3[0], d3[1])), _vx0: r1(Math.max(0, b.x0)), _vx1: r1(Math.min(W, b.x1)) });
-          (c.plinthOf = c.plinthOf || []).push([it, c.def.extras[c.def.extras.length - 1]]);
         }
+      });
+    });
+    /* the plinth: a board at the floor along the cabinets' fronts — every cabinet standing over it (with legs or not: the dishwasher too)
+       takes the stretch from its left side to the next one's, the first from the plinth's start, the last to its end, so the whole
+       board is drawn where the model has it, gaps included; listed once at its real length with the first cabinet */
+    loose.forEach(it => {
+      const u = String(it.name || '').toUpperCase(), isP = u.includes('PLINT') || u.includes('COKOL') || it.role === 'plinth';
+      const hits = cabs.filter(c => !c.def.hang).map(c => ({ c, b: toCab(c, it.bb) })).filter(q => {
+        const b = q.b, W = q.c.def.W, ov = Math.min(b.x1, W) - Math.max(b.x0, 0), th = thinOf(b);
+        if (ov < 30 || b.y0 > q.c.def.D || b.y1 < -80) return false;   // not under it
+        if (!(b.z0 < 20 && b.z1 < 200 && b.z1 - b.z0 < 250)) return false;   // not at the floor
+        return isP || (th === 1 && b.z1 <= 5);
+      });
+      if (!hits.length) return;
+      const c0 = hits[0].c, at = q => toCab(c0, q.c.bbw).x0;   // along the plinth: in the first one's axis (they stand in one row)
+      hits.sort((p, q) => at(p) - at(q));
+      const d3 = [it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]].sort((a, b) => b - a);
+      hits.forEach((q, k) => {
+        const b = q.b, nx = hits[k + 1], x0 = k === 0 ? b.x0 : Math.max(b.x0, 0), x1 = nx ? Math.min(b.x1, toCab(q.c, nx.c.bbw).x0) : b.x1;
+        const x = { kind: 'plinth', name: 'COKOLIS', L: r1(k === 0 ? d3[0] : Math.max(0, x1 - x0)), W: r1(d3[1]), T: r1(d3[2]), qty: k === 0 ? 1 : 0, mat: matOf(it), edgeMat: matOf(it),
+          e1: true, e2: false, e3: false, e4: false, between: false, yf: r1(Math.max(0, b.y0)), solid: String(it.name || ''), _it: it, _vx0: r1(x0), _vx1: r1(x1) };
+        if (k === 0 && hits.length > 1) x.name = 'COKOLIS (' + hits.map(h => cabs.indexOf(h.c) + 1).join(', ') + ')';
+        q.c.def.extras.push(x); (q.c.plinthOf = q.c.plinthOf || []).push([it, x]);
       });
     });
   }
@@ -353,22 +371,43 @@
       if (i) { o.rebate = r1(i.z - o.z); i.inner = true; } });
     return out.sort((a, b) => a.x - b.x || b.w - a.w);
   }
+  /* a board's real outline (shaped shelves, rounded or notched panels): the model's largest face lying in the board's plane, as a
+     polygon in the board's own frame — a along u (its length), b along v (its width); null for a plain rectangle */
+  let MODEL = null;
+  const ptCab = (c, p) => { const b = c.tf.T([p[0], p[1], p[2], p[0], p[1], p[2]]); return [b[0] - c.tf.X0, c.tf.ZF - b[2], b[1] - c.tf.Y0]; };
+  const area2 = P => { let A = 0; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length]; A += p[0] * q[1] - q[0] * p[1]; } return A / 2; };
+  function outlineOf(c, it, fr, L, W) {
+    if (!MODEL || typeof MODEL.faces !== 'function' || it == null || it.i == null || !(L > 0 && W > 0)) return null;
+    let F; try { F = MODEL.faces(it.i); } catch (e) { return null; }
+    const loc = p => { const q = ptCab(c, p), d = [q[0] - fr.o[0], q[1] - fr.o[1], q[2] - fr.o[2]], dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; return [dt(d, fr.u), dt(d, fr.v), dt(d, fr.n)]; };
+    let best = null, ba = 0;
+    F.forEach(f => { if (!f.outer || f.outer.length < 3) return; const P = f.outer.map(loc), t = P.map(q => q[2]);
+      if (Math.max(...t) - Math.min(...t) > 0.5) return;   // not a face in the board's plane
+      const a = Math.abs(area2(P)); if (a > ba) { ba = a; best = P; } });
+    if (!best || ba < 0.25 * L * W) return null;
+    let pts = best.map(q => [Math.round(Math.min(L, Math.max(0, q[0])) * 10) / 10, Math.round(Math.min(W, Math.max(0, q[1])) * 10) / 10]);
+    pts = pts.filter((q, k) => { const r = pts[(k + 1) % pts.length]; return Math.hypot(q[0] - r[0], q[1] - r[1]) > 0.05; });   // repeated points
+    pts = pts.filter((q, k) => { const a = pts[(k - 1 + pts.length) % pts.length], b = pts[(k + 1) % pts.length];   // points on a straight line
+      return Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) > 0.05 * Math.hypot(b[0] - a[0], b[1] - a[1]); });
+    if (pts.length < 3) return null;
+    if (pts.length === 4 && Math.abs(area2(pts)) > 0.995 * L * W) return null;   // a plain rectangle (a rounded corner keeps its arc's points)
+    if (area2(pts) < 0) pts.reverse();   // counter-clockwise in (a, b)
+    return pts;
+  }
+  const axv = k => [0, 1, 2].map(i => i === k ? 1 : 0);
   function build(cls, picks, o) {
-    o = o || {}; picks = picks || new Map();
+    o = o || {}; picks = picks || new Map(); MODEL = o.model || null;
     const cabs = [];
     cls.groups.forEach((g, ci) => { if (g.loose) return; try { const c = cabinet(g, cabs.length, picks, o); if (c) cabs.push(c); } catch (e) { if (root.console) console.warn('STEP cabinet', g.name, e); } });
+    cabs.forEach(c => (c.r.panels || []).forEach(p => { if (p._it && p.place) { const ol = outlineOf(c, p._it, p.place, p.L, p.W); if (ol) p.outline = ol; } delete p._it; }));
     const loose = []; cls.groups.forEach(g => { g.items.forEach(it => { if (it.kind === 'board' && (g.loose || it.role === 'plinth')) loose.push(it); }); });
     try { looseExtras(cabs, loose, picks); } catch (e) { if (root.console) console.warn('STEP worktop / plinth', e); }
     const near = it => cabs.some(c => { const b = c.bbAll; return it.bb[0] < b[3] + 600 && it.bb[3] > b[0] - 600 && it.bb[2] < b[5] + 600 && it.bb[5] > b[2] - 600; });
     const lay = layout(cabs, loose.filter(it => it.bb[4] - it.bb[1] > 30 && near(it)).map(it => it.bb));
     const pos = c => { const q = lay && lay.items[c.key]; return q ? q.wall * 1e6 + q.x : 0; };
     // a plinth under several cabinets: one piece at its real length with the first cabinet (named with their numbers), a part under each
-    const under = new Map();
-    cabs.forEach((c, i) => (c.plinthOf || []).forEach(([it, x]) => { if (!under.has(it)) under.set(it, []); under.get(it).push([i, x]); }));
-    under.forEach(xs => { xs.sort((a, b) => a[0] - b[0]); const x0 = xs[0][1]; x0.L = x0._full;
-      if (xs.length > 1) { x0.name = 'COKOLIS (' + xs.map(q => q[0] + 1).join(', ') + ')'; xs.slice(1).forEach(q => { q[1].qty = 0; }); } });
-    cabs.forEach(c => { const x = c.def.extras.find(e => e.kind === 'plinth'); if (!x) return; const lh = c.def.legH || 100;
-      c.r.visual.plinth = { x0: x._vx0, x1: x._vx1, z0: -lh, z1: -lh + x.W, y0: x.yf, t: x.T, mat: x.mat, fit: false, between: false, top: 0, floor: -lh, sideIn: 0 }; });
+    cabs.forEach(c => { const x = c.def.extras.find(e => e.kind === 'plinth' && e._vx1 - e._vx0 > 0.5); if (!x) return; const b = toCab(c, x._it.bb);
+      c.r.visual.plinth = { x0: x._vx0, x1: x._vx1, z0: r1(b.z0), z1: r1(b.z1), y0: r1(b.y0), t: r1(b.y1 - b.y0), mat: x.mat, fit: false, between: false, top: 0, floor: r1(b.z0), sideIn: 0 }; });
     // the worktop pieces: drawn whole with the first cabinet under them (as the model has it), listed once
     const pieces = [], byW = new Map();
     cabs.forEach(c => { if (c.wtp) { if (!byW.has(c.wtp)) byW.set(c.wtp, []); byW.get(c.wtp).push(c); } });
@@ -393,13 +432,15 @@
       if (!host || best > 1500) return;
       const b = toCab(host, it.bb), e = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], th = e.indexOf(Math.min(...e));
       const pk = picks.get(keyOf(it)) || {}, eg = pk.edges || ['', '', '', ''];
+      const la = [0, 1, 2].filter(k => k !== th).sort((p, q) => e[q] - e[p]), lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], fo = lo.slice(); fo[th] = hi[th];
+      const fr = { o: fo.map(r1), u: axv(la[0]), v: axv(la[1]), n: axv(th) }, ol = outlineOf(host, it, fr, e[la[0]], e[la[1]]);
       (host.loose = host.loose || []).push({ name: String(it.short || it.name || 'PLOKŠTĖ').slice(0, 40), solid: String(it.name || ''), key: keyOf(it),
-        x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: r1(b.z0), z1: r1(b.z1),
+        x0: r1(b.x0), x1: r1(b.x1), y0: r1(b.y0), y1: r1(b.y1), z0: r1(b.z0), z1: r1(b.z1), fr: ol ? fr : undefined, outline: ol || undefined,
         L: r1(ds[0]), W: r1(ds[1]), T: r1(ds[2]), g: [0, 1, 2].filter(k => k !== th).sort((p, q) => e[q] - e[p])[0],   // its grain: its length
         mat: pk.mat || pk.code || '', code: pk.code || '', eb: { y0: eg[0] || '', y1: eg[1] || '', x0: eg[2] || '', x1: eg[3] || '' } });
     });
     cabs.forEach(c => { if (c.loose) c.loose.sort((p, q) => q.y1 - p.y1); });   // the farthest from the front first: a front view paints the nearest last
-    cabs.forEach(c => { c.def.extras.forEach(x => { delete x._full; }); delete c.plinthOf; delete c.wtp; delete c.picks; });
+    cabs.forEach(c => { c.def.extras.forEach(x => { delete x._full; delete x._it; }); delete c.plinthOf; delete c.wtp; delete c.picks; });
     return { cabs, layout: lay, worktops: pieces };
   }
   const API = { build, cabinet, layout, normalOf, place, isHinge };
