@@ -800,8 +800,86 @@
     }).catch(e => toast(L2('PDF nepavyko: ', 'The PDF failed: ') + (e && e.message || e)));
   }
   API._pdfTag = pdfTag;   // for tests
+  /* ------------------------------------------------------------------ for the customer: realistic pictures, the layout and the walls
+     (no assembly or part drawings). The pictures: photo-view.js (DBShot.shots), drawn on a canvas — kept for the session, made
+     again with the button. */
+  const CU = { shots: null, sheets: null, busy: false, prog: '', err: '', withViews: lsGet('dbBrez.custViews', '1') !== '0', LIB: null };
+  const xe = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function custSvg(img, o) {   // an A3 page: the picture and a line of text under it (o.cover: the first page, the project's name big)
+    const F = 'Inter, Arial, Helvetica, sans-serif', name = S.projectName || (S.bld && S.bld.name) || '', client = S.client || S.clientName || '';
+    const date = new Date().toISOString().slice(0, 10);
+    const im = (x, y, w, h) => `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href="${img.url}" xlink:href="${img.url}"/>`;
+    let b = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 420 297" width="420mm" height="297mm" font-family="${F}"><rect x="0" y="0" width="420" height="297" fill="#ffffff"/>`;
+    if (o.cover) b += im(0, 0, 420, 232) + `<text x="18" y="256" font-size="13" font-weight="700" fill="#1c1f1d">${xe(name)}</text>`
+      + `<text x="18" y="268" font-size="5" fill="#5c625e">${xe([client, L2('Vizualizacijos', 'Visualisations')].filter(Boolean).join(' · '))}</text>`
+      + `<text x="402" y="256" font-size="7" font-weight="700" fill="#1c1f1d" text-anchor="end" letter-spacing="0.6">DĖDĖS BALDAI</text>`
+      + `<text x="402" y="266" font-size="4" fill="#7a807c" text-anchor="end">${date}</text>`;
+    else b += im(12, 12, 396, 252) + `<text x="12" y="279" font-size="6" font-weight="700" fill="#1c1f1d">${xe(o.title)}</text>`
+      + `<text x="12" y="287" font-size="3.6" fill="#7a807c">${xe(L2('Vizualizacija — spalvos ir tekstūros gali šiek tiek skirtis nuo tikrų medžiagų', 'Visualisation — colours and textures may differ slightly from the real materials'))}</text>`
+      + `<text x="408" y="279" font-size="5" font-weight="700" fill="#1c1f1d" text-anchor="end" letter-spacing="0.5">DĖDĖS BALDAI</text>`
+      + `<text x="408" y="287" font-size="3.6" fill="#7a807c" text-anchor="end">${xe(name)} · ${o.no} / ${o.of}</text>`;
+    return b + '</svg>';
+  }
+  /* the pages: a cover, a page per picture, then (if wanted) the layout and the wall views as the drawings have them */
+  function custBuild() {
+    const sh = CU.shots || []; if (!sh.length) { CU.sheets = []; return Promise.resolve(); }
+    const more = CU.withViews ? API.sheets(DW.paper, { builder: true, textPt: DW.pt > 0 ? DW.pt : 0, tex: true }).then(o => { CU.LIB = o && o.LIB; return o ? o.list.filter(x => x && !x.part && x.cab == null && (x.id === 'layout' || /^wall\d/.test(x.id || ''))) : []; }).catch(() => [])
+      : libB().then(LIB => { CU.LIB = LIB; return []; }).catch(() => []);
+    return more.then(views => {
+      const n = 1 + sh.length + views.length;
+      CU.sheets = [{ title: L2('Viršelis', 'Cover'), svg: custSvg(sh[0], { cover: true }) }]
+        .concat(sh.map((x, k) => ({ title: x.title, svg: custSvg(x, { title: x.title, no: k + 2, of: n }) })))
+        .concat(views.map(v => ({ title: v.title, svg: v.svg })));
+    });
+  }
+  API.custMake = function () {
+    if (CU.busy) return;
+    if (!root.DBShot) { toast(L2('Vaizdų modulis neįkeltas', 'The pictures module is not loaded')); return; }
+    const d = typeof root.rmData === 'function' ? root.rmData() : null;
+    if (!d || !d.proj || !d.proj.cabinets.length || !Object.keys((d.proj.layout && d.proj.layout.items) || {}).length) { toast(L2('Pirma sustatykite baldus („Baldai“)', 'Place the furniture first (“Room”)')); return; }
+    applyLooks();
+    Object.assign(CU, { busy: true, err: '', prog: L2('Ruošiama…', 'Preparing…') }); API.tab();
+    const tq = root.__custShot || {};   // (tests: a smaller, quicker picture)
+    root.DBShot.shots({ proj: d.proj, infos: d.infos, w: tq.w || 1920, h: tq.h || 1200, ss: tq.ss,
+      progress: (i, n, f, t) => { CU.prog = `${L2('Vaizdas', 'Picture')} ${i} / ${n} · ${t}${f >= 1 ? ' ✓' : '…'}`; const e = document.getElementById('custProg'); if (e) e.textContent = CU.prog; } })
+      .then(list => { CU.shots = list; return custBuild(); })
+      .then(() => { CU.busy = false; API.tab(); toast(L2('Vizualizacijos paruoštos', 'The visualisations are ready')); })
+      .catch(e => { CU.busy = false; CU.err = String(e && e.message || e); API.tab(); });
+  };
+  API.custViews = on => { CU.withViews = !!on; try { localStorage.setItem('dbBrez.custViews', on ? '1' : '0'); } catch (e) {} if (CU.shots) custBuild().then(() => API.tab()); else API.tab(); };
+  API.custPdf = function (i) {
+    const l = CU.sheets || []; if (!l.length || !CU.LIB) return; const list = i == null ? l : [l[i]].filter(Boolean);
+    toast(L2('Ruošiamas PDF…', 'Making the PDF…'));
+    CU.LIB.DBDraw.pdf(list, { paper: 'A3', px: 3200, title: fileName(''), progress: (k, n) => toast(L2(`PDF: lapas ${k} iš ${n}…`, `PDF: sheet ${k} of ${n}…`)) }).then(bytes => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = fileName(i == null ? '_vizualizacijos.pdf' : '_vizualizacija_' + (i + 1) + '.pdf');
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      toast(L2(`PDF klientui: ${list.length} lap.`, `Customer PDF: ${list.length} sheets`)); }).catch(e => toast(L2('PDF nepavyko: ', 'The PDF failed: ') + (e && e.message || e)));
+  };
+  API.custJpg = function (k) { const x = (CU.shots || [])[k]; if (!x) return; const a = document.createElement('a'); a.href = x.url; a.download = fileName('_' + String(x.title).replace(/[^\wĄČĘĖĮŠŲŪŽąčęėįšųūž]+/g, '_') + '.jpg'); document.body.appendChild(a); a.click(); a.remove(); };
+  function custTab(el) {
+    const T = (lt, en) => L2(lt, en), seg = (v, l) => `<button type="button" class="btn${DW.set === v ? ' on' : ''}" onclick="DBStepViews.dwSet('${v}')">${l}</button>`, list = CU.sheets || [];
+    let h = `<div class="drw"><div class="card drwhead"><div><h2>${T('Vizualizacijos klientui', 'For the customer')}${list.length ? ` <span class="muted">· ${list.length} ${T('lap.', 'sheets')}</span>` : ''}</h2>
+      <p class="muted" style="margin:4px 0 10px;max-width:760px">${T('Realistiški patalpos vaizdai perspektyvoje (spalvos ir tekstūros — iš medžiagų išvaizdos, su šešėliais), baldų išdėstymas ir sienų vaizdai. Be surinkimo ir detalių brėžinių.', 'Realistic pictures of the room in perspective (colours and textures from the materials’ looks, with shadows), the furniture layout and the wall views. No assembly or part drawings.')}</p>
+      <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}${seg('cust', T('Klientui', 'For the customer'))}</div></div>
+      <div class="drwctl"><button type="button" class="btn ${CU.shots ? '' : 'primary '}big" onclick="DBStepViews.custMake()"${CU.busy ? ' disabled' : ''}>📷 ${CU.shots ? T('Perkurti vaizdus', 'Make the pictures again') : T('Kurti vaizdus', 'Make the pictures')}</button>
+        <label class="f drwck"><input type="checkbox"${CU.withViews ? ' checked' : ''} onchange="DBStepViews.custViews(this.checked)"> ${T('Pridėti išdėstymą ir sienų vaizdus', 'Add the layout and wall views')}</label>
+        <button type="button" class="btn ${CU.shots ? 'primary ' : ''}big" onclick="DBStepViews.custPdf()"${list.length && !CU.busy ? '' : ' disabled'}>⬇ ${T('PDF klientui', 'Customer PDF')}${list.length ? ' · ' + list.length + ' ' + T('lap.', 'sheets') : ''}</button></div>
+      ${CU.busy ? `<p class="drwprog"><span class="spin"></span><span id="custProg">${xe(CU.prog)}</span></p>` : ''}
+      ${CU.err ? `<p class="err">${T('Vaizdų sukurti nepavyko: ', 'The pictures failed: ')}${xe(CU.err)}</p>` : ''}</div>`;
+    if (list.length) h += `<div class="drwgrid">${list.map((x, i) => `<figure class="drwcard"><button type="button" class="drwthumb" onclick="DBStepViews.dwOpen(${i})"><img src="${thumb(x)}" alt="" loading="lazy" decoding="async"></button>
+      <figcaption><span><b>${i + 1}</b> · ${xe(x.title)}</span><span>${i > 0 && i <= (CU.shots || []).length ? `<button type="button" class="btn sm" onclick="DBStepViews.custJpg(${i - 1})">JPG</button>` : ''}<button type="button" class="btn sm" onclick="DBStepViews.custPdf(${i})">PDF</button></span></figcaption></figure>`).join('')}</div>`;
+    else if (!CU.busy) h += `<div class="card drwempty"><p class="muted">${T('Paspauskite „Kurti vaizdus“. Baldai turi būti sustatyti skiltyje „Baldai“; medžiagų spalvas ir nuotraukas nustatykite medžiagų sąraše (kvadratėlis).', 'Press “Make the pictures”. The furniture must be placed in “Room”; set the materials’ colours and photos in the materials list (the square).')}</p></div>`;
+    if (DW.open != null && list[DW.open]) { const x = list[DW.open];
+      h += `<div class="drwover" onclick="if(event.target===this)DBStepViews.dwOpen(null)"><div class="drwbox"><div class="drwbar"><b>${DW.open + 1} / ${list.length} · ${xe(x.title)}</b><span>
+        <button type="button" class="btn" onclick="DBStepViews.dwOpen(${DW.open - 1})"${DW.open ? '' : ' disabled'}>‹ ${T('Ankstesnis', 'Previous')}</button><button type="button" class="btn" onclick="DBStepViews.dwOpen(${DW.open + 1})"${DW.open < list.length - 1 ? '' : ' disabled'}>${T('Kitas', 'Next')} ›</button>
+        <button type="button" class="btn primary" onclick="DBStepViews.dwOpen(null)">${T('Uždaryti', 'Close')} ✕</button></span></div>
+        <div class="drwbig">${x.svg.replace(/width="[\d.]+mm" height="[\d.]+mm"/, 'width="100%"')}</div></div></div>`; }
+    h += '</div>';
+    el.innerHTML = h;
+  }
   API.tab = function (el) {
     el = el || document.getElementById('drwTab'); if (!el) return;
+    if (DW.set === 'cust' && API.count()) { custTab(el); return; }
     if (!API.count()) { el.innerHTML = `<div class="card drwempty"><h2>${L2('Brėžiniai', 'Drawings')}</h2><p class="muted">${L2('Dar nėra spintelių. Įkelkite failą (JSON, STEP) arba sukurkite spinteles skiltyje „Spintelės“.', 'No cabinets yet. Load a file (JSON, STEP) or make cabinets in “Cabinets”.')}</p></div>`; return; }
     if (!DW.list || DW.key !== dwKey()) el.innerHTML = `<div class="card drwempty"><p class="muted">${L2('Braižoma…', 'Drawing…')}</p></div>`;
     dwBuild().then(list => {
@@ -810,7 +888,7 @@
       const seg = (v, l) => `<button type="button" class="btn${DW.set === v ? ' on' : ''}" onclick="DBStepViews.dwSet('${v}')">${l}</button>`;
       let h = `<div class="drw"><div class="card drwhead"><div><h2>${DW.set === 'parts' ? T('Detalių brėžiniai', 'Part drawings') : T('Brėžiniai', 'Drawings')} <span class="muted">· ${list.length} ${T('lap.', 'sheets')}</span></h2>
         <p class="muted" style="margin:4px 0 10px;max-width:760px">${DW.set === 'parts' ? T('Kiekviena detalė atskirai — matmenys, kraštai, skylės. Tik tikrinimui ir gamybai.', 'Every part on its own — sizes, edges, holes. For checking and production.') : T('Baldų išdėstymas, sienų vaizdai ir kiekvienos spintelės lapas: vaizdai su matmenimis, detalių sąrašas, surinkimo schema, furnitūra — kaip Spintelių kūrėjo brėžiniai.', 'Furniture layout, wall elevations and a sheet per cabinet: dimensioned views, parts list, assembly scheme, fittings — as the cabinet builder draws them.')}</p>
-        <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}</div>${swLine(T)}</div>
+        <div class="drwseg">${seg('asm', T('Surinkimo brėžiniai', 'Assembly drawings'))}${seg('parts', T('Detalių brėžiniai', 'Part drawings'))}${seg('cust', T('Klientui', 'For the customer'))}</div>${swLine(T)}</div>
         <div class="drwctl"><label class="f"><span>${T('Rodyti', 'Show')}</span><select onchange="DBStepViews.dwOnly(this.value)">${opts.map(o => `<option value="${esc(o[0])}"${String(DW.only) === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
           <label class="f"><span>${T('Sąrašų šriftas', 'List text')}</span><select class="drwpt" onchange="DBStepViews.dwPt(this.value)">${[[0, T('Kaip Spintelių kūrėjo', 'As the cabinet builder')], [8, '8 pt'], [9, '9 pt'], [10, '10 pt'], [11, '11 pt'], [12, '12 pt']].map(o => `<option value="${o[0]}"${DW.pt === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <div class="f"><span>${T('Lapas', 'Paper')}</span><div>${['A3', 'A4'].map(pp => `<button type="button" class="btn${DW.paper === pp ? ' on' : ''}" onclick="DBStepViews.dwPaper('${pp}')">${pp}</button>`).join('')}</div></div>
@@ -840,14 +918,15 @@
       ${btn('swoodFind', T('Ieškoti ShopFlow / Nesting', 'Look in ShopFlow / Nesting'))}${btn('swoodPick', ps.length ? T('Pridėti ataskaitą', 'Add report') : T('Įkelti ataskaitą', 'Load report'))}${o ? btn('swoodOff', T('Be kodų', 'No codes')) : ''}
       ${chips ? `<div class="drwsrcs">${chips}</div>` : ''}</div>`;
   }
-  API.dwSet = v => { DW.set = v === 'parts' ? 'parts' : 'asm'; DW.open = null; API.tab(); };
+  API.dwSet = v => { DW.set = v === 'parts' || v === 'cust' ? v : 'asm'; DW.open = null; API.tab(); };
   API.dwOnly = v => { DW.only = v; DW.open = null; API.tab(); };
   API.dwPaper = v => { DW.paper = v === 'A4' ? 'A4' : 'A3'; try { localStorage.setItem('dbBrez.paper', DW.paper); } catch (e) {} API.tab(); };
   API.dwPt = v => { DW.pt = +v || 0; try { localStorage.setItem('dbBrez.pt', String(DW.pt)); } catch (e) {} API.tab(); };
   API.dwOpen = i => { DW.open = i == null || i < 0 ? null : i; API.tab(); };
   API.dwPdf = i => { const l = DW.list || []; if (i == null) savePdf(l, DW.set === 'parts' ? '_detaliu_breziniai' : DW.only === 'furn' ? '_baldai' : '_breziniai'); else if (l[i]) savePdf([l[i]], '_lapas_' + (i + 1)); };
   document.addEventListener('keydown', e => { if (DW.open == null || !document.querySelector('.drwover')) return;
-    if (e.key === 'Escape') API.dwOpen(null); else if (e.key === 'ArrowRight' && DW.list && DW.open < DW.list.length - 1) API.dwOpen(DW.open + 1); else if (e.key === 'ArrowLeft' && DW.open > 0) API.dwOpen(DW.open - 1); });
+    const LL = DW.set === 'cust' ? CU.sheets : DW.list;
+    if (e.key === 'Escape') API.dwOpen(null); else if (e.key === 'ArrowRight' && LL && DW.open < LL.length - 1) API.dwOpen(DW.open + 1); else if (e.key === 'ArrowLeft' && DW.open > 0) API.dwOpen(DW.open - 1); });
 
   /* ------------------------------------------------------------------ style */
   const st = document.createElement('style');
@@ -867,6 +946,7 @@
 .drwbig{overflow:auto;padding:10px;background:#e9ebe8}.drwbig svg{display:block;width:min(100%,calc((100vh - 120px) * 1.4142));min-width:560px;height:auto;background:#fff;margin:auto}
 .lkbtn{width:18px;height:18px;border-radius:5px;border:1px solid var(--line2,#c9c6bd);vertical-align:-4px;margin-left:6px;cursor:pointer;padding:0;background:#fff}
 .lkbtn.none{background:repeating-linear-gradient(45deg,#fff 0 4px,#ece9e1 4px 8px)}
+.drwck{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;font-size:13px}.drwprog{display:flex;gap:9px;align-items:center;margin:12px 0 0;font-size:13px}.drwprog .spin{width:14px;height:14px;border:2px solid #cfd3cf;border-top-color:#2a2f2b;border-radius:50%;animation:drwspin .8s linear infinite}@keyframes drwspin{to{transform:rotate(360deg)}}
 .lkpop{position:fixed;z-index:120;width:320px;background:var(--panel,#fff);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 12px 36px #0002;padding:12px 14px;font-size:13px}
 .lkpop .lkh{display:flex;align-items:center;gap:8px;margin-bottom:4px}.lkpop .lkh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lkpop p{margin:0 0 10px;font-size:12px}.lkpop .lkrow{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}.lkpop .lkrow>label:first-child{width:112px;color:var(--ink2,#555)}
