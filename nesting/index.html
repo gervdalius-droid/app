@@ -5086,7 +5086,7 @@ function whComboClose(){ var p=document.getElementById('wh-dd'); if(p)p.style.di
 // Seeds new boards, new-project cut settings, currency, prices, and the
 // measurement unit used for board sheet dimensions.
 // ════════════════════════════════════════════════════════════════
-var ND_DEFAULTS={unit:'mm',boardW:2800,boardH:2070,thickness:18,qty:15,kerf:3,kerfCnc:13,mergeKerf:null,trim:15,trimCnc:15,machineMode:'cnc',currency:'€',priceM2:0,priceMatMarkup:0,priceCutM:0,pricePart:0,priceEdge:0};
+var ND_DEFAULTS={unit:'mm',boardW:2800,boardH:2070,thickness:18,qty:15,kerf:3,kerfCnc:13,mergeKerf:null,trim:15,trimCnc:15,machineMode:'cnc',currency:'€',priceM2:0,priceMatMarkup:0,priceCutM:0,pricePart:0,priceEdge:0,sawFirst:'auto'};
 var ND=(function(){try{
   var st=JSON.parse(localStorage.getItem('nestDefaults')||'{}');
   // v2: the CNC kerf default became 13 mm (Leitz Ø12 + margin). A stored 4 was the old
@@ -5157,6 +5157,8 @@ function openSettings(){
      +'<div><label style="'+L+'">Pjūklo trim (mm)</label><input id="sd-trim" type="number" value="'+ND.trim+'" style="'+inp+'"></div>'
      +'<div><label style="'+L+'">CNC trim (mm)</label><input id="sd-trimc" type="number" value="'+ND.trimCnc+'" style="'+inp+'"></div>'
    +'</div>'
+   +'<div><label style="'+L+';display:block;margin-top:8px">Pirmas pjūklo pjūvis</label><select id="sd-sawfirst" style="'+inp+'"><option value="auto"'+sel(ND.sawFirst,'auto')+'>Automatiškai (kas išeina geriau)</option><option value="len"'+sel(ND.sawFirst,'len')+'>Išilgai lapo (juostos per visą ilgį)</option><option value="cross"'+sel(ND.sawFirst,'cross')+'>Skersai lapo</option></select>'
+   +'<div style="font-size:10px;color:#667085;margin-top:3px">Pjūklas pjauna tik tiesiai per visą ruošinį: lapas → juostos → detalės.</div></div>'
    +'<div><label style="'+L+';display:block;margin-top:8px">Staklės</label><select id="sd-mm" style="'+inp+'"><option value="cnc"'+sel(ND.machineMode,'cnc')+'>CNC only</option><option value="saw"'+sel(ND.machineMode,'saw')+'>Saw only</option><option value="both"'+sel(ND.machineMode,'both')+'>CNC + Saw</option></select></div>'
    +'<div style="'+H+'">Valiuta ir numatytosios kainos</div>'
    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">'
@@ -5190,6 +5192,7 @@ function saveSettings(){
   ND.thickness=parseInt(gv('sd-th'))||18; ND.qty=parseInt(gv('sd-qty'))||1;
   ND.kerf=parseFloat(gv('sd-kerf'))||0; ND.kerfCnc=parseFloat(gv('sd-kerfc'))||0;
   ND.trim=parseFloat(gv('sd-trim'))||0; ND.trimCnc=parseFloat(gv('sd-trimc'))||0;
+  ND.sawFirst=gv('sd-sawfirst')||'auto';
   ND.machineMode=gv('sd-mm')||'cnc'; ND.currency=gv('sd-cur')||'€';
   ND.priceM2=parseFloat(gv('sd-pm2'))||0; ND.priceMatMarkup=parseFloat(gv('sd-pmk'))||0;
   ND.priceCutM=parseFloat(gv('sd-pcut'))||0; ND.pricePart=parseFloat(gv('sd-ppart'))||0; ND.priceEdge=parseFloat(gv('sd-pedge'))||0;
@@ -12189,6 +12192,280 @@ var _RECT_STRATEGIES = [
 // for typical sheets), and consistently better packing on mixed orientations.
 // Shared by Generate (optimize) and DXF nest, which compares its true-shape
 // result against this and keeps whichever places more parts on fewer sheets.
+// ═══════════════════════════════════════════════════════════════
+// SAW NESTING — guillotine cutting patterns
+// A panel / beam saw only makes straight cuts right through the piece it is
+// cutting. So saw sheets are laid out the way saw optimisers (Cut Rite, OptiCut,
+// Microvellum…) do it, in stages:
+//   1. rip the sheet into STRIPS (cuts across the whole sheet),
+//   2. crosscut each strip into SECTIONS,
+//   3. recut a section into the parts stacked in it,
+//   (4. trim a part that is narrower than its section).
+// Every layout made here can be cut that way; _sawCutTree() works the cut
+// sequence out of any saw sheet (also one edited by hand) and says when it
+// cannot be cut with a saw at all.
+// ═══════════════════════════════════════════════════════════════
+function _sawNoRot(p, grainLocked){ return p.allowRotate===false || (p.allowRotate!==true && grainLocked); }
+// The ways a part can lie in a strip: A = along the strip, C = across it.
+// dir 'h': strips run along the sheet's x (its length); 'v': along y.
+function _sawOris(p, dir, grainLocked){
+  var A0=dir==='h'?p.l:p.w, C0=dir==='h'?p.w:p.l, o=[{A:A0, C:C0, rot:false}];
+  if(!_sawNoRot(p,grainLocked) && p.l!==p.w) o.push({A:C0, C:A0, rot:true});
+  return o;
+}
+// One strip of height H (incl. its kerf the strip claims H+kerf) along length L.
+function _sawFillStrip(avail, H, L, kerf, dir, grainLocked, used0){
+  var used={}, items=[], usedA=0, area=0, cuts=0, maxC=0, E=1e-6;
+  var free=function(p){ return !used0[p.id] && !used[p.id]; };
+  for(;;){
+    var Lrem=L-usedA, seed=null;
+    for(var i=0;i<avail.length && !seed;i++){
+      var p=avail[i]; if(!free(p)) continue;
+      var os=_sawOris(p,dir,grainLocked), bo=null;
+      os.forEach(function(o){ if(o.C<=H+E && o.A+kerf<=Lrem+E && (!bo || o.C>bo.C)) bo=o; });
+      if(bo) seed={p:p, o:bo};
+    }
+    if(!seed) break;
+    var W=seed.o.A, cH=seed.o.C+kerf, cnt=0;
+    used[seed.p.id]=true; items.push({p:seed.p, a:usedA, c:0, A:W, C:seed.o.C, rot:seed.o.rot}); area+=W*seed.o.C; maxC=Math.max(maxC,seed.o.C);
+    // stack more parts in the section: exact width first, then anything narrower
+    for(var pass=0;pass<2;pass++){
+      for(var j=0;j<avail.length;j++){
+        var q=avail[j]; if(!free(q)) continue;
+        var bq=null;
+        _sawOris(q,dir,grainLocked).forEach(function(o){
+          if(o.A>W+E || cH+o.C+kerf>H+kerf+E) return;
+          if(pass===0 && Math.abs(o.A-W)>E) return;
+          if(!bq || o.A>bq.A || (o.A===bq.A && o.C>bq.C)) bq=o;
+        });
+        if(!bq) continue;
+        used[q.id]=true; items.push({p:q, a:usedA, c:cH, A:bq.A, C:bq.C, rot:bq.rot}); area+=bq.A*bq.C;
+        cH+=bq.C+kerf; cnt++; if(bq.A<W-E) cuts++;      // trim cut
+        maxC=Math.max(maxC, cH-kerf);
+      }
+    }
+    cuts+=1+cnt;                                         // the crosscut + the recuts
+    usedA+=W+kerf;
+  }
+  return {items:items, used:used, area:area, cuts:cuts, h:maxC};
+}
+function _sawFillSheet(rem, SL, ST, kerf, dir, grainLocked, opt){
+  var L=SL+kerf, T=ST+kerf, usedT=0, items=[], used={}, cuts=0, E=1e-6;
+  for(;;){
+    var Trem=T-usedT, hs={}, first=null;
+    rem.forEach(function(p){
+      if(used[p.id]) return;
+      _sawOris(p,dir,grainLocked).forEach(function(o){
+        if(o.C+kerf<=Trem+E && o.A+kerf<=L+E){ hs[o.C]=1; if(!first) first=p; }
+      });
+    });
+    var cand=Object.keys(hs).map(Number).sort(function(a,b){ return b-a; });
+    if(!cand.length) break;
+    var pick=cand.slice(0, opt.k||6);
+    if(first) _sawOris(first,dir,grainLocked).forEach(function(o){ if(hs[o.C] && pick.indexOf(o.C)<0) pick.push(o.C); });
+    var best=null;
+    pick.forEach(function(H){
+      var r=_sawFillStrip(rem, H, L, kerf, dir, grainLocked, used);
+      if(!r.items.length) return;
+      var s=(r.area/((r.h+kerf)*L))*opt.wFill + (r.area/(T*L))*(1-opt.wFill);
+      if(!best || s>best.s+1e-9) best={s:s, r:r};
+    });
+    if(!best) break;
+    best.r.items.forEach(function(it){ it.c+=usedT; items.push(it); used[it.p.id]=true; });
+    cuts+=best.r.cuts+1;
+    usedT+=best.r.h+kerf;
+  }
+  return {items:items, used:used, cuts:cuts};
+}
+function _sawPack(UW, UH, list, kerf, color, trim, grainLocked, dir, opt){
+  var SL=dir==='h'?UW:UH, ST=dir==='h'?UH:UW, rem=list.slice(), out=[], cuts=0;
+  while(rem.length){
+    var r=_sawFillSheet(rem, SL, ST, kerf, dir, grainLocked, opt);
+    if(!r.items.length) break;
+    var ci=0;
+    out.push({uw:UW, uh:UH, trim:trim, grainLocked:grainLocked, sawDir:dir, placements:r.items.map(function(it){
+      var x,y,pw,ph;
+      if(dir==='h'){ x=it.a; y=it.c; pw=it.A; ph=it.C; } else { x=it.c; y=it.a; pw=it.C; ph=it.A; }
+      return {part:it.p, x:x, y:UH-y-ph, pw:pw, ph:ph, rot:it.rot, color:tint(color,ci++)};   // first strip at the (0,0) corner
+    })});
+    cuts+=r.cuts;
+    rem=rem.filter(function(p){ return !r.used[p.id]; });
+  }
+  return {layouts:out, unplaced:rem, cuts:cuts};
+}
+// Free-rectangle guillotine packer (Jylänki's GUILLOTINE family): every placement
+// splits its free rectangle with one straight cut, so the result can always be
+// sawn — but it may need more stages than the strip patterns. Used only when it
+// saves a sheet.
+function _sawGuilPack(UW, UH, list, kerf, color, trim, grainLocked, fit, split){
+  var rem=list.slice(), out=[], E=1e-6;
+  while(rem.length){
+    var free=[{x:0, y:0, w:UW+kerf, h:UH+kerf}], pls=[], left=[], ci=0;
+    rem.forEach(function(p){
+      var best=null;
+      var tries=_sawNoRot(p,grainLocked)||p.l===p.w?[[p.l,p.w,false]]:[[p.l,p.w,false],[p.w,p.l,true]];
+      free.forEach(function(f,fi){
+        tries.forEach(function(t){
+          var pw=t[0]+kerf, ph=t[1]+kerf;
+          if(pw>f.w+E || ph>f.h+E) return;
+          var lw=f.w-pw, lh=f.h-ph;
+          var sc=fit==='baf'?[f.w*f.h-pw*ph, Math.min(lw,lh)]:fit==='bssf'?[Math.min(lw,lh), Math.max(lw,lh)]:[Math.max(lw,lh), Math.min(lw,lh)];
+          if(!best || sc[0]<best.sc[0]-E || (Math.abs(sc[0]-best.sc[0])<=E && sc[1]<best.sc[1]-E)) best={sc:sc, fi:fi, t:t, pw:pw, ph:ph};
+        });
+      });
+      if(!best){ left.push(p); return; }
+      var f=free[best.fi]; free.splice(best.fi,1);
+      pls.push({part:p, x:f.x, y:f.y, pw:best.t[0], ph:best.t[1], rot:best.t[2], color:tint(color,ci++)});
+      var lw=f.w-best.pw, lh=f.h-best.ph, horiz;
+      if(split==='slas') horiz=lw<=lh; else if(split==='llas') horiz=lw>lh;
+      else if(split==='minas') horiz=(lh*f.w)>(lw*f.h); else horiz=(lh*f.w)<=(lw*f.h);
+      // horiz: the cut runs along x under the part → full-width rect below, part-high rect beside it
+      var A=horiz?{x:f.x, y:f.y+best.ph, w:f.w, h:lh}:{x:f.x, y:f.y+best.ph, w:best.pw, h:lh};
+      var B=horiz?{x:f.x+best.pw, y:f.y, w:lw, h:best.ph}:{x:f.x+best.pw, y:f.y, w:lw, h:f.h};
+      [A,B].forEach(function(r){ if(r.w>kerf+E && r.h>kerf+E) free.push(r); });
+    });
+    if(!pls.length) break;
+    pls.forEach(function(pl){ pl.y=UH-pl.y-pl.ph; });
+    out.push({uw:UW, uh:UH, trim:trim, grainLocked:grainLocked, placements:pls});
+    rem=left;
+  }
+  return {layouts:out, unplaced:rem, cuts:Infinity};
+}
+function _sawDirs(uw, uh){
+  var f=(typeof ND!=='undefined' && ND.sawFirst)||'auto', along=uw>=uh?'h':'v', across=along==='h'?'v':'h';
+  return f==='len'?[along]:f==='cross'?[across]:[along, across];
+}
+function _sawTryAll(partsList, uw, uh, kerf, color, usedTrim, grainLocked){
+  var n=partsList.length, best=null;
+  var lastArea=function(ls){ var l=ls[ls.length-1]; return l?l.placements.reduce(function(a,p){ return a+p.pw*p.ph; },0):0; };
+  function consider(r){
+    var placed=n-r.unplaced.length, sh=r.layouts.length, la=lastArea(r.layouts), tol=uw*uh*0.01;
+    var better=!best || placed>best.placed
+      || (placed===best.placed && sh<best.sh)
+      || (placed===best.placed && sh===best.sh && la<best.la-tol)
+      || (placed===best.placed && sh===best.sh && Math.abs(la-best.la)<=tol && r.cuts<best.cuts);
+    if(better) best={placed:placed, sh:sh, la:la, cuts:r.cuts, r:r};
+  }
+  var area=function(p){ return p.l*p.w; }, mx=function(p){ return Math.max(p.l,p.w); }, mn=function(p){ return Math.min(p.l,p.w); };
+  var sorts=[
+    function(a,b){ return area(b)-area(a) || mx(b)-mx(a); },
+    function(a,b){ return mx(b)-mx(a) || mn(b)-mn(a); },
+    function(a,b){ return mn(b)-mn(a) || mx(b)-mx(a); },
+    function(a,b){ return b.w-a.w || b.l-a.l; },
+    function(a,b){ return b.l-a.l || b.w-a.w; },
+    function(a,b){ return (b.l+b.w)-(a.l+a.w); }
+  ];
+  var areaK=partsList.reduce(function(a,p){ return a+(p.l+kerf)*(p.w+kerf); },0);
+  var lowBound=Math.max(1, Math.ceil(areaK/((uw+kerf)*(uh+kerf))-1e-9)), lowBound0=function(){ return lowBound; };
+  var dirs=_sawDirs(uw, uh);
+  sorts.forEach(function(s){
+    var ord=partsList.slice().sort(s);
+    dirs.forEach(function(d){
+      consider(_sawPack(uw, uh, ord, kerf, color, usedTrim, grainLocked, d, {k:6, wFill:1}));
+      consider(_sawPack(uw, uh, ord, kerf, color, usedTrim, grainLocked, d, {k:8, wFill:0.6}));
+    });
+  });
+  // Strip patterns could not reach the lower bound → also try the free-form
+  // guillotine packer; it is taken only when it needs fewer sheets.
+  if(!(best.placed===n && best.sh<=lowBound0())){
+    var staged=best, gBest=null;
+    sorts.forEach(function(s){
+      var ord=partsList.slice().sort(s);
+      ['baf','bssf','blsf'].forEach(function(fit){ ['slas','llas','minas','maxas'].forEach(function(sp){
+        var r=_sawGuilPack(uw, uh, ord, kerf, color, usedTrim, grainLocked, fit, sp);
+        var placed=n-r.unplaced.length, sh=r.layouts.length, la=lastArea(r.layouts);
+        if(!gBest || placed>gBest.placed || (placed===gBest.placed && (sh<gBest.sh || (sh===gBest.sh && la<gBest.la)))) gBest={placed:placed, sh:sh, la:la, cuts:Infinity, r:r};
+      }); });
+    });
+    if(gBest && (gBest.placed>staged.placed || (gBest.placed===staged.placed && gBest.sh<staged.sh))) best=gBest;
+  }
+  // a short random search on top: noisy size order, random direction and weights
+
+  var tEnd=Date.now()+Math.min(900, 150+n*10), seed=12345;
+  var rnd=function(){ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  while(n>1 && Date.now()<tEnd && !(best.placed===n && best.sh<=lowBound)){
+    var noise=0.15+rnd()*0.5;
+    var keyed=partsList.map(function(p){ return {p:p, k:area(p)*(1+(rnd()-0.5)*noise)}; });
+    keyed.sort(function(a,b){ return b.k-a.k; });
+    consider(_sawPack(uw, uh, keyed.map(function(o){ return o.p; }), kerf, color, usedTrim, grainLocked,
+      dirs[Math.floor(rnd()*dirs.length)], {k:4+Math.floor(rnd()*6), wFill:0.4+rnd()*0.6}));
+  }
+  var ids={};
+  best.r.layouts.forEach(function(l){ l.placements.forEach(function(pl){ ids[pl.part.id]=true; }); });
+  return {layouts:best.r.layouts, placedIds:ids};
+}
+// Works out how a saw sheet is cut: which cuts, in which order, how many stages.
+// Reads the placements only, so it also checks a sheet someone rearranged by hand.
+// → {ok, stages, cuts:[{x1,y1,x2,y2,lvl,n}], bad:[placement index…]}  (usable-area mm, y down)
+function _sawCutTree(lay){
+  var k=+lay.kerf||0, E=0.6, UW=lay.uw, UH=lay.uh;
+  var all=(lay.placements||[]).map(function(p,i){ return {x:p.x, y:p.y, w:p.pw, h:p.ph, i:i}; });
+  var bad=[], maxLvl=0;
+  function along(items, s0, s1, horiz){
+    var st=function(it){ return horiz?it.y:it.x; }, en=function(it){ return horiz?it.y+it.h:it.x+it.w; };
+    var cand=items.map(en).sort(function(a,b){ return a-b; }), ok=[];
+    cand.forEach(function(c){
+      if(c<=s0+E || c>=s1-E) return;
+      if(ok.length && c<ok[ok.length-1]+k+E) return;
+      if(items.some(function(it){ return st(it)<c-E && en(it)>c+E; })) return;            // would cut a part
+      if(items.some(function(it){ return st(it)>c+E && st(it)<c+k-E; })) return;          // blade would eat into one
+      var lb=ok.length?ok[ok.length-1]+k:s0;
+      if(!items.some(function(it){ return st(it)>=lb-E && en(it)<=c+E; })) return;        // nothing to free
+      ok.push(c);
+    });
+    return ok;
+  }
+  function rec(r, items, horiz, lvl, flipped){
+    var s0=horiz?r.y:r.x, s1=horiz?r.y+r.h:r.x+r.w;
+    var cs=along(items, s0, s1, horiz);
+    if(!cs.length){
+      if(!flipped) return rec(r, items, !horiz, lvl, true);
+      if(items.length>1) items.forEach(function(it){ bad.push(it.i); });
+      return null;
+    }
+    maxLvl=Math.max(maxLvl, lvl);
+    var node={lvl:lvl, horiz:horiz, cuts:[], kids:[]};
+    cs.forEach(function(c){
+      var m=Math.min(c+k/2, s1);
+      node.cuts.push(horiz?{x1:r.x, y1:m, x2:r.x+r.w, y2:m, lvl:lvl, at:c}:{x1:m, y1:r.y, x2:m, y2:r.y+r.h, lvl:lvl, at:c});
+    });
+    var b0=[s0].concat(cs.map(function(c){ return c+k; })), b1=cs.concat([s1]);
+    for(var j=0;j<b0.length;j++){
+      var a=b0[j], b=b1[j];
+      var seg=items.filter(function(it){ var s=horiz?it.y:it.x, e=horiz?it.y+it.h:it.x+it.w; return s>=a-E && e<=b+E; });
+      if(!seg.length) continue;
+      var sr=horiz?{x:r.x, y:a, w:r.w, h:b-a}:{x:a, y:r.y, w:b-a, h:r.h};
+      var kid=rec(sr, seg, !horiz, lvl+1, false);
+      if(kid){ kid.at=a; node.kids.push(kid); }
+    }
+    return node;
+  }
+  function run(horiz){
+    bad=[]; maxLvl=0;
+    var root=rec({x:0, y:0, w:UW, h:UH}, all, horiz, 1, false), out=[], n=0;
+    // number the way the operator works: all rips first, then strip by strip from the (0,0) corner
+    (function num(node){
+      if(!node) return;
+      var fromOrigin=function(a,b){ return node.horiz ? b.at-a.at : a.at-b.at; };   // (0,0) is bottom-left
+      node.cuts.slice().sort(fromOrigin).forEach(function(c){ c.n=++n; out.push(c); });
+      node.kids.slice().sort(fromOrigin).forEach(num);
+    })(root);
+    return {ok:!bad.length, stages:maxLvl, cuts:out, bad:bad.slice()};
+  }
+  var pref=lay.sawDir?(lay.sawDir==='h'):(UW>=UH);
+  var A=run(pref);
+  if(A.ok && A.stages<=3) return A;
+  var B=run(!pref);
+  if(B.ok && (!A.ok || B.stages<A.stages || (B.stages===A.stages && B.cuts.length<A.cuts.length))) return B;
+  return A.ok||!B.ok?A:B;
+}
+var SAW_CUT_STYLE=[null,{c:'#cf1322',w:2.6},{c:'#1d39c4',w:1.8},{c:'#389e0d',w:1.3},{c:'#8c8c8c',w:1,dash:true}];
+function _sawCutStyle(lvl){ return SAW_CUT_STYLE[Math.min(4,lvl)]; }
+function _sawCutSummary(ct){
+  var by={}; ct.cuts.forEach(function(c){ by[c.lvl]=(by[c.lvl]||0)+1; });
+  return ct.cuts.length+' pjūv. · '+ct.stages+' lyg.'+(by[1]?' · '+by[1]+' išilg.':'');
+}
+
 function _rectTryAll(partsList, uw, uh, kerf, color, usedTrim, grainLocked){
   // Small parts that fit inside a big part's cut-out ride along with it and
   // take no sheet space of their own — what a hand-made CNC layout does.
@@ -12560,7 +12837,7 @@ function optimize(){
       var cncParts=bp.filter(function(p){ return partMachine(p)==='cnc'; });
       if(sawParts.length){
         var u=computeUsable(sawTrim, sawParts);
-        var sawRes=tryAllStrategies(sawParts, u.uw, u.uh, sawKerf, bd.color, u.usedTrim, grainLocked);
+        var sawRes=_sawTryAll(sawParts, u.uw, u.uh, sawKerf, bd.color, u.usedTrim, grainLocked);
         sawRes.layouts.forEach(function(l){
           l.idx=layouts.length;
           l.matName=bd.mat; l.matColor=bd.color;
@@ -12590,7 +12867,7 @@ function optimize(){
       var kerf = mode==='saw' ? sawKerf : cncKerf;
       var trimForMode = mode==='saw' ? sawTrim : cncTrim;
       var u3=computeUsable(trimForMode, bp);
-      var res=tryAllStrategies(bp, u3.uw, u3.uh, kerf, bd.color, u3.usedTrim, grainLocked);
+      var res=(mode==='saw'?_sawTryAll:tryAllStrategies)(bp, u3.uw, u3.uh, kerf, bd.color, u3.usedTrim, grainLocked);
       res.layouts.forEach(function(l){
         l.idx=layouts.length;
         l.matName=bd.mat; l.matColor=bd.color;
@@ -12656,7 +12933,7 @@ function optimize(){
           var k=(g.m==='saw')?sawKerf:cncKerf;
           var tr=(g.m==='saw')?sawTrim:cncTrim;
           var u=_usableFor(sib, g.ps, tr);
-          var res=tryAllStrategies(g.ps, u.uw, u.uh, k, sib.color, u.usedTrim, !!sib.grain);
+          var res=(g.m==='saw'?_sawTryAll:tryAllStrategies)(g.ps, u.uw, u.uh, k, sib.color, u.usedTrim, !!sib.grain);
           res.layouts.forEach(function(l){
             l.matName=sib.mat; l.matColor=sib.color; l.sw=sib.w; l.sh=sib.h;
             l.machine=g.m; l.kerf=k; l.trim=u.usedTrim; l.grainLocked=!!sib.grain;
@@ -14205,8 +14482,44 @@ function draw(lay){
     // Group label badge in corner
     if(grp&&w>30&&h>16){ctx.fillStyle=grp.color;ctx.fillRect(x+1,y+1,Math.min(w-2,grp.name.length*6+6),11);ctx.fillStyle='#fff';ctx.font='bold 8px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(grp.name,x+3,y+2);}
   });
+  if(lay.machine==='saw' && !dragging) _drawSawCuts(ctx, lay, tx, ty, W);
   var used=lay.placements.reduce(function(a,p){return a+_placementUsedArea(p);},0);
   var eff=lay.uw*lay.uh>0?Math.round(used/(lay.uw*lay.uh)*100):0;
+}
+// Saw sheet: the cut lines in the order they are made (red = rips through the
+// whole sheet, blue = crosscuts of a strip, green = recuts, grey = trims), or a
+// warning when the parts are arranged so that no saw can cut them out.
+function _drawSawCuts(ctx, lay, tx, ty, W){
+  var ct=_sawCutTree(lay);
+  ctx.save();
+  ct.cuts.slice().sort(function(a,b){ return b.lvl-a.lvl; }).forEach(function(c){
+    var st=_sawCutStyle(c.lvl);
+    ctx.strokeStyle=st.c; ctx.lineWidth=st.w; ctx.setLineDash(st.dash?[4,3]:[]);
+    ctx.beginPath(); ctx.moveTo(tx+c.x1*SC, ty+c.y1*SC); ctx.lineTo(tx+c.x2*SC, ty+c.y2*SC); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  // numbers on the rips (through the whole sheet), at the (0,0) end of each line
+  ct.cuts.forEach(function(c){
+    if(c.lvl>1) return;
+    var hz=Math.abs(c.y1-c.y2)<0.01, px=tx+(hz?c.x1:c.x1)*SC+(hz?11:0), py=ty+(hz?c.y1:Math.max(c.y1,c.y2))*SC-(hz?0:11);
+    var r=c.lvl===1?8:6.5;
+    ctx.fillStyle='#fff'; ctx.strokeStyle=_sawCutStyle(c.lvl).c; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(px,py,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=_sawCutStyle(c.lvl).c; ctx.font='bold '+(c.lvl===1?10:8)+'px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(String(c.n), px, py+0.5);
+  });
+  if(!ct.ok){
+    ct.bad.forEach(function(i){ var p=lay.placements[i]; ctx.strokeStyle='#cf1322'; ctx.lineWidth=2.5; ctx.strokeRect(tx+p.x*SC+1, ty+p.y*SC+1, p.pw*SC-2, p.ph*SC-2); });
+    ctx.fillStyle='rgba(207,19,34,.9)'; ctx.fillRect(0,0,W,18);
+    ctx.fillStyle='#fff'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('⚠ Pjūklu taip supjauti negalima — pjūvis turi eiti per visą ruošinį', W/2, 9.5);
+  } else {
+    var txt='🪚 '+_sawCutSummary(ct);
+    ctx.font='600 10px sans-serif'; var tw=ctx.measureText(txt).width+12;
+    ctx.fillStyle='rgba(255,255,255,.92)'; ctx.fillRect(W-tw-4, 4, tw, 16);
+    ctx.fillStyle='#8a6d1a'; ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.fillText(txt, W-10, 12.5);
+  }
+  ctx.restore();
 }
 
 // ── Collision detection (axis-aligned, kerf gap) ──
@@ -15521,7 +15834,7 @@ function consolidateSheets(){
       var allPlacedIds={};
       if(sawParts.length){
         var u=computeUsable(sawTrim, sawParts);
-        var sawRes=tryAllStrategies(sawParts, u.uw, u.uh, sawKerf, bd.color, u.usedTrim, grainLocked);
+        var sawRes=_sawTryAll(sawParts, u.uw, u.uh, sawKerf, bd.color, u.usedTrim, grainLocked);
         sawRes.layouts.forEach(function(l){
           l.idx=newLayouts.length;
           l.matName=bd.mat; l.matColor=bd.color; l.sw=bd.w; l.sh=bd.h;
@@ -15548,7 +15861,7 @@ function consolidateSheets(){
       var k = mode==='saw' ? sawKerf : cncKerf;
       var tForMode = mode==='saw' ? sawTrim : cncTrim;
       var u3=computeUsable(tForMode, bp);
-      var res=tryAllStrategies(bp, u3.uw, u3.uh, k, bd.color, u3.usedTrim, grainLocked);
+      var res=(mode==='saw'?_sawTryAll:tryAllStrategies)(bp, u3.uw, u3.uh, k, bd.color, u3.usedTrim, grainLocked);
       res.layouts.forEach(function(l){
         l.idx=newLayouts.length;
         l.matName=bd.mat; l.matColor=bd.color; l.sw=bd.w; l.sh=bd.h;
@@ -15609,7 +15922,7 @@ function _ppViewLayout(lay){
   function R(q){ return [H-q[1], q[0]]; }            // (x,y) y-down → turned 90° CW
   var v={};
   Object.keys(lay).forEach(function(k){ v[k]=lay[k]; });
-  v.sw=lay.sh; v.sh=lay.sw; v.uw=lay.uh; v.uh=lay.uw; v.__viewFlip=true;
+  v.sw=lay.sh; v.sh=lay.sw; v.uw=lay.uh; v.uh=lay.uw; v.__viewFlip=true; v.__orig=lay;
   v.placements=(lay.placements||[]).map(function(p){
     var ax=tr+p.x, ay=tr+p.y, outer, holes=[], shaped=true;
     if(p.nestPoly && p.nestPoly.length>2){
@@ -15927,6 +16240,23 @@ function _printSheetSVGRaw(lay,widthMm){
     svg+='<text x="'+dx+'" y="'+(sh/2)+'" text-anchor="middle" dominant-baseline="middle" font-size="'+bdFs+'" font-weight="700" font-family="sans-serif" fill="#1b1e26">'+hLabel+'</text>';
     svg+='</g>';
   }
+  // Saw sheet: the cut lines in cutting order (rips numbered), same colours as on screen
+  if(lay.machine==='saw'){
+    var src=lay.__orig||lay, ct=_sawCutTree(src), tr0=src.trim||0, H0=src.sh;
+    var P=function(x,y){ var X=tr0+x, Y=tr0+y; return lay.__viewFlip?[H0-Y, X]:[X, Y]; };
+    var sk=Math.max(sw,sh)/1000;
+    ct.cuts.slice().sort(function(a,b){ return b.lvl-a.lvl; }).forEach(function(c){
+      var st=_sawCutStyle(c.lvl), a=P(c.x1,c.y1), b=P(c.x2,c.y2);
+      svg+='<line x1="'+a[0].toFixed(1)+'" y1="'+a[1].toFixed(1)+'" x2="'+b[0].toFixed(1)+'" y2="'+b[1].toFixed(1)+'" stroke="'+st.c+'" stroke-width="'+(st.w*1.6*sk).toFixed(1)+'"'+(st.dash?' stroke-dasharray="'+(8*sk)+' '+(6*sk)+'"':'')+'/>';
+    });
+    ct.cuts.forEach(function(c){
+      if(c.lvl>1) return;
+      var hz=Math.abs(c.y1-c.y2)<0.01, a=hz?P(c.x1+28*sk, c.y1):P(c.x1, Math.max(c.y1,c.y2)-28*sk), r=17*sk;
+      svg+='<circle cx="'+a[0].toFixed(1)+'" cy="'+a[1].toFixed(1)+'" r="'+r.toFixed(1)+'" fill="#fff" stroke="#cf1322" stroke-width="'+(2.5*sk).toFixed(1)+'"/>'
+        +'<text x="'+a[0].toFixed(1)+'" y="'+a[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="central" font-size="'+(20*sk).toFixed(1)+'" font-weight="700" font-family="sans-serif" fill="#cf1322">'+c.n+'</text>';
+    });
+    if(!ct.ok) svg+='<text x="'+(sw/2)+'" y="'+(-DIM_MARGIN*0.35)+'" text-anchor="middle" font-size="'+(30*sk).toFixed(1)+'" font-weight="700" font-family="sans-serif" fill="#cf1322">⚠ Pjūklu taip supjauti negalima</text>';
+  }
   svg+='</svg>';
   return svg;
 }
@@ -16212,6 +16542,13 @@ function buildPrintView(){
       +_ppCutBadge(r.copies,'lg')
       +'</div>';
     html+='<div class="pp-sheet-svg">'+printSheetSVG(lay,190)+'</div>';
+    if(lay.machine==='saw'){
+      var _ct=_sawCutTree(lay), _sw=function(c,t){ return '<span style="display:inline-flex;align-items:center;gap:3px;margin-right:10px"><span style="display:inline-block;width:14px;height:0;border-top:2px '+(c==='#8c8c8c'?'dashed':'solid')+' '+c+'"></span>'+t+'</span>'; };
+      html+='<div style="font-size:9px;color:#1b1e26;margin:2px 0 4px">🪚 <b>'+_ct.cuts.length+' pjūviai</b>, '+_ct.stages+' lygiai · '
+        +_sw('#cf1322','1–'+_ct.cuts.filter(function(c){return c.lvl===1;}).length+' išilginiai per visą lapą')
+        +_sw('#1d39c4','skersiniai juostose')+_sw('#389e0d','pakartotiniai')+_sw('#8c8c8c','apipjovimas')
+        +(_ct.ok?'':'<b style="color:#cf1322">⚠ šio lapo pjūklu supjauti negalima</b>')+'</div>';
+    }
     html+='<div class="pp-parts-wrap"><table class="ppt"><thead><tr>'
       +'<th class="num">#</th><th>'+t('name')+'</th>'
       +'<th class="num">'+t('lengthMm')+'</th><th class="num">'+t('widthMm')+'</th>'
