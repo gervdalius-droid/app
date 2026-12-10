@@ -120,6 +120,7 @@ td input,td select{min-height:36px;padding:5px 6px;font-size:15px}
   <div class="topR">
     <button class="sm" id="undo" title="Undo (Ctrl+Z)">Undo</button>
     <button class="sm" id="redo" title="Redo (Ctrl+Y)">Redo</button>
+    <button class="sm" id="stackBtn" title="Slice a 3D shape into stacked sheet layers">3D stack</button>
     <button class="sm" id="tools">Tool library</button>
     <button class="sm" id="openJob">Open job</button>
     <button class="sm" id="saveJob">Save job</button>
@@ -170,7 +171,8 @@ const DEF_TOOLS = [
   { id: 'carb6', name: 'Ø6 carbide end mill', type: 'flat', d: 6, number: 2, S: 18000, F: 4000, Fz: 1500, stepdown: 6, stepover: 40 },
   { id: 'cmt19912011', name: 'CMT 199.120.11 Ø12 ball nose upcut', type: 'ball', d: 12, cutLen: 35, length: 80, shank: 12, flutes: 2, number: 3, S: 18000, F: 4000, Fz: 1500, stepdown: 6, stepover: 8 },
   { id: 'v90', name: '90° V-bit Ø32', type: 'vbit', d: 32, angle: 90, number: 4, S: 18000, F: 4000, Fz: 1500, stepdown: 5, stepover: 10 },
-  { id: 'drill5', name: 'Ø5 drill', type: 'drill', d: 5, number: 5, S: 6000, F: 2000, Fz: 1500, stepdown: 18, stepover: 50 }
+  { id: 'drill5', name: 'Ø5 drill', type: 'drill', d: 5, number: 5, S: 6000, F: 2000, Fz: 1500, stepdown: 18, stepover: 50 },
+  { id: 'drill8', name: 'Ø8 dowel drill', type: 'drill', d: 8, number: 6, S: 6000, F: 2000, Fz: 1500, stepdown: 18, stepover: 50 }
 ];
 const DEF_POST = {
   name: 'Volter NLNC (from VCarve file)', header: 'T{T}M6\nS{S}M3\nM8', toolChange: 'M5\nT{T}M6\nS{S}M3', footer: 'G0X{HOMEX}Y{HOMEY}Z{SAFE}\nM9M5',
@@ -282,6 +284,7 @@ function sideJob() {
 }
 
 function vecLabel(v) {
+  if (v.part) return `L${v.part} · ` + vecLabel({ ...v, part: 0 });
   if (v.type === 'rect') return `Rectangle ${r1(v.w)} × ${r1(v.h)}${v.r ? ` R${r1(v.r)}` : ''}`;
   if (v.type === 'circle') return `Circle Ø${r1(v.r * 2)}`;
   if (!v.closed && v.pts.length === 2) return (v.b && Math.abs(v.b[0]) > 1e-9) ? `Arc ${r1(GEO.measure(v).length)} long` : `Line ${r1(GEO.dist(v.pts[0], v.pts[1]))}`;
@@ -303,6 +306,7 @@ function sideVec() {
       <span>Shift / F8</span><span>only horizontal / vertical</span><span>Tab</span><span>next snap point</span><span>Enter / Space</span><span>finish · repeat last tool</span><span>Esc</span><span>cancel</span>
       <span>A · C</span><span>in Line: arc segment on/off · close</span><span>Ctrl+C / V / D</span><span>copy / paste / duplicate</span><span>Arrows</span><span>nudge 1 mm (Shift 10)</span><span>J · X · Z</span><span>join · explode · fit view</span><span>Ctrl+Z / Y</span><span>undo / redo</span></div></details></section>
   ${S.sel.size ? sideSel() : ''}
+  <section class="card"><h2>3D stack</h2><p class="hint" style="margin:0 0 8px">Coffee tables, stools, benches: design a solid, slice it into sheet layers with dowel holes and nest them on sheets. Select a closed shape first to stack your own outline.</p><button class="dark" data-stack>Open 3D stack</button></section>
   <section class="card"><h2>Shapes <small style="color:var(--mute);font-weight:400">${S.vecs.length}</small></h2>
     ${open ? `<ul class="msgs" style="margin-bottom:8px"><li>${open} open shape${open > 1 ? 's' : ''} (red dots at the ends). Profile outside/inside and pockets need closed shapes — join them (J) or close them.</li></ul>` : ''}
     ${Object.keys(layers).length ? `<h3 style="margin-top:0">Select by layer</h3><div class="row">${Object.entries(layers).map(([l, n]) => `<button class="sm" data-layer="${esc(l)}">${esc(l)} · ${n}</button>`).join('')}<button class="sm ghost" id="selAll">All</button><button class="sm ghost" id="selNone">None</button></div>` : ''}
@@ -506,6 +510,7 @@ side.addEventListener('click', (e) => {
   if (d.z) { snap(); S.job.zZero = d.z; changed({ now: true }); return; }
   if (d.origin) { snap(); S.job.origin = d.origin; changed({ now: true }); return; }
   if (d.tool) { setTool(d.tool); return; }
+  if (d.stack !== undefined) { window.STACKUI && STACKUI.open(); return; }
   if (b.id === 'impDxf') { $('dxfFile').click(); return; }
   if (d.layer !== undefined) { S.sel = new Set(S.vecs.filter((v) => (v.layer || 'Drawn') === d.layer).map((v) => v.id)); renderSide(); refreshCad(); return; }
   if (b.id === 'selAll') { S.sel = new Set(S.vecs.map((v) => v.id)); renderSide(); draw(); return; }
@@ -1190,7 +1195,11 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 recompute(); renderAll(); syncViewUi(); setTool('select'); requestAnimationFrame(fitView);
 (async () => { if (!window.claude || !claude.use) return; try { downloads = await claude.use('downloads'); } catch (e) {} })();
 window.__S = S; window.__cad = { CAD, tx, ty, ix, iy, setTool, GEO };
+window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView, toast, uid, saveFile };
+$('stackBtn').addEventListener('click', () => window.STACKUI && STACKUI.open());
 }
 </script>
+<script src="stack.js"></script>
+<script src="stack-ui.js"></script>
 </body>
 </html>
