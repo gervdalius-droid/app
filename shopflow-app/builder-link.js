@@ -149,7 +149,7 @@ BuilderLink.attachDrawings = function (o, builderId, sheets, whole, keepIdb) {
    reads) and leaves it in IndexedDB "db-handoff" → "drawings_offer" ({ project, name, pdf, parts }), a note in
    localStorage "dbShopflowDrawings", and opens /shopflow-app/?from=drawings. Here the PDF goes to the projects that had
    it before — a file sent from the same Brėžiniai project (f.drwKey) or one of the same name (the PDF attached by hand) —
-   without asking: on each it becomes the production drawing's new version (the old one stays as history, the assembly
+   ticked in the list shown every time, to check (Dalius, 2026-12-10): on each it becomes the production drawing's new version (the old one stays as history, the assembly
    tablet shows only the new), and an older copy only attached is removed. The first time, or when asked to choose again,
    a list of projects (those whose parts match ticked, with their job's other projects) is shown. Older sends as single
    sheets (f.drw from the same project) are cleared.
@@ -181,8 +181,7 @@ var DrawLink = {
         if (!v || !v.pdf || (h.key && v.project && v.project !== h.key)) { this.drop(); return; }
         var done = (Store.state.orders || []).filter(o => o.type === "eng" && !o.archived && M.drawState(o) === "ok" && D.files().some(f => f.orderId === o.id && this.same(f, v)));
         if (done.length && typeof Toast !== "undefined") Toast.show(done.map(o => o.num).join(", ") + ": " + this.L("the drawings are confirmed for manufacturing — no new version is sent there", "brėžiniai patvirtinti gamybai — nauja versija ten nesiunčiama"), { emoji: "check", ms: 9000 });
-        var t = h.pick ? [] : this.targets(v);
-        if (t.length) this.send(v, t); else this.pick(h, v);
+        this.pick(h, v, h.pick ? [] : this.targets(v));   // always shown: the projects that had it (and those whose parts match) ticked, to check
       }).catch(e => console.warn("[draw-link]", e));
     };
     setTimeout(wait, 400);
@@ -264,7 +263,7 @@ var DrawLink = {
       : st === "ok" ? this.L("confirmed for manufacturing", "patvirtinta gamybai") : st === "replaced" ? "v" + n : this.L("no drawings yet", "brėžinių dar nėra");
     return "ENG · " + t + (st !== "ok" ? " → v" + (n + 1) : "");
   },
-  pick(h, v) {
+  pick(h, v, pre) {
     var self = this, want = {};
     (v.parts || []).forEach(n => { want[self.nk(n)] = 1; });
     var all = (Store.state.orders || []).filter(o => self.allowed(o));
@@ -272,15 +271,16 @@ var DrawLink = {
     /* the matching projects' job (portfolio): its other projects are listed with them */
     var pfs = {}; all.forEach(o => { if (o._dl && o.portfolioId) pfs[o.portfolioId] = 1; });
     var hint = self.nk(h.project);
-    var rank = o => (o._dl ? 2 : 0) + (o.portfolioId && pfs[o.portfolioId] ? 1 : 0);
+    var had = {}; (pre || []).forEach(o => { had[o.id] = 1; if (o.portfolioId) pfs[o.portfolioId] = 1; });
+    var rank = o => (had[o.id] ? 4 : 0) + (o._dl ? 2 : 0) + (o.portfolioId && pfs[o.portfolioId] ? 1 : 0);
     all.sort((a, b) => rank(b) - rank(a) || b._dl - a._dl || (hint && (self.nk(b.product).indexOf(hint) >= 0) - (self.nk(a.product).indexOf(hint) >= 0)) || (b.createdAt || 0) - (a.createdAt || 0));
-    var sel = {}; all.forEach(o => { if (o._dl) sel[o.id] = 1; });
+    var sel = {}; all.forEach(o => { if (o._dl || had[o.id]) sel[o.id] = 1; });
     var pfName = o => { var p = o.portfolioId && D.portfolio && D.portfolio(o.portfolioId); return p ? p.name : ""; };
     var row = o => '<label class="dl-row" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);cursor:pointer">' +
       '<input type="checkbox" data-dl="' + esc(o.id) + '"' + (sel[o.id] ? " checked" : "") + ' style="width:20px;height:20px">' +
       "<span><b>" + esc(o.num || "") + "</b> · " + esc(o.product || o.name || "") + (o.client ? ' <span style="color:var(--text-3)">· ' + esc(o.client) + "</span>" : "") +
       (pfName(o) || o.type === "eng" ? '<br><small style="color:var(--text-3)">' + esc([o.type === "eng" ? self.engLabel(o) : "", pfName(o)].filter(Boolean).join(" · ")) + "</small>" : "") + "</span>" +
-      (o._dl ? '<span style="white-space:nowrap;color:#1f7a4a;font-weight:600">' + o._dl + " " + esc(self.L("parts match", "detalių sutampa")) + "</span>" : "<span></span>") + "</label>";
+      (had[o.id] || o._dl ? '<span style="white-space:nowrap;color:#1f7a4a;font-weight:600;text-align:right">' + (had[o.id] ? esc(self.L("had these drawings", "turi šiuos brėžinius")) + (o._dl ? "<br>" : "") : "") + (o._dl ? o._dl + " " + esc(self.L("parts match", "detalių sutampa")) : "") + "</span>" : "<span></span>") + "</label>";
     var list = q => {
       q = self.nk(q);
       var xs = all.filter(o => !q || self.nk([o.num, o.product, o.name, o.client, pfName(o)].join(" ")).indexOf(q) >= 0 || sel[o.id]);
@@ -291,8 +291,8 @@ var DrawLink = {
     Modal.open(
       "<header><h2>📐 " + esc(this.L("Drawings into projects", "Brėžiniai į projektus")) + '</h2><button class="icon-btn" data-close>✕</button></header>' +
       '<div class="modal-body"><p style="margin:0 0 10px;color:var(--text-2)"><b>' + esc(v.name || "") + "</b> · " + (v.n || "") + " " + esc(this.L("sheets", "lapai")) + ". " +
-      esc(this.engOnly ? this.L("Tick the engineering project. The PDF is sent for checking as the next version (_v1, _v2 …); next time it goes there by itself, until the drawings are confirmed for manufacturing.", "Pažymėkite inžinerinį projektą. PDF pateikiamas patikrai kaip kita versija (_v1, _v2 …); kitą kartą nueis pats, kol brėžiniai bus patvirtinti gamybai.")
-        : this.L("Tick the projects it is for. Next time it goes to them by itself and replaces the previous drawings. An ENG project gets it for checking as the next version (_v2, _v3 …).", "Pažymėkite projektus. Kitą kartą brėžiniai į juos nueis patys ir pakeis ankstesnius. ENG projektui — patikrai kaip kita versija (_v2, _v3 …).")) + "</p>" +
+      esc(this.engOnly ? this.L("Check the engineering project. The PDF is sent for checking as the next version (_v1, _v2 …), until the drawings are confirmed for manufacturing. Projects that had these drawings are ticked.", "Patikrinkite inžinerinį projektą. PDF pateikiamas patikrai kaip kita versija (_v1, _v2 …), kol brėžiniai bus patvirtinti gamybai. Projektai, turintys šiuos brėžinius, pažymėti.")
+        : this.L("Check which projects these drawings are for: those that had them, or whose parts match, are ticked. On each they replace the previous drawings (a new version); an ENG project gets them for checking as the next version (_v2, _v3 …).", "Patikrinkite, kuriems projektams šie brėžiniai: pažymėti tie, kurie juos jau turi ar kurių detalės sutampa. Kiekviename jie pakeis ankstesnius (nauja versija); ENG projektui — patikrai kaip kita versija (_v2, _v3 …).")) + "</p>" +
       '<input type="search" id="dl-q" placeholder="' + esc(this.L("Search: number, name, client, job…", "Paieška: numeris, pavadinimas, klientas, darbas…")) + '" style="width:100%;margin-bottom:10px">' +
       '<div id="dl-list" style="display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto">' + list("") + "</div></div>" +
       '<footer><button class="btn" data-close>' + esc(this.L("Cancel", "Atšaukti")) + '</button><button class="btn primary" id="dl-ok"></button></footer>',
