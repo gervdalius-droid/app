@@ -295,7 +295,7 @@ function sideVec() {
   for (const v of S.vecs) layers[v.layer || 'Drawn'] = (layers[v.layer || 'Drawn'] || 0) + 1;
   const open = S.vecs.filter((v) => v.type === 'poly' && !v.closed).length;
   const tb = (n, key, lab) => `<button data-tool="${n}" title="${lab} (${key})">${svgI(n)}<span>${lab}</span><kbd>${key}</kbd></button>`;
-  return `<section class="card"><h2>Import</h2>
+  return `${S.stackDraw ? `<section class="card" style="border-color:var(--acc)"><h2>Drawing a shape for 3D stack</h2><p class="hint" style="margin:0 0 8px">Draw the outline as seen from above with the tools (e.g. L, click points, C to close), or select an existing closed shape. Then click <b>Use for 3D stack</b>.</p><div class="row">${S.sel.size === 1 ? '<button class="pri" data-stackuse>Use for 3D stack</button>' : ''}<button class="sm" data-stackcancel>Cancel</button></div></section>` : ''}<section class="card"><h2>Import</h2>
     <div class="row"><button class="pri" id="impDxf">Import DXF…</button><span class="hint" style="margin:0">or drop a .dxf on the drawing</span></div></section>
   <section class="card"><h2>Draw</h2>
     <div class="tools2">${tb('line', 'L', 'Line')}${tb('rect', 'R', 'Rectangle')}${tb('circle', 'C', 'Circle')}${tb('arc', 'A', 'Arc')}</div>
@@ -324,6 +324,7 @@ function sideSel() {
   return `<section class="card"><h2>${one ? esc(vecLabel(one)) : `${vs.length} shapes selected`}</h2>
     ${fields}
     ${m ? `<p class="hint">${m.closed ? `Closed · area ${fmtN(m.area / 100)} cm²` : '<span style="color:var(--bad)">Open</span>'} · length ${fmtN(m.length)} mm</p>` : ''}
+    ${one && (one.type !== 'poly' || one.closed) ? `<button class="${S.stackDraw ? 'pri' : 'sm'}" data-stackuse style="margin-top:8px">Use for 3D stack</button>` : ''}
     <h3>Corners</h3><div class="g3">${num('opt.R', 'Fillet R', CAD.opts.R)}${num('opt.C', 'Chamfer', CAD.opts.C)}<div></div></div>
     <div class="row" style="margin-top:6px"><button class="sm" data-act="fillAll">Round all corners</button><button class="sm" data-act="chamAll">Chamfer all corners</button></div>
     <h3>Arrange</h3><div class="row"><button class="sm" data-act="center">Centre on sheet</button><button class="sm" data-act="bl">Bottom-left +15</button>${hasOpen ? '<button class="sm" data-act="join">Join (J)</button><button class="sm" data-act="close">Close</button>' : ''}<button class="sm" data-act="explode">Explode (X)</button><button class="sm" data-act="del" style="color:var(--bad)">Delete</button></div></section>`;
@@ -511,6 +512,8 @@ side.addEventListener('click', (e) => {
   if (d.origin) { snap(); S.job.origin = d.origin; changed({ now: true }); return; }
   if (d.tool) { setTool(d.tool); return; }
   if (d.stack !== undefined) { window.STACKUI && STACKUI.open(); return; }
+  if (d.stackuse !== undefined) { const v = selVecs()[0]; if (!v || (v.type === 'poly' && !v.closed)) { toast('Select one closed shape'); return; } S.stackDraw = false; setTool('select'); renderSide(); window.STACKUI && STACKUI.open({ useSel: true }); return; }
+  if (d.stackcancel !== undefined) { S.stackDraw = false; renderSide(); window.STACKUI && STACKUI.open(); return; }
   if (b.id === 'impDxf') { $('dxfFile').click(); return; }
   if (d.layer !== undefined) { S.sel = new Set(S.vecs.filter((v) => (v.layer || 'Drawn') === d.layer).map((v) => v.id)); renderSide(); refreshCad(); return; }
   if (b.id === 'selAll') { S.sel = new Set(S.vecs.map((v) => v.id)); renderSide(); draw(); return; }
@@ -1195,7 +1198,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 recompute(); renderAll(); syncViewUi(); setTool('select'); requestAnimationFrame(fitView);
 (async () => { if (!window.claude || !claude.use) return; try { downloads = await claude.use('downloads'); } catch (e) {} })();
 window.__S = S; window.__cad = { CAD, tx, ty, ix, iy, setTool, GEO };
-window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView, toast, uid, saveFile };
+window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView, toast, uid, saveFile,
+  startStackDraw() { S.stackDraw = true; S.step = 'vec'; S.editing = null; S.sel = new Set(); renderAll(); setTool('line'); toast('Draw a closed shape, then click “Use for 3D stack”'); } };
 $('stackBtn').addEventListener('click', () => window.STACKUI && STACKUI.open());
 }
 </script>

@@ -51,19 +51,29 @@ const STACK = (() => {
     const n = Math.max(1, Math.round(P.H / t)), H = n * t, base = plan(P), b0 = bbox([base]);
     if (Math.abs(H - P.H) > 0.01) warn.push(`Height becomes ${H} mm (${n} layers × ${t} mm) instead of ${P.H} mm.`);
     if ((P.rTop || 0) + (P.rBot || 0) > H) warn.push('Top and bottom edges are bigger than the height.');
-    const layers = [];
+    const layers = [], fill = P.fill || (P.wall > 0 ? 'contour' : 'full'), over = P.layerFill || {};
+    // side shape: straight, tapered (top smaller by sideAmt) or curved (middle bulges out by sideAmt; negative = waist)
+    const sideAt = (z) => (P.side === 'taper' ? (P.sideAmt || 0) * (z / H) : P.side === 'curve' ? -(P.sideAmt || 0) * (1 - (2 * z / H - 1) ** 2) : 0);
+    const totAt = (z) => sideAt(z) + insetAt(z, P, H);
     for (let k = 0; k < n; k++) {
-      const z0 = k * t, z1 = z0 + t, a = insetAt(z0, P, H), b = insetAt(z1, P, H);
-      const inset = P.steps === 'in' ? Math.max(a, b) : P.steps === 'mid' ? insetAt((z0 + z1) / 2, P, H) : Math.min(a, b);
-      const outer = offset([base], -inset);
-      let solid = !(P.wall > 0) || k < (P.solidBot || 0) || k >= n - (P.solidTop || 0), inner = [];
+      const z0 = k * t, z1 = z0 + t, zs = [z0, (z0 + z1) / 2, z1].map(totAt);
+      const tot = P.steps === 'in' ? Math.max(...zs) : P.steps === 'mid' ? zs[1] : Math.min(...zs);
+      const side = P.steps === 'in' ? Math.max(sideAt(z0), sideAt(z1)) : P.steps === 'mid' ? sideAt((z0 + z1) / 2) : Math.min(sideAt(z0), sideAt(z1));
+      const inset = tot - side; // part caused by the top / bottom edges
+      const outer = offset([base], -tot);
+      let solid = fill === 'full' || k < (P.solidBot || 0) || k >= n - (P.solidTop || 0), inner = [];
+      if (over[k] === 'full') solid = true; else if (over[k] === 'contour') solid = false;
       if (!solid) {
-        inner = offset([base], -P.wall).map((p) => ccw(p));
-        if (P.wall - inset < (P.minWall || 12)) { solid = true; inner = []; warn.push(`Layer ${k + 1}: the edge takes too much of the wall here — made solid.`); }
+        if (!(P.wall > 0)) { solid = true; if (!warn.includes('Contour width is 0 — layers made full.')) warn.push('Contour width is 0 — layers made full.'); }
+        else {
+          inner = offset([base], -(side + P.wall)).map((p) => ccw(p));
+          if (!inner.length) { solid = true; }
+          else if (P.wall - inset < (P.minWall || 12)) { solid = true; inner = []; warn.push(`Layer ${k + 1}: the edge takes too much of the contour here — made full.`); }
+        }
       }
       if (!outer.length) { warn.push(`Layer ${k + 1} has nothing left — the edges are too big for the size.`); continue; }
       const region = inner.length ? diff(outer, inner) : outer;
-      layers.push({ k, z0, z1, inset, outer, inner, region, solid, holes: [] });
+      layers.push({ k, z0, z1, inset: tot, outer, inner, region, solid, holes: [], forced: over[k] || null });
     }
     // dowels: two staggered sets so every joint is pinned; through holes, top layer blind from below
     const D = P.dowel || {}, positions = [];
@@ -97,7 +107,7 @@ const STACK = (() => {
       const blind = Math.min(D.blind || 10, t - 3), add = (len, cnt) => { const f = bom.find((x) => x.len === len); if (f) f.cnt += cnt; else bom.push({ len, cnt }); };
       for (let j = 0; j < nL - 1; j++) add(j + 1 === nL - 1 ? Math.round(t + blind - 2) : Math.round(2 * t - 2), per[j % 2]);
     }
-    return { layers, n, H, warn, positions, bom, base, bb: b0 };
+    return { layers, n, H, warn, positions, bom, base, bb: layers.length ? bbox(layers.flatMap((L) => L.outer)) : b0 };
   }
 
   /* ---------- nesting (bounding boxes, max-rects, parts inside ring holes) ---------- */
