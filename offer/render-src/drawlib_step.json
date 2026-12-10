@@ -142,5 +142,13 @@
  [
   "      RM.geo(proj.layout).forEach(function (g, wi) { if (RM.placed(proj).some(function (o) { return o.it.wall === wi; })) list.push({ id:'wall' + wi, title:L.elev + ' ' + 'ABCDEFGH'.charAt(wi), make:function (m) { return sheetWall(proj, infos, RM, wi, m); } }); });",
   "      RM.geo(proj.layout).forEach(function (g, wi) { if (RM.placed(proj).some(function (o) { return o.it.wall === wi; })) list.push({ id:'wall' + wi, title:L.elev + ' ' + 'ABCDEFGH'.charAt(wi), make:function (m) { return sheetWall(proj, infos, RM, wi, m); } }); });\n      if (opts.nofrWalls) RM.geo(proj.layout).forEach(function (g, wi) { if (RM.placed(proj).some(function (o) { return o.it.wall === wi; })) list.push({ id:'wallnf' + wi, title:L.elev + ' ' + 'ABCDEFGH'.charAt(wi) + ' — ' + L.inner.toLowerCase(), make:function (m) { return sheetWall(proj, infos, RM, wi, Object.assign({}, m, { nofr:true })); } }); });   // for the customer: the walls without fronts, measured inside"
+ ],
+ [
+  "  svg += drawBoxes(order, fp.m, { lw:0.28, shade:true, after:connectorLines(r, boxes, V, function (q) { return fp.m(q); }, order) });",
+  "  svg += drawBoxes(order, fp.m, { lw:0.28, shade:true, wire:true, V:V, after:connectorLines(r, boxes, V, function (q) { return fp.m(q); }, order) });   // the fronts as a wireframe"
+ ],
+ [
+  "  else svg += drawBoxes(order, fp.m, { lw:0.26, shade:true, after:connectorLines(r, boxes, V, function (q) { return fp.m(q); }, order, anchors) });",
+  "  else svg += drawBoxes(order, fp.m, { lw:0.26, shade:true, wire:true, V:V, after:connectorLines(r, boxes, V, function (q) { return fp.m(q); }, order, anchors) });   // the fronts as a wireframe"
  ]
 ]
