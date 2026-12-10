@@ -6,7 +6,14 @@ Live at `https://app.dedesbaldai.lt/cnc/` (behind the hub password, `gate.js`).
 
 ## Steps
 1. **Job** – sheet size, Z zero (table or material top), XY origin, safe Z, park position.
-2. **Shapes** – import DXF (LINE, ARC, CIRCLE, LWPOLYLINE/POLYLINE with bulges, ELLIPSE, SPLINE; open segments are joined), or draw rectangles/circles. Select by layer.
+2. **Shapes** – import DXF (LINE, ARC, CIRCLE, LWPOLYLINE/POLYLINE with bulges, ELLIPSE, SPLINE; open segments are joined; arcs stay true arcs), or draw. Select by layer.
+   Drawing works like Draft (`cad/draft.html`), same keys:
+   - **Draw:** L line/polyline (A = tangent arc segment, C = close), R rectangle, C circle, A arc (centre → start → end).
+   - **Edit:** M move, K copy, Q rotate, S scale, I mirror (K keeps the original), O offset, T trim (to the nearest crossings, across corners), F fillet, N chamfer, D measure, J join, X explode, grips on corners/vertices, numeric properties panel, round/chamfer all corners.
+   - **Typing at the cursor:** `50`, `600,400` (rectangle: width,height), `#0,0`, `100<45`, `d50` (circle diameter). Shift/F8 straight, Tab next snap, Enter/Space finish or repeat, Esc cancel.
+   - **Snapping:** endpoint, midpoint, centre, quadrant, intersection, on-edge, grid (F9). Open shapes show red ends.
+   - **Selection:** click, Shift/Ctrl+click, box (→ inside, ← touching), Ctrl+A, drag a selected shape to move, arrows nudge, Ctrl+C/X/V/D, Ctrl+Z/Y.
+   **3D stack** (top bar or Shapes): coffee tables, stools, benches built from stacked sheets. Design a solid — shape from above: box (plan corner R), oval, or your own outline ("Draw a shape…" switches to the drawing tools, then "Use for 3D stack"); shape from the side: straight, tapered or curved (bulge or waist); round-over or chamfer on the top/bottom edge. Layers are full or contour only (rings of a set width), with full layers at the top/bottom and any single layer switchable in the Layers tab. It slices it into layers of the sheet thickness, places Ø8 dowel holes in two staggered sets (each dowel joins two layers, every joint pinned; through holes, top layer blind from below and cut face down), nests the layers on sheets (bounding-box max-rects, 90° turns, small parts inside ring holes), and sends a sheet to the job with toolpaths (dowel holes, ring insides, outsides) or saves every sheet as a `.cncjob`. Code: `stack.js` (slicing, dowels, nesting) and `stack-ui.js` (window).
 3. **Toolpaths** – Profile (outside/inside/on, tabs, smallest parts first), Pocket (islands), Drill (drill bit pecks; end mill bores a helix), Edge round (ball-nose round-over or chamfer with flat roughing and optional cut-out), V-chamfer.
 4. **Export** – one file with tool changes, a file per tool, or a file per toolpath.
 
@@ -19,6 +26,8 @@ Default post matches a VCarve file for the Volter: `N10` line numbers, no spaces
 
 ## Files
 - `index.html` – the app (UI, views, tool library, export).
+- `stack.js` / `stack-ui.js` – 3D stack: slicing, dowel placement, nesting, and its window.
+- `geo.js` – drawing geometry: polylines with bulges, snapping points and intersections, fillet/chamfer, trim, offset, join/explode, transforms.
 - `engine.js` – geometry and CAM: DXF parser, offsets, toolpaths, post-processor, height-map simulation. Internal Z: 0 = material top, depths negative.
 - `clipper.min.js` – Clipper 6.4.2 (polygon offsets), minified.
 

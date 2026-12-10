@@ -1,0 +1,167 @@
+/* CNC Studio — 3D stack: slice a solid into sheet-thick layers, place dowel holes, nest the layers on sheets.
+   Units mm. Plan coordinates start at 0,0. Layer 0 is the bottom. */
+const STACK = (() => {
+  const C = typeof ClipperLib !== 'undefined' ? ClipperLib : require('./clipper.min.js');
+  const SC = 1000;
+  const toC = (p) => p.map((q) => ({ X: Math.round(q[0] * SC), Y: Math.round(q[1] * SC) }));
+  const fromC = (p) => p.map((q) => [q.X / SC, q.Y / SC]);
+  const area = (p) => { let a = 0; for (let i = 0, n = p.length; i < n; i++) { const u = p[i], v = p[(i + 1) % n]; a += u[0] * v[1] - v[0] * u[1]; } return a / 2; };
+  const ccw = (p) => (area(p) < 0 ? p.slice().reverse() : p);
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const bbox = (loops) => { const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; for (const l of loops) for (const p of l) { b.x0 = Math.min(b.x0, p[0]); b.y0 = Math.min(b.y0, p[1]); b.x1 = Math.max(b.x1, p[0]); b.y1 = Math.max(b.y1, p[1]); } return b; };
+
+  function offset(paths, d) {
+    if (Math.abs(d) < 1e-9) return paths.map((p) => p.slice());
+    const co = new C.ClipperOffset(2, 0.02 * SC); co.AddPaths(paths.map(toC), C.JoinType.jtRound, C.EndType.etClosedPolygon);
+    const s = new C.Paths(); co.Execute(s, d * SC); return s.map(fromC).filter((p) => p.length > 2 && Math.abs(area(p)) > 0.01);
+  }
+  function bool(a, b, type) {
+    const c = new C.Clipper(); c.AddPaths(a.map(toC), C.PolyType.ptSubject, true); if (b.length) c.AddPaths(b.map(toC), C.PolyType.ptClip, true);
+    const s = new C.Paths(); c.Execute(type, s, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero); return s.map(fromC).filter((p) => p.length > 2);
+  }
+  const inter = (a, b) => bool(a, b, C.ClipType.ctIntersection), diff = (a, b) => bool(a, b, C.ClipType.ctDifference);
+  function inRegion(paths, p) { const pt = { X: Math.round(p[0] * SC), Y: Math.round(p[1] * SC) }; let k = 0; for (const q of paths) { const r = C.Clipper.PointInPolygon(pt, toC(q)); if (r === -1) return true; if (r === 1) k += area(q) > 0 ? 1 : -1; } return k > 0; }
+  const perim = (p) => p.reduce((s, q, i) => s + dist(q, p[(i + 1) % p.length]), 0);
+  function along(p, d) { let acc = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], l = dist(a, b); if (acc + l >= d) { const t = l ? (d - acc) / l : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } acc += l; } return p[0].slice(); }
+
+  // Plan outline at 0,0: rounded rectangle, ellipse, or a drawn shape (points)
+  function plan(P) {
+    let pts;
+    if (P.shape === 'ellipse') { const n = 180; pts = []; for (let i = 0; i < n; i++) { const a = (2 * Math.PI * i) / n; pts.push([P.W / 2 + (P.W / 2) * Math.cos(a), P.D / 2 + (P.D / 2) * Math.sin(a)]); } }
+    else if (P.shape === 'custom' && P.pts && P.pts.length > 2) { const b = bbox([P.pts]); pts = P.pts.map((p) => [p[0] - b.x0, p[1] - b.y0]); }
+    else {
+      const W = P.W, D = P.D, r = Math.max(0, Math.min(P.R || 0, W / 2, D / 2)); pts = [];
+      if (r < 0.01) pts = [[0, 0], [W, 0], [W, D], [0, D]];
+      else { const n = Math.max(6, Math.ceil(r / 2)); for (const [cx, cy, a0] of [[W - r, r, -90], [W - r, D - r, 0], [r, D - r, 90], [r, r, 180]]) for (let i = 0; i <= n; i++) { const a = ((a0 + (90 * i) / n) * Math.PI) / 180; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }
+    }
+    return ccw(pts);
+  }
+  // How far the outline steps in at height z because of the top / bottom edge (round-over or chamfer)
+  function insetAt(z, P, H) {
+    let s = 0;
+    if (P.rTop > 0 && z > H - P.rTop) { const u = H - z; s = Math.max(s, P.topKind === 'chamfer' ? P.rTop - u : P.rTop - Math.sqrt(Math.max(0, P.rTop * P.rTop - (P.rTop - u) * (P.rTop - u)))); }
+    if (P.rBot > 0 && z < P.rBot) { const u = z; s = Math.max(s, P.botKind === 'chamfer' ? P.rBot - u : P.rBot - Math.sqrt(Math.max(0, P.rBot * P.rBot - (P.rBot - u) * (P.rBot - u)))); }
+    return Math.max(0, s);
+  }
+
+  /* ---------- slicing + dowels ---------- */
+  function build(P) {
+    const warn = [], t = P.t;
+    if (!(t > 0) || !(P.H > 0)) return { layers: [], warn: ['Height and material thickness must be above 0.'], n: 0, H: 0 };
+    const n = Math.max(1, Math.round(P.H / t)), H = n * t, base = plan(P), b0 = bbox([base]);
+    if (Math.abs(H - P.H) > 0.01) warn.push(`Height becomes ${H} mm (${n} layers × ${t} mm) instead of ${P.H} mm.`);
+    if ((P.rTop || 0) + (P.rBot || 0) > H) warn.push('Top and bottom edges are bigger than the height.');
+    const layers = [], fill = P.fill || (P.wall > 0 ? 'contour' : 'full'), over = P.layerFill || {};
+    // side shape: straight, tapered (top smaller by sideAmt) or curved (middle bulges out by sideAmt; negative = waist)
+    const sideAt = (z) => (P.side === 'taper' ? (P.sideAmt || 0) * (z / H) : P.side === 'curve' ? -(P.sideAmt || 0) * (1 - (2 * z / H - 1) ** 2) : 0);
+    const totAt = (z) => sideAt(z) + insetAt(z, P, H);
+    for (let k = 0; k < n; k++) {
+      const z0 = k * t, z1 = z0 + t, zs = [z0, (z0 + z1) / 2, z1].map(totAt);
+      const tot = P.steps === 'in' ? Math.max(...zs) : P.steps === 'mid' ? zs[1] : Math.min(...zs);
+      const side = P.steps === 'in' ? Math.max(sideAt(z0), sideAt(z1)) : P.steps === 'mid' ? sideAt((z0 + z1) / 2) : Math.min(sideAt(z0), sideAt(z1));
+      const inset = tot - side; // part caused by the top / bottom edges
+      const outer = offset([base], -tot);
+      let solid = fill === 'full' || k < (P.solidBot || 0) || k >= n - (P.solidTop || 0), inner = [];
+      if (over[k] === 'full') solid = true; else if (over[k] === 'contour') solid = false;
+      if (!solid) {
+        if (!(P.wall > 0)) { solid = true; if (!warn.includes('Contour width is 0 — layers made full.')) warn.push('Contour width is 0 — layers made full.'); }
+        else {
+          inner = offset([base], -(side + P.wall)).map((p) => ccw(p));
+          if (!inner.length) { solid = true; }
+          else if (P.wall - inset < (P.minWall || 12)) { solid = true; inner = []; warn.push(`Layer ${k + 1}: the edge takes too much of the contour here — made full.`); }
+        }
+      }
+      if (!outer.length) { warn.push(`Layer ${k + 1} has nothing left — the edges are too big for the size.`); continue; }
+      const region = inner.length ? diff(outer, inner) : outer;
+      layers.push({ k, z0, z1, inset: tot, outer, inner, region, solid, holes: [], forced: over[k] || null });
+    }
+    // dowels: two staggered sets so every joint is pinned; through holes, top layer blind from below
+    const D = P.dowel || {}, positions = [];
+    if (D.on && layers.length >= 2) {
+      const r = (D.d || 8) / 2 + (D.clear || 0) / 2, margin = r + (D.edge || 6);
+      let common = layers[0].region; for (const L of layers.slice(1)) common = inter(common, L.region);
+      const Cr = offset(common, -margin);
+      if (!Cr.length) warn.push('No room for dowels: the walls are too thin for the dowel size.');
+      else {
+        let lo = 0, hi = 2000; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (offset(Cr, -m).length) lo = m; else hi = m; }
+        const delta = Math.min(lo * 0.95, D.inset ?? 30), loops = offset(Cr, -delta).filter((p) => area(p) > 0);
+        const sp = Math.max(D.spacing || 200, 3 * (D.d || 8));
+        for (const L of loops) {
+          const len = perim(L); let cnt = Math.max(4, Math.round(len / sp)); if (cnt % 2) cnt++;
+          while (cnt > 2 && len / cnt < 3 * (D.d || 8)) cnt -= 2;
+          for (let i = 0; i < cnt; i++) { const p = along(L, ((i + 0.5) * len) / cnt); if (inRegion(Cr, p)) positions.push({ p, set: i % 2 }); }
+        }
+        if (!positions.length) warn.push('Could not place dowels.');
+      }
+      const nL = layers.length;
+      layers.forEach((L, i) => {
+        const sets = new Set(); if (i > 0) sets.add((i - 1) % 2); if (i < nL - 1) sets.add(i % 2);
+        const blind = i === nL - 1;
+        for (const q of positions) if (sets.has(q.set)) L.holes.push({ p: q.p, set: q.set, blind, r });
+      });
+    }
+    // dowel list: each joint j (between layer j and j+1) gets the dowels of set j%2
+    const bom = [];
+    if (positions.length && layers.length >= 2) {
+      const nL = layers.length, per = [0, 0]; positions.forEach((q) => per[q.set]++);
+      const blind = Math.min(D.blind || 10, t - 3), add = (len, cnt) => { const f = bom.find((x) => x.len === len); if (f) f.cnt += cnt; else bom.push({ len, cnt }); };
+      for (let j = 0; j < nL - 1; j++) add(j + 1 === nL - 1 ? Math.round(t + blind - 2) : Math.round(2 * t - 2), per[j % 2]);
+    }
+    return { layers, n, H, warn, positions, bom, base, bb: layers.length ? bbox(layers.flatMap((L) => L.outer)) : b0 };
+  }
+
+  /* ---------- nesting (bounding boxes, max-rects, parts inside ring holes) ---------- */
+  function partOf(L, mirror) {
+    const b = bbox(L.outer);
+    const tf = (p) => { let x = p[0] - b.x0, y = p[1] - b.y0; if (mirror) x = b.x1 - b.x0 - x; return [x, y]; };
+    return { k: L.k, w: b.x1 - b.x0, h: b.y1 - b.y0, outer: L.outer.map((l) => l.map(tf)), inner: L.inner.map((l) => l.map(tf)), holes: L.holes.map((h) => ({ ...h, p: tf(h.p) })), mirror, solid: L.solid };
+  }
+  function place(part, x, y, rot) {
+    const h = part.h, tf = (p) => (rot ? [x + (h - p[1]), y + p[0]] : [x + p[0], y + p[1]]);
+    return { k: part.k, rot, x, y, w: rot ? part.h : part.w, h: rot ? part.w : part.h, mirror: part.mirror, outer: part.outer.map((l) => l.map(tf)), inner: part.inner.map((l) => l.map(tf)), holes: part.holes.map((q) => ({ ...q, p: tf(q.p) })) };
+  }
+  function innerRect(loop, gap) {
+    const g = offset([ccw(loop)], -gap); if (!g.length) return null;
+    const poly = g.sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)))[0], b = bbox([poly]);
+    let x0 = b.x0, y0 = b.y0, x1 = b.x1, y1 = b.y1;
+    for (let i = 0; i < 80; i++) {
+      const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1], [x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]];
+      if (pts.every((p) => inRegion([poly], p))) return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      const dx = (x1 - x0) * 0.015, dy = (y1 - y0) * 0.015; x0 += dx; x1 -= dx; y0 += dy; y1 -= dy;
+    }
+    return null;
+  }
+  function nest(layers, S) {
+    const gap = S.gap ?? 15, m = S.margin ?? 10, top = layers.length - 1;
+    const parts = layers.map((L, i) => partOf(L, S.mirrorTop !== false && i === top && L.holes.some((h) => h.blind))).sort((a, b) => b.w * b.h - a.w * a.h);
+    const sheets = [], fail = [];
+    const newSheet = () => ({ free: [{ x: m, y: m, w: S.W - 2 * m + gap, h: S.H - 2 * m + gap }], parts: [] });
+    const tryFit = (sh, w, h) => { let best = null; for (const f of sh.free) for (const rot of S.rot === false ? [false] : [false, true]) { const pw = (rot ? h : w) + gap, ph = (rot ? w : h) + gap; if (pw <= f.w + 1e-6 && ph <= f.h + 1e-6) { const sc = Math.min(f.w - pw, f.h - ph); if (!best || sc < best.sc || (sc === best.sc && f.y + f.x * 1e-3 < best.f.y + best.f.x * 1e-3)) best = { f, rot, sc, pw, ph }; } } return best; };
+    const split = (sh, R) => {
+      const out = [];
+      for (const f of sh.free) {
+        if (R.x >= f.x + f.w || R.x + R.w <= f.x || R.y >= f.y + f.h || R.y + R.h <= f.y) { out.push(f); continue; }
+        if (R.x > f.x) out.push({ x: f.x, y: f.y, w: R.x - f.x, h: f.h });
+        if (R.x + R.w < f.x + f.w) out.push({ x: R.x + R.w, y: f.y, w: f.x + f.w - R.x - R.w, h: f.h });
+        if (R.y > f.y) out.push({ x: f.x, y: f.y, w: f.w, h: R.y - f.y });
+        if (R.y + R.h < f.y + f.h) out.push({ x: f.x, y: R.y + R.h, w: f.w, h: f.y + f.h - R.y - R.h });
+      }
+      sh.free = out.filter((a, i) => a.w > 1 && a.h > 1 && !out.some((b, j) => j !== i && b.x <= a.x && b.y <= a.y && b.x + b.w >= a.x + a.w && b.y + b.h >= a.y + a.h && (j < i || b.w * b.h > a.w * a.h)));
+    };
+    for (const part of parts) {
+      const fits = (part.w + 2 * m <= S.W && part.h + 2 * m <= S.H) || (S.rot !== false && part.h + 2 * m <= S.W && part.w + 2 * m <= S.H);
+      if (!fits) { fail.push(part.k); continue; }
+      let sh = null, fit = null;
+      for (const s of sheets) { fit = tryFit(s, part.w, part.h); if (fit) { sh = s; break; } }
+      if (!fit) { sh = newSheet(); sheets.push(sh); fit = tryFit(sh, part.w, part.h); if (!fit) { fail.push(part.k); sheets.pop(); continue; } }
+      const P = place(part, fit.f.x, fit.f.y, fit.rot); sh.parts.push(P);
+      split(sh, { x: fit.f.x, y: fit.f.y, w: fit.pw, h: fit.ph });
+      for (const loop of P.inner) { const r = innerRect(loop, gap); if (r && r.w > 50 && r.h > 50) sh.free.push({ x: r.x, y: r.y, w: r.w + gap, h: r.h + gap }); }
+    }
+    for (const s of sheets) { const a = s.parts.reduce((t, p) => t + p.outer.reduce((u, l) => u + Math.abs(area(l)), 0) - p.inner.reduce((u, l) => u + Math.abs(area(l)), 0), 0); s.use = a / (S.W * S.H); delete s.free; }
+    return { sheets, fail };
+  }
+
+  return { build, nest, plan, insetAt, offset, area, bbox, inRegion };
+})();
+if (typeof module !== 'undefined') module.exports = STACK;

@@ -45,8 +45,10 @@ const ENG = (() => {
       for (let i = 0; i < n; i++) { const a = (2 * Math.PI * i) / n; pts.push([v.cx + v.r * Math.cos(a), v.cy + v.r * Math.sin(a)]); }
       return { pts, closed: true };
     }
+    if (v.b && v.b.some((x) => Math.abs(x) > 1e-12)) return { pts: G().tessPoly(v), closed: !!v.closed };
     return { pts: v.pts, closed: !!v.closed };
   }
+  const G = () => (typeof GEO !== 'undefined' ? GEO : require('./geo.js'));
   function dedupe(pts, closed) {
     const out = [];
     for (const p of pts) if (!out.length || dist(out[out.length - 1], p) > 1e-4) out.push(p);
@@ -98,23 +100,27 @@ const ENG = (() => {
       if (e.type === 'LWPOLYLINE') {
         const vs = []; let last = null;
         for (const [c, v] of e.g) { if (c === 10) { last = [parseFloat(v), 0, 0]; vs.push(last); } else if (c === 20 && last) last[1] = parseFloat(v); else if (c === 42 && last) last[2] = parseFloat(v); }
-        const closed = (get(e, 70) & 1) === 1, pts = [];
-        vs.forEach((p, j) => { pts.push([p[0], p[1]]); const nx = vs[j + 1] || (closed ? vs[0] : null); if (nx) bulgePts([p[0], p[1]], [nx[0], nx[1]], p[2], pts); });
-        if (closed) out.push({ pts, closed: true, layer: ly }); else segs.push({ pts, layer: ly });
+        const closed = (get(e, 70) & 1) === 1, pts = vs.map((p) => [p[0], p[1]]), b = vs.map((p) => p[2] || 0).slice(0, closed ? vs.length : vs.length - 1);
+        if (closed) out.push({ pts, b, closed: true, layer: ly }); else segs.push({ pts, b, layer: ly });
       } else if (e.type === 'POLYLINE') {
         const closed = (get(e, 70) & 1) === 1, vs = [];
         for (k++; k < ents.length && ents[k].type === 'VERTEX'; k++) vs.push([get(ents[k], 10), get(ents[k], 20), get(ents[k], 42)]);
-        const pts = []; vs.forEach((p, j) => { pts.push([p[0], p[1]]); const nx = vs[j + 1] || (closed ? vs[0] : null); if (nx) bulgePts([p[0], p[1]], [nx[0], nx[1]], p[2], pts); });
-        if (closed) out.push({ pts, closed: true, layer: ly }); else segs.push({ pts, layer: ly });
-      } else if (e.type === 'LINE') segs.push({ pts: [[get(e, 10), get(e, 20)], [get(e, 11), get(e, 21)]], layer: ly });
+        const pts = vs.map((p) => [p[0], p[1]]), b = vs.map((p) => p[2] || 0).slice(0, closed ? vs.length : vs.length - 1);
+        if (closed) out.push({ pts, b, closed: true, layer: ly }); else segs.push({ pts, b, layer: ly });
+      } else if (e.type === 'LINE') segs.push({ pts: [[get(e, 10), get(e, 20)], [get(e, 11), get(e, 21)]], b: [0], layer: ly });
       else if (e.type === 'CIRCLE') out.push({ circle: [get(e, 10), get(e, 20), get(e, 40)], layer: ly });
-      else if (e.type === 'ARC') segs.push({ pts: arcPts(get(e, 10), get(e, 20), get(e, 40), (get(e, 50) * Math.PI) / 180, (get(e, 51) * Math.PI) / 180), layer: ly });
+      else if (e.type === 'ARC') {
+        const cx = get(e, 10), cy = get(e, 20), r = get(e, 40), a0 = (get(e, 50) * Math.PI) / 180; let sw = (get(e, 51) * Math.PI) / 180 - a0; while (sw <= 0) sw += 2 * Math.PI;
+        const pa = (a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+        if (sw > Math.PI) segs.push({ pts: [pa(a0), pa(a0 + sw / 2), pa(a0 + sw)], b: [Math.tan(sw / 8), Math.tan(sw / 8)], layer: ly });
+        else segs.push({ pts: [pa(a0), pa(a0 + sw)], b: [Math.tan(sw / 4)], layer: ly });
+      }
       else if (e.type === 'ELLIPSE') {
         const cx = get(e, 10), cy = get(e, 20), mx = get(e, 11), my = get(e, 21), ratio = get(e, 40, 1), t0 = get(e, 41, 0), t1 = get(e, 42, 2 * Math.PI);
         const R = Math.hypot(mx, my), ang = Math.atan2(my, mx), pts = []; let sw = t1 - t0; while (sw <= 0) sw += 2 * Math.PI;
         const n = arcN(R, sw);
         for (let j = 0; j <= n; j++) { const t = t0 + (sw * j) / n, x = R * Math.cos(t), y = R * ratio * Math.sin(t); pts.push([cx + x * Math.cos(ang) - y * Math.sin(ang), cy + x * Math.sin(ang) + y * Math.cos(ang)]); }
-        if (Math.abs(sw - 2 * Math.PI) < 1e-6) { pts.pop(); out.push({ pts, closed: true, layer: ly }); } else segs.push({ pts, layer: ly });
+        if (Math.abs(sw - 2 * Math.PI) < 1e-6) { pts.pop(); out.push({ pts, b: pts.map(() => 0), closed: true, layer: ly }); } else segs.push({ pts, b: pts.slice(1).map(() => 0), layer: ly });
       } else if (e.type === 'SPLINE') {
         const deg = get(e, 71, 3), knots = [], ctrl = [], fit = []; let lc = null, lf = null;
         for (const [c, v] of e.g) { if (c === 40) knots.push(parseFloat(v)); else if (c === 10) { lc = [parseFloat(v), 0]; ctrl.push(lc); } else if (c === 20 && lc) lc[1] = parseFloat(v); else if (c === 11) { lf = [parseFloat(v), 0]; fit.push(lf); } else if (c === 21 && lf) lf[1] = parseFloat(v); }
@@ -124,7 +130,7 @@ const ENG = (() => {
           for (let j = 0; j <= N; j++) pts.push(deBoor(deg, knots, ctrl, lo + ((hi - lo) * j) / N - (j === N ? 1e-9 : 0)));
         } else pts = fit.length ? fit : ctrl;
         const closed = (get(e, 70) & 1) === 1 || (pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 0.01);
-        if (closed) out.push({ pts: dedupe(pts, true), closed: true, layer: ly }); else segs.push({ pts, layer: ly });
+        if (closed) { const q = dedupe(pts, true); out.push({ pts: q, b: q.map(() => 0), closed: true, layer: ly }); } else segs.push({ pts, b: pts.slice(1).map(() => 0), layer: ly });
       } else if (e.type !== 'VERTEX' && e.type !== 'SEQEND') skipped[e.type] = (skipped[e.type] || 0) + 1;
     }
     // join open segments end to end (per layer)
@@ -132,7 +138,8 @@ const ENG = (() => {
     for (const ch of chains) out.push(ch);
     const vecs = out.map((o) => {
       if (o.circle) return { type: 'circle', cx: o.circle[0] * scale, cy: o.circle[1] * scale, r: o.circle[2] * scale, layer: o.layer };
-      return { type: 'poly', pts: dedupe(o.pts.map((p) => [p[0] * scale, p[1] * scale]), o.closed), closed: o.closed, layer: o.layer };
+      const P = G().clean({ pts: o.pts.map((p) => [p[0] * scale, p[1] * scale]), b: (o.b || []).slice(), closed: o.closed });
+      return { type: 'poly', pts: P.pts, b: P.b, closed: o.closed, layer: o.layer };
     }).filter((v) => v.type === 'circle' || v.pts.length > 1);
     return { vecs, skipped, units };
   }
@@ -143,25 +150,25 @@ const ENG = (() => {
     return d[p];
   }
   function joinSegments(segs, tol) {
-    const left = segs.map((s) => ({ ...s, pts: s.pts.slice() })), chains = [];
+    const rev = (x) => ({ ...x, pts: x.pts.slice().reverse(), b: x.b.slice().reverse().map((v) => -v) });
+    const left = segs.map((x) => ({ ...x, pts: x.pts.slice(), b: (x.b || x.pts.slice(1).map(() => 0)).slice() })), chains = [];
     while (left.length) {
-      const ch = left.shift();
-      let grew = true;
+      let ch = left.shift(), grew = true;
       while (grew) {
         grew = false;
         for (let i = 0; i < left.length; i++) {
-          const s = left[i]; if (s.layer !== ch.layer) continue;
-          const a = ch.pts[0], b = ch.pts[ch.pts.length - 1], c = s.pts[0], d = s.pts[s.pts.length - 1];
-          if (dist(b, c) < tol) ch.pts.push(...s.pts.slice(1));
-          else if (dist(b, d) < tol) ch.pts.push(...s.pts.slice(0, -1).reverse());
-          else if (dist(a, d) < tol) ch.pts.unshift(...s.pts.slice(0, -1));
-          else if (dist(a, c) < tol) ch.pts.unshift(...s.pts.slice(1).reverse());
+          let s2 = left[i]; if (s2.layer !== ch.layer) continue;
+          const a = ch.pts[0], b = ch.pts[ch.pts.length - 1], c = s2.pts[0], d = s2.pts[s2.pts.length - 1];
+          if (dist(b, c) < tol) { ch.pts.push(...s2.pts.slice(1)); ch.b.push(...s2.b); }
+          else if (dist(b, d) < tol) { s2 = rev(s2); ch.pts.push(...s2.pts.slice(1)); ch.b.push(...s2.b); }
+          else if (dist(a, d) < tol) { ch.pts.unshift(...s2.pts.slice(0, -1)); ch.b.unshift(...s2.b); }
+          else if (dist(a, c) < tol) { s2 = rev(s2); ch.pts.unshift(...s2.pts.slice(0, -1)); ch.b.unshift(...s2.b); }
           else continue;
           left.splice(i, 1); grew = true; break;
         }
       }
       const closed = ch.pts.length > 2 && dist(ch.pts[0], ch.pts[ch.pts.length - 1]) < tol;
-      chains.push({ pts: closed ? ch.pts.slice(0, -1) : ch.pts, closed, layer: ch.layer });
+      chains.push({ pts: closed ? ch.pts.slice(0, -1) : ch.pts, b: ch.b, closed, layer: ch.layer });
     }
     return chains;
   }
