@@ -52,16 +52,31 @@ const GEO = (() => {
   function reverse(P) { const p = toPoly(P), n = p.pts.length; if (p.closed) { const pts = [p.pts[0], ...p.pts.slice(1).reverse()], b = []; for (let i = 0; i < n; i++) b.push(-(p.b[(n - 1 - i + n) % n] || 0)); return { ...p, pts, b }; } return { ...p, pts: p.pts.slice().reverse(), b: p.b.slice().reverse().map((x) => -x) }; }
 
   /* ---------- snapping ---------- */
+  // snap points; each carries a ref so a dimension placed on it can follow the shape later (refPoint)
   function keyPoints(v) {
     const out = [];
-    if (v.type === 'circle') { out.push({ p: [v.cx, v.cy], k: 'cen' }); for (let i = 0; i < 4; i++) out.push({ p: [v.cx + v.r * Math.cos((i * Math.PI) / 2), v.cy + v.r * Math.sin((i * Math.PI) / 2)], k: 'qua' }); return out; }
-    for (const s of segsOf(v)) {
-      out.push({ p: s.p0, k: 'end' }, { p: segPt(s, 0.5), k: 'mid' });
-      if (s.kind === 'arc') { out.push({ p: s.c, k: 'cen' }); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; if (onArc(s, a)) out.push({ p: [s.c[0] + s.r * Math.cos(a), s.c[1] + s.r * Math.sin(a)], k: 'qua' }); } }
+    if (v.type === 'circle') { out.push({ p: [v.cx, v.cy], k: 'cen', ref: { t: 'cc' } }); for (let i = 0; i < 4; i++) out.push({ p: [v.cx + v.r * Math.cos((i * Math.PI) / 2), v.cy + v.r * Math.sin((i * Math.PI) / 2)], k: 'qua', ref: { t: 'cq', i } }); return out; }
+    const ss = segsOf(v);
+    for (const s of ss) {
+      out.push({ p: s.p0, k: 'end', ref: { t: 'pv', i: s.i } }, { p: segPt(s, 0.5), k: 'mid', ref: { t: 'pm', i: s.i } });
+      if (s.kind === 'arc') { out.push({ p: s.c, k: 'cen', ref: { t: 'pc', i: s.i } }); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; if (onArc(s, a)) out.push({ p: [s.c[0] + s.r * Math.cos(a), s.c[1] + s.r * Math.sin(a)], k: 'qua' }); } }
     }
-    const ss = segsOf(v); if (!v.closed && ss.length) out.push({ p: ss[ss.length - 1].p1, k: 'end' });
-    if (v.type === 'rect') out.push({ p: [v.x + v.w / 2, v.y + v.h / 2], k: 'cen' });
+    if (!v.closed && v.type === 'poly' && ss.length) out.push({ p: ss[ss.length - 1].p1, k: 'end', ref: { t: 'pv', i: ss.length } });
+    if (v.type === 'rect') out.push({ p: [v.x + v.w / 2, v.y + v.h / 2], k: 'cen', ref: { t: 'rc' } });
     return out;
+  }
+  function refPoint(v, ref) {
+    if (!v || !ref) return null;
+    if (ref.t === 'cc') return v.type === 'circle' ? [v.cx, v.cy] : null;
+    if (ref.t === 'cq') return v.type === 'circle' ? [v.cx + v.r * Math.cos((ref.i * Math.PI) / 2), v.cy + v.r * Math.sin((ref.i * Math.PI) / 2)] : null;
+    if (ref.t === 'rc') return v.type === 'rect' ? [v.x + v.w / 2, v.y + v.h / 2] : null;
+    if (v.type === 'circle') return null;
+    const P = toPoly(v);
+    if (ref.t === 'pv') return P.pts[ref.i] ? P.pts[ref.i].slice() : null;
+    const s = segsOf(v)[ref.i]; if (!s) return null;
+    if (ref.t === 'pm') return segPt(s, 0.5);
+    if (ref.t === 'pc') return s.kind === 'arc' ? s.c.slice() : null;
+    return null;
   }
   function onArc(s, ang, tol = 1e-9) { const d = s.sw >= 0 ? normA(ang - s.a0) : normA(s.a0 - ang); return d <= Math.abs(s.sw) + tol || d >= TAU - tol; }
   function arcT(s, p) { const a = Math.atan2(p[1] - s.c[1], p[0] - s.c[0]); let d = s.sw >= 0 ? normA(a - s.a0) : normA(s.a0 - a); if (d > Math.abs(s.sw) + 1e-9 && d > TAU - 1e-6) d = 0; return d / Math.abs(s.sw); }
@@ -287,6 +302,6 @@ const GEO = (() => {
     return { length: L, area: closed ? Math.abs(ENG_area(tessPoly(toPoly(v), 0.02))) : 0, closed };
   }
 
-  return { toPoly, fromPoly, segsOf, segPt, segLen, tessPoly, arcOf, keyPoints, snapsNear, nearest, inter, distTo, inside, transform, scaleXY, apply, cornerAt, corner, roundAll, offsetVec, join, explode, trim, reverse, measure, clean, dist };
+  return { refPoint, toPoly, fromPoly, segsOf, segPt, segLen, tessPoly, arcOf, keyPoints, snapsNear, nearest, inter, distTo, inside, transform, scaleXY, apply, cornerAt, corner, roundAll, offsetVec, join, explode, trim, reverse, measure, clean, dist };
 })();
 if (typeof module !== 'undefined') module.exports = GEO;

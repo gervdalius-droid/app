@@ -85,6 +85,7 @@ button:disabled{opacity:.45;cursor:default}
 .cmdbar .tg input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
 .cmdbar .tg input[type=number]{width:58px;min-height:28px;padding:2px 6px;font-size:13px}
 .cmdbar kbd{font:10px 'Geist Mono',monospace;color:var(--mute)}
+.dimedit[hidden]{display:none}.dimedit{position:absolute;z-index:4;display:flex;gap:6px;align-items:center;background:var(--panel);border:2px solid #ff4f00;border-radius:8px;padding:4px 6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}.dimedit input{width:96px;min-height:32px;font:600 15px 'Geist Mono',monospace;padding:3px 6px}
 .vinfo{font:12px 'Geist Mono',monospace;color:var(--mute);white-space:nowrap;min-width:150px;text-align:right}
 .tools2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .tools2 button{display:grid;justify-items:center;gap:2px;padding:6px 2px;min-height:54px;font-size:12px;white-space:normal;text-align:center}
@@ -144,9 +145,11 @@ td input,td select{min-height:36px;padding:5px 6px;font-size:15px}
       <label class="tg" title="Snap to ends, middles, centres, crossings"><input type="checkbox" id="tSnap" checked>Snap</label>
       <label class="tg" title="Snap to a grid (F9)"><input type="checkbox" id="tGrid">Grid <input type="number" id="gridStep" value="10" min="0.1" step="any" aria-label="Grid step mm"></label>
       <label class="tg" title="Only horizontal / vertical (F8, or hold Shift)"><input type="checkbox" id="tOrtho">Straight <kbd>F8</kbd></label>
+      <label class="tg" title="Show dimensions"><input type="checkbox" id="tDims" checked>Dims</label>
       <span class="vinfo" id="vinfo"></span>
     </div>
     <div class="drophint">Drop DXF to import</div>
+    <div class="dimedit" id="dimEdit" hidden><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Dimension value"><span class="hint" style="margin:0">Enter = apply</span></div>
   </section>
 </div>
 <dialog id="dlgTools"><div class="dlg" id="dlgToolsBody"></div></dialog>
@@ -200,12 +203,13 @@ let S = {
   step: 'job', sel: new Set(), editing: null, results: {}
 };
 const saved = store.get('cnc.job', null);
-if (saved) { S.job = { ...DEF_JOB, ...saved.job }; S.vecs = saved.vecs || []; S.tps = saved.tps || []; S.step = saved.step || 'vec'; }
+S.dims = [];
+if (saved) { S.job = { ...DEF_JOB, ...saved.job }; S.vecs = saved.vecs || []; S.tps = saved.tps || []; S.dims = saved.dims || []; S.step = saved.step || 'vec'; }
 const hist = [];
-const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps })); if (hist.length > 100) hist.shift(); if (typeof CAD !== 'undefined') CAD.redo = []; };
-function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } if (typeof CAD !== 'undefined') CAD.redo.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); if (typeof refreshCad === 'function') refreshCad(); }
+const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); if (hist.length > 100) hist.shift(); if (typeof CAD !== 'undefined') CAD.redo = []; };
+function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } if (typeof CAD !== 'undefined') CAD.redo.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); if (typeof refreshCad === 'function') refreshCad(); }
 let saveT = 0;
-const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, step: S.step }), 300); };
+const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, step: S.step }), 300); };
 
 /* ================= compute ================= */
 let compT = 0, simCache = null;
@@ -300,18 +304,26 @@ function sideVec() {
   <section class="card"><h2>Draw</h2>
     <div class="tools2">${tb('line', 'L', 'Line')}${tb('rect', 'R', 'Rectangle')}${tb('circle', 'C', 'Circle')}${tb('arc', 'A', 'Arc')}</div>
     <h3>Edit</h3>
-    <div class="tools2">${tb('move', 'M', 'Move')}${tb('copy', 'K', 'Copy')}${tb('rotate', 'Q', 'Rotate')}${tb('scale', 'S', 'Scale')}${tb('mirror', 'I', 'Mirror')}${tb('offset', 'O', 'Offset')}${tb('trim', 'T', 'Trim')}${tb('fillet', 'F', 'Fillet')}${tb('chamfer', 'N', 'Chamfer')}${tb('measure', 'D', 'Measure')}</div>
+    <div class="tools2">${tb('move', 'M', 'Move')}${tb('copy', 'K', 'Copy')}${tb('rotate', 'Q', 'Rotate')}${tb('scale', 'S', 'Scale')}${tb('mirror', 'I', 'Mirror')}${tb('offset', 'O', 'Offset')}${tb('trim', 'T', 'Trim')}${tb('fillet', 'F', 'Fillet')}${tb('chamfer', 'N', 'Chamfer')}${tb('dim', 'D', 'Dimension')}${tb('measure', '', 'Measure')}</div>
     <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Typing values and keys</summary><div class="kv" style="margin-top:6px">
       <span>50</span><span>distance in the mouse direction</span><span>600,400</span><span>X,Y from the last point (rectangle: width,height)</span><span>#0,0</span><span>absolute coordinate</span><span>100&lt;45</span><span>distance and angle</span><span>d50</span><span>circle diameter</span>
       <span>Shift / F8</span><span>only horizontal / vertical</span><span>Tab</span><span>next snap point</span><span>Enter / Space</span><span>finish · repeat last tool</span><span>Esc</span><span>cancel</span>
-      <span>A · C</span><span>in Line: arc segment on/off · close</span><span>Ctrl+C / V / D</span><span>copy / paste / duplicate</span><span>Arrows</span><span>nudge 1 mm (Shift 10)</span><span>J · X · Z</span><span>join · explode · fit view</span><span>Ctrl+Z / Y</span><span>undo / redo</span></div></details></section>
-  ${S.sel.size ? sideSel() : ''}
+      <span>A · C</span><span>in Line: arc segment on/off · close</span><span>Ctrl+C / V / D</span><span>copy / paste / duplicate</span><span>Arrows</span><span>nudge 1 mm (Shift 10)</span><span>D</span><span>dimension: 2 points, place the line, type the size — the shape follows. Double-click a dimension to change it</span><span>J · X · Z</span><span>join · explode · fit view</span><span>Ctrl+Z / Y</span><span>undo / redo</span></div></details></section>
+  ${CAD.selDim ? sideDim() : ''}${S.sel.size ? sideSel() : ''}
   <section class="card"><h2>3D stack</h2><p class="hint" style="margin:0 0 8px">Coffee tables, stools, benches: design a solid, slice it into sheet layers with dowel holes and nest them on sheets. Select a closed shape first to stack your own outline.</p><button class="dark" data-stack>Open 3D stack</button></section>
   <section class="card"><h2>Shapes <small style="color:var(--mute);font-weight:400">${S.vecs.length}</small></h2>
     ${open ? `<ul class="msgs" style="margin-bottom:8px"><li>${open} open shape${open > 1 ? 's' : ''} (red dots at the ends). Profile outside/inside and pockets need closed shapes — join them (J) or close them.</li></ul>` : ''}
     ${Object.keys(layers).length ? `<h3 style="margin-top:0">Select by layer</h3><div class="row">${Object.entries(layers).map(([l, n]) => `<button class="sm" data-layer="${esc(l)}">${esc(l)} · ${n}</button>`).join('')}<button class="sm ghost" id="selAll">All</button><button class="sm ghost" id="selNone">None</button></div>` : ''}
     <div class="list" style="margin-top:8px">${S.vecs.length ? S.vecs.map((v) => `<div class="item ${S.sel.has(v.id) ? 'on' : ''}" data-vec="${v.id}"><input type="checkbox" ${S.sel.has(v.id) ? 'checked' : ''} aria-label="Select"><span class="grow">${esc(vecLabel(v))}</span><small>${esc(v.layer || '')}</small></div>`).join('') : '<div class="empty">No shapes yet. Import a DXF or pick a drawing tool.</div>'}</div></section>
   <button class="dark" data-go="tp" ${S.vecs.length ? '' : 'disabled'}>Next: toolpaths →</button>`;
+}
+function sideDim() {
+  const m = (S.dims || []).find((x) => x.id === CAD.selDim); if (!m) return '';
+  const G = dimGeom(m), on = !!((m.a.id && vecById(m.a.id)) || (m.b.id && vecById(m.b.id)));
+  return `<section class="card" style="border-color:#ff4f00"><h2>Dimension ${dimText(G.val)} mm</h2>
+    <div class="g2">${num('dimv', 'Size — the shape follows', fmtN(G.val))}<div></div></div>
+    <p class="hint">${on ? 'Type a new size and press Enter: the side with the second point moves (or the smaller of two shapes).' : 'Placed on free points — it only shows the distance.'}</p>
+    <div class="row"><button class="sm" data-dimdir="h" ${m.dir === 'h' ? 'aria-pressed="true"' : ''}>Horizontal</button><button class="sm" data-dimdir="v">Vertical</button><button class="sm" data-dimdir="a">Aligned</button><button class="sm" data-dimdel style="color:var(--bad)">Delete</button></div></section>`;
 }
 function sideSel() {
   const vs = selVecs(), one = vs.length === 1 ? vs[0] : null, bb = selBox(), f = (k, lab, v) => num('pp.' + k, lab, fmtN(v));
@@ -469,7 +481,7 @@ function target(k) {
   if (root === 'job') return [S.job, rest.join('.')];
   if (root === 'post') return [S.post, rest.join('.')];
   if (root === 'opt') return [CAD.opts, rest.join('.')];
-  if (root === 'pp') return [null, null];
+  if (root === 'pp' || root === 'dimv') return [null, null];
   if (S.editing) return [S.editing, k];
   return [null, null];
 }
@@ -486,8 +498,8 @@ side.addEventListener('input', (e) => {
   if (el.type === 'checkbox' || el.tagName === 'SELECT') { changed({ now: true }); return; }
   persist(); clearTimeout(compT); compT = setTimeout(() => { recompute(); draw(); }, 250); draw();
 });
-side.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k) e.target._snap = false; if (k && k.startsWith('pp.')) { editProp(k.slice(3), parseFloat(e.target.value)); renderSide(); } });
-side.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset && (e.target.dataset.k || '').startsWith('pp.')) { e.target.blur(); e.stopPropagation(); } });
+side.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k) e.target._snap = false; if (k === 'dimv') { const m = (S.dims || []).find((x) => x.id === CAD.selDim); const v = evalNum(e.target.value); if (m && v !== null) driveDim(m, v); renderSide(); return; } if (k && k.startsWith('pp.')) { editProp(k.slice(3), parseFloat(e.target.value)); renderSide(); } });
+side.addEventListener('keydown', (e) => { const k = (e.target.dataset && e.target.dataset.k) || ''; if (e.key === 'Enter' && (k.startsWith('pp.') || k === 'dimv')) { e.target.blur(); e.stopPropagation(); } });
 function liveEdit(rerender) {
   const tp = S.editing;
   clearTimeout(compT);
@@ -511,6 +523,8 @@ side.addEventListener('click', (e) => {
   if (d.z) { snap(); S.job.zZero = d.z; changed({ now: true }); return; }
   if (d.origin) { snap(); S.job.origin = d.origin; changed({ now: true }); return; }
   if (d.tool) { setTool(d.tool); return; }
+  if (d.dimdel !== undefined) { if (CAD.selDim) delDim(CAD.selDim); return; }
+  if (d.dimdir) { const m = (S.dims || []).find((x) => x.id === CAD.selDim); if (m) { snap(); m.dir = d.dimdir === 'a' ? null : d.dimdir; m.off = 0; done(); } return; }
   if (d.stack !== undefined) { window.STACKUI && STACKUI.open(); return; }
   if (d.stackuse !== undefined) { const v = selVecs()[0]; if (!v || (v.type === 'poly' && !v.closed)) { toast('Select one closed shape'); return; } S.stackDraw = false; setTool('select'); renderSide(); window.STACKUI && STACKUI.open({ useSel: true }); return; }
   if (d.stackcancel !== undefined) { S.stackDraw = false; renderSide(); window.STACKUI && STACKUI.open(); return; }
@@ -581,7 +595,7 @@ view.addEventListener('dragover', (e) => { e.preventDefault(); view.classList.ad
 view.addEventListener('dragleave', () => view.classList.remove('drag'));
 view.addEventListener('drop', async (e) => { e.preventDefault(); view.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.dxf$/i.test(f.name)) importDXF(await f.text(), f.name); else if (/\.(json|cncjob)$/i.test(f.name)) openJob(await f.text()); else toast('Drop a .dxf file'); });
 $('saveJob').addEventListener('click', async () => {
-  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, tools: S.tools }, null, 1);
+  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, tools: S.tools }, null, 1);
   const name = (S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob';
   await saveFile(name, data);
 });
@@ -590,7 +604,7 @@ $('jobFile').addEventListener('change', async (e) => { const f = e.target.files[
 function openJob(text) {
   try {
     const o = JSON.parse(text); if (!o.job || !Array.isArray(o.vecs)) throw 0;
-    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || [];
+    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || []; S.dims = o.dims || [];
     if (Array.isArray(o.tools)) for (const t of o.tools) if (!S.tools.some((x) => x.id === t.id)) S.tools.push(t);
     store.set('cnc.tools', S.tools); S.sel = new Set(); S.editing = null; S.step = 'tp'; changed({ now: true }); fitView(); toast('Job opened');
   } catch (e) { toast('Not a CNC Studio job file'); }
@@ -683,6 +697,7 @@ function draw2d(g, w, h) {
   }
   // open ends
   g.fillStyle = cssv('--bad'); for (const v of S.vecs) if (v.type === 'poly' && !v.closed && v.pts.length) for (const p of [v.pts[0], v.pts[v.pts.length - 1]]) { g.beginPath(); g.arc(tx(p[0]), ty(p[1]), 3, 0, Math.PI * 2); g.fill(); }
+  drawDims(g);
   drawGrips(g);
   if (CAD.mv && CAD.mv.moved) { const d = CAD.mv.strong ? [CAD.pt[0] - CAD.mv.start[0], CAD.pt[1] - CAD.mv.start[1]] : [CAD.raw[0] - CAD.mv.start[0], CAD.raw[1] - CAD.mv.start[1]]; if (!CAD.mv.strong && (CAD.shiftDown || CAD.ortho)) { if (Math.abs(d[0]) >= Math.abs(d[1])) d[1] = 0; else d[0] = 0; } ghost(g, selVecs().map((v) => GEO.transform(v, { kind: 'move', d }))); label(g, CAD.raw, `${fmtN(d[0])}, ${fmtN(d[1])}`); }
   if (CAD.grip) { const nv = gripApply(CAD.grip, CAD.pt); if (nv) ghost(g, [nv]); rubber(g, CAD.grip.base, CAD.pt); }
@@ -759,7 +774,7 @@ $('showTp').addEventListener('change', draw); $('showRapid').addEventListener('c
 document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { S.step = b.dataset.step; S.editing = null; persist(); renderAll(); }));
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redoAct);
 /* ================= drawing (CAD) — same keys and typing as Draft (cad/draft.html) ================= */
-const CAD = { tool: null, last: null, snapOn: true, gridOn: false, grid: 10, ortho: false, shiftDown: false, spaceDown: false, spaceUsed: false,
+const CAD = { showDims: true, selDim: null, tool: null, last: null, snapOn: true, gridOn: false, grid: 10, ortho: false, shiftDown: false, spaceDown: false, spaceUsed: false,
   raw: [0, 0], pt: [0, 0], kind: null, cands: [], ci: 0, opts: { R: 5, C: 5, off: 10, keep: false, lock: true }, redo: [], box: null, grip: null, mv: null, hover: null };
 const SNAP_NAMES = { end: 'Endpoint', mid: 'Midpoint', cen: 'Centre', int: 'Intersection', qua: 'Quadrant', near: 'On edge', grid: 'Grid', ortho: 'Straight' };
 const ICONS = {
@@ -768,11 +783,12 @@ const ICONS = {
   move: '<path d="M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2"/>', copy: '<rect x="3" y="7" width="9" height="9"/><path d="M7 4h10v10"/>',
   rotate: '<path d="M15.5 6.5A6.5 6.5 0 1 0 16.5 12"/><path d="M15.5 2.5v4h-4"/>', scale: '<rect x="3" y="9" width="8" height="8"/><path d="M9 3h8v8M17 3l-7 7"/>', mirror: '<path d="M10 2v16" stroke-dasharray="2 2"/><path d="M8 5 3 15h5zM12 5l5 10h-5z"/>',
   offset: '<path d="M3 15V8a4 4 0 0 1 4-4h10"/><path d="M6 15v-6a2 2 0 0 1 2-2h9"/>', trim: '<path d="M3 10h14"/><path d="M10 3v5M10 12v5" stroke-dasharray="1.5 1.5"/><path d="m6 6 8 8M14 6l-8 8"/>',
+  dim: '<path d="M3 7v8M17 7v8M3 11h14"/><path d="m3 11 3-2v4zM17 11l-3-2v4z" fill="currentColor"/>',
   fillet: '<path d="M3 16h7a6 6 0 0 0 6-6V3"/>', chamfer: '<path d="M3 16h8l5-5V3"/>', measure: '<path d="M2.5 13.5 13.5 2.5l4 4-11 11z"/><path d="m6 10 1.5 1.5M8.5 7.5 10 9M11 5l1.5 1.5"/>'
 };
 const STRIP = [['select', 'V', 'Select'], ['line', 'L', 'Line / polyline'], ['rect', 'R', 'Rectangle'], ['circle', 'C', 'Circle'], ['arc', 'A', 'Arc (centre, start, end)'], '-',
   ['move', 'M', 'Move'], ['copy', 'K', 'Copy'], ['rotate', 'Q', 'Rotate'], ['scale', 'S', 'Scale'], ['mirror', 'I', 'Mirror'], '-',
-  ['offset', 'O', 'Offset'], ['trim', 'T', 'Trim'], ['fillet', 'F', 'Fillet (round a corner)'], ['chamfer', 'N', 'Chamfer'], ['measure', 'D', 'Measure']];
+  ['offset', 'O', 'Offset'], ['trim', 'T', 'Trim'], ['fillet', 'F', 'Fillet (round a corner)'], ['chamfer', 'N', 'Chamfer'], ['dim', 'D', 'Dimension'], ['measure', '', 'Measure']];
 const svgI = (n) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 $('tstrip').innerHTML = STRIP.map((t) => (t === '-' ? '<hr>' : `<button data-tool="${t[0]}" title="${t[2]} (${t[1]})" aria-label="${t[2]}" aria-pressed="false">${svgI(t[0])}<kbd>${t[1]}</kbd></button>`)).join('');
 $('tstrip').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); });
@@ -796,7 +812,7 @@ const selVecs = () => S.vecs.filter((v) => S.sel.has(v.id));
 const vecById = (id) => S.vecs.find((v) => v.id === id);
 function addVec(v) { v.id = uid(); v.layer = v.layer || 'Drawn'; S.vecs.push(v); return v; }
 function putVec(id, nv) { const i = S.vecs.findIndex((v) => v.id === id); if (i < 0) return; nv.id = id; nv.layer = S.vecs[i].layer; S.vecs[i] = nv; }
-function redoAct() { const h = CAD.redo.pop(); if (!h) { toast('Nothing to redo'); return; } hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); }
+function redoAct() { const h = CAD.redo.pop(); if (!h) { toast('Nothing to redo'); return; } hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); }
 function done(msg) { changed({ now: true }); if (msg) toast(msg); refreshCad(); }
 
 /* ---- tools ---- */
@@ -848,7 +864,7 @@ const T_ = {
   rect: () => ({ name: 'rect', a: null,
     base() { return this.a; },
     prompt() { return !this.a ? 'Rectangle — click the first corner, or type #x,y' : 'Rectangle — click the opposite corner, or type width,height (e.g. 600,400)'; },
-    typed(s) { if (!this.a || !/^[-+\d.*/() ]+[,;][-+\d.*/() ]+$/.test(s.trim())) return false; const [w, h] = s.split(/[,;]/).map(evalNum); if (w === null || h === null) return false; const sx = w < 0 ? 1 : Math.sign(CAD.raw[0] - this.a[0]) || 1, sy = h < 0 ? 1 : Math.sign(CAD.raw[1] - this.a[1]) || 1; this.point([this.a[0] + sx * w, this.a[1] + sy * h]); return true; },
+    typed(s) { if (!this.a || !/^[-+\d.*/() ]+[,;][-+\d.*/() ]+$/.test(s.trim())) return false; const [w, h] = s.split(/[,;]/).map(evalNum); if (w === null || h === null) return false; const tol = 3 / V.s, sx = w < 0 || Math.abs(CAD.raw[0] - this.a[0]) < tol ? 1 : Math.sign(CAD.raw[0] - this.a[0]), sy = h < 0 || Math.abs(CAD.raw[1] - this.a[1]) < tol ? 1 : Math.sign(CAD.raw[1] - this.a[1]); this.point([this.a[0] + sx * w, this.a[1] + sy * h]); return true; },
     point(p) {
       if (!this.a) { this.a = p; return; }
       const w = Math.abs(p[0] - this.a[0]), h = Math.abs(p[1] - this.a[1]); if (w < 1e-6 || h < 1e-6) { toast('Width and height must be above 0'); return; }
@@ -982,6 +998,124 @@ const T_ = {
       preview(g, cur) { ghost(g, shapes.map((v) => GEO.transform(v, { kind: 'move', d: [cur[0] - c[0], cur[1] - c[1]] }))); } };
   }
 };
+
+/* ---- dimensions (like Draft): two points + the dimension line; typing a new value moves the shape ---- */
+// an end is { p:[x,y], id, ref } — with id + ref it follows the shape it was placed on
+function dimEndPos(e) { const v = e.id && vecById(e.id), q = v && GEO.refPoint(v, e.ref); if (q) { e.p = q; return q; } return e.p; }
+function dimGeom(m) {
+  const a = dimEndPos(m.a), b = dimEndPos(m.b), o = m.off || 0;
+  if (m.dir === 'h') { const y = a[1] + o; return { a, b, q1: [a[0], y], q2: [b[0], y], val: Math.abs(b[0] - a[0]) }; }
+  if (m.dir === 'v') { const x = a[0] + o; return { a, b, q1: [x, a[1]], q2: [x, b[1]], val: Math.abs(b[1] - a[1]) }; }
+  const d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(d[0], d[1]) || 1, n = [-d[1] / L, d[0] / L];
+  return { a, b, q1: [a[0] + n[0] * o, a[1] + n[1] * o], q2: [b[0] + n[0] * o, b[1] + n[1] * o], val: Math.hypot(d[0], d[1]) };
+}
+function dimOffsetFor(m, w) {
+  const a = dimEndPos(m.a), b = dimEndPos(m.b);
+  if (m.dir === 'h') return w[1] - a[1]; if (m.dir === 'v') return w[0] - a[0];
+  const d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(d[0], d[1]) || 1; return ((w[0] - a[0]) * -d[1] + (w[1] - a[1]) * d[0]) / L;
+}
+// like AutoCAD/Draft: above/below the points = horizontal, to the side = vertical, between them = aligned
+function dimAutoDir(a, b, w) {
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  if (x1 - x0 < 1e-9) return 'v'; if (y1 - y0 < 1e-9) return 'h';
+  const ox = w[0] < x0 ? x0 - w[0] : w[0] > x1 ? w[0] - x1 : 0, oy = w[1] < y0 ? y0 - w[1] : w[1] > y1 ? w[1] - y1 : 0;
+  if (!ox && !oy) return null; return oy >= ox ? 'h' : 'v';
+}
+const dimText = (v) => (Math.abs(v - Math.round(v)) < 0.005 ? String(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1));
+const DIMLAB = new Map();
+function drawDim(g, m, col) {
+  const G = dimGeom(m), A = [tx(G.a[0]), ty(G.a[1])], B = [tx(G.b[0]), ty(G.b[1])], Q1 = [tx(G.q1[0]), ty(G.q1[1])], Q2 = [tx(G.q2[0]), ty(G.q2[1])];
+  g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1;
+  const ext = (P, Q) => { const dx = Q[0] - P[0], dy = Q[1] - P[1], L = Math.hypot(dx, dy); if (L < 1) return; const ux = dx / L, uy = dy / L; g.beginPath(); g.moveTo(P[0] + ux * 3, P[1] + uy * 3); g.lineTo(Q[0] + ux * 5, Q[1] + uy * 5); g.stroke(); };
+  ext(A, Q1); ext(B, Q2);
+  g.beginPath(); g.moveTo(Q1[0], Q1[1]); g.lineTo(Q2[0], Q2[1]); g.stroke();
+  const ang = Math.atan2(Q2[1] - Q1[1], Q2[0] - Q1[0]);
+  for (const [P, s] of [[Q1, 1], [Q2, -1]]) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + s * 8 * Math.cos(ang - 0.3), P[1] + s * 8 * Math.sin(ang - 0.3)); g.lineTo(P[0] + s * 8 * Math.cos(ang + 0.3), P[1] + s * 8 * Math.sin(ang + 0.3)); g.closePath(); g.fill(); }
+  let a = ang; if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
+  const mx = (Q1[0] + Q2[0]) / 2, my = (Q1[1] + Q2[1]) / 2, txt = dimText(G.val);
+  g.translate(mx, my); g.rotate(a); g.font = '600 12px "Geist Mono", monospace'; const w = g.measureText(txt).width;
+  g.fillStyle = cssv('--panel'); g.fillRect(-w / 2 - 4, -16, w + 8, 15); g.fillStyle = col; g.textAlign = 'center'; g.fillText(txt, 0, -4);
+  g.restore();
+  DIMLAB.set(m.id, { x: mx, y: my, w: w + 8, q1: Q1, q2: Q2 });
+}
+function drawDims(g) {
+  if (!CAD.showDims) return;
+  for (const m of S.dims || []) drawDim(g, m, m.id === CAD.selDim ? '#ff4f00' : '#2f7de1');
+}
+function hitDim(X, Y) {
+  if (!CAD.showDims) return null; let best = null, bd = 7;
+  for (const m of S.dims || []) {
+    const L = DIMLAB.get(m.id); if (!L) continue;
+    if (Math.abs(X - L.x) < L.w / 2 + 4 && Math.abs(Y - L.y) < 14) return m;
+    const dx = L.q2[0] - L.q1[0], dy = L.q2[1] - L.q1[1], L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((X - L.q1[0]) * dx + (Y - L.q1[1]) * dy) / L2)) : 0;
+    const d = Math.hypot(X - (L.q1[0] + t * dx), Y - (L.q1[1] + t * dy)); if (d < bd) { bd = d; best = m; }
+  }
+  return best;
+}
+// type a new value: the shape follows (stretch the side the 2nd point is on, or move the smaller shape)
+function driveDim(m, nv) {
+  const G = dimGeom(m), cur = G.val;
+  if (!(nv > 0) || !isFinite(nv)) { toast('The value must be above 0'); return false; }
+  if (Math.abs(nv - cur) < 1e-9) return true;
+  const va = m.a.id && m.a.ref ? vecById(m.a.id) : null, vb = m.b.id && m.b.ref ? vecById(m.b.id) : null;
+  if (!va && !vb) { toast('This dimension is not on a shape point — it only shows the distance'); return false; }
+  const ab = [G.b[0] - G.a[0], G.b[1] - G.a[1]], L = Math.hypot(ab[0], ab[1]) || 1;
+  const u = m.dir === 'h' ? [Math.sign(ab[0]) || 1, 0] : m.dir === 'v' ? [0, Math.sign(ab[1]) || 1] : [ab[0] / L, ab[1] / L], dl = nv - cur;
+  snap();
+  if (va && vb && va.id === vb.id) {
+    const v = vb, d = [u[0] * dl, u[1] * dl], ts = [m.a.ref.t, m.b.ref.t];
+    if (v.type === 'circle') { const o = JSON.parse(JSON.stringify(v)); o.r = Math.max(0.01, v.r + (ts[0] === 'cq' && ts[1] === 'cq' ? dl / 2 : dl)); putVec(v.id, o); }
+    else if (v.type === 'rect' && (Math.abs(u[0]) < 1e-9 || Math.abs(u[1]) < 1e-9)) {
+      const o = JSON.parse(JSON.stringify(v)), ax = Math.abs(u[0]) > 0.5 ? 0 : 1, pos = ax ? 'y' : 'x', size = ax ? 'h' : 'w', lo = o[pos], hi = o[pos] + o[size], bc = G.b[ax];
+      if (Math.abs(bc - hi) < 1e-6) o[size] += d[ax]; else if (Math.abs(bc - lo) < 1e-6) { o[pos] += d[ax]; o[size] -= d[ax]; } else o[pos] += d[ax];
+      if (!(o[size] > 0)) { hist.pop(); toast('That would make the shape smaller than nothing'); return false; }
+      o.r = Math.min(o.r || 0, o.w / 2, o.h / 2); putVec(v.id, o);
+    } else {
+      const P = GEO.toPoly(v), proj = (p) => (p[0] - G.b[0]) * u[0] + (p[1] - G.b[1]) * u[1];
+      P.pts = P.pts.map((p) => (proj(p) >= -1e-6 ? [p[0] + d[0], p[1] + d[1]] : p));
+      putVec(v.id, GEO.fromPoly({ ...P, id: v.id, layer: v.layer }));
+    }
+  } else {
+    const ar = (v) => { const b = ENG.bbox([ENG.vecPts(v).pts]); return (b.x1 - b.x0) * (b.y1 - b.y0); };
+    const moveB = vb && (!va || ar(vb) <= ar(va)), mv = moveB ? vb : va, s = moveB ? 1 : -1;
+    putVec(mv.id, GEO.transform(mv, { kind: 'move', d: [u[0] * dl * s, u[1] * dl * s] }));
+  }
+  const after = dimGeom(m).val;
+  if (Math.abs(after - nv) > 0.01) toast(`Could only reach ${dimText(after)} — check the shape`);
+  done(); return true;
+}
+// little value box over a dimension
+function openDimEdit(m) {
+  const box = $('dimEdit'), L = DIMLAB.get(m.id); if (!L) return;
+  CAD.selDim = m.id; box.hidden = false; box.style.left = `${Math.max(4, L.x - 70)}px`; box.style.top = `${Math.max(4, L.y - 44)}px`;
+  const inp = box.querySelector('input'); inp.value = dimText(dimGeom(m).val); box.dataset.id = m.id; inp.focus(); inp.select(); draw();
+}
+function closeDimEdit() { $('dimEdit').hidden = true; }
+$('dimEdit').addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  const m = (S.dims || []).find((x) => x.id === $('dimEdit').dataset.id);
+  if (e.key === 'Escape') { closeDimEdit(); return; }
+  if (e.key === 'Enter' && m) { const v = evalNum(e.target.value); closeDimEdit(); if (v === null) { toast('Could not read that number'); return; } driveDim(m, v); }
+});
+$('dimEdit').addEventListener('focusout', () => setTimeout(() => { if (!$('dimEdit').contains(document.activeElement)) closeDimEdit(); }, 0));
+function delDim(id) { snap(); S.dims = (S.dims || []).filter((m) => m.id !== id); CAD.selDim = null; done('Dimension removed'); }
+T_.dim = () => ({ name: 'dim', pts: [], force: undefined, lastOff: null,
+  base() { return this.pts.length === 1 ? this.pts[0].p : null; },
+  prompt() { return !this.pts.length ? 'Dimension — click the first point (snap to a corner, centre, middle…)' : this.pts.length === 1 ? 'Dimension — click the second point' : `Dimension — move to place the line and click (H / V / A = horizontal / vertical / aligned${this.force !== undefined ? ', fixed' : ''}). Then type the size you want.`; },
+  key(k) { if (this.pts.length !== 2) return false; const f = { h: 'h', v: 'v', a: null }[k]; if (f === undefined) return false; this.force = this.force === f ? undefined : f; return true; },
+  end(p) { const c = CAD.cands[CAD.ci]; return c && c.ref && c.id && GEO.dist(c.p, p) < 1e-9 ? { p: p.slice(), id: c.id, ref: c.ref } : { p: p.slice() }; },
+  cand(cur) { const a = this.pts[0].p, b = this.pts[1].p, dir = this.force !== undefined ? this.force : dimAutoDir(a, b, cur); return { id: 'tmp', a: this.pts[0], b: this.pts[1], dir, off: 0 }; },
+  point(p) {
+    if (this.pts.length === 2) { const c = this.cand(p); c.off = dimOffsetFor(c, p); c.id = uid(); snap(); S.dims = S.dims || []; S.dims.push(c); this.pts = []; this.force = undefined; done(); requestAnimationFrame(() => openDimEdit(c)); return; }
+    const e = this.end(p); if (this.pts.length === 1 && GEO.dist(e.p, this.pts[0].p) < 1e-9) return; this.pts.push(e);
+  },
+  enter() { setTool('select'); }, esc() { if (this.pts.length) { this.pts = []; this.force = undefined; } else setTool('select'); },
+  preview(g, cur) {
+    if (this.pts.length === 1) { rubber(g, this.pts[0].p, cur); label(g, cur, `${fmtN(GEO.dist(this.pts[0].p, cur))} mm`); }
+    if (this.pts.length === 2) { const c = this.cand(cur); c.off = dimOffsetFor(c, cur); drawDim(g, c, '#ff4f00'); }
+  }
+});
+
 function setTool(name, arg, msg) {
   if (V.mode !== '2d') { V.mode = '2d'; document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.m === '2d')); syncViewUi(); }
   CAD.tool = name === 'select' || !T_[name] ? null : T_[name](arg, msg);
@@ -1058,6 +1192,9 @@ cv.addEventListener('pointerdown', (e) => {
   if (e.button === 1 || e.button === 2 || CAD.spaceDown || V.mode === 'sim') { drag = { k: 'pan', x: X, y: Y, sx: X, sy: Y, btn: e.button }; if (CAD.spaceDown) CAD.spaceUsed = true; return; }
   CAD.raw = q;
   if (CAD.tool) { updateSnap(); const T = CAD.tool; if (T.picking) T.pick(q); else T.point(T.noSnap ? q : CAD.pt); refreshCad(); return; }
+  const dm = hitDim(X, Y);
+  if (dm) { CAD.selDim = dm.id; if (S.sel.size) { S.sel = new Set(); renderSide(); } drag = { k: 'dim', id: dm.id, moved: false }; renderSide(); refreshCad(); return; }
+  if (CAD.selDim) { CAD.selDim = null; renderSide(); }
   const gp = hitGrip(X, Y);
   if (gp) { CAD.grip = { ...gp, base: gp.p }; drag = { k: 'grip' }; return; }
   // as in Draft: press on a selected shape and drag = move it; otherwise a click selects and a drag draws a selection box
@@ -1080,6 +1217,7 @@ cv.addEventListener('pointermove', (e) => {
     else if (drag.k === 'pan') { V.ox += X - drag.x; V.oy -= Y - drag.y; }
     else if (drag.k === 'move' && CAD.mv && !CAD.mv.moved && Math.hypot(X - CAD.mv.sx, Y - CAD.mv.sy) > 3) CAD.mv.moved = true;
     else if (drag.k === 'box') CAD.box.b = [X, Y];
+    else if (drag.k === 'dim') { const m = (S.dims || []).find((x) => x.id === drag.id); if (m) { if (!drag.moved) { snap(); drag.moved = true; } m.off = dimOffsetFor(m, CAD.raw); } }
     drag.x = X; drag.y = Y;
   }
   if (V.mode !== '2d' || drag || CAD.tool) reqDraw();
@@ -1088,6 +1226,7 @@ cv.addEventListener('pointerup', (e) => {
   const { X, Y } = worldAt(e), d = drag; drag = null;
   if (!d) return;
   if (d.k === 'pan' && d.btn === 2 && Math.hypot(X - d.sx, Y - d.sy) < 4 && CAD.tool && CAD.tool.enter) { CAD.tool.enter(); refreshCad(); return; }
+  if (d.k === 'dim') { if (d.moved) done(); else refreshCad(); return; }
   if (d.k === 'grip' && CAD.grip) { const gp = CAD.grip; CAD.grip = null; const nv = gripApply(gp, CAD.pt); if (nv && GEO.dist(gp.p, CAD.pt) > 1e-9) { snap(); putVec(gp.id, nv); done(); } else refreshCad(); return; }
   if (d.k === 'move' && CAD.mv) {
     const mv = CAD.mv; CAD.mv = null;
@@ -1109,7 +1248,8 @@ cv.addEventListener('pointerup', (e) => {
   }
   draw();
 });
-cv.addEventListener('dblclick', () => { if (CAD.tool && CAD.tool.name === 'line' && CAD.tool.pts.length >= 2) { CAD.tool.finish(false); refreshCad(); } });
+cv.addEventListener('dblclick', (e) => {
+  if (!CAD.tool) { const r = cv.getBoundingClientRect(), dm = hitDim(e.clientX - r.left, e.clientY - r.top); if (dm) { openDimEdit(dm); return; } } if (CAD.tool && CAD.tool.name === 'line' && CAD.tool.pts.length >= 2) { CAD.tool.finish(false); refreshCad(); } });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('pointerleave', () => { if (!drag) { CAD.kind = null; reqDraw(); } });
 
@@ -1132,6 +1272,7 @@ cmd.addEventListener('keydown', (e) => {
   else if (e.key === 'Tab') { e.preventDefault(); if (CAD.cands.length > 1) { CAD.ci = (CAD.ci + 1) % CAD.cands.length; updateSnap(); draw(); } }
   e.stopPropagation();
 });
+$('tDims').addEventListener('change', () => { CAD.showDims = $('tDims').checked; if (!CAD.showDims) CAD.selDim = null; draw(); });
 ['tSnap', 'tGrid', 'tOrtho'].forEach((id) => $(id).addEventListener('change', () => { CAD.snapOn = $('tSnap').checked; CAD.gridOn = $('tGrid').checked; CAD.ortho = $('tOrtho').checked; draw(); }));
 $('gridStep').addEventListener('input', () => { const v = parseFloat($('gridStep').value); if (v > 0) CAD.grid = v; draw(); });
 
@@ -1154,7 +1295,7 @@ function closeSel() { const vs = selVecs().filter((v) => v.type === 'poly' && !v
 function cornersSel(cham) { const vs = selVecs(); const R = cham ? CAD.opts.C : CAD.opts.R; if (!vs.length || !(R > 0)) return; snap(); let n = 0; for (const v of vs) { const r = GEO.roundAll(v, R, cham); if (r.n) { putVec(v.id, r.v); n += r.n; } } done(n ? `${cham ? 'Chamfered' : 'Rounded'} ${n} corner${n > 1 ? 's' : ''}` : 'No sharp corners between straight edges'); }
 
 /* ---- keyboard (same keys as Draft) ---- */
-const KEYS = { v: 'select', l: 'line', p: 'line', r: 'rect', c: 'circle', a: 'arc', m: 'move', k: 'copy', q: 'rotate', s: 'scale', i: 'mirror', o: 'offset', t: 'trim', f: 'fillet', n: 'chamfer', d: 'measure' };
+const KEYS = { v: 'select', l: 'line', p: 'line', r: 'rect', c: 'circle', a: 'arc', m: 'move', k: 'copy', q: 'rotate', s: 'scale', i: 'mirror', o: 'offset', t: 'trim', f: 'fillet', n: 'chamfer', d: 'dim' };
 document.addEventListener('keydown', (e) => {
   const el = document.activeElement, typing = el && (/TEXTAREA|SELECT/.test(el.tagName) || (el.tagName === 'INPUT' && !/checkbox|radio|button/.test(el.type)));
   if (typing || $('dlgTools').open) return;
@@ -1171,10 +1312,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'F8') { e.preventDefault(); CAD.ortho = !CAD.ortho; $('tOrtho').checked = CAD.ortho; draw(); return; }
   if (e.key === 'F9') { e.preventDefault(); CAD.gridOn = !CAD.gridOn; $('tGrid').checked = CAD.gridOn; draw(); return; }
   if (e.key === 'Tab') { if (CAD.cands.length > 1) { e.preventDefault(); CAD.ci = (CAD.ci + 1) % CAD.cands.length; updateSnap(); draw(); } return; }
-  if (e.key === 'Escape') { if (CAD.tool) CAD.tool.esc(); else if (S.sel.size) { S.sel = new Set(); renderSide(); } refreshCad(); return; }
+  if (e.key === 'Escape') { if (CAD.tool) CAD.tool.esc(); else if (CAD.selDim) { CAD.selDim = null; renderSide(); } else if (S.sel.size) { S.sel = new Set(); renderSide(); } refreshCad(); return; }
   if (e.key === 'Enter') { e.preventDefault(); if (CAD.tool) CAD.tool.enter(); else if (CAD.last) setTool(CAD.last); refreshCad(); return; }
   if (e.key === ' ') { e.preventDefault(); if (!CAD.spaceDown) { CAD.spaceDown = true; CAD.spaceUsed = false; } return; }
-  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (!CAD.tool) delSel(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (!CAD.tool) { if (CAD.selDim) delDim(CAD.selDim); else delSel(); } return; }
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
   if (arrows) { if (!CAD.tool && S.sel.size) { e.preventDefault(); const st = e.shiftKey ? 10 : 1; snap(); for (const v of selVecs()) putVec(v.id, GEO.transform(v, { kind: 'move', d: [arrows[0] * st, arrows[1] * st] })); done(); } return; }
   const T = CAD.tool;
