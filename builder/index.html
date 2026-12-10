@@ -4663,13 +4663,13 @@ function buildCabinet(c, idx, projName) {
     var room = Dside - clearBackK(k); if (rail + +ub.depthPlus > room + 0.01) { warnOnce(lbl2 + ': bėgeliui ' + rail + ' mm reikia ' + num(rail + +ub.depthPlus) + ' mm vidinio gylio, yra ' + num(room) + ' — rinkitės trumpesnį'); return; }
     if (bt > 19) warnOnce(lbl2 + ': stalčiaus šonai ' + num(bt) + ' mm — paslėptiems bėgeliams tinka 16–19 mm');
     var innerTop = (topFull ? H - t : (rl.front === 'v' ? H - rw : H - t)) - 3;
-    var top = Math.min(f.bottom + f.h - +ub.topGap, innerTop), HB = Math.floor(top - zB), backH = HB - rc - bt;
+    var top = Math.min(f.bottom + f.h - +ub.topGap, innerTop), HB = Math.floor(top - zB), backH = HB - rc;   /* the sub-front, back and bottom level at the bottom's underside, the sides 13 mm lower (the runner under the bottom) */
     if (backH < 50 || SKW < 100) { warnOnce(lbl2 + ': fasadas per žemas arba skyrius per siauras stalčiaus dėžei (' + num(HB) + ' × ' + num(OW) + ' mm) — dėžė nepridėta'); return; }
     nBox++; var base2 = 'STALC' + nBox + '_', note = function (w) { return lbl2 + ', ' + w; };
     var jt = rc + bt, jz = function (a, b) { var n0 = b - a; return n0 > 550 ? [a + 32, (a + b) / 2, b - 32] : n0 >= 90 ? [a + 32, b - 32] : [(a + b) / 2]; };   // shop rule: two confirmats a joint, a third only over 550 mm
-    var confF = jz(jt, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - bt;   // the front and back joints at the same heights, where the back meets the sides (above the bottom)
+    var confF = jz(rc, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - 2 * bt;   // front and back: from the bottom's underside up, joints at the same heights; the bottom between them
     var two = function (n0) { var e = Math.min(50, n0 / 4); return n0 > 550 ? [50, n0 / 2, n0 - 50] : [e, n0 - e]; };
-    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BD / 2 - bt, BD - 2 * bt - eB] : [eB, BD - 2 * bt - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
+    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BDb / 2, BDb - eB] : [eB, BDb - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
     /* sides: x along the box depth from its front, y up from its bottom edge; face A inside */
     [false, true].forEach(function (right) {
       var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, note('vidinė pusė viršuje, ' + (right ? 'galas' : 'priekis') + ' X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios; abu šonai gręžiami vienodai'));
@@ -4679,19 +4679,19 @@ function buildCabinet(c, idx, projName) {
       place(p, right ? [bx0 + OW - bt, BD, zB] : [bx0 + bt, 0, zB], right ? neg(Y) : Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = f.pname; out.push(p);   // the right side not mirrored: measured from its bottom edge like the left (X=0 at its back end; the holes are symmetric)
     });
     /* sub-front: full height, pilots for the sides, through holes for the bottom (the drawer front covers them) */
-    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, HB, bt, note('vidinė pusė viršuje, apačia Y=0'));
-    confF.forEach(function (v) { edge(pf, 'x0', v, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { hole(pf, 'A', x, bz, cf.d, 0, { through:true }); });
-    place(pf, [bx0 + bt + SKW, bt, zB], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored: its bores from its bottom edge, like the sides and the back */ pf.eb.y1 = eCarc; pf.drawerOf = f.pname; out.push(pf);
+    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, backH, bt, note('apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), vidinė pusė viršuje, apačia Y=0'));
+    confF.forEach(function (v) { edge(pf, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pf, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    place(pf, [bx0 + bt + SKW, bt, zB + rc], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored: its bores from its bottom edge, like the sides and the back */ pf.eb.y1 = eCarc; pf.drawerOf = f.pname; out.push(pf);
     /* back: stands on the bottom */
-    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, note('stovi ant dugno, apačia Y=0'));
-    confB.forEach(function (v) { edge(pg, 'x0', v - rc - bt, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc - bt, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pg, 'y0', x, cf.pilot.d, cf.pilot.depth); });
-    place(pg, [bx0 + bt, BD - bt, zB + rc + bt], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = f.pname; out.push(pg);
+    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, note('apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), apačia Y=0'));
+    confB.forEach(function (v) { edge(pg, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pg, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    place(pg, [bx0 + bt, BD - bt, zB + rc], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = f.pname; out.push(pg);
     /* bottom: between the sides, from the sub-front to the box's back end; face A up */
     var pb = panel(nm(base2 + 'DUGNAS'), 'STALC_DUGNAS', SKW, BDb, bt, note('įleistas ' + num(rc) + ' mm, vidinė pusė viršuje, priekis Y=0'));
     alongB.forEach(function (u) { edge(pb, 'x0', u, cf.pilot.d, cf.pilot.depth); edge(pb, 'x1', u, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); hole(pb, 'A', x, BDb - bt / 2, cf.d, 0, { through:true }); });
+    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); edge(pb, 'y1', x, cf.pilot.d, cf.pilot.depth); });   // between the sub-front, the back and the sides
     place(pb, [bx0 + bt, bt, zB + rc + bt], X, Y, Z); pb.mat = mCarc; pb.drawerOf = f.pname; out.push(pb);
     U((f.hw || '') + ' (dėžė ir skylės)');
   });
@@ -5277,14 +5277,14 @@ function buildBox(c, idx, projName) {
   /* DTC undermount box: as on the cabinets (inside width = opening − deduction, length = runner − 10, bottom set in 13 mm) */
   function underBoxParts(ctx, rail, nb) {
     var ub = R.under, bt = +ub.boxT > 0 ? +ub.boxT : t, LW = ctx.x1 - ctx.x0, SKW = LW - underDeduct(bt), OW = SKW + 2 * bt, bx0 = ctx.x0 + (LW - OW) / 2, BD = rail - +ub.shorter;
-    var zB = ctx.axis - +ub.up + +ub.clearBelow, rc = +ub.recess, HB = Math.floor(ctx.top - zB), backH = HB - rc - bt;
+    var zB = ctx.axis - +ub.up + +ub.clearBelow, rc = +ub.recess, HB = Math.floor(ctx.top - zB), backH = HB - rc;   /* as on the cabinets: sub-front, back and bottom level, the sides lower */
     if (rail + +ub.depthPlus > ctx.room + 0.01) { warnOnce(ctx.lbl + ': bėgeliui ' + rail + ' mm reikia ' + num(rail + +ub.depthPlus) + ' mm gylio, yra ' + num(ctx.room) + ' — rinkitės trumpesnį'); return null; }
     if (backH < 50 || SKW < 100) { warnOnce(ctx.lbl + ': fasadas per žemas arba anga per siaura stalčiaus dėžei — dėžė nepridėta'); return null; }
     var res = [], base2 = 'STALC' + nb + '_', y0 = ctx.y0;
     var jt = rc + bt, jz = function (a, b) { var n0 = b - a; return n0 > 550 ? [a + 32, (a + b) / 2, b - 32] : n0 >= 90 ? [a + 32, b - 32] : [(a + b) / 2]; };   // shop rule: two confirmats a joint, a third only over 550 mm
-    var confF = jz(jt, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - bt;   // the front and back joints at the same heights, where the back meets the sides (above the bottom)
+    var confF = jz(rc, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - 2 * bt;   // front and back: from the bottom's underside up, joints at the same heights; the bottom between them
     var two = function (n0) { var e = Math.min(50, n0 / 4); return n0 > 550 ? [50, n0 / 2, n0 - 50] : [e, n0 - e]; };
-    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BD / 2 - bt, BD - 2 * bt - eB] : [eB, BD - 2 * bt - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
+    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BDb / 2, BDb - eB] : [eB, BDb - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
     [false, true].forEach(function (right) {
       var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, ctx.lbl + ', vidinė pusė viršuje, ' + (right ? 'galas' : 'priekis') + ' X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios; abu šonai gręžiami vienodai');
       confF.forEach(function (v) { hole(p, 'A', bt / 2, v, cf.d, 0, { through:true }); });
@@ -5292,17 +5292,17 @@ function buildBox(c, idx, projName) {
       alongB.forEach(function (u) { hole(p, 'A', bt + u, bz, cf.d, 0, { through:true }); });
       place(p, right ? [bx0 + OW - bt, y0 + BD, zB] : [bx0 + bt, y0, zB], right ? neg(Y) : Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = ctx.pname; res.push(p);   // the right side not mirrored (see above)
     });
-    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, HB, bt, ctx.lbl + ', vidinė pusė viršuje, apačia Y=0');
-    confF.forEach(function (v) { edge(pf, 'x0', v, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { hole(pf, 'A', x, bz, cf.d, 0, { through:true }); });
-    place(pf, [bx0 + bt + SKW, y0 + bt, zB], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored (see above) */ pf.eb.y1 = eCarc; pf.drawerOf = ctx.pname; res.push(pf);
-    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, ctx.lbl + ', stovi ant dugno, apačia Y=0');
-    confB.forEach(function (v) { edge(pg, 'x0', v - rc - bt, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc - bt, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pg, 'y0', x, cf.pilot.d, cf.pilot.depth); });
-    place(pg, [bx0 + bt, y0 + BD - bt, zB + rc + bt], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = ctx.pname; res.push(pg);
+    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, backH, bt, ctx.lbl + ', apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), vidinė pusė viršuje, apačia Y=0');
+    confF.forEach(function (v) { edge(pf, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pf, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    place(pf, [bx0 + bt + SKW, y0 + bt, zB + rc], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored (see above) */ pf.eb.y1 = eCarc; pf.drawerOf = ctx.pname; res.push(pf);
+    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, ctx.lbl + ', apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), apačia Y=0');
+    confB.forEach(function (v) { edge(pg, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pg, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    place(pg, [bx0 + bt, y0 + BD - bt, zB + rc], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = ctx.pname; res.push(pg);
     var pb = panel(nm(base2 + 'DUGNAS'), 'STALC_DUGNAS', SKW, BDb, bt, ctx.lbl + ', įleistas ' + num(rc) + ' mm, vidinė pusė viršuje, priekis Y=0');
     alongB.forEach(function (u) { edge(pb, 'x0', u, cf.pilot.d, cf.pilot.depth); edge(pb, 'x1', u, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); hole(pb, 'A', x, BDb - bt / 2, cf.d, 0, { through:true }); });
+    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); edge(pb, 'y1', x, cf.pilot.d, cf.pilot.depth); });   // between the sub-front, the back and the sides
     place(pb, [bx0 + bt, y0 + bt, zB + rc + bt], X, Y, Z); pb.mat = mCarc; pb.drawerOf = ctx.pname; res.push(pb);
     return res;
   }
@@ -13739,7 +13739,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="799bbbca8c"</script>
+<script>window.NV_BUILD="3e86a63d2d"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
