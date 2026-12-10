@@ -3574,6 +3574,7 @@ function applySketch(p, list, warn) {
 function isCargo(h) { return /^CARGO\b/i.test(String(h || '')); }
 function cargoOf(s) { return !s ? null : s.kind === 'cargo' ? (s.cargoHw || CARGO_HW[0]) : s.kind === 'doors' && !s.fridge && isCargo(s.hinge) ? s.hinge : null; }
 /* which Blum hinge a door with overlay fa needs, its boring distance tb and mounting plate md (R.hinge.autoTB) */
+var INLINE_HA = { app:'inline', tb:5, md:3, ok:true, cup:22.5, code:'79B9550', plate:'173L6130', name:'vienos plokštumos (ant fiksuoto fasado)' };   /* Blum 95° in-line: cup TB 3–7, plate 3 mm on the fixed front ~21.5 from the joint */
 function hingeApp(fa) {
   var app = fa >= 10 ? 'full' : fa > 0.5 ? 'half' : 'inset', k = app === 'full' ? 11 : app === 'half' ? 1.5 : -7, mds = app === 'inset' ? [0] : [0, 3, 6, 9], md = 0, tb = null;
   for (var i = 0; i < mds.length; i++) { var v = fa - k + mds[i]; if (v >= 3 - 1e-6 && v <= 7 + 1e-6) { md = mds[i]; tb = v; break; } }
@@ -3920,11 +3921,15 @@ function buildCabinet(c, idx, projName) {
           }
         }
         var dsp = horiz ? splitFronts(secH, nd, s.frontH, gap) : null, dzs = [0];
-        /* a blind front (a blind corner cabinet): a fixed front of its own width on one side, no hinges — the hinged door covers the rest
-           and opens away from it */
+        /* a blind zone (a blind corner cabinet): at the blind end a cover of carcass board, next to the door a fixed front (blindFix, 200);
+           the door hangs on the fixed front with in-line hinges */
         var blW = !horiz && !fridge && !cargo && (s.blindSide === 'L' || s.blindSide === 'R') && +s.blindW > 0 ? Math.min(+s.blindW, FW - 150) : 0, blL = !!blW && s.blindSide === 'L';
-        var FWd = FW - (blW ? blW + gap : 0), F0d = blL ? F0 + blW + gap : F0;
-        if (blW) doors.push({ w:blW, h:secH - gap, x:blL ? F0 : F0 + FWd + gap, z:yCur, sec:si, hingeLeft:undefined, hinged:false, ys:[], col:col, fridge:false, cargo:false, blind:true });
+        var FWd = FW - (blW ? blW + gap : 0), F0d = blL ? F0 + blW + gap : F0, blF = blW ? Math.max(80, Math.min(blW, +s.blindFix > 0 ? +s.blindFix : 200)) : 0, blC = blW - blF;
+        if (blW) {   // the fixed front next to the door (the door hangs on it, in-line hinges); the rest of the blind zone: a cover of carcass board
+          var bz0 = blL ? F0 : F0 + FWd + gap;
+          doors.push({ w:blF, h:secH - gap, x:blL ? bz0 + blC : bz0, z:yCur, sec:si, hingeLeft:undefined, hinged:false, ys:[], col:col, fridge:false, cargo:false, blind:true, jointRight:blL });
+          if (blC >= 20) doors.push({ w:blC, h:secH - gap, x:blL ? bz0 : bz0 + blF, z:yCur, sec:si, hingeLeft:undefined, hinged:false, ys:[], col:col, fridge:false, cargo:false, cover:true, stripAt:blL ? bz0 + blC : bz0 + blF });
+        }
         if (dsp) { dsp.mods.forEach(function (m) { dzs.push(dzs[dzs.length - 1] + m); }); if (dsp.note) warn.push(lbl(si) + ': ' + dsp.note); }
         for (var k = 0; k < nd; k++) {
           var dw = horiz ? FW : (FWd - (nd - 1)*gap) / nd;
@@ -3935,7 +3940,7 @@ function buildCabinet(c, idx, projName) {
           var below = secs[si - 1], drop = !fridge && below && below.kind === 'open' && (!horiz || k === 0) ? Math.max(0, Math.min(+s.frontDrop || 0, (below.fill ? fillH : +below.height || 0) - 20)) : 0;
           if (drop > 0) { dz -= drop; dh += drop; }
           if (dw < 40 || dh < 40) { warnOnce(lbl(si) + ': durys per mažos (' + num(dw) + ' × ' + num(dh) + ' mm) — sumažinkite durų skaičių'); continue; }
-          var hl = horiz ? hs !== 'right' : (hs === 'left' ? true : hs === 'right' ? false : blW && nd === 1 ? !blL : k < nd - 1);   // same rule as the offer app's sketch
+          var hl = horiz ? hs !== 'right' : (blW && ((blL && k === 0) || (!blL && k === nd - 1)) ? blL : hs === 'left' ? true : hs === 'right' ? false : k < nd - 1);   /* the door next to a fixed front hangs on it */   // same rule as the offer app's sketch
           /* hinge heights on the door: catalogue spacing, kept clear of the bottom panel and the top / top rail so the
              mounting plate screws (±plateSpacing/2) land in the free part of the side; cups and plates share these */
           var hr0 = R.hinge, clr = hr0.plateSpacing/2 + hr0.plateD/2 + 3;
@@ -3948,9 +3953,11 @@ function buildCabinet(c, idx, projName) {
           var fits = !hingedSec || (hingesFit(dh, o.hingeFix === 'press', nH) && ys.every(function (y, q) { return q === 0 || ys[q] - ys[q-1] >= hr0.cupD + 3; }));
           if (hingedSec && o.hinges && !fits) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': per žemos lankstams — lankstų skylės nepridėtos');
           if (hingedSec && o.hinges && fits && hingeYs(dh, nH).some(function (y, q) { return Math.abs(y - ys[q]) > 0.01; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': lankstas perkeltas, kad plokštelė nepatektų po viršumi/juosta');
-          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo || liftT ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo, lift:liftT });
+          var inl = !!blW && !liftT && ((blL && k === 0) || (!blL && k === nd - 1));   // hung on the fixed front: in-line hinges
+          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo || liftT ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo, lift:liftT, inline:inl });
           if (liftT) { var lp = liftPick(liftT, H, dw, dh, fT, warnOnce, lbl(si)); lp.hw.forEach(function (q) { hw.push(q); }); doors[doors.length - 1].liftInfo = lp; }
           if (cargo) hw.push({ item:String(cargoHw).toUpperCase() + ' W=' + Math.round(cols > 1 ? FW + 2 * gap : W), qty:1, unit:'kompl.' });
+          else if (hingedSec && s.hinge && inl) hw.push({ item:'BLUM 79B9550 CLIP top BLUMOTION 95° vienos plokštumos + plokštelė 173L6130', qty:nH || hingesPerDoor(dh), unit:'vnt.' });
           else if (hingedSec && s.hinge) hw.push({ item:s.hinge, qty:nH || hingesPerDoor(dh), unit:'vnt.' });
         }
       }
@@ -4326,7 +4333,7 @@ function buildCabinet(c, idx, projName) {
     if (o.hinges) {
       var hr = R.hinge, nPl = 0;
       doors.forEach(function (d) {
-        if (!d.hinged || d.hingeLeft === right || d.col !== myCol) return;
+        if (!d.hinged || d.hingeLeft === right || d.col !== myCol || d.inline) return;   /* in-line: its plates are on the fixed front */
         var atSide = right ? Math.abs(d.x + d.w - fx1(myCol)) < 0.5 : Math.abs(d.x - fx0(myCol)) < 0.5;
         if (!atSide) { warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lankstų pusė ne prie šono (reikia pertvaros) — plokštelių skylės nepridėtos'); return; }
         d.ys.forEach(function (yh) {
@@ -4423,7 +4430,7 @@ function buildCabinet(c, idx, projName) {
           if (p.holes.some(function (g) { return !g.mark && (g.face === face || g.through) && Math.hypot(g.x - x, g.y - (m - y0p)) < g.d/2; })) warnOnce('bėgelio ' + r.type + ' žymė pertvaroje (' + num(x + t) + ' mm aukštyje, ' + num(m) + ' nuo priekio) patenka į ekscentriko skylę — bėgelio varžtas kliūs už jungties; patikrinkite (pvz. rinkitės konfirmatus)');
           hole(p, face, x, m - y0p, R.legs.markD, R.legs.markDepth, { mark:true }); }); });
       if (o.hinges) doors.forEach(function (d) {
-        if (!d.hinged || d.col !== colk || d.hingeLeft !== isA) return;   // face B: doors of column k hinged on the right; face A: column k+1 hinged on the left
+        if (!d.hinged || d.col !== colk || d.hingeLeft !== isA || d.inline) return;   // face B: doors of column k hinged on the right; face A: column k+1 hinged on the left
         if (isA ? Math.abs(d.x - fx0(colk)) > 0.5 : Math.abs(d.x + d.w - fx1(colk)) > 0.5) { warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lankstų pusė ne prie pertvaros — plokštelių skylės nepridėtos'); return; }
         var hr = R.hinge, y = hr.plateFromFront - y0p;
         /* doors hinged on both faces of a partition at the same heights: move this door's hinges (cups and plates together) */
@@ -4661,9 +4668,9 @@ function buildCabinet(c, idx, projName) {
     var liftFront = function (p) { if (!LFT || LFT.nodrill || !o.hinges) return; var k = d.col || 0, faT = d.z + d.h - (H - t), faL = ix0(k) - d.x, faR = d.x + d.w - ix1(k);
       for (var q = 0; q < LFT.fn; q++) { var y = d.h - (LFT.ff + faT + 32 * q); if (y < 10) continue; [faL + LFT.fx, d.w - faR - LFT.fx].forEach(function (x) { hole(p, 'A', x, y, R.post.markD, R.post.markDepth, { op:'lift', mark:true }); }); }
       p.note += '; ' + d.lift.replace('BLUM ', '') + ' ' + (d.liftInfo && d.liftInfo.code || '') + ' (LF ' + (d.liftInfo ? d.liftInfo.LF : '?') + '), laikiklių žymės ' + num(LFT.ff + faT) + ' mm nuo viršaus' + (LFT.check ? ' — PATIKRINTI' : ''); };
-    var p = panel(nm(d.blind ? 'AKLAS_FASADAS' : 'DURYS' + (i + 1)), 'DURYS', d.w, d.h, fT, d.blind ? 'aklas kampinės spintelės fasadas — tvirtinamas prie korpuso varžtais iš vidaus (be lankstų)' : d.cargo ? 'vidinė pusė viršuje, apatinis kraštas Y=0; cargo fasadas — tvirtinamas prie cargo rėmo (be gręžimo)' : drill ? 'vidinė pusė viršuje, apatinis kraštas Y=0, lankstai ' + (d.hingeLeft ? 'X=0' : 'X=DX') + ' pusėje' : d.fridge ? 'šaldytuvo fasadas — tvirtinamas prie šaldytuvo durų (be lankstų)' : 'durys be lankstų skylių');
+    var p = panel(nm(d.cover ? 'AKLAS_SKYDAS' : d.blind ? 'FIKSUOTAS_FASADAS' : 'DURYS' + (i + 1)), 'DURYS', d.w, d.h, fT, d.cover ? 'aklas skydas iš korpuso plokštės — kampinės spintelės aklo kampo dangtis (už gretimos spintelės); prie fiksuoto fasado tvirtinamas per juostą iš vidaus' : d.blind ? 'fiksuotas kampinės spintelės fasadas — tvirtinamas prie korpuso ir aklo skydo iš vidaus; ant jo kabinamos durys (vienos plokštumos lankstai)' : d.cargo ? 'vidinė pusė viršuje, apatinis kraštas Y=0; cargo fasadas — tvirtinamas prie cargo rėmo (be gręžimo)' : drill ? 'vidinė pusė viršuje, apatinis kraštas Y=0, lankstai ' + (d.hingeLeft ? 'X=0' : 'X=DX') + ' pusėje' : d.fridge ? 'šaldytuvo fasadas — tvirtinamas prie šaldytuvo durų (be lankstų)' : 'durys be lankstų skylių');
     if (drill) {
-      var hr = R.hinge, kH = d.col || 0, faH = d.hingeLeft ? ix0(kH) - d.x : d.x + d.w - ix1(kH), hA = hingeApp(faH), cupE = hr.autoTB !== false ? hA.cup : hr.cupFromEdge;
+      var hr = R.hinge, kH = d.col || 0, faH = d.hingeLeft ? ix0(kH) - d.x : d.x + d.w - ix1(kH), hA = d.inline ? INLINE_HA : hingeApp(faH), cupE = hr.autoTB !== false ? hA.cup : hr.cupFromEdge;
       var xc = d.hingeLeft ? cupE : d.w - cupE, dir = d.hingeLeft ? 1 : -1;
       d.hA = hA; p.note += '; Blum ' + hA.code + ' (' + hA.name + ', užlaida ' + num(Math.round(faH * 10) / 10) + '), TB ' + num(hA.tb) + ', plokštelė ' + hA.md + ' mm ' + hA.plate;
       if (!hA.ok) warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': užlaida ' + num(faH) + ' mm netinka Blum ' + hA.code + ' lankstui (TB 3–7) — patikrinkite');
@@ -4675,7 +4682,17 @@ function buildCabinet(c, idx, projName) {
       p.warnings.push('lankstų puodelių skylės pagal Blum katalogą — NEPATIKRINTA su SWOOD modeliu');
     }
     liftFront(p);
-    place(p, [d.x, 0, d.z], X, Z, Y); p.mat = mFac; p.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
+    if (d.blind && o.hinges) {   /* the door hung on this fixed front: its in-line hinges' plate screws, marked on the back (Ø5 × 2) */
+      var dIn = doors.filter(function (q) { return q.inline && q.hinged && q.sec === d.sec && q.col === d.col; })[0];
+      if (dIn) { var xj = d.jointRight ? d.w - 21.5 : 21.5;
+        dIn.ys.forEach(function (yh) { var yy = dIn.z + yh - d.z; [-16, 16].forEach(function (sg) { hole(p, 'A', xj, yy + sg, R.post.markD, R.post.markDepth, { op:'hinge', mark:true }); }); });
+        p.note += '; lanksto plokštelės (173L6130) žymės 21,5 mm nuo krašto prie durų — PATIKRINTI su Blum 79B9550 šablonu'; }
+    }
+    place(p, [d.x, 0, d.z], X, Z, Y); p.mat = d.cover ? mCarc : mFac; p.eb = d.cover ? { y0:null, y1:null, x0:null, x1:null } : { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
+    if (d.cover) {   /* a strip of carcass board behind the joint of the cover and the fixed front: both screwed to it from inside */
+      var zs0 = Math.max(d.z, t), zs1 = Math.min(d.z + d.h, H - t), js = panel(nm('AKLO_JUOSTA'), 'PERTVARA', Math.max(50, zs1 - zs0), 80, t, 'jungia aklą skydą ir fiksuotą fasadą iš vidaus (varžtais), stovi už jų sandūros');
+      place(js, [d.stripAt + t / 2, 0, zs0], Z, Y, X); js.mat = mCarc; out.push(js);
+    }
     p.hingeLeft = d.cargo ? undefined : d.hingeLeft; if (d.lift) p.lift = d.lift; p.sec = d.sec; if (d.cargo) { p.cargo = true; p.drawer = true; }   // for drawings (room view): which side the door opens from, and its section (to flip it there)
     out.push(p);
   });
@@ -13645,7 +13662,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="8a78561aeb"</script>
+<script>window.NV_BUILD="d1046e4dc2"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -19181,7 +19198,8 @@ function nveSecEditor(c, s, i, z, zoneHtml0) {
       nveStep(t('shelves'), b + 'shelves', s.shelves) + (num(s.shelves) > 0 ? segF(L('Lentynos', 'Shelves are'), b + 'shelfAdj', s.shelfAdj !== false, [['true', t('adj')], ['false', t('fixed')]]) : '') +
       nveInner(b, s, secH) +
       (stack || s.hinge === 'BE FURNITŪROS' ? '' : segF(L('Aklas fasadas (kampinė)', 'Blind front (corner)'), b + 'blindSide', s.blindSide === 'L' || s.blindSide === 'R' ? s.blindSide : 'none', [['none', L('Nėra', 'None')], ['L', L('Kairėje', 'Left')], ['R', L('Dešinėje', 'Right')]]) +
-        (s.blindSide === 'L' || s.blindSide === 'R' ? fN(L('Aklo fasado plotis, mm', 'Blind front width, mm'), b + 'blindW', s.blindW || 597) : '')) +
+        (s.blindSide === 'L' || s.blindSide === 'R' ? fN(L('Aklos zonos plotis, mm', 'Blind zone width, mm'), b + 'blindW', s.blindW || 597) + fN(L('Fiksuotas fasadas prie durų, mm', 'Fixed front by the door, mm'), b + 'blindFix', s.blindFix || 200) +
+          '<p class="nv-hint nve-wide">' + esc(L('Aklos zonos galas — skydas iš korpuso plokštės (už gretimos spintelės), prie durų — fiksuotas fasadas; durys kabinamos ant jo Blum 79B9550 vienos plokštumos lankstais.', 'The blind end is a cover of carcass board (behind the next cabinet), by the door a fixed front; the door hangs on it with Blum 79B9550 in-line hinges.')) + '</p>' : '')) +
       (under && under.kind === 'open' ? fN(L('Durys žemiau, ant nišos, mm', 'Doors lower, over the niche, mm'), b + 'frontDrop', s.frontDrop || 0) : '') +
       (c.type === 'ŪKINĖ' || c.robe || num(s.hang) > 0 ? nveStep(L('Pakabos vamzdžių', 'Hanging rails'), b + 'hang', s.hang || 0, L('po viršutine lentyna', 'under the top shelf')) : '');
   } else if (kk === 'open') {
@@ -19878,10 +19896,10 @@ T.lt.pWallCornerL = 'Pakabinama kampinė, aklas kairėje'; T.en.pWallCornerL = '
 T.lt.pWallCornerR = 'Pakabinama kampinė, aklas dešinėje'; T.en.pWallCornerR = 'Wall corner, blind on the right';
 var nvkBase = PRESETS.length;
 [ { k: 'pCutlery', type: 'PASTATOMOS', W: 600, H: KIT.baseH, D: KIT.baseD, secs: [['drawers', { fill: true, nDrawers: 2, hw: 'BLUM TANDEMBOX', rail: 500, innerDrawers: 1, innerType: 'M' }]] },
-  { k: 'pCornerL', type: 'PASTATOMOS', W: 1100, H: KIT.baseH, D: KIT.baseD, secs: [['doors', { fill: true, nDoors: 1, shelves: 1, blindSide: 'L', blindW: 597 }]] },
-  { k: 'pCornerR', type: 'PASTATOMOS', W: 1100, H: KIT.baseH, D: KIT.baseD, secs: [['doors', { fill: true, nDoors: 1, shelves: 1, blindSide: 'R', blindW: 597 }]] },
-  { k: 'pWallCornerL', type: 'PAKABINAMOS', W: 900, H: 720, D: kitWallD(), secs: [['doors', { fill: true, nDoors: 1, shelves: 2, blindSide: 'L', blindW: 327 }]] },
-  { k: 'pWallCornerR', type: 'PAKABINAMOS', W: 900, H: 720, D: kitWallD(), secs: [['doors', { fill: true, nDoors: 1, shelves: 2, blindSide: 'R', blindW: 327 }]] }
+  { k: 'pCornerL', type: 'PASTATOMOS', W: 1100, H: KIT.baseH, D: KIT.baseD, secs: [['doors', { fill: true, nDoors: 1, shelves: 1, blindSide: 'L', blindW: 597, blindFix: 200 }]] },
+  { k: 'pCornerR', type: 'PASTATOMOS', W: 1100, H: KIT.baseH, D: KIT.baseD, secs: [['doors', { fill: true, nDoors: 1, shelves: 1, blindSide: 'R', blindW: 597, blindFix: 200 }]] },
+  { k: 'pWallCornerL', type: 'PAKABINAMOS', W: 900, H: 720, D: kitWallD(), secs: [['doors', { fill: true, nDoors: 1, shelves: 2, blindSide: 'L', blindW: 327, blindFix: 200 }]] },
+  { k: 'pWallCornerR', type: 'PAKABINAMOS', W: 900, H: 720, D: kitWallD(), secs: [['doors', { fill: true, nDoors: 1, shelves: 2, blindSide: 'R', blindW: 327, blindFix: 200 }]] }
 ].forEach(function (p) { PRESETS.push(p); });
 var nvkFrom = fromPreset;
 fromPreset = function (pr) {
@@ -19901,10 +19919,10 @@ fromPreset = function (pr) {
 })();
 Object.assign(NVH_DESC, {
   pCutlery: ['Du stalčiai, už viršutinio fasado — vidinis stalčius įrankiams.', 'Two drawers; behind the upper front an inner drawer for cutlery.'],
-  pCornerL: ['Aklas kampas kairėje (597 fiksuotas fasadas), durys dešinėje; be pertvaros.', 'Blind corner on the left (a 597 fixed front), the door on the right; no partition.'],
-  pCornerR: ['Aklas kampas dešinėje (597 fiksuotas fasadas), durys kairėje; be pertvaros.', 'Blind corner on the right (a 597 fixed front), the door on the left; no partition.'],
-  pWallCornerL: ['Pakabinama, aklas kampas kairėje (327), durys dešinėje.', 'Hanging, blind corner on the left (327), the door on the right.'],
-  pWallCornerR: ['Pakabinama, aklas kampas dešinėje (327), durys kairėje.', 'Hanging, blind corner on the right (327), the door on the left.']
+  pCornerL: ['Aklas kampas kairėje: skydas iš korpuso plokštės + fiksuotas 200 fasadas, durys ant jo (vienos plokštumos lankstai).', 'Blind corner on the left: a carcass-board cover + a fixed 200 front, the door hung on it (in-line hinges).'],
+  pCornerR: ['Aklas kampas dešinėje: skydas iš korpuso plokštės + fiksuotas 200 fasadas, durys ant jo (vienos plokštumos lankstai).', 'Blind corner on the right: a carcass-board cover + a fixed 200 front, the door hung on it (in-line hinges).'],
+  pWallCornerL: ['Pakabinama, aklas kampas kairėje: skydas + fiksuotas 200 fasadas, durys ant jo.', 'Hanging, blind corner on the left: a cover + a fixed 200 front, the door hung on it.'],
+  pWallCornerR: ['Pakabinama, aklas kampas dešinėje: skydas + fiksuotas 200 fasadas, durys ant jo.', 'Hanging, blind corner on the right: a cover + a fixed 200 front, the door hung on it.']
 });
 
 
@@ -22041,7 +22059,7 @@ function nv3Build() {
       var hx = m.hingeLeft ? x : x + w; g.position.set(hx, 0, 0); inner.position.set(-hx, 0, 0);
       NV3.moving.push({ g: g, door: true, sign: m.hingeLeft ? -1 : 1, hinged: m.hinged !== false });
       var hvM = window.DBFit && window.DBFit.HINGES && window.DBFit.HINGES[(m.hA && m.hA.app) || (m.inset ? 'inset' : 'full')], hvOk = hvM && window.DBFit.has(hvM.name);   // the door's own Blum hinge: full / half overlay / inset
-      if (NV3.hw && m.hinged !== false && (!m.inset || hvOk)) (m.ys || []).forEach(function (yy) {
+      if (NV3.hw && m.hinged !== false && (!m.inset || hvOk) && !(m.hA && m.hA.app === 'inline')) (m.ys || []).forEach(function (yy) {   /* an in-line hinge (on a fixed front): no model of it yet */
         var hz = z + yy, F = window.DBFit, cupE = m.hA ? m.hA.cup : +((E.R.hinge || {}).cupFromEdge) || 22.5, right = !m.hingeLeft, cxp = right ? x + w - cupE : x + cupE;
         if (hvOk || (F && F.has('hinge'))) {   // Blum CLIP top from its model: plate and arm on the side, the cup and its links on the door
           var HG = F.HINGE, mdl = hvOk ? hvM.name : 'hinge', cX = hvOk ? hvM.cupX : HG.cupX, mapH = function (sx, sy, sz) { return [right ? cxp + (sx - cX) : cxp - (sx - cX), -(sz - HG.doorZ), hz + sy]; };
