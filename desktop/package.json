@@ -1,6 +1,6 @@
 {
  "name": "dedes-baldai",
- "version": "1.0.0",
+ "version": "1.0.1",
  "description": "Dėdės Baldai — dirbtuvių ir biuro programos",
  "main": "main.js",
  "scripts": {
@@ -50,7 +50,6 @@
    "gatekeeperAssess": false,
    "extendInfo": {
     "CFBundleDisplayName": "Dėdės Baldai",
-    "CFBundleName": "Dėdės Baldai",
     "NSCameraUsageDescription": "Kamera naudojama detalių kodams skenuoti.",
     "NSMicrophoneUsageDescription": "Mikrofonas nenaudojamas."
    }
