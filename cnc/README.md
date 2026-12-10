@@ -6,7 +6,13 @@ Live at `https://app.dedesbaldai.lt/cnc/` (behind the hub password, `gate.js`).
 
 ## Steps
 1. **Job** – sheet size, Z zero (table or material top), XY origin, safe Z, park position.
-2. **Shapes** – import DXF (LINE, ARC, CIRCLE, LWPOLYLINE/POLYLINE with bulges, ELLIPSE, SPLINE; open segments are joined), or draw rectangles/circles. Select by layer.
+2. **Shapes** – import DXF (LINE, ARC, CIRCLE, LWPOLYLINE/POLYLINE with bulges, ELLIPSE, SPLINE; open segments are joined; arcs stay true arcs), or draw. Select by layer.
+   Drawing works like Draft (`cad/draft.html`), same keys:
+   - **Draw:** L line/polyline (A = tangent arc segment, C = close), R rectangle, C circle, A arc (centre → start → end).
+   - **Edit:** M move, K copy, Q rotate, S scale, I mirror (K keeps the original), O offset, T trim (to the nearest crossings, across corners), F fillet, N chamfer, D measure, J join, X explode, grips on corners/vertices, numeric properties panel, round/chamfer all corners.
+   - **Typing at the cursor:** `50`, `600,400` (rectangle: width,height), `#0,0`, `100<45`, `d50` (circle diameter). Shift/F8 straight, Tab next snap, Enter/Space finish or repeat, Esc cancel.
+   - **Snapping:** endpoint, midpoint, centre, quadrant, intersection, on-edge, grid (F9). Open shapes show red ends.
+   - **Selection:** click, Shift/Ctrl+click, box (→ inside, ← touching), Ctrl+A, drag a selected shape to move, arrows nudge, Ctrl+C/X/V/D, Ctrl+Z/Y.
 3. **Toolpaths** – Profile (outside/inside/on, tabs, smallest parts first), Pocket (islands), Drill (drill bit pecks; end mill bores a helix), Edge round (ball-nose round-over or chamfer with flat roughing and optional cut-out), V-chamfer.
 4. **Export** – one file with tool changes, a file per tool, or a file per toolpath.
 
@@ -19,6 +25,7 @@ Default post matches a VCarve file for the Volter: `N10` line numbers, no spaces
 
 ## Files
 - `index.html` – the app (UI, views, tool library, export).
+- `geo.js` – drawing geometry: polylines with bulges, snapping points and intersections, fillet/chamfer, trim, offset, join/explode, transforms.
 - `engine.js` – geometry and CAM: DXF parser, offsets, toolpaths, post-processor, height-map simulation. Internal Z: 0 = material top, depths negative.
 - `clipper.min.js` – Clipper 6.4.2 (polygon offsets), minified.
 
