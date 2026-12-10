@@ -660,7 +660,21 @@
         ((o.d.extras || [])).forEach(x => { if (x && x.solid) pIds(x, add); }); return [...set]; });
       const extraParts = [...new Set([].concat(...wts.map(w => { const a = []; pIds(w, v => a.push(v)); return a; }),
         ...(S.boards || []).map(b => { const a = []; pIds({ solid: b.solid }, v => a.push(v)); return a; })))];
-      return { LIB, list: out, name, cabs: cs, partsOf, extraParts, cabNames: all.map(o => (o.c && o.c.name) || (o.d && o.d.name) || ''),
+      /* the cabinets' boards in 3-D for the assembly station (Surinkimas): each board's size, place and outline in the cabinet's
+         own axes (x right, y front → back, z up; a point = o + a·u + b·v − c·n), its names (SOLIDNAME, label code) and colour */
+      const r1m = v => Math.round(v * 10) / 10, rv = a => (a || []).map(r1m);
+      const colOf = m => { const l = m && (LM[m] || look[m]); return l && l.color || ''; };
+      const model3d = { v: 1, project: name, cabinets: all.map((o, k) => {
+        const ps = [];
+        ((infos[k] && infos[k].r && infos[k].r.panels) || []).forEach(p => { if (!p || !p.place || !(p.L > 0 && p.W > 0 && p.T > 0)) return;
+          const m = p.solid && swMatch(p.solid);
+          ps.push({ n: p.name || '', s: p.solid || '', c: p.code || (m && m.c) || '', r: p.role || '', L: r1m(p.L), W: r1m(p.W), T: r1m(p.T),
+            o: rv(p.place.o), u: rv(p.place.u), v: rv(p.place.v), w: rv(p.place.n), ol: p.outline || undefined, col: colOf(p.mat), dr: p.drawerOf ? 1 : undefined }); });
+        (o.d.stepLoose || []).forEach(q => { if (!q || q.x1 == null) return; const m = q.solid && swMatch(q.solid);
+          ps.push({ n: q.name || '', s: q.solid || '', c: q.code || (m && m.c) || '', r: 'loose', box: [q.x0, q.y0, q.z0, q.x1, q.y1, q.z1].map(r1m), col: colOf(q.mat) }); });
+        return { no: k + 1, name: (o.c && o.c.name) || (o.d && o.d.name) || '', parts: ps };
+      }) };
+      return { LIB, list: out, name, cabs: cs, partsOf, extraParts, model3d, cabNames: all.map(o => (o.c && o.c.name) || (o.d && o.d.name) || ''),
         order: all.map((o, k) => o.c ? { id: o.c.id, no: k + 1, name: o.c.name || '' } : null).filter(Boolean) };
     });
   };
@@ -705,7 +719,7 @@
       const tags = list.map(x => x.cab != null ? [x.title || ''].concat(o.cabNames[x.cab] || [], o.partsOf[x.cab] || []) : x.extra ? [x.title || ''].concat(o.extraParts || []) : [x.title || '']);
       const parts = []; (o.partsOf || []).forEach(a => (a || []).forEach(n => parts.push(n))); (o.extraParts || []).forEach(n => parts.push(n));
       return o.LIB.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF ShopFlow: lapas ${i} iš ${n}…`, `PDF for ShopFlow: sheet ${i} of ${n}…`)) }).then(raw => {
-        const bytes = pdfTag(raw, tags), name = fileName('_breziniai.pdf'), key = 'offer:' + (S.projectName || o.name || '');
+        const bytes = pdfTag(raw, tags, o.model3d), name = fileName('_breziniai.pdf'), key = 'offer:' + (S.projectName || o.name || '');
         return idbPut('drawings_offer', { project: key, at: Date.now(), name, n: list.length, pdf: new Blob([bytes], { type: 'application/pdf' }), parts: parts.slice(0, 4000) }).then(() => {
           try { localStorage.setItem('dbShopflowDrawings', JSON.stringify({ at: Date.now(), key, project: o.name, client: S.client || S.clientName || '', n: list.length, pick: !!pick })); } catch (e) {}
           const url = new URL('../shopflow-app/?from=drawings', location.href).href;
@@ -727,7 +741,7 @@
     DW.busy = true;
     return API.sheets(DW.paper, { onlyId: String(DW.only).indexOf('c:') === 0 ? DW.only.slice(2) : null, parts: DW.set === 'parts', extraOnly: DW.only === 'extra', only: DW.only === 'extra' ? -1 : null, furn: DW.only === 'furn', textPt: DW.pt > 0 ? DW.pt : null, tex: false, builder: true }).then(o => {
       DW.busy = false; DW.list = o ? o.list : []; DW.key = dwKey(); DW.lib = o && o.LIB; DW.cabs = o ? o.order : [];
-      DW.parts = o ? { of: o.partsOf || [], names: o.cabNames || [], extra: o.extraParts || [] } : null; return DW.list; });
+      DW.parts = o ? { of: o.partsOf || [], names: o.cabNames || [], extra: o.extraParts || [] } : null; DW.model3d = o ? o.model3d : null; return DW.list; });
   }
   const thumb = x => x._uri || (x._uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg));
   /* ------------------------------------------------------------------ the PDF's hidden text layer
@@ -746,9 +760,11 @@
       return t;
     });
   }
-  function pdfTag(bytes, tags) {
+  /* model (optional): the cabinets in 3-D (API.sheets → model3d), embedded in the PDF as the attachment surinkimas-3d.json —
+     the assembly station shows the scanned part's cabinet in 3-D from it, the part lit */
+  function pdfTag(bytes, tags, model) {
     try {
-      if (!tags.some(t => t && t.length) || typeof TextDecoder !== 'function') return bytes;
+      if ((!tags.some(t => t && t.length) && !model) || typeof TextDecoder !== 'function') return bytes;
       const L1 = new TextDecoder('latin1'), enc = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
       const tail = L1.decode(bytes.subarray(Math.max(0, bytes.length - 1024)));
       const sx = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(tail), sz = /\/Size (\d+)/.exec(tail.slice(tail.lastIndexOf('trailer')));
@@ -780,6 +796,17 @@
         put(pn, dict.replace('/Resources <<', '/Resources << /Font << /DBT ' + fontN + ' 0 R >>').replace(/\/Contents (\d+ 0 R)/, '/Contents [$1 ' + tn + ' 0 R]'));
         done++;
       });
+      if (model && model.cabinets && model.cabinets.length) {   // the 3-D model: an embedded file, named in the catalogue
+        const cat = objAt(1);
+        if (cat && /\/Type \/Catalog/.test(cat) && cat.indexOf('/Names') < 0) {
+          const js = JSON.stringify(model).replace(/[\u007f-\uffff]/g, ch => '\\u' + ('000' + ch.charCodeAt(0).toString(16)).slice(-4));
+          const ef = next++, fs = next++;
+          put(ef, '<< /Type /EmbeddedFile /Subtype /application#2Fjson /Length ' + js.length + ' >>\nstream\n' + js + '\nendstream');
+          put(fs, '<< /Type /Filespec /F (surinkimas-3d.json) /UF (surinkimas-3d.json) /EF << /F ' + ef + ' 0 R >> /Desc (Surinkimas 3D) >>');
+          put(1, cat.replace(/>>\s*$/, '/Names << /EmbeddedFiles << /Names [(surinkimas-3d.json) ' + fs + ' 0 R] >> >> >>'));
+          done++;
+        }
+      }
       if (!done) return bytes;
       add.sort((a, b) => a[0] - b[0]);
       const x0 = base + out.length; let xs = 'xref\n';
@@ -793,7 +820,7 @@
     if (!list || !list.length || !DW.lib) return;
     toast(L2('Ruošiamas PDF…', 'Making the PDF…'));
     const tags = pageTags(list);
-    DW.lib.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF: lapas ${i} iš ${n}…`, `PDF: sheet ${i} of ${n}…`)) }).then(raw => { const bytes = pdfTag(raw, tags), tagged = bytes !== raw;
+    DW.lib.DBDraw.pdf(list, { paper: DW.paper, title: fileName(''), progress: (i, n) => toast(L2(`PDF: lapas ${i} iš ${n}…`, `PDF: sheet ${i} of ${n}…`)) }).then(raw => { const bytes = pdfTag(raw, tags, DW.set === 'parts' ? null : DW.model3d), tagged = bytes !== raw;
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = fileName(sfx + '.pdf');
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       toast(L2(`PDF atsisiųstas: ${list.length} lap.`, `PDF downloaded: ${list.length} sheets`) + (tagged ? L2(' · su spintelių žymomis Surinkimui ✓', ' · with cabinet markers for Surinkimas ✓') : ''));

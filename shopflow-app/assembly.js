@@ -96,6 +96,7 @@ var Assembly = {
     var cap = document.getElementById("asm-selcap"); if (cap) cap.innerHTML = this.selCap(o);
     this.hiSvg(true);
     this.post3d({ type: "select", name: c.sel || null });
+    if (this._v3) this._v3.mark(c.sel, c.partCode);
   },
   /* the cabinet builder's sheet of this cabinet (its parts are the cabinet's parts) */
   sheetFor(o, key) {
@@ -332,17 +333,25 @@ var Assembly = {
     this.cur = { orderId: o.id, key: opts.key || "", moduleId: m ? m.id : null, partCode: opts.partCode || "", sel: sel, picked: !!opts.picked, start: opts.start || null,
       stationId: opts.stationId || (typeof ScanStation !== "undefined" ? ScanStation.stationId : null),
       fileId: draws[0] ? draws[0].f.id : null, page: 1, pages: 0, zoom: 1, found: draws[0] ? draws[0].cab : false };
+    var pdf0 = this.cur.fileId && D.file(this.cur.fileId);
+    if (pdf0 && /pdf/i.test(pdf0.type || "") && !pdf0.drw && this._has3d[pdf0.id]) this.cur.m3d = pdf0.id;
+    if (this.view === "3d" && (this.cur.m3d || this.projFile(o) || draws.some(d => d.drw))) this.cur.view = "3d";
     if (typeof ScanStation !== "undefined" && ScanStation.camera) { this._camWas = true; ScanStation.stopCamera(); }
     this.render();
     this.showFile(true);
     /* the cabinets take the SP numbers of the drawing — once they change, the names on screen follow */
     var f0 = this.cur.fileId && D.file(this.cur.fileId), self = this, cur0 = this.cur;
-    if (f0 && /pdf/i.test(f0.type || "") && !f0.drw) this.numberFrom(o, f0.id).then(n => {
-      if (n && self.cur === cur0) { var fnd = cur0.found; self.render(); self.showFile(!fnd); }
+    if (f0 && /pdf/i.test(f0.type || "") && !f0.drw) Promise.all([this.numberFrom(o, f0.id), this.model3d(f0.id)]).then(r => {
+      if (self.cur !== cur0) return;
+      var got3d = !!r[1] && !cur0.m3d;                                    // the PDF carries the cabinets in 3-D: the tab appears
+      if (r[1]) cur0.m3d = f0.id;
+      if (got3d && self.view === "3d" && !cur0.viewSet) cur0.view = "3d";
+      if (r[0] || got3d) { var fnd = cur0.found; self.render(); self.showFile(!fnd); }
     });
   },
   close() {
     this._ifr = null;
+    this.drop3d();
     var el = document.getElementById("asm-sheet");
     if (el) el.parentNode.removeChild(el);
     this.cur = null;
@@ -375,7 +384,7 @@ var Assembly = {
     var host = document.getElementById("asm-sheet");
     if (!host) { host = document.createElement("div"); host.id = "asm-sheet"; host.className = "asm-sheet"; host.setAttribute("role", "dialog"); host.setAttribute("aria-modal", "true"); document.body.appendChild(host); this._css(); }
     var mDone = m && (m.done || 0) >= (m.qty || 1);
-    var mf = c.key ? (this.projFile(o) || draws.find(d => d.drw)) : null;   // builder drawings without the project: the tab says to send again
+    var mf = c.key ? (this.projFile(o) || draws.find(d => d.drw) || (c.m3d ? true : null)) : null;   // builder drawings without the project: the tab says to send again; a Brėžiniai PDF with its 3-D model
     if (!mf && c.view === "3d") c.view = "drw";
     var is3d = c.view === "3d";
     host.innerHTML = `
@@ -434,9 +443,9 @@ var Assembly = {
       if (!done && typeof ScanStation !== "undefined") ScanStation.beep(D.modulesDone(o) >= D.modulesTotal(o) ? "done" : "ok");
       self.render(); self.showFile(false);
     };
-    $$("[data-file]", host).forEach(b => b.onclick = () => { c.view = "drw"; self.remember(); c.fileId = b.dataset.file; c.page = 1; c.zoom = 1; c.found = false; self.render(); self.showFile(true); });
+    $$("[data-file]", host).forEach(b => b.onclick = () => { c.view = "drw"; c.viewSet = true; self.remember(); c.fileId = b.dataset.file; c.page = 1; c.zoom = 1; c.found = false; self.render(); self.showFile(true); });
     var b3 = $("#asm-3d", host);
-    if (b3) b3.onclick = () => { c.view = "3d"; self.remember(); self.render(); self.showFile(false); };
+    if (b3) b3.onclick = () => { c.view = "3d"; c.viewSet = true; self.remember(); self.render(); self.showFile(false); };
     $$("[data-part]", host).forEach(b => b.onclick = () => self.pick("", b.dataset.part));
     var cvs = $("#asm-canvas", host);
     if (cvs) cvs.addEventListener("click", e => {   // a panel tapped in the builder's drawing
@@ -488,11 +497,42 @@ var Assembly = {
   cabIndex(o, key) { var sh = this.sheetFor(o, key); return sh && sh.drw && sh.drw.cab != null ? +sh.drw.cab : null; },
   hide3d() { try { return JSON.parse(localStorage.getItem("asm.hide") || "null"); } catch (e) { return null; } },
   post3d(m) { try { if (this._ifr && this._ifr.contentWindow) this._ifr.contentWindow.postMessage(m, location.origin); } catch (e) {} },
+  /* ---------- 3-D from a Brėžiniai PDF (its attachment surinkimas-3d.json, see asm3d.js) ---------- */
+  _m3d: {},
+  _has3d: {},
+  model3d(fileId) {
+    if (this._m3d[fileId]) return this._m3d[fileId];
+    var self = this;
+    var p = this.doc(fileId).then(doc => doc.getAttachments()).then(att => {
+      var a = att && (att["surinkimas-3d.json"] || Object.keys(att).map(k => att[k]).find(x => /surinkimas-3d\.json$/i.test(x && x.filename || "")));
+      if (!a || !a.content) return null;
+      var m = JSON.parse(new TextDecoder().decode(a.content));
+      return m && Array.isArray(m.cabinets) ? m : null;
+    }).catch(() => null);
+    p.then(m => { self._has3d[fileId] = !!m; });
+    return (this._m3d[fileId] = p);
+  },
+  drop3d() { if (this._v3) { try { this._v3.dispose(); } catch (e) {} this._v3 = null; } },
+  show3dStep(o, c, box, fail) {
+    var self = this, L = this.L.bind(this);
+    this._ifr = null; this.drop3d();
+    if (typeof Asm3D === "undefined") return fail(L("The 3-D view is missing from this build", "Šioje versijoje nėra 3D"));
+    this.model3d(c.m3d).then(model => {
+      if (self.cur !== c || c.view !== "3d" || !box) return;
+      var ids = [];
+      self.partsOf(o, c.key).forEach(p => { if (p.solid) ids.push(p.solid); if (p.code) ids.push(p.code); });
+      var cab = model && Asm3D.cabinetFor(model, ids);
+      if (!cab) return fail(L("This cabinet is not in the drawing's 3-D model.", "Šios spintelės brėžinio 3D modelyje nėra."));
+      box.innerHTML = "";
+      self._v3 = Asm3D.mount(box, cab, { sel: c.sel, code: c.partCode, L: L, onPick: p => self.pick(p.s || "", p.s ? null : p.c, true) });
+    });
+  },
   show3d() {
     var self = this, c = this.cur, o = D.order(c.orderId), box = document.getElementById("asm-canvas"), L = this.L.bind(this);
     var t1 = document.getElementById("asm-tools"); if (t1) t1.hidden = true;
     var fail = msg => { self._ifr = null; if (box && self.cur === c && c.view === "3d") box.innerHTML = `<div class="asm-empty">${icon("cube", 38, "", 1.4)}<b>${L("3-D cabinet", "3D spintelė")}</b><span>${esc(msg)}</span></div>`; };
     var pf = this.projFile(o);
+    if (!pf && c.m3d) return this.show3dStep(o, c, box, fail);
     if (!pf) return fail(L("Send the project from the cabinet builder again — the 3-D cabinet comes with it.", "Persiųskite projektą iš Spintelių kūrėjo dar kartą — 3D spintelė ateis kartu."));
     var cab = this.cabIndex(o, c.key);
     if (cab == null) return fail(L("This cabinet is not in the cabinet builder's project.", "Šios spintelės Spintelių kūrėjo projekte nėra."));
@@ -556,6 +596,7 @@ var Assembly = {
     if (!c) return;
     if (c.view === "3d") return this.show3d();
     this._ifr = null;
+    this.drop3d();
     if (!c.fileId) return;
     var f = D.file(c.fileId); if (!f) return;
     var box = document.getElementById("asm-canvas");
