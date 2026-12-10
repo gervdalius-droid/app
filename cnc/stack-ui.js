@@ -11,15 +11,15 @@
   #dlgStack{width:min(1400px,98vw);height:min(920px,96vh);max-height:96vh}
   #dlgStack .stw{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%}
   #dlgStack header{grid-column:1/-1;display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
-  #dlgStack header h2{margin:0;font-size:18px}
+  #dlgStack header h2{margin:0;font-size:14px}
   #dlgStack .sts{overflow:auto;padding:12px;display:grid;gap:10px;align-content:start;border-right:1px solid var(--line)}
   #dlgStack .stm{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
   #dlgStack .stbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
   #dlgStack .stview{position:relative;min-height:300px;overflow:auto}
   #dlgStack .stview canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   #dlgStack .stfoot{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
-  #dlgStack .stat b{font-size:20px;display:block;line-height:1.1}#dlgStack .stat span{font-size:12px;color:var(--mute)}
-  #dlgStack table td,#dlgStack table th{padding:5px 8px;border-bottom:1px solid var(--line);font-size:13px;text-align:left;white-space:nowrap}
+  #dlgStack .stat b{font:600 17px var(--mono);display:block;line-height:1.1}#dlgStack .stat span{font-size:12px;color:var(--mute)}
+  #dlgStack table td,#dlgStack table th{padding:5px 8px;border-bottom:1px solid var(--line);font-size:12px;text-align:left;white-space:nowrap}
   #dlgStack .stlist{padding:12px;overflow:auto;position:absolute;inset:0}
   #dlgStack .hintv{position:absolute;right:10px;bottom:8px;font-size:12px;color:var(--mute);background:var(--panel);padding:2px 6px;border-radius:5px}
   @media(max-width:900px){#dlgStack .stw{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(420px,1fr);height:auto}#dlgStack .sts{border-right:0}}`;
@@ -28,6 +28,7 @@
 
   const num = (k, lab, v, x = '') => `<label>${lab}<input type="number" data-s="${k}" value="${v}" step="any" ${x}></label>`;
   const seg = (k, opts, v) => `<div class="seg">${opts.map(([a, b]) => `<button type="button" data-sv="${k}" data-v="${a}" aria-pressed="${v === a}">${b}</button>`).join('')}</div>`;
+  const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const get = (o, k) => k.split('.').reduce((a, b) => a[b], o);
   const set = (o, k, v) => { const ks = k.split('.'); let a = o; for (let i = 0; i < ks.length - 1; i++) a = a[ks[i]]; a[ks[ks.length - 1]] = v; };
 
@@ -72,7 +73,7 @@
       <p class="hint">${P.fill === 'contour' ? 'Contour layers are rings of this width — lighter, less material and glue. ' : ''}Switch any single layer in the <b>Layers</b> tab.${Object.keys(P.layerFill || {}).length ? ` <button class="sm ghost" id="stResetLF">Reset ${Object.keys(P.layerFill).length} layer choice${Object.keys(P.layerFill).length > 1 ? 's' : ''}</button>` : ''}</p></section>
     <section class="card"><h2>Material</h2>
       <div class="g2">${num('t', 'Sheet thickness', P.t, 'min="1"')}<div></div></div>
-      <div class="row" style="margin-top:6px">${[12, 15, 16, 18, 22, 25].map((v) => `<button class="sm" data-t="${v}" ${P.t === v ? 'aria-pressed="true" style="background:var(--ink);color:var(--bg)"' : ''}>${v}</button>`).join('')}</div></section>
+      <div class="row" style="margin-top:6px">${[12, 15, 16, 18, 22, 25].map((v) => `<button class="sm" data-t="${v}" ${P.t === v ? 'aria-pressed="true" style="background:var(--accent);color:var(--accent-fg);border-color:var(--accent)"' : ''}>${v}</button>`).join('')}</div></section>
     <section class="card"><h2>Dowels</h2>
       <label class="chk"><input type="checkbox" data-s="dowel.on" ${P.dowel.on ? 'checked' : ''}>Dowel holes to align and hold the layers</label>
       ${P.dowel.on ? `<div class="g3" style="margin-top:8px">${num('dowel.d', 'Dowel Ø', P.dowel.d)}${num('dowel.clear', 'Hole extra', P.dowel.clear)}${num('dowel.spacing', 'Spacing', P.dowel.spacing)}${num('dowel.edge', 'Min wall', P.dowel.edge)}${num('dowel.inset', 'In from edge', P.dowel.inset)}${num('dowel.blind', 'Top: blind depth', P.dowel.blind)}</div>
@@ -102,7 +103,7 @@
     const el = $('stSplit'); if (!el) return;
     const opt = [['none', 'Whole layers'], ['alt', 'Halves, alternating'], ['x', 'Halves left + right'], ['y', 'Halves front + back']];
     const key = (v) => v.n + v.last * 0.999, best = Math.min(...Object.values(variants).map(key));
-    el.innerHTML = `<div class="g2">${opt.map(([k, l]) => `<button class="sm" data-sv="split" data-v="${k}" style="display:grid;justify-items:start;min-height:48px;text-align:left;white-space:normal;${(P.split || 'none') === k ? 'background:var(--ink);color:var(--bg);border-color:var(--ink)' : ''}">${l}<span style="font-size:12px;opacity:.75">${variants[k].n} sheet${variants[k].n === 1 ? '' : 's'}${variants[k].n > 1 ? `, last ${Math.round(variants[k].last * 100)}% used` : ''}${key(variants[k]) === best ? ' · best' : ''}</span></button>`).join('')}</div>`;
+    el.innerHTML = `<div class="g2">${opt.map(([k, l]) => `<button class="sm" data-sv="split" data-v="${k}" style="display:grid;justify-items:start;min-height:48px;text-align:left;white-space:normal;${(P.split || 'none') === k ? 'background:var(--accent);color:var(--accent-fg);border-color:var(--accent)' : ''}">${l}<span style="font-size:12px;opacity:.75">${variants[k].n} sheet${variants[k].n === 1 ? '' : 's'}${variants[k].n > 1 ? `, last ${Math.round(variants[k].last * 100)}% used` : ''}${key(variants[k]) === best ? ' · best' : ''}</span></button>`).join('')}</div>`;
   }
   function tools() {
     const T = CNC.S.tools, hd = P.dowel.d + (P.dowel.clear || 0);
@@ -128,14 +129,14 @@
   function renderTabs() {
     document.querySelectorAll('#stTabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
     $('stExp').style.display = tab === '3d' ? '' : 'none';
-    $('stSheetSel').innerHTML = tab === 'sheets' ? N.sheets.map((s, i) => `<button class="sm" data-sheet="${i}" style="${i === sheetI ? 'background:var(--ink);color:var(--bg)' : ''}">Sheet ${i + 1} · ${s.parts.length} · ${Math.round(s.use * 100)}%</button>`).join('') : '';
+    $('stSheetSel').innerHTML = tab === 'sheets' ? N.sheets.map((s, i) => `<button class="sm" data-sheet="${i}" style="${i === sheetI ? 'background:var(--accent);color:var(--accent-fg);border-color:var(--accent)' : ''}">Sheet ${i + 1} · ${s.parts.length} · ${Math.round(s.use * 100)}%</button>`).join('') : '';
     const list = $('stList'); list.hidden = tab !== 'layers'; $('stCv').style.display = tab === 'layers' ? 'none' : '';
     $('stHint').textContent = tab === '3d' ? 'Drag to turn · wheel to zoom · right-drag to pan' : tab === 'sheets' ? 'Numbers = layer (1 = bottom). TOP is cut face down.' : '';
     if (tab === 'layers') {
       const where = {}; N.sheets.forEach((s, i) => s.parts.forEach((p) => (where[p.k] = i + 1)));
       list.innerHTML = `<table><thead><tr><th>Layer</th><th>Height</th><th>Outline</th><th>Type (click to switch)</th><th>Dowel holes</th><th>Sheet</th><th></th></tr></thead><tbody>${R.layers.slice().reverse().map((L) => {
         const b = STACK.bbox(L.outer), th = L.holes.filter((h) => !h.blind).length, bl = L.holes.length - th;
-        return `<tr><td><b>${L.k + 1}</b>${L.k === R.layers.length - 1 ? ' top' : L.k === 0 ? ' bottom' : ''}</td><td>${r1(L.z0)}–${r1(L.z1)}</td><td>${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)}${L.inset > 0.05 ? ` <span class="hint">(−${r1(L.inset)})</span>` : ''}</td><td><button class="sm" data-lf="${L.k}" style="${L.forced ? 'border-color:#ff4f00' : ''}">${L.solid ? 'Full' : 'Contour'}</button>${L.pieces ? ` <span class="hint">· ${L.pieces.length} pieces</span>` : ''}</td><td>${th ? th + ' through' : ''}${bl ? (th ? ' + ' : '') + bl + ' blind' : ''}</td><td>${where[L.k] || '—'}</td><td>${L.k === R.layers.length - 1 && P.sheet.mirrorTop && bl ? 'cut face down' : ''}</td></tr>`;
+        return `<tr><td><b>${L.k + 1}</b>${L.k === R.layers.length - 1 ? ' top' : L.k === 0 ? ' bottom' : ''}</td><td>${r1(L.z0)}–${r1(L.z1)}</td><td>${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)}${L.inset > 0.05 ? ` <span class="hint">(−${r1(L.inset)})</span>` : ''}</td><td><button class="sm" data-lf="${L.k}" style="${L.forced ? 'border-color:var(--accent)' : ''}">${L.solid ? 'Full' : 'Contour'}</button>${L.pieces ? ` <span class="hint">· ${L.pieces.length} pieces</span>` : ''}</td><td>${th ? th + ' through' : ''}${bl ? (th ? ' + ' : '') + bl + ' blind' : ''}</td><td>${where[L.k] || '—'}</td><td>${L.k === R.layers.length - 1 && P.sheet.mirrorTop && bl ? 'cut face down' : ''}</td></tr>`;
       }).join('')}</tbody></table>`;
     }
   }
@@ -195,10 +196,10 @@
     for (const p of s.parts) {
       g.beginPath(); for (const loop of [...p.outer, ...p.inner]) { loop.forEach((q, n) => (n ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])))); g.closePath(); }
       g.fillStyle = p.k === top ? '#f3d9b8' : '#efe3cf'; g.fill('evenodd'); g.strokeStyle = '#2f2a24'; g.lineWidth = 1; g.stroke();
-      for (const hl of p.holes) { g.beginPath(); g.arc(X(hl.p[0]), Y(hl.p[1]), Math.max(1.5, hl.r * sc), 0, Math.PI * 2); g.fillStyle = hl.blind ? '#2f7de1' : '#ff4f00'; g.fill(); }
+      for (const hl of p.holes) { g.beginPath(); g.arc(X(hl.p[0]), Y(hl.p[1]), Math.max(1.5, hl.r * sc), 0, Math.PI * 2); g.fillStyle = hl.blind ? cssVar('--win') : cssVar('--hot'); g.fill(); }
       const bb = STACK.bbox(p.outer), cx = X((bb.x0 + bb.x1) / 2), cyy = Y(bb.y0) - Math.min(26, (bb.y1 - bb.y0) * sc * 0.12) - 4;
       const lab = `${p.k + 1}${p.tag || ''}${p.k === top ? ' TOP' : ''}${p.mirror ? ' ↓' : ''}`;
-      g.font = `600 ${Math.max(11, Math.min(20, (bb.x1 - bb.x0) * sc * 0.08))}px Geist, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#2f2a24'; g.fillText(lab, cx, cyy); g.textAlign = 'left';
+      g.font = `600 ${Math.max(11, Math.min(20, (bb.x1 - bb.x0) * sc * 0.08))}px ${cssVar('--ui') || 'sans-serif'}`; g.textAlign = 'center'; g.fillStyle = '#2f2a24'; g.fillText(lab, cx, cyy); g.textAlign = 'left';
     }
   }
 

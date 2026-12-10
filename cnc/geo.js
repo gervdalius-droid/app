@@ -70,6 +70,11 @@ const GEO = (() => {
     if (ref.t === 'cc') return v.type === 'circle' ? [v.cx, v.cy] : null;
     if (ref.t === 'cq') return v.type === 'circle' ? [v.cx + v.r * Math.cos((ref.i * Math.PI) / 2), v.cy + v.r * Math.sin((ref.i * Math.PI) / 2)] : null;
     if (ref.t === 'rc') return v.type === 'rect' ? [v.x + v.w / 2, v.y + v.h / 2] : null;
+    // middle of a rectangle side: 0 bottom, 1 right, 2 top, 3 left (still found after it was turned into an outline)
+    if (ref.t === 'rs') {
+      if (v.type === 'rect') return [[v.x + v.w / 2, v.y], [v.x + v.w, v.y + v.h / 2], [v.x + v.w / 2, v.y + v.h], [v.x, v.y + v.h / 2]][ref.i] || null;
+      const ss = segsOf(v), s = ss.length === 4 ? ss[ref.i] : ss.length === 8 ? ss[ref.i * 2] : null; return s ? segPt(s, 0.5) : null;
+    }
     if (v.type === 'circle') return null;
     const P = toPoly(v);
     if (ref.t === 'pv') return P.pts[ref.i] ? P.pts[ref.i].slice() : null;
