@@ -257,7 +257,8 @@ var Sync = {
     } finally {
       this._applying = false;
     }
-    if (fixed) this.schedulePush();                              // the repair goes back up once; the next copy has nothing to fix
+    if (fixed) this.schedulePush();
+    if (typeof ProdDrawings !== "undefined" && ProdDrawings.sweep) setTimeout(() => { try { ProdDrawings.sweep(); } catch (e) {} }, 3000);                              // the repair goes back up once; the next copy has nothing to fix
     if (typeof Notif !== "undefined") Notif.flushLive();
     if (!typing && typeof App !== "undefined" && App.render) App.render();
     this.paint();

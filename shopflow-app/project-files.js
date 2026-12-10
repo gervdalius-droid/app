@@ -497,6 +497,23 @@ var ProjectFiles = {
    version, which takes the old one's place (the old one stays in the history).
    ============================================================ */
 var ProdDrawings = {
+  /* a drawing replaced by a newer version is not kept: its file goes from the project and the shop's storage,
+     its line from the list — the bench and the project card only ever have the current drawings */
+  prune(o, by) {
+    if (!o || !(o.drawings || []).some(d => d.replaced || !D.file(d.fileId))) return Promise.resolve(0);
+    var cur = {}; D.prodDrawings(o).forEach(d => { cur[d.fileId] = 1; });
+    var gone = (o.drawings || []).filter(d => d.replaced && !cur[d.fileId] && D.file(d.fileId) && D.file(d.fileId).orderId === o.id).map(d => d.fileId);   // a file of the engineering project stays there
+    o.drawings = (o.drawings || []).filter(d => !d.replaced && D.file(d.fileId));
+    Store.save();
+    return gone.reduce((p, id) => p.then(n => Promise.resolve(Files.remove ? Files.remove(id, by || null) : M.removeFile(id, by || null)).then(ok => n + (ok ? 1 : 0)).catch(() => n)), Promise.resolve(0));
+  },
+  /* once a session, by someone who edits projects: the earlier versions left from before */
+  sweep() {
+    if (this._swept || typeof App === "undefined" || !App.me || !App.can || !App.can("orders.edit")) return;
+    this._swept = true;
+    var list = (Store.state.orders || []).filter(o => (o.drawings || []).some(d => d.replaced || !D.file(d.fileId)));
+    list.reduce((p, o) => p.then(() => this.prune(o, App.me.id)), Promise.resolve()).catch(e => console.warn("[drawings] sweep", e));
+  },
   html(o, canEdit) {
     if (!o || o.type === "eng") return "";
     var cur = D.prodDrawings(o), all = D.prodDrawings(o, true);
@@ -544,7 +561,7 @@ var ProdDrawings = {
       if (!fl.length) return;
       self._upload(o, fl).then(ids => {
         if (!ids.length) return;
-        if (was) { M.replaceProdDrawing(o.id, was, ids[0], App.me.id); Toast.show(_pfLt("New version — the assembly tablet shows it from now on", "Nauja versija — surinkimo planšetė nuo dabar rodo ją"), { emoji: "check" }); }
+        if (was) { M.replaceProdDrawing(o.id, was, ids[0], App.me.id); self.prune(o, App.me.id); Toast.show(_pfLt("New version — the assembly tablet shows it from now on", "Nauja versija — surinkimo planšetė nuo dabar rodo ją"), { emoji: "check" }); }
         else { M.addProdDrawings(o.id, ids, App.me.id, "upload"); Toast.show(_pfLt("Added for production", "Pridėta gamybai"), { emoji: "check" }); }
         App.render(); redraw();
         /* the cabinets take the drawing's SP numbers (Brėžiniai PDFs carry them) */

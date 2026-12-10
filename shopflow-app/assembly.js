@@ -333,6 +333,7 @@ var Assembly = {
     this.cur = { orderId: o.id, key: opts.key || "", moduleId: m ? m.id : null, partCode: opts.partCode || "", sel: sel, picked: !!opts.picked, start: opts.start || null,
       stationId: opts.stationId || (typeof ScanStation !== "undefined" ? ScanStation.stationId : null),
       fileId: draws[0] ? draws[0].f.id : null, page: 1, pages: 0, zoom: 1, found: draws[0] ? draws[0].cab : false };
+    this.forget(draws.map(d => d.f.id));
     var pdf0 = this.cur.fileId && D.file(this.cur.fileId);
     if (pdf0 && /pdf/i.test(pdf0.type || "") && !pdf0.drw && this._has3d[pdf0.id]) this.cur.m3d = pdf0.id;
     if (this.view === "3d" && (this.cur.m3d || this.projFile(o) || draws.some(d => d.drw))) this.cur.view = "3d";
@@ -511,6 +512,17 @@ var Assembly = {
     }).catch(() => null);
     p.then(m => { self._has3d[fileId] = !!m; });
     return (this._m3d[fileId] = p);
+  },
+  /* the tablet keeps only the drawings it is showing: PDFs, page texts, sheets and 3-D models of
+     other (or deleted, or replaced) files are let go, the PDF viewer's memory freed */
+  forget(keep) {
+    var k = {}; (keep || []).forEach(id => { k[id] = 1; });
+    [this._texts, this._svgs, this._m3d, this._has3d].forEach(c => Object.keys(c).forEach(id => { if (!k[id]) delete c[id]; }));
+    Object.keys(this._docs).forEach(id => {
+      if (k[id]) return;
+      var p = this._docs[id]; delete this._docs[id];
+      Promise.resolve(p).then(d => { try { d && d.destroy && d.destroy(); } catch (e) {} }).catch(() => {});
+    });
   },
   drop3d() { if (this._v3) { try { this._v3.dispose(); } catch (e) {} this._v3 = null; } },
   show3dStep(o, c, box, fail) {

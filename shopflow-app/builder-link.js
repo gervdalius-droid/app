@@ -235,7 +235,8 @@ var DrawLink = {
       var f = D.file(meta.id); if (f) { f.drwKey = v.project; Store.save(); }
       var nd = cur ? M.replaceProdDrawing(o.id, cur.id, meta.id, by) : null;
       if (!nd) M.addProdDrawings(o.id, [meta.id], by, "drawings");
-      /* an older copy that was only attached goes (a replaced production drawing stays as history) */
+      /* the replaced drawing and older copies only attached go — one current drawing, nothing kept behind */
+      if (nd && typeof ProdDrawings !== "undefined") ProdDrawings.prune(o, by);
       return olds.filter(x => !inHist[x.id]).reduce((p, x) => p.then(() => (Files.remove ? Files.remove(x.id, by) : M.removeFile(x.id, by))).catch(() => {}), Promise.resolve()).then(() => {
         if (typeof Assembly !== "undefined" && Assembly.numberFrom) Assembly.numberFrom(o, meta.id).catch(() => {});
         return nd ? nd.v : 1;
