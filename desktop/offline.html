@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="lt"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Dėdės Baldai — nėra ryšio</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{display:flex;align-items:center;justify-content:center;background:#e6e8e3;color:#131715;font:16px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif}
+  @media (prefers-color-scheme:dark){body{background:#171918;color:#e9ebe6}.b{background:#e9ebe6;color:#131715}}
+  .c{text-align:center;max-width:440px;padding:24px}
+  h1{font-size:22px;margin:0 0 8px}
+  p{margin:0 0 22px;opacity:.75}
+  .b{display:inline-block;border:0;border-radius:10px;padding:11px 20px;font:inherit;font-weight:600;background:#131715;color:#fff;cursor:pointer}
+  small{display:block;margin-top:16px;opacity:.55}
+</style></head>
+<body><div class="c">
+  <h1>Nėra ryšio su app.dedesbaldai.lt</h1>
+  <p>Patikrinkite internetą. Programa bandys prisijungti dar kartą pati.</p>
+  <button class="b" id="r">Bandyti dabar</button>
+  <small id="s"></small>
+</div>
+<script>
+  var u = new URLSearchParams(location.search).get('u') || 'https://app.dedesbaldai.lt/';
+  if (!/^https:\/\/app\.dedesbaldai\.lt\//.test(u)) u = 'https://app.dedesbaldai.lt/';
+  var n = 15, s = document.getElementById('s');
+  function go() { location.href = u; }
+  document.getElementById('r').onclick = go;
+  window.addEventListener('online', go);
+  setInterval(function () { n--; s.textContent = 'Kitas bandymas po ' + n + ' s'; if (n <= 0) go(); }, 1000);
+</script>
+</body></html>
