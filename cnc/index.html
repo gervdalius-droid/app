@@ -5,150 +5,220 @@
 <script src="/hub/shared/gate.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CNC Studio</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* VOICE: shop-floor instrument — plain words, big targets, numbers you can trust.
-   IDEA: the machine's own control screen: job sheet on the left, the board and every pass on the right.
-   PICTURE: the sheet drawn to scale with parts and toolpaths, switchable to 3D and a cut simulation.
-   COLOUR and TYPE: aluminium ground, black ink, one orange pointer for selection; Geist + Geist Mono.
-   LAYOUT: top bar with the four steps, settings column left, view right; stacks below 900px. */
-:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1c1e21);--ink:light-dark(#141517,#ececee);--mute:light-dark(#5d626a,#9aa0a8);--line:light-dark(#d0d3d7,#2f3338);--acc:#ff4f00;--accInk:#fff;--board:light-dark(#d9c4a4,#4d4235);--boardLine:light-dark(#b49d7a,#6d5f4c);--ok:light-dark(#1d7a46,#5fd38f);--warn:light-dark(#a86400,#f0b532);--bad:light-dark(#b3261e,#ff7b70)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Same look as Draft (cad/draft.html) and the other Dėdės Baldai apps: one palette, one type system,
+   tool rail on the left, drawing in the middle, panel on the right, command line and snap chips at the bottom. */
+:root{
+  --bg:#e7eae6; --panel:#f5f6f3; --raise:#ffffff; --line:#d0d6cf; --fg:#1b2420; --muted:#5b6862;
+  --canvas:#fbfcf9; --grid:#edf0ec; --grid2:#dbe1da; --axis:#bcc6bb;
+  --accent:#9c5a14; --accent-soft:#f1e2cc; --accent-fg:#ffffff; --sel:#d46f12; --hot:#c0390b;
+  --win:#2e6bb0; --cross:#2c8a57; --warn:#b03a2a; --ok:#2c7a55; --amber:#b7791f; --measure:#b4532a; --snap:#b8902f;
+  --board:#f1e8d8; --boardLine:#c7b28c;
+  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono","JetBrains Mono",Consolas,"SF Mono",ui-monospace,monospace;
+  color-scheme:light;
+  /* older names used by the panels */
+  --ink:var(--fg); --mute:var(--muted); --acc:var(--accent); --accInk:var(--accent-fg); --bad:var(--warn);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111415; --panel:#181c1d; --raise:#202627; --line:#2b3335; --fg:#e2e8e4; --muted:#8b9791;
+  --canvas:#0d1011; --grid:#151a1b; --grid2:#1e2526; --axis:#2e383a;
+  --accent:#e3a352; --accent-soft:#38291a; --accent-fg:#1a1208; --sel:#f39a3d; --hot:#ff7043;
+  --win:#5b9be3; --cross:#56c18c; --warn:#ec7563; --ok:#5cc79a; --amber:#e9b04f; --measure:#ef8a5e; --snap:#e3bd57;
+  --board:#231f1a; --boardLine:#5a4d3c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111415; --panel:#181c1d; --raise:#202627; --line:#2b3335; --fg:#e2e8e4; --muted:#8b9791;
+  --canvas:#0d1011; --grid:#151a1b; --grid2:#1e2526; --axis:#2e383a;
+  --accent:#e3a352; --accent-soft:#38291a; --accent-fg:#1a1208; --sel:#f39a3d; --hot:#ff7043;
+  --win:#5b9be3; --cross:#56c18c; --warn:#ec7563; --ok:#5cc79a; --amber:#e9b04f; --measure:#ef8a5e; --snap:#e3bd57;
+  --board:#231f1a; --boardLine:#5a4d3c; color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Geist,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-.brand{font-weight:600;font-size:18px;white-space:nowrap}
-.steps{display:flex;gap:4px;flex-wrap:wrap}
-.steps button{border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 12px;min-height:40px;font-weight:500;color:var(--mute)}
-.steps button[aria-current=true]{background:var(--ink);color:var(--bg)}
-.steps b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;font-size:12px;margin-right:6px}
-.topR{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-.app{flex:1;display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);min-height:0}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.view{height:60vh;order:-1}}
-.side{overflow:auto;padding:14px;border-right:1px solid var(--line);display:grid;gap:12px;align-content:start;max-height:calc(100vh - 62px)}
-@media(max-width:900px){.side{max-height:none;border-right:0}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
-.card h2{font-size:15px;margin:0 0 8px;font-weight:600}
-.card h3{font-size:13px;margin:10px 0 6px;color:var(--mute);font-weight:600}
-.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-.full{grid-column:1/-1}
-label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
-input[type=number],input[type=text],select,textarea{font:16px Geist,system-ui;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%;min-height:40px}
-textarea{font:13px/1.4 'Geist Mono',monospace;min-height:72px;resize:vertical}
-:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-button{font:500 14px Geist,system-ui;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:40px;cursor:pointer;white-space:nowrap}
-button:hover{border-color:var(--mute)}
-button.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
-button.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-button.sm{min-height:32px;padding:4px 9px;font-size:13px}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:13px/1.35 var(--ui);display:grid;grid-template-columns:80px minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+/* top bar */
+.top{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:8px;margin-right:10px}
+.brand b{font-size:14px;letter-spacing:.02em}
+.brand .ver{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.dblogo{display:inline-block;align-self:center;flex:none;width:26px;height:26px;margin-right:0;background:currentColor;-webkit-mask:url(https://app.dedesbaldai.lt/hub/shared/logo-mask.png) center/contain no-repeat;mask:url(https://app.dedesbaldai.lt/hub/shared/logo-mask.png) center/contain no-repeat}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.grow{flex:1}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:3px 10px;border:1px solid var(--line);background:var(--raise);border-radius:4px;cursor:pointer;white-space:nowrap;font-size:13px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.pri,button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
+button.dark{background:var(--raise);border-color:var(--accent);color:var(--accent);font-weight:600}
+button.sm{min-height:26px;padding:2px 8px;font-size:12px}
 button.ghost{background:transparent;border-color:transparent}
-button:disabled{opacity:.45;cursor:default}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)}
-.chk input{width:18px;height:18px;accent-color:var(--acc)}
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{flex:1;border:0;border-radius:0;background:transparent;min-height:38px}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.list{display:grid;gap:4px;max-height:300px;overflow:auto}
-.item{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:14px}
-.item.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
-.item .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.item small{color:var(--mute);font-size:12px;white-space:nowrap}
-.sw{width:12px;height:12px;border-radius:3px;flex:none}
-.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.big button{display:grid;gap:2px;justify-items:start;text-align:left;white-space:normal;padding:8px 10px;min-height:56px}
-.big button span{font-size:12px;color:var(--mute);font-weight:400}
-.origin{display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,28px);gap:4px;padding:6px;border:1px dashed var(--line);border-radius:8px;width:max-content}
-.origin button{min-height:0;padding:0;border-radius:50%;width:16px;height:16px;place-self:center}
-.origin button[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
-.msgs{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13px}
-.msgs li{border-left:3px solid var(--warn);padding:2px 0 2px 8px}
-.msgs li.bad{border-color:var(--bad);color:var(--bad)}.msgs li.ok{border-color:var(--ok)}
-.view{position:relative;background:var(--panel);overflow:hidden;min-height:360px}
-.view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-.vbar{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none}
-.vbar>*{pointer-events:auto}
-.vbar .seg{background:var(--panel)}.vbar .seg button{flex:none;padding:0 14px}
-.tstrip{position:absolute;left:10px;top:58px;display:grid;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;z-index:2;max-height:calc(100% - 120px);overflow:auto}
-.tstrip button{width:40px;height:36px;min-height:0;padding:0;border:0;background:transparent;position:relative;display:grid;place-items:center;border-radius:7px;color:var(--ink)}
-.tstrip button svg{width:20px;height:20px}
-.tstrip button kbd{position:absolute;right:2px;bottom:0;font:9px 'Geist Mono',monospace;color:var(--mute)}
-.tstrip button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.tstrip button[aria-pressed=true] kbd{color:var(--bg)}
-.tstrip hr{border:0;border-top:1px solid var(--line);margin:2px 4px}
-.cmdbar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;padding:6px 10px;background:var(--panel);border-top:1px solid var(--line);font-size:13px;z-index:2}
-.cmdbar .prompt{flex:1 1 280px;color:var(--ink);min-width:0}
-.cmdbar #cmd{width:150px;min-height:32px;font:14px 'Geist Mono',monospace;padding:4px 8px}
-.cmdbar .tg{display:flex;align-items:center;gap:5px;color:var(--ink);font-size:13px}
-.cmdbar .tg input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
-.cmdbar .tg input[type=number]{width:58px;min-height:28px;padding:2px 6px;font-size:13px}
-.cmdbar kbd{font:10px 'Geist Mono',monospace;color:var(--mute)}
-.vinfo{font:12px 'Geist Mono',monospace;color:var(--mute);white-space:nowrap;min-width:150px;text-align:right}
-.tools2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-.tools2 button{display:grid;justify-items:center;gap:2px;padding:6px 2px;min-height:54px;font-size:12px;white-space:normal;text-align:center}
-.tools2 button svg{width:20px;height:20px}.tools2 button kbd{font:10px 'Geist Mono',monospace;color:var(--mute)}
-.drophint{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--acc) 12%,transparent);border:2px dashed var(--acc);font-size:18px;font-weight:600}
+button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
+button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--raise)}
+.seg button{border:0;border-radius:0;background:none;min-height:28px;padding:0 10px;flex:1 0 auto}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true],.seg button[aria-current=true]{background:var(--accent);color:var(--accent-fg)}
+.steps b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1px solid currentColor;font:600 10px var(--mono);margin-right:2px}
+/* tool rail */
+.tools{grid-row:2;display:grid;grid-template-columns:repeat(2,34px);grid-auto-rows:min-content;justify-content:center;align-content:start;gap:2px;padding:6px 4px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
+.tools .grp{grid-column:1/-1;font-size:9px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);text-align:center;margin:6px 0 2px}
+.tools button.tool{position:relative;width:34px;height:32px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:4px;background:none;color:var(--fg)}
+.tools button.tool svg{width:20px;height:20px;stroke-width:1.5}
+.tools button.tool:hover{background:var(--raise);border-color:var(--line)}
+.tools button.tool[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.tools button.tool kbd{position:absolute;right:2px;bottom:0;font:9px var(--mono);color:var(--muted)}
+/* drawing */
+.view{grid-row:2;position:relative;min-height:0;overflow:hidden;background:var(--canvas)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.zoomctl{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:4px;z-index:3}
+.zoomctl button{width:32px;height:32px;min-height:0;padding:0;background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.drophint{position:absolute;inset:12px;border:2px dashed var(--accent);border-radius:8px;display:none;place-items:center;background:color-mix(in srgb,var(--canvas) 80%,transparent);font-size:16px;pointer-events:none}
 .view.drag .drophint{display:grid}
-pre{margin:0;max-height:260px;overflow:auto;font:12.5px/1.45 'Geist Mono',monospace;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px}
-dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0;width:min(980px,96vw);max-height:90vh}
+.dimedit{position:absolute;z-index:4;display:flex;gap:6px;align-items:center;background:var(--panel);border:1.6px solid var(--accent);border-radius:4px;padding:4px 6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.dimedit input{width:110px;height:26px;border:1px solid var(--line);border-radius:3px;background:var(--raise);padding:0 6px;font:600 13px var(--mono)}
+.dimedit .hint{font-family:var(--mono);font-size:10px}
+/* right panel */
+.side{grid-row:2;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}
+.card{padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
+.card.hl{box-shadow:inset 3px 0 0 var(--accent);background:color-mix(in srgb,var(--accent-soft) 45%,var(--panel))}
+.card h2,.side h2{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h2 small,.card h2 em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--fg)!important;font-weight:500;font-size:12px}
+.card h3{font-size:12px;margin:10px 0 6px;font-weight:600}
+.side>button{margin:10px 12px;flex:none}
+.hint{font-size:12px;color:var(--muted);margin:4px 0 0}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px}
+.full{grid-column:1/-1}
+label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+input[type=number],input[type=text],select,textarea{width:100%;height:27px;padding:0 6px;border:1px solid var(--line);border-radius:3px;background:var(--raise);color:var(--fg);font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+input[type=text]:not([data-k]),label input[type=text][data-k="job.name"]{font-family:var(--ui)}
+textarea{height:auto;min-height:72px;padding:6px;font:12px/1.4 var(--mono);resize:vertical}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chk{display:flex;flex-direction:row;gap:6px;align-items:center;font-size:12px;color:var(--fg);cursor:pointer}
+.chk input{margin:0;accent-color:var(--accent)}
+.list{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto}
+.item{display:flex;gap:6px;align-items:center;padding:3px 4px;border-radius:3px;font-size:12px;cursor:pointer}
+.item:hover{background:var(--raise)}
+.item.on{background:var(--accent-soft)}
+.item input{margin:0;accent-color:var(--accent)}
+.item .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{color:var(--muted);font:11px var(--mono);white-space:nowrap}
+.sw{width:12px;height:12px;border-radius:2px;flex:none;border:1px solid var(--line)}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.big button{display:grid;gap:2px;justify-items:start;text-align:left;white-space:normal;padding:6px 8px;min-height:50px}
+.big button span{font-size:11px;color:var(--muted);font-weight:400}
+.origin{display:grid;grid-template-columns:repeat(3,18px);grid-template-rows:repeat(3,18px);gap:3px;padding:4px;width:max-content}
+.origin button{min-height:0;padding:0;width:18px;height:18px;border-radius:2px}
+.origin button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+.msgs{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:12px}
+.msgs li{border-left:3px solid var(--amber);padding:1px 0 1px 8px}
+.msgs li.bad{border-color:var(--warn);color:var(--warn)}.msgs li.ok{border-color:var(--ok)}
+.mlist{display:flex;flex-direction:column;gap:1px;margin-bottom:6px}
+.mrow{display:grid;grid-template-columns:30px minmax(0,1fr) 22px;align-items:center;gap:6px;padding:3px 6px;border-radius:3px;font-family:var(--mono);font-size:12px;cursor:pointer}
+.mrow:hover{background:var(--raise)}
+.mrow.on{background:var(--accent-soft)}
+.mrow .mn{color:var(--muted)}
+.mrow .mv{color:var(--measure);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow button{min-height:0;width:20px;height:20px;padding:0;border:0;background:none;color:var(--muted);font-size:11px}
+.mrow button:hover{color:var(--hot)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px}.kv span:nth-child(odd){color:var(--muted);font-family:var(--mono)}
+.tline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 6px}
+.tline b{font-size:13px}.tline span{font:11px var(--mono);color:var(--muted)}
+pre{margin:0;max-height:260px;overflow:auto;font:12px/1.45 var(--mono);background:var(--raise);border:1px solid var(--line);border-radius:3px;padding:8px}
+details summary{cursor:pointer}
+.empty{border:1px dashed var(--line);border-radius:4px;padding:10px;color:var(--muted);font-size:12px;text-align:center}
+/* bottom: command line + status chips */
+.bottom{grid-column:1/-1;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line)}
+.cmd{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12px}
+.cmd #prompt{color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+.cmd input{flex:1;min-width:80px;height:26px;border:1px solid var(--line);border-radius:3px;background:var(--raise);padding:0 8px;font-family:var(--mono)}
+.status{display:flex;align-items:center;gap:4px;padding:3px 8px;font-size:11px;flex-wrap:wrap}
+.status .co{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:22ch;color:var(--muted)}
+.tg{display:inline-flex;flex-direction:row;align-items:center;gap:0;border:1px solid transparent;background:none;border-radius:3px;padding:2px 7px;cursor:pointer;color:var(--muted);font-size:11px;user-select:none}
+.tg input[type=checkbox]{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+.tg:has(input[type=checkbox]:checked){color:var(--fg);border-color:var(--line);background:var(--raise)}
+.tg:has(input[type=checkbox]:checked)::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:5px}
+.tg:has(input[type=checkbox]:focus-visible){outline:2px solid var(--accent)}
+.tg input[type=number]{width:46px;height:18px;margin-left:5px;padding:0 3px;font-size:11px}
+.tg kbd{font:10px var(--mono);color:var(--muted);margin-left:4px}
+.status .vsep{width:1px;height:14px;background:var(--line);margin:0 4px}
+.status .info{margin-left:auto;color:var(--muted);font-family:var(--mono)}
+/* dialogs */
+dialog{border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);padding:0;width:min(980px,96vw);max-height:90vh}
 dialog::backdrop{background:rgba(0,0,0,.4)}
-.dlg{padding:16px;display:grid;gap:12px;max-height:88vh;overflow:auto}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th{text-align:left;font-size:12px;color:var(--mute);font-weight:500;padding:4px}
-td{padding:3px}
-td input,td select{min-height:36px;padding:5px 6px;font-size:15px}
+.dlg{padding:14px;display:grid;gap:10px;max-height:88vh;overflow:auto}
+.dlg h2{margin:0;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th{text-align:left;font-size:11px;color:var(--muted);font-weight:500;padding:3px 4px}
+td{padding:2px}
+td input,td select{height:26px}
 .scroll{overflow-x:auto}
-.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast{position:fixed;left:50%;top:54px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:4px;font-size:13px;max-width:min(560px,90vw);box-shadow:0 4px 18px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
-.empty{border:1px dashed var(--line);border-radius:8px;padding:12px;color:var(--mute);font-size:14px;text-align:center}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px}.kv span:nth-child(odd){color:var(--mute)}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
-@media(max-width:600px){.big{grid-template-columns:1fr 1fr}.brand{display:none}.tstrip{top:auto;bottom:96px;grid-auto-flow:column;max-width:calc(100% - 20px)}}
+@media (max-width:860px){
+  body{grid-template-columns:46px minmax(0,1fr);grid-template-rows:auto minmax(300px,1fr) minmax(0,42vh) auto;overflow:auto}
+  .tools{grid-template-columns:34px;grid-row:2}
+  .view{grid-row:2}
+  .side{grid-row:3;grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
+  .bottom{grid-row:4}
+  .top{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 8px;gap:5px}
+  .top::-webkit-scrollbar{display:none}
+  .top>*{flex-shrink:0}
+  .brand .ver,.hide-sm,.zoomctl{display:none}
+  .cmd #prompt{max-width:45%}
+  .toast{top:auto;bottom:84px}
+}
 </style>
-</head>
 <body>
-<div class="top">
-  <div class="brand">CNC Studio</div>
-  <nav class="steps" id="steps">
+<header class="top">
+  <div class="brand"><i class="dblogo" role="img" aria-label="Dėdės Baldai"></i><b>CNC Studio</b><span class="ver">v1.4</span></div>
+  <div class="seg" id="mode"><button data-m="2d" aria-pressed="true">2D</button><button data-m="3d" aria-pressed="false">3D</button><button data-m="sim" aria-pressed="false">Simulation</button></div>
+  <span class="sep"></span>
+  <nav class="seg steps" id="steps" aria-label="Steps">
     <button data-step="job"><b>1</b>Job</button>
     <button data-step="vec"><b>2</b>Shapes</button>
     <button data-step="tp"><b>3</b>Toolpaths</button>
     <button data-step="out"><b>4</b>Export</button>
   </nav>
-  <div class="topR">
-    <button class="sm" id="undo" title="Undo (Ctrl+Z)">Undo</button>
-    <button class="sm" id="redo" title="Redo (Ctrl+Y)">Redo</button>
-    <button class="sm" id="stackBtn" title="Slice a 3D shape into stacked sheet layers">3D stack</button>
-    <button class="sm" id="tools">Tool library</button>
-    <button class="sm" id="openJob">Open job</button>
-    <button class="sm" id="saveJob">Save job</button>
-    <input type="file" id="jobFile" accept=".json,.cncjob" hidden>
+  <span class="sep"></span>
+  <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7 5 3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10h-2"/></svg></button>
+  <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 20 20"><path d="m13 5 4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h2"/></svg></button>
+  <span class="grow"></span>
+  <button class="primary" id="stackBtn" title="Slice a 3D shape into stacked sheet layers">3D stack</button>
+  <button id="tools">Tool library</button>
+  <button id="openJob"><svg viewBox="0 0 20 20"><path d="M3 6h5l2 2h7v8H3z"/></svg>Open job</button>
+  <button id="saveJob"><svg viewBox="0 0 20 20"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12"/></svg>Save job</button>
+  <button id="theme" title="Light / dark" aria-label="Light or dark theme"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/></svg></button>
+  <input type="file" id="jobFile" accept=".json,.cncjob" hidden>
+</header>
+<nav class="tools" id="tstrip" role="toolbar" aria-label="Drawing tools"></nav>
+<section class="view" id="view">
+  <canvas id="cv"></canvas>
+  <div class="zoomctl"><button id="zIn" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button><button id="zOut" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button><button id="fit" type="button" title="Fit (Z)" aria-label="Fit"><svg viewBox="0 0 16 16"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></button></div>
+  <div class="drophint">Drop DXF to import</div>
+  <div class="dimedit" id="dimEdit" hidden><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Dimension value"><span class="hint" style="margin:0">Enter = apply · d1, 2*d3…</span></div>
+</section>
+<aside class="side" id="side"></aside>
+<footer class="bottom">
+  <div class="cmd"><span id="prompt" role="status"></span><input id="cmd" type="text" autocomplete="off" spellcheck="false" aria-label="Typed value"></div>
+  <div class="status" id="status">
+    <span class="co" id="vinfo">X 0  Y 0</span>
+    <label class="tg" title="Snap to shape points"><input type="checkbox" id="tSnap" checked>Snap</label>
+    <label class="tg"><input type="checkbox" data-snapk="end" checked>Endpoint</label>
+    <label class="tg"><input type="checkbox" data-snapk="mid" checked>Midpoint</label>
+    <label class="tg"><input type="checkbox" data-snapk="cen" checked>Centre</label>
+    <label class="tg"><input type="checkbox" data-snapk="int" checked>Intersection</label>
+    <label class="tg hide-sm"><input type="checkbox" data-snapk="qua" checked>Quadrant</label>
+    <label class="tg hide-sm"><input type="checkbox" data-snapk="near" checked>On edge</label>
+    <label class="tg" title="Snap to a grid (F9)"><input type="checkbox" id="tGrid">Grid<input type="number" id="gridStep" value="10" min="0.1" step="any" aria-label="Grid step mm"></label>
+    <label class="tg" title="Only horizontal / vertical (F8, or hold Shift)"><input type="checkbox" id="tOrtho">Straight<kbd>F8</kbd></label>
+    <span class="vsep"></span>
+    <label class="tg" title="Show dimensions"><input type="checkbox" id="tDims" checked>Dimensions</label>
+    <label class="tg"><input type="checkbox" id="showTp" checked>Toolpaths</label>
+    <label class="tg"><input type="checkbox" id="showRapid">Rapid moves</label>
+    <span class="info" id="info"></span>
   </div>
-</div>
-<div class="app">
-  <aside class="side" id="side"></aside>
-  <section class="view" id="view">
-    <canvas id="cv"></canvas>
-    <div class="vbar">
-      <div class="seg" id="mode"><button data-m="2d" aria-pressed="true">2D</button><button data-m="3d" aria-pressed="false">3D</button><button data-m="sim" aria-pressed="false">Simulation</button></div>
-      <button class="sm" id="fit">Fit</button>
-      <label class="chk" style="background:var(--panel);padding:4px 8px;border-radius:8px;border:1px solid var(--line)"><input type="checkbox" id="showTp" checked>Toolpaths</label>
-      <label class="chk" style="background:var(--panel);padding:4px 8px;border-radius:8px;border:1px solid var(--line)"><input type="checkbox" id="showRapid">Rapid moves</label>
-    </div>
-    <div class="tstrip" id="tstrip" role="toolbar" aria-label="Drawing tools"></div>
-    <div class="cmdbar" id="cmdbar">
-      <span class="prompt" id="prompt" role="status"></span>
-      <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Type a value…" aria-label="Typed value">
-      <label class="tg" title="Snap to ends, middles, centres, crossings"><input type="checkbox" id="tSnap" checked>Snap</label>
-      <label class="tg" title="Snap to a grid (F9)"><input type="checkbox" id="tGrid">Grid <input type="number" id="gridStep" value="10" min="0.1" step="any" aria-label="Grid step mm"></label>
-      <label class="tg" title="Only horizontal / vertical (F8, or hold Shift)"><input type="checkbox" id="tOrtho">Straight <kbd>F8</kbd></label>
-      <span class="vinfo" id="vinfo"></span>
-    </div>
-    <div class="drophint">Drop DXF to import</div>
-  </section>
-</div>
+</footer>
 <dialog id="dlgTools"><div class="dlg" id="dlgToolsBody"></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="dxfFile" accept=".dxf" hidden>
@@ -200,12 +270,13 @@ let S = {
   step: 'job', sel: new Set(), editing: null, results: {}
 };
 const saved = store.get('cnc.job', null);
-if (saved) { S.job = { ...DEF_JOB, ...saved.job }; S.vecs = saved.vecs || []; S.tps = saved.tps || []; S.step = saved.step || 'vec'; }
+S.dims = [];
+if (saved) { S.job = { ...DEF_JOB, ...saved.job }; S.vecs = saved.vecs || []; S.tps = saved.tps || []; S.dims = saved.dims || []; S.step = saved.step || 'vec'; }
 const hist = [];
-const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps })); if (hist.length > 100) hist.shift(); if (typeof CAD !== 'undefined') CAD.redo = []; };
-function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } if (typeof CAD !== 'undefined') CAD.redo.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); if (typeof refreshCad === 'function') refreshCad(); }
+const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); if (hist.length > 100) hist.shift(); if (typeof CAD !== 'undefined') CAD.redo = []; };
+function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } if (typeof CAD !== 'undefined') CAD.redo.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); if (typeof refreshCad === 'function') refreshCad(); }
 let saveT = 0;
-const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, step: S.step }), 300); };
+const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, step: S.step }), 300); };
 
 /* ================= compute ================= */
 let compT = 0, simCache = null;
@@ -295,23 +366,53 @@ function sideVec() {
   for (const v of S.vecs) layers[v.layer || 'Drawn'] = (layers[v.layer || 'Drawn'] || 0) + 1;
   const open = S.vecs.filter((v) => v.type === 'poly' && !v.closed).length;
   const tb = (n, key, lab) => `<button data-tool="${n}" title="${lab} (${key})">${svgI(n)}<span>${lab}</span><kbd>${key}</kbd></button>`;
-  return `${S.stackDraw ? `<section class="card" style="border-color:var(--acc)"><h2>Drawing a shape for 3D stack</h2><p class="hint" style="margin:0 0 8px">Draw the outline as seen from above with the tools (e.g. L, click points, C to close), or select an existing closed shape. Then click <b>Use for 3D stack</b>.</p><div class="row">${S.sel.size === 1 ? '<button class="pri" data-stackuse>Use for 3D stack</button>' : ''}<button class="sm" data-stackcancel>Cancel</button></div></section>` : ''}<section class="card"><h2>Import</h2>
+  return `${S.stackDraw ? `<section class="card hl"><h2>Drawing a shape for 3D stack</h2><p class="hint" style="margin:0 0 8px">Draw the outline as seen from above with the tools (e.g. L, click points, C to close), or select an existing closed shape. Then click <b>Use for 3D stack</b>.</p><div class="row">${S.sel.size === 1 ? '<button class="pri" data-stackuse>Use for 3D stack</button>' : ''}<button class="sm" data-stackcancel>Cancel</button></div></section>` : ''}${sideTool()}
+  ${CAD.selDim ? sideDim() : ''}${S.sel.size ? sideSel() : ''}${sideDims()}
+  <section class="card"><h2>Import</h2>
     <div class="row"><button class="pri" id="impDxf">Import DXF…</button><span class="hint" style="margin:0">or drop a .dxf on the drawing</span></div></section>
-  <section class="card"><h2>Draw</h2>
-    <div class="tools2">${tb('line', 'L', 'Line')}${tb('rect', 'R', 'Rectangle')}${tb('circle', 'C', 'Circle')}${tb('arc', 'A', 'Arc')}</div>
-    <h3>Edit</h3>
-    <div class="tools2">${tb('move', 'M', 'Move')}${tb('copy', 'K', 'Copy')}${tb('rotate', 'Q', 'Rotate')}${tb('scale', 'S', 'Scale')}${tb('mirror', 'I', 'Mirror')}${tb('offset', 'O', 'Offset')}${tb('trim', 'T', 'Trim')}${tb('fillet', 'F', 'Fillet')}${tb('chamfer', 'N', 'Chamfer')}${tb('measure', 'D', 'Measure')}</div>
-    <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Typing values and keys</summary><div class="kv" style="margin-top:6px">
-      <span>50</span><span>distance in the mouse direction</span><span>600,400</span><span>X,Y from the last point (rectangle: width,height)</span><span>#0,0</span><span>absolute coordinate</span><span>100&lt;45</span><span>distance and angle</span><span>d50</span><span>circle diameter</span>
-      <span>Shift / F8</span><span>only horizontal / vertical</span><span>Tab</span><span>next snap point</span><span>Enter / Space</span><span>finish · repeat last tool</span><span>Esc</span><span>cancel</span>
-      <span>A · C</span><span>in Line: arc segment on/off · close</span><span>Ctrl+C / V / D</span><span>copy / paste / duplicate</span><span>Arrows</span><span>nudge 1 mm (Shift 10)</span><span>J · X · Z</span><span>join · explode · fit view</span><span>Ctrl+Z / Y</span><span>undo / redo</span></div></details></section>
-  ${S.sel.size ? sideSel() : ''}
   <section class="card"><h2>3D stack</h2><p class="hint" style="margin:0 0 8px">Coffee tables, stools, benches: design a solid, slice it into sheet layers with dowel holes and nest them on sheets. Select a closed shape first to stack your own outline.</p><button class="dark" data-stack>Open 3D stack</button></section>
   <section class="card"><h2>Shapes <small style="color:var(--mute);font-weight:400">${S.vecs.length}</small></h2>
     ${open ? `<ul class="msgs" style="margin-bottom:8px"><li>${open} open shape${open > 1 ? 's' : ''} (red dots at the ends). Profile outside/inside and pockets need closed shapes — join them (J) or close them.</li></ul>` : ''}
     ${Object.keys(layers).length ? `<h3 style="margin-top:0">Select by layer</h3><div class="row">${Object.entries(layers).map(([l, n]) => `<button class="sm" data-layer="${esc(l)}">${esc(l)} · ${n}</button>`).join('')}<button class="sm ghost" id="selAll">All</button><button class="sm ghost" id="selNone">None</button></div>` : ''}
     <div class="list" style="margin-top:8px">${S.vecs.length ? S.vecs.map((v) => `<div class="item ${S.sel.has(v.id) ? 'on' : ''}" data-vec="${v.id}"><input type="checkbox" ${S.sel.has(v.id) ? 'checked' : ''} aria-label="Select"><span class="grow">${esc(vecLabel(v))}</span><small>${esc(v.layer || '')}</small></div>`).join('') : '<div class="empty">No shapes yet. Import a DXF or pick a drawing tool.</div>'}</div></section>
   <button class="dark" data-go="tp" ${S.vecs.length ? '' : 'disabled'}>Next: toolpaths →</button>`;
+}
+const TOOLHINT = {
+  select: 'Click a shape to select it, drag a box (→ fully inside, ← touching), drag a selected shape to move it, drag a grip to reshape. Double-click a dimension to change it.',
+  line: 'Click the start, then type the length, Tab for the angle and Enter — or click. A = arc segment, C = close. Typed lengths become dimensions.',
+  rect: 'Click the first corner, then type the width, Tab, the height and Enter (or 600,400). Typed sizes become dimensions.',
+  circle: 'Click the centre, then type the size and Enter, or click a point on the circle.',
+  arc: 'Click the centre, the start (sets the radius), then the end — or type the angle.',
+  move: 'Pick the shapes, click a base point, then click where it goes or type the distance, Tab, the angle.', copy: 'Like Move, but keeps the original. Click again for more copies.',
+  rotate: 'Pick the shapes, click the centre, then type the angle.', scale: 'Pick the shapes, click the base point, then type the factor.', mirror: 'Pick the shapes, then click two points of the mirror line. K keeps the original.',
+  offset: 'Click a shape, then the side to copy it to.', trim: 'Click the piece of line to cut away between crossings.', fillet: 'Click a corner to round it.', chamfer: 'Click a corner to cut it.',
+  dim: 'Click two points, then place the line. Type the size you want — the shape follows.', measure: 'Click two points to read the distance.'
+};
+function sideTool() {
+  const T = CAD.tool, nm = T ? TOOLNAME[T.name] || [T.name[0].toUpperCase() + T.name.slice(1), ''] : ['Select', 'V'];
+  let opts = '';
+  if (T && T.name === 'rect') opts = `<div class="g2" style="margin-top:8px">${num('opt.rectR', 'Corner radius', CAD.opts.rectR || 0, 'min="0"')}</div>`;
+  if (T && T.name === 'circle') opts = `<div class="seg" style="margin-top:8px;display:flex"><button data-circdia="1" aria-pressed="${!!CAD.opts.circDia}">Diameter Ø</button><button data-circdia="0" aria-pressed="${!CAD.opts.circDia}">Radius R</button></div>`;
+  if (T && (T.name === 'fillet' || T.name === 'chamfer' || T.name === 'offset')) opts = `<div class="g2" style="margin-top:8px">${T.name === 'offset' ? num('opt.off', 'Distance', CAD.opts.off) : T.name === 'fillet' ? num('opt.R', 'Radius', CAD.opts.R) : num('opt.C', 'Size', CAD.opts.C)}</div>`;
+  const ad = T && ['line', 'rect', 'circle'].includes(T.name) ? `<label class="chk" style="margin-top:8px"><input type="checkbox" data-k="opt.autoDim" ${CAD.opts.autoDim ? 'checked' : ''}>Typed values become dimensions</label>` : '';
+  return `<section class="card"><h2>Tool <em>${esc(nm[0])}${nm[1] ? ' · ' + nm[1] : ''}</em></h2><p class="hint" style="margin:0">${TOOLHINT[T ? T.name : 'select'] || ''}</p>${opts}${ad}
+    <details style="margin-top:8px"><summary class="hint">Typing values and keys</summary><div class="kv" style="margin-top:6px">
+      <span>600 Tab 400</span><span>value boxes at the cursor; Enter places, Backspace unlocks</span><span>d2 · 2*d1+5</span><span>use another dimension's value</span><span>600,400</span><span>X,Y from the last point (rectangle: width,height)</span><span>#0,0</span><span>absolute coordinate</span><span>100&lt;45</span><span>distance and angle</span>
+      <span>Shift / F8</span><span>only horizontal / vertical</span><span>Tab</span><span>next value box, or next snap point</span><span>Enter / Space</span><span>finish · repeat last tool</span><span>Esc</span><span>cancel</span>
+      <span>Ctrl+C / V / D</span><span>copy / paste / duplicate</span><span>Arrows</span><span>nudge 1 mm (Shift 10)</span><span>J · X · Z</span><span>join · explode · fit view</span><span>Ctrl+Z / Y</span><span>undo / redo</span></div></details></section>`;
+}
+function sideDims() {
+  const D = S.dims || []; if (!D.length) return '';
+  return `<section class="card"><h2>Dimensions <em>${D.length}</em></h2><div class="mlist">${D.map((m, i) => `<div class="mrow${m.id === CAD.selDim ? ' on' : ''}" data-dimpick="${m.id}"><span class="mn">d${i + 1}</span><span class="mv">${m.dir === 'h' ? '↔ ' : m.dir === 'v' ? '↕ ' : m.pre ? '' : 'L '}${m.pre || ''}${dimText(dimGeom(m).val)}</span><button data-dimx="${m.id}" aria-label="Delete d${i + 1}" title="Delete">✕</button></div>`).join('')}</div>
+    <div class="row"><label class="chk"><input type="checkbox" id="dimsHide" ${CAD.showDims ? '' : 'checked'}>Hide</label><span class="grow"></span><button class="sm" data-dimclear>Clear all</button></div></section>`;
+}
+function sideDim() {
+  const m = (S.dims || []).find((x) => x.id === CAD.selDim); if (!m) return '';
+  const G = dimGeom(m), on = !!((m.a.id && vecById(m.a.id)) || (m.b.id && vecById(m.b.id)));
+  return `<section class="card hl"><h2>Dimension ${dimText(G.val)} mm</h2>
+    <div class="g2">${num('dimv', 'Size — the shape follows', fmtN(G.val))}<div></div></div>
+    <p class="hint">${on ? 'Type a new size and press Enter: the side with the second point moves (or the smaller of two shapes).' : 'Placed on free points — it only shows the distance.'}</p>
+    <div class="row"><button class="sm" data-dimdir="h" ${m.dir === 'h' ? 'aria-pressed="true"' : ''}>Horizontal</button><button class="sm" data-dimdir="v">Vertical</button><button class="sm" data-dimdir="a">Aligned</button><button class="sm" data-dimdel style="color:var(--bad)">Delete</button></div></section>`;
 }
 function sideSel() {
   const vs = selVecs(), one = vs.length === 1 ? vs[0] : null, bb = selBox(), f = (k, lab, v) => num('pp.' + k, lab, fmtN(v));
@@ -469,7 +570,7 @@ function target(k) {
   if (root === 'job') return [S.job, rest.join('.')];
   if (root === 'post') return [S.post, rest.join('.')];
   if (root === 'opt') return [CAD.opts, rest.join('.')];
-  if (root === 'pp') return [null, null];
+  if (root === 'pp' || root === 'dimv') return [null, null];
   if (S.editing) return [S.editing, k];
   return [null, null];
 }
@@ -481,13 +582,13 @@ side.addEventListener('input', (e) => {
   if (obj === S.job && !el._snap) { snap(); el._snap = true; }
   setPath(obj, path, v);
   if (obj === S.post) { store.set('cnc.post', S.post); if (el.type === 'checkbox') renderSide(); return; }
-  if (obj === CAD.opts) { if (el.type === 'checkbox') renderSide(); refreshCad(); return; }
+  if (obj === CAD.opts) { store.set('cnc.cadOpts', CAD.opts); if (el.type === 'checkbox') renderSide(); refreshCad(); return; }
   if (obj === S.editing) { liveEdit(el.type === 'checkbox' || el.tagName === 'SELECT'); return; }
   if (el.type === 'checkbox' || el.tagName === 'SELECT') { changed({ now: true }); return; }
   persist(); clearTimeout(compT); compT = setTimeout(() => { recompute(); draw(); }, 250); draw();
 });
-side.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k) e.target._snap = false; if (k && k.startsWith('pp.')) { editProp(k.slice(3), parseFloat(e.target.value)); renderSide(); } });
-side.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset && (e.target.dataset.k || '').startsWith('pp.')) { e.target.blur(); e.stopPropagation(); } });
+side.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k) e.target._snap = false; if (k === 'dimv') { const m = (S.dims || []).find((x) => x.id === CAD.selDim); const v = evalDims(e.target.value); if (m && v !== null) driveDim(m, v); renderSide(); return; } if (k && k.startsWith('pp.')) { editProp(k.slice(3), parseFloat(e.target.value)); renderSide(); } });
+side.addEventListener('keydown', (e) => { const k = (e.target.dataset && e.target.dataset.k) || ''; if (e.key === 'Enter' && (k.startsWith('pp.') || k === 'dimv')) { e.target.blur(); e.stopPropagation(); } });
 function liveEdit(rerender) {
   const tp = S.editing;
   clearTimeout(compT);
@@ -501,6 +602,10 @@ function liveEdit(rerender) {
   }, rerender ? 0 : 300);
 }
 side.addEventListener('click', (e) => {
+  const dx = e.target.closest('[data-dimx]');
+  if (dx) { delDim(dx.dataset.dimx); return; }
+  const dp = e.target.closest('[data-dimpick]');
+  if (dp) { CAD.selDim = dp.dataset.dimpick; S.sel = new Set(); renderSide(); refreshCad(); requestAnimationFrame(() => { const m = (S.dims || []).find((x) => x.id === CAD.selDim); if (m) openDimEdit(m); }); return; }
   const row = e.target.closest('[data-vec]');
   if (row) { const id = row.dataset.vec; if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); renderSide(); refreshCad(); return; }
   const b = e.target.closest('button, input[type=checkbox]');
@@ -511,6 +616,11 @@ side.addEventListener('click', (e) => {
   if (d.z) { snap(); S.job.zZero = d.z; changed({ now: true }); return; }
   if (d.origin) { snap(); S.job.origin = d.origin; changed({ now: true }); return; }
   if (d.tool) { setTool(d.tool); return; }
+  if (b.id === 'dimsHide') { CAD.showDims = !b.checked; $('tDims').checked = CAD.showDims; if (!CAD.showDims) CAD.selDim = null; draw(); return; }
+  if (d.dimclear !== undefined) { if ((S.dims || []).length) { snap(); S.dims = []; CAD.selDim = null; done('Dimensions cleared'); } return; }
+  if (d.circdia !== undefined) { CAD.opts.circDia = d.circdia === '1'; store.set('cnc.cadOpts', CAD.opts); renderSide(); updateSnap(); refreshCad(); return; }
+  if (d.dimdel !== undefined) { if (CAD.selDim) delDim(CAD.selDim); return; }
+  if (d.dimdir) { const m = (S.dims || []).find((x) => x.id === CAD.selDim); if (m) { snap(); m.dir = d.dimdir === 'a' ? null : d.dimdir; m.off = 0; done(); } return; }
   if (d.stack !== undefined) { window.STACKUI && STACKUI.open(); return; }
   if (d.stackuse !== undefined) { const v = selVecs()[0]; if (!v || (v.type === 'poly' && !v.closed)) { toast('Select one closed shape'); return; } S.stackDraw = false; setTool('select'); renderSide(); window.STACKUI && STACKUI.open({ useSel: true }); return; }
   if (d.stackcancel !== undefined) { S.stackDraw = false; renderSide(); window.STACKUI && STACKUI.open(); return; }
@@ -581,7 +691,7 @@ view.addEventListener('dragover', (e) => { e.preventDefault(); view.classList.ad
 view.addEventListener('dragleave', () => view.classList.remove('drag'));
 view.addEventListener('drop', async (e) => { e.preventDefault(); view.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.dxf$/i.test(f.name)) importDXF(await f.text(), f.name); else if (/\.(json|cncjob)$/i.test(f.name)) openJob(await f.text()); else toast('Drop a .dxf file'); });
 $('saveJob').addEventListener('click', async () => {
-  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, tools: S.tools }, null, 1);
+  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, tools: S.tools }, null, 1);
   const name = (S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob';
   await saveFile(name, data);
 });
@@ -590,7 +700,7 @@ $('jobFile').addEventListener('change', async (e) => { const f = e.target.files[
 function openJob(text) {
   try {
     const o = JSON.parse(text); if (!o.job || !Array.isArray(o.vecs)) throw 0;
-    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || [];
+    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || []; S.dims = o.dims || [];
     if (Array.isArray(o.tools)) for (const t of o.tools) if (!S.tools.some((x) => x.id === t.id)) S.tools.push(t);
     store.set('cnc.tools', S.tools); S.sel = new Set(); S.editing = null; S.step = 'tp'; changed({ now: true }); fitView(); toast('Job opened');
   } catch (e) { toast('Not a CNC Studio job file'); }
@@ -627,6 +737,9 @@ $('dlgTools').addEventListener('close', () => changed({ now: true }));
 /* ================= views ================= */
 const cv = $('cv'), V = { mode: '2d', s: 0.3, ox: 40, oy: 40, yaw: -0.6, pitch: 0.9, zoom3: 1, px3: 0, py3: 0 };
 const cssv = (() => { const p = document.createElement('span'); p.style.display = 'none'; document.body.appendChild(p); return (v) => { p.style.color = `var(${v})`; return getComputedStyle(p).color; }; })();
+// the palette, read once per frame (same tokens as Draft)
+const C = {};
+function readCols() { for (const k of ['fg', 'muted', 'panel', 'raise', 'line', 'accent', 'sel', 'hot', 'measure', 'snap', 'win', 'cross', 'canvas', 'grid', 'grid2', 'axis', 'board', 'boardLine', 'warn']) C[k] = cssv('--' + k); const cs = getComputedStyle(document.body); C.mono = cs.getPropertyValue('--mono').trim() || 'monospace'; C.ui = cs.getPropertyValue('--ui').trim() || 'sans-serif'; }
 function fitView() {
   const w = cv.clientWidth, h = cv.clientHeight, pad = 60;
   V.s = Math.min((w - pad * 2 - 50) / S.job.W, (h - pad * 2 - 70) / S.job.H);
@@ -639,24 +752,33 @@ function draw() {
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); readCols();
   if (V.mode === '2d') draw2d(g, w, h); else if (V.mode === '3d') draw3d(g, w, h); else drawSim(g, w, h);
 }
+function niceStep(px) { for (const st of [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]) if (st * V.s >= px) return st; return 10000; }
 function draw2d(g, w, h) {
   const J = S.job;
-  g.fillStyle = cssv('--board'); g.fillRect(tx(0), ty(J.H), J.W * V.s, J.H * V.s);
-  // grid every 100 mm
-  g.strokeStyle = cssv('--boardLine'); g.lineWidth = 0.5; g.globalAlpha = 0.5; g.beginPath();
+  // paper grid like Draft: fine and coarse lines, axes through zero
+  const mi = niceStep(9), ma = mi * (String(mi)[0] === '2' ? 5 : 10), x0 = ix(0), x1 = ix(w), y0 = iy(h), y1 = iy(0);
+  for (const [st, c] of [[mi, C.grid], [ma, C.grid2]]) {
+    g.strokeStyle = c; g.lineWidth = 1; g.beginPath();
+    for (let x = Math.ceil(x0 / st) * st; x <= x1; x += st) { const X = Math.round(tx(x)) + 0.5; g.moveTo(X, 0); g.lineTo(X, h); }
+    for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st) { const Y = Math.round(ty(y)) + 0.5; g.moveTo(0, Y); g.lineTo(w, Y); }
+    g.stroke();
+  }
+  // the sheet of material
+  g.fillStyle = C.board; g.globalAlpha = 0.8; g.fillRect(tx(0), ty(J.H), J.W * V.s, J.H * V.s); g.globalAlpha = 1;
+  g.strokeStyle = C.boardLine; g.lineWidth = 0.5; g.globalAlpha = 0.45; g.beginPath();
   const step = V.s * 100 < 25 ? 500 : 100;
   for (let x = step; x < J.W; x += step) { g.moveTo(tx(x), ty(0)); g.lineTo(tx(x), ty(J.H)); }
   for (let y = step; y < J.H; y += step) { g.moveTo(tx(0), ty(y)); g.lineTo(tx(J.W), ty(y)); }
   g.stroke(); g.globalAlpha = 1;
-  if (typeof CAD !== 'undefined' && CAD.gridOn && CAD.grid * V.s >= 7) { const gs = CAD.grid, x0 = Math.floor(ix(0) / gs) * gs, x1 = ix(w), y0 = Math.floor(iy(h) / gs) * gs, y1 = iy(0); g.fillStyle = cssv('--boardLine'); for (let x = x0; x <= x1; x += gs) for (let y = y0; y <= y1; y += gs) g.fillRect(tx(x) - 0.75, ty(y) - 0.75, 1.5, 1.5); }
-  g.strokeStyle = cssv('--boardLine'); g.lineWidth = 1; g.strokeRect(tx(0), ty(J.H), J.W * V.s, J.H * V.s);
+  if (typeof CAD !== 'undefined' && CAD.gridOn && CAD.grid * V.s >= 7) { const gs = CAD.grid, gx0 = Math.floor(ix(0) / gs) * gs, gx1 = ix(w), gy0 = Math.floor(iy(h) / gs) * gs, gy1 = iy(0); g.fillStyle = C.axis; for (let x = gx0; x <= gx1; x += gs) for (let y = gy0; y <= gy1; y += gs) g.fillRect(tx(x) - 0.75, ty(y) - 0.75, 1.5, 1.5); }
+  g.strokeStyle = C.boardLine; g.lineWidth = 1; g.strokeRect(tx(0), ty(J.H), J.W * V.s, J.H * V.s);
   // origin marker
   const o = ENG.origin(J), OX = tx(o.ox), OY = ty(o.oy);
-  g.strokeStyle = '#ff4f00'; g.lineWidth = 2; g.beginPath(); g.moveTo(OX, OY); g.lineTo(OX + 30, OY); g.moveTo(OX, OY); g.lineTo(OX, OY - 30); g.stroke();
-  g.fillStyle = '#ff4f00'; g.font = '11px Geist, sans-serif'; g.fillText('X', OX + 33, OY + 4); g.fillText('Y', OX - 3, OY - 34);
+  g.strokeStyle = C.hot; g.lineWidth = 2; g.beginPath(); g.moveTo(OX, OY); g.lineTo(OX + 30, OY); g.moveTo(OX, OY); g.lineTo(OX, OY - 30); g.stroke();
+  g.fillStyle = C.hot; g.font = '600 11px ' + C.mono; g.fillText('X', OX + 33, OY + 4); g.fillText('Y', OX - 3, OY - 34);
   // toolpaths
   if ($('showTp').checked) for (const { tp, i } of shownTps()) {
     const R = S.results[tp.id]; if (!R) continue;
@@ -678,18 +800,20 @@ function draw2d(g, w, h) {
   for (const v of S.vecs) {
     const { pts, closed } = ENG.vecPts(v), on = S.sel.has(v.id);
     g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(tx(p[0]), ty(p[1])) : g.moveTo(tx(p[0]), ty(p[1])))); if (closed) g.closePath();
-    if (on) { g.fillStyle = 'rgba(255,79,0,.12)'; g.fill(); }
-    g.strokeStyle = on ? '#ff4f00' : cssv('--ink'); g.lineWidth = on ? 2 : 1; g.stroke();
+    if (on) { g.fillStyle = C.sel; g.globalAlpha = 0.1; g.fill(); g.globalAlpha = 1; }
+    g.strokeStyle = on ? C.sel : C.fg; g.lineWidth = on ? 2 : 1.2; g.stroke();
   }
   // open ends
-  g.fillStyle = cssv('--bad'); for (const v of S.vecs) if (v.type === 'poly' && !v.closed && v.pts.length) for (const p of [v.pts[0], v.pts[v.pts.length - 1]]) { g.beginPath(); g.arc(tx(p[0]), ty(p[1]), 3, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = C.warn; for (const v of S.vecs) if (v.type === 'poly' && !v.closed && v.pts.length) for (const p of [v.pts[0], v.pts[v.pts.length - 1]]) { g.beginPath(); g.arc(tx(p[0]), ty(p[1]), 3, 0, Math.PI * 2); g.fill(); }
+  drawDims(g);
   drawGrips(g);
   if (CAD.mv && CAD.mv.moved) { const d = CAD.mv.strong ? [CAD.pt[0] - CAD.mv.start[0], CAD.pt[1] - CAD.mv.start[1]] : [CAD.raw[0] - CAD.mv.start[0], CAD.raw[1] - CAD.mv.start[1]]; if (!CAD.mv.strong && (CAD.shiftDown || CAD.ortho)) { if (Math.abs(d[0]) >= Math.abs(d[1])) d[1] = 0; else d[0] = 0; } ghost(g, selVecs().map((v) => GEO.transform(v, { kind: 'move', d }))); label(g, CAD.raw, `${fmtN(d[0])}, ${fmtN(d[1])}`); }
   if (CAD.grip) { const nv = gripApply(CAD.grip, CAD.pt); if (nv) ghost(g, [nv]); rubber(g, CAD.grip.base, CAD.pt); }
   if (CAD.tool && CAD.tool.preview) CAD.tool.preview(g, CAD.tool.noSnap ? CAD.raw : CAD.pt);
-  if (CAD.box) { const B = CAD.box, cross = B.b[0] < B.a[0]; g.save(); g.fillStyle = cross ? 'rgba(22,160,106,.08)' : 'rgba(47,125,225,.08)'; g.strokeStyle = cross ? '#16a06a' : '#2f7de1'; if (cross) g.setLineDash([5, 4]); g.fillRect(Math.min(B.a[0], B.b[0]), Math.min(B.a[1], B.b[1]), Math.abs(B.b[0] - B.a[0]), Math.abs(B.b[1] - B.a[1])); g.strokeRect(Math.min(B.a[0], B.b[0]), Math.min(B.a[1], B.b[1]), Math.abs(B.b[0] - B.a[0]), Math.abs(B.b[1] - B.a[1])); g.restore(); }
+  if (CAD.box) { const B = CAD.box, cross = B.b[0] < B.a[0]; g.save(); g.fillStyle = g.strokeStyle = cross ? C.cross : C.win; g.globalAlpha = 0.08; if (cross) g.setLineDash([5, 4]); g.fillRect(Math.min(B.a[0], B.b[0]), Math.min(B.a[1], B.b[1]), Math.abs(B.b[0] - B.a[0]), Math.abs(B.b[1] - B.a[1])); g.globalAlpha = 1; g.strokeRect(Math.min(B.a[0], B.b[0]), Math.min(B.a[1], B.b[1]), Math.abs(B.b[0] - B.a[0]), Math.abs(B.b[1] - B.a[1])); g.restore(); }
   drawSnap(g);
-  if (!S.vecs.length && !CAD.tool) { g.fillStyle = cssv('--mute'); g.font = '16px Geist, sans-serif'; g.textAlign = 'center'; g.fillText('Import a DXF, or pick a tool on the left (L line, R rectangle, C circle)', w / 2, h / 2); g.textAlign = 'left'; }
+  drawHud(g);
+  if (!S.vecs.length && !CAD.tool) { g.fillStyle = C.muted; g.font = '14px ' + C.ui; g.textAlign = 'center'; g.fillText('Import a DXF, or pick a tool on the left (L line, R rectangle, C circle)', w / 2, h / 2); g.textAlign = 'left'; }
 }
 function proj3(J) {
   const cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch), w = cv.clientWidth, h = cv.clientHeight;
@@ -699,11 +823,11 @@ function proj3(J) {
 function draw3d(g) {
   const J = S.job, P = proj3(J);
   const box = (z) => [[0, 0, z], [J.W, 0, z], [J.W, J.H, z], [0, J.H, z], [0, 0, z]];
-  g.strokeStyle = cssv('--boardLine'); g.fillStyle = cssv('--board'); g.globalAlpha = 0.5;
+  g.strokeStyle = C.boardLine; g.fillStyle = C.board; g.globalAlpha = 0.5;
   g.beginPath(); box(0).forEach((p, i) => { const q = P(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.fill(); g.globalAlpha = 1;
   for (const z of [0, -J.T]) { g.beginPath(); box(z).forEach((p, i) => { const q = P(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); }
   g.beginPath(); for (const [x, y] of [[0, 0], [J.W, 0], [J.W, J.H], [0, J.H]]) { const a = P(x, y, 0), b = P(x, y, -J.T); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
-  for (const v of S.vecs) { const { pts, closed } = ENG.vecPts(v); g.strokeStyle = S.sel.has(v.id) ? '#ff4f00' : cssv('--mute'); g.lineWidth = 1; g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1], 0); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); if (closed) g.closePath(); g.stroke(); }
+  for (const v of S.vecs) { const { pts, closed } = ENG.vecPts(v); g.strokeStyle = S.sel.has(v.id) ? C.sel : C.muted; g.lineWidth = 1; g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1], 0); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); if (closed) g.closePath(); g.stroke(); }
   if ($('showTp').checked) for (const { tp, i } of shownTps()) {
     const R = S.results[tp.id]; if (!R) continue;
     for (const op of R.ops) {
@@ -730,7 +854,7 @@ function drawSim(g, w, h) {
   }
   g.imageSmoothingEnabled = true;
   g.drawImage(simCache.img, tx(0), ty(J.H), J.W * V.s, J.H * V.s);
-  g.fillStyle = cssv('--mute'); g.font = '12px Geist, sans-serif';
+  g.fillStyle = C.muted; g.font = '12px ' + C.ui;
   g.fillText(`Simulation of visible toolpaths · ${r1(simCache.res)} mm per pixel`, 12, h - 30);
 }
 // interaction
@@ -755,12 +879,16 @@ function hitTest(x, y, edgeOnly) {
 }
 document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { V.mode = b.dataset.m; document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', x === b)); syncViewUi(); draw(); }));
 $('fit').addEventListener('click', () => { if (V.mode === '3d') { V.zoom3 = 1; V.px3 = 0; V.py3 = 0; V.yaw = -0.6; V.pitch = 0.9; draw(); } else fitView(); });
+function zoomBy(k) { if (V.mode === '3d') { V.zoom3 = Math.max(0.3, Math.min(80, V.zoom3 * k)); draw(); return; } const X = cv.clientWidth / 2, Y = cv.clientHeight / 2, wx = ix(X), wy = iy(Y); V.s = Math.max(0.02, Math.min(60, V.s * k)); V.ox = X - wx * V.s; V.oy = cv.clientHeight - Y - wy * V.s; draw(); }
+$('zIn').addEventListener('click', () => zoomBy(1.3)); $('zOut').addEventListener('click', () => zoomBy(1 / 1.3));
+{ const th = store.get('cnc.theme', null); if (th) document.documentElement.dataset.theme = th; }
+$('theme').addEventListener('click', () => { const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches, t = dark ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('cnc.theme', t); });
 $('showTp').addEventListener('change', draw); $('showRapid').addEventListener('change', draw);
 document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { S.step = b.dataset.step; S.editing = null; persist(); renderAll(); }));
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redoAct);
 /* ================= drawing (CAD) — same keys and typing as Draft (cad/draft.html) ================= */
-const CAD = { tool: null, last: null, snapOn: true, gridOn: false, grid: 10, ortho: false, shiftDown: false, spaceDown: false, spaceUsed: false,
-  raw: [0, 0], pt: [0, 0], kind: null, cands: [], ci: 0, opts: { R: 5, C: 5, off: 10, keep: false, lock: true }, redo: [], box: null, grip: null, mv: null, hover: null };
+const CAD = { showDims: true, selDim: null, tool: null, last: null, snapOn: true, gridOn: false, grid: 10, ortho: false, shiftDown: false, spaceDown: false, spaceUsed: false,
+  raw: [0, 0], pt: [0, 0], kind: null, cands: [], ci: 0, opts: Object.assign({ R: 5, C: 5, off: 10, keep: false, lock: true, rectR: 0, circDia: true, autoDim: true }, store.get('cnc.cadOpts', {})), redo: [], mouse: null, box: null, grip: null, mv: null, hover: null };
 const SNAP_NAMES = { end: 'Endpoint', mid: 'Midpoint', cen: 'Centre', int: 'Intersection', qua: 'Quadrant', near: 'On edge', grid: 'Grid', ortho: 'Straight' };
 const ICONS = {
   select: '<path d="M5 3l11 6.5-5 1.2L8.6 16z"/>', line: '<path d="M4 16 16 4"/><circle cx="4" cy="16" r="1.6"/><circle cx="16" cy="4" r="1.6"/>',
@@ -768,13 +896,15 @@ const ICONS = {
   move: '<path d="M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2"/>', copy: '<rect x="3" y="7" width="9" height="9"/><path d="M7 4h10v10"/>',
   rotate: '<path d="M15.5 6.5A6.5 6.5 0 1 0 16.5 12"/><path d="M15.5 2.5v4h-4"/>', scale: '<rect x="3" y="9" width="8" height="8"/><path d="M9 3h8v8M17 3l-7 7"/>', mirror: '<path d="M10 2v16" stroke-dasharray="2 2"/><path d="M8 5 3 15h5zM12 5l5 10h-5z"/>',
   offset: '<path d="M3 15V8a4 4 0 0 1 4-4h10"/><path d="M6 15v-6a2 2 0 0 1 2-2h9"/>', trim: '<path d="M3 10h14"/><path d="M10 3v5M10 12v5" stroke-dasharray="1.5 1.5"/><path d="m6 6 8 8M14 6l-8 8"/>',
+  dim: '<path d="M3 7v8M17 7v8M3 11h14"/><path d="m3 11 3-2v4zM17 11l-3-2v4z" fill="currentColor"/>',
   fillet: '<path d="M3 16h7a6 6 0 0 0 6-6V3"/>', chamfer: '<path d="M3 16h8l5-5V3"/>', measure: '<path d="M2.5 13.5 13.5 2.5l4 4-11 11z"/><path d="m6 10 1.5 1.5M8.5 7.5 10 9M11 5l1.5 1.5"/>'
 };
-const STRIP = [['select', 'V', 'Select'], ['line', 'L', 'Line / polyline'], ['rect', 'R', 'Rectangle'], ['circle', 'C', 'Circle'], ['arc', 'A', 'Arc (centre, start, end)'], '-',
-  ['move', 'M', 'Move'], ['copy', 'K', 'Copy'], ['rotate', 'Q', 'Rotate'], ['scale', 'S', 'Scale'], ['mirror', 'I', 'Mirror'], '-',
-  ['offset', 'O', 'Offset'], ['trim', 'T', 'Trim'], ['fillet', 'F', 'Fillet (round a corner)'], ['chamfer', 'N', 'Chamfer'], ['measure', 'D', 'Measure']];
+const RAIL = [['Draw', [['select', 'V', 'Select'], ['line', 'L', 'Line / polyline'], ['rect', 'R', 'Rectangle'], ['circle', 'C', 'Circle'], ['arc', 'A', 'Arc (centre, start, end)']]],
+  ['Modify', [['move', 'M', 'Move'], ['copy', 'K', 'Copy'], ['rotate', 'Q', 'Rotate'], ['scale', 'S', 'Scale'], ['mirror', 'I', 'Mirror'], ['offset', 'O', 'Offset'], ['trim', 'T', 'Trim'], ['fillet', 'F', 'Fillet (round a corner)'], ['chamfer', 'N', 'Chamfer']]],
+  ['Other', [['dim', 'D', 'Dimension'], ['measure', '', 'Measure']]]];
+const TOOLNAME = Object.fromEntries(RAIL.flatMap((g) => g[1]).map((t) => [t[0], [t[2].replace(/ \(.*/, ''), t[1]]]));
 const svgI = (n) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
-$('tstrip').innerHTML = STRIP.map((t) => (t === '-' ? '<hr>' : `<button data-tool="${t[0]}" title="${t[2]} (${t[1]})" aria-label="${t[2]}" aria-pressed="false">${svgI(t[0])}<kbd>${t[1]}</kbd></button>`)).join('');
+$('tstrip').innerHTML = RAIL.map(([g, ts]) => `<div class="grp">${g}</div>` + ts.map((t) => `<button class="tool" data-tool="${t[0]}" title="${t[2]} (${t[1]})" aria-label="${t[2]}" aria-pressed="false">${svgI(t[0])}<kbd>${t[1]}</kbd></button>`).join('')).join('');
 $('tstrip').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); });
 
 /* ---- typed values (same grammar as Draft) ---- */
@@ -796,16 +926,16 @@ const selVecs = () => S.vecs.filter((v) => S.sel.has(v.id));
 const vecById = (id) => S.vecs.find((v) => v.id === id);
 function addVec(v) { v.id = uid(); v.layer = v.layer || 'Drawn'; S.vecs.push(v); return v; }
 function putVec(id, nv) { const i = S.vecs.findIndex((v) => v.id === id); if (i < 0) return; nv.id = id; nv.layer = S.vecs[i].layer; S.vecs[i] = nv; }
-function redoAct() { const h = CAD.redo.pop(); if (!h) { toast('Nothing to redo'); return; } hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); }
+function redoAct() { const h = CAD.redo.pop(); if (!h) { toast('Nothing to redo'); return; } hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); }
 function done(msg) { changed({ now: true }); if (msg) toast(msg); refreshCad(); }
 
 /* ---- tools ---- */
 function needSel(T) { T.picking = !S.sel.size; return T; }
 function pickToggle(q) { const id = hitTest(q[0], q[1]); if (id) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); renderSide(); } }
-function ghost(g, shapes, col) { g.save(); g.setLineDash([5, 4]); g.strokeStyle = col || '#ff4f00'; g.lineWidth = 1.2; for (const v of shapes) strokeVec(g, v); g.restore(); }
+function ghost(g, shapes, col) { g.save(); g.setLineDash([5, 4]); g.strokeStyle = col || C.sel; g.lineWidth = 1.2; for (const v of shapes) strokeVec(g, v); g.restore(); }
 function strokeVec(g, v) { const { pts, closed } = ENG.vecPts(v); g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(tx(p[0]), ty(p[1])) : g.moveTo(tx(p[0]), ty(p[1])))); if (closed) g.closePath(); g.stroke(); }
-function rubber(g, a, b) { g.save(); g.setLineDash([3, 3]); g.strokeStyle = cssv('--mute'); g.lineWidth = 1; g.beginPath(); g.moveTo(tx(a[0]), ty(a[1])); g.lineTo(tx(b[0]), ty(b[1])); g.stroke(); g.restore(); }
-function label(g, p, text) { g.save(); g.font = '12px "Geist Mono", monospace'; const w = g.measureText(text).width, X = tx(p[0]) + 14, Y = ty(p[1]) + 22; g.fillStyle = cssv('--panel'); g.globalAlpha = 0.92; g.fillRect(X - 4, Y - 12, w + 8, 17); g.globalAlpha = 1; g.fillStyle = cssv('--ink'); g.fillText(text, X, Y); g.restore(); }
+function rubber(g, a, b) { g.save(); g.setLineDash([3, 3]); g.strokeStyle = C.muted; g.lineWidth = 1; g.beginPath(); g.moveTo(tx(a[0]), ty(a[1])); g.lineTo(tx(b[0]), ty(b[1])); g.stroke(); g.restore(); }
+function label(g, p, text) { g.save(); g.font = '12px ' + C.mono; const w = g.measureText(text).width, X = tx(p[0]) + 14, Y = ty(p[1]) + 22; g.fillStyle = C.panel; g.globalAlpha = 0.92; g.fillRect(X - 4, Y - 12, w + 8, 17); g.globalAlpha = 1; g.fillStyle = C.fg; g.fillText(text, X, Y); g.restore(); }
 const ang = (a, b) => (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
 function tangentBulge(pts, b, p) { // arc segment continuing tangent from the last segment to p
   const n = pts.length; if (n < 2) return 0;
@@ -816,23 +946,38 @@ function tangentBulge(pts, b, p) { // arc segment continuing tangent from the la
   return Math.tan(th / 2);
 }
 const T_ = {
-  line: () => ({ name: 'line', pts: [], b: [], arc: false,
+  line: () => ({ name: 'line', pts: [], b: [], arc: false, ad: [],
     base() { return this.pts[this.pts.length - 1] || null; }, extraSnaps() { return this.pts.length > 1 ? [this.pts[0]] : []; },
-    prompt() { return !this.pts.length ? 'Line — click the start point, or type #x,y' : `Line${this.arc ? ' (arc segment)' : ''} — next point: click, or type 50 · 50<45 · 600,400. A = arc on/off · C or click the first point = close · Enter = finish`; },
+    prompt() { return !this.pts.length ? 'Line — click the start point, or type #x,y' : this.arc ? 'Line (arc segment) — click the next point · A = straight again · C = close · Enter = finish' : 'Line — type the length, Tab for the angle, Enter to place (or click) · A = arc segment · C or click the first point = close · Enter = finish'; },
     point(p) {
-      if (this.pts.length >= 2 && GEO.dist(p, this.pts[0]) < 1e-6) { this.finish(true); return; }
+      const lk = hudTake();
+      if (this.pts.length >= 2 && GEO.dist(p, this.pts[0]) < 1e-6) { if (lk && lk.L != null) this.ad.push({ i: this.pts.length - 1, close: true }); this.finish(true); return; }
       if (this.pts.length && GEO.dist(p, this.base()) < 1e-9) return;
       if (this.pts.length) this.b.push(this.arc ? tangentBulge(this.pts, this.b, p) : 0);
       this.pts.push(p);
+      if (lk && lk.L != null && this.pts.length >= 2 && CAD.opts.autoDim) this.ad.push({ i: this.pts.length - 2 });
+    },
+    // the typed lengths become dimensions on the outside of the outline
+    adDims(pts, id, closed) {
+      const n = pts.length, cx = pts.reduce((s, q) => s + q[0], 0) / n, cy = pts.reduce((s, q) => s + q[1], 0) / n, gp = autoGap();
+      return this.ad.filter((d) => d.i < n && (d.close ? closed : d.i + 1 < n)).map((d) => {
+        const j = d.close ? 0 : d.i + 1, a = pts[d.i], b = pts[j], L = GEO.dist(a, b) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+        const sg = Math.sign(((a[0] + b[0]) / 2 - cx) * nx + ((a[1] + b[1]) / 2 - cy) * ny) || 1;
+        const end = (k) => (id ? { p: pts[k].slice(), id, ref: { t: 'pv', i: k } } : { p: pts[k].slice() });
+        return { id: id ? uid() : null, a: end(d.i), b: end(j), dir: null, off: n >= 3 ? sg * gp : gp };
+      });
     },
     finish(close) {
-      const pts = this.pts.slice(), b = this.b.slice();
-      this.pts = []; this.b = []; this.arc = false;
-      if (pts.length < 2) return;
+      const pts = this.pts.slice(), b = this.b.slice(), ad = this.ad;
+      this.pts = []; this.b = []; this.ad = [];
+      if (pts.length < 2) { this.arc = false; return; }
       snap();
       if (close) b.push(this.arc ? tangentBulge(pts, b, pts[0]) : 0);
+      this.arc = false;
       const v = addVec({ type: 'poly', pts, b, closed: !!close && pts.length >= 3 });
       if (!v.closed) v.b = b.slice(0, pts.length - 1);
+      this.ad = ad; const dims = this.adDims(pts, v.id, v.closed); this.ad = [];
+      if (dims.length) { S.dims = S.dims || []; S.dims.push(...dims); }
       S.sel = new Set([v.id]); done(close ? 'Closed shape added' : 'Line added');
     },
     key(k) { if (k === 'a') { this.arc = !this.arc; return true; } if (k === 'c' && this.pts.length >= 3) { this.finish(true); return true; } return false; },
@@ -841,31 +986,38 @@ const T_ = {
     preview(g, cur) {
       if (!this.pts.length) return;
       const pv = { type: 'poly', pts: [...this.pts, cur], b: [...this.b, this.arc ? tangentBulge(this.pts, this.b, cur) : 0], closed: false };
-      g.save(); g.strokeStyle = '#ff4f00'; g.lineWidth = 1.5; strokeVec(g, pv); g.restore();
-      const a = this.base(); label(g, cur, `${fmtN(GEO.dist(a, cur))} mm  ${fmtN(ang(a, cur))}°`);
+      g.save(); g.strokeStyle = C.accent; g.lineWidth = 1.5; strokeVec(g, pv); g.restore();
+      if (CAD.showDims && this.ad.length) for (const m of this.adDims(this.pts, null, false)) drawDim(g, m);
+      if (this.arc) { const a = this.base(); label(g, cur, `${fmtN(GEO.dist(a, cur))} mm`); }
     }
   }),
   rect: () => ({ name: 'rect', a: null,
     base() { return this.a; },
-    prompt() { return !this.a ? 'Rectangle — click the first corner, or type #x,y' : 'Rectangle — click the opposite corner, or type width,height (e.g. 600,400)'; },
-    typed(s) { if (!this.a || !/^[-+\d.*/() ]+[,;][-+\d.*/() ]+$/.test(s.trim())) return false; const [w, h] = s.split(/[,;]/).map(evalNum); if (w === null || h === null) return false; const sx = w < 0 ? 1 : Math.sign(CAD.raw[0] - this.a[0]) || 1, sy = h < 0 ? 1 : Math.sign(CAD.raw[1] - this.a[1]) || 1; this.point([this.a[0] + sx * w, this.a[1] + sy * h]); return true; },
+    prompt() { return !this.a ? 'Rectangle — click the first corner, or type #x,y' : 'Rectangle — type the width, Tab, the height, Enter (or click the opposite corner, or type 600,400)'; },
+    typed(s) {
+      if (!this.a || !/^[-+\d.*/() d]+[,;][-+\d.*/() d]+$/i.test(s.trim())) return false; const [w, h] = s.split(/[,;]/).map(evalDims); if (w === null || h === null) return false;
+      if (w < 0 || h < 0) { const sx = w < 0 ? 1 : Math.sign(CAD.raw[0] - this.a[0]) || 1, sy = h < 0 ? 1 : Math.sign(CAD.raw[1] - this.a[1]) || 1; this.point([this.a[0] + sx * w, this.a[1] + sy * h]); return true; }
+      hudSync(); CAD.hud.lock = { W: w, H: h }; updateSnap(); this.point(CAD.pt.slice()); return true;
+    },
     point(p) {
       if (!this.a) { this.a = p; return; }
+      const lk = hudTake();
       const w = Math.abs(p[0] - this.a[0]), h = Math.abs(p[1] - this.a[1]); if (w < 1e-6 || h < 1e-6) { toast('Width and height must be above 0'); return; }
-      snap(); const v = addVec({ type: 'rect', x: Math.min(p[0], this.a[0]), y: Math.min(p[1], this.a[1]), w, h, r: 0 }); this.a = null; S.sel = new Set([v.id]); done(`Rectangle ${fmtN(w)} × ${fmtN(h)} added`);
+      snap(); const v = addVec({ type: 'rect', x: Math.min(p[0], this.a[0]), y: Math.min(p[1], this.a[1]), w, h, r: Math.max(0, Math.min(CAD.opts.rectR || 0, w / 2, h / 2)) }); this.a = null; S.sel = new Set([v.id]);
+      autoDimRect(v, lk); done(`Rectangle ${fmtN(w)} × ${fmtN(h)} added`);
     },
     enter() { setTool('select'); }, esc() { if (this.a) this.a = null; else setTool('select'); },
-    preview(g, cur) { if (!this.a) return; const v = { type: 'rect', x: Math.min(cur[0], this.a[0]), y: Math.min(cur[1], this.a[1]), w: Math.abs(cur[0] - this.a[0]), h: Math.abs(cur[1] - this.a[1]) }; g.save(); g.strokeStyle = '#ff4f00'; g.lineWidth = 1.5; strokeVec(g, v); g.restore(); label(g, cur, `${fmtN(v.w)} × ${fmtN(v.h)}`); }
+    preview(g, cur) { if (!this.a) return; const v = { type: 'rect', x: Math.min(cur[0], this.a[0]), y: Math.min(cur[1], this.a[1]), w: Math.abs(cur[0] - this.a[0]), h: Math.abs(cur[1] - this.a[1]) }; v.r = Math.max(0, Math.min(CAD.opts.rectR || 0, v.w / 2, v.h / 2)); g.save(); g.strokeStyle = C.accent; g.lineWidth = 1.5; strokeVec(g, v); g.restore(); }
   }),
   circle: () => ({ name: 'circle', c: null,
     base() { return this.c; }, wantsValue() { return !!this.c; },
-    prompt() { return !this.c ? 'Circle — click the centre, or type #x,y' : 'Circle — click a point on it, type the radius (25) or the diameter (d50)'; },
+    prompt() { return !this.c ? 'Circle — click the centre, or type #x,y' : `Circle — type the ${CAD.opts.circDia ? 'diameter' : 'radius'} and press Enter, or click a point on it`; },
     typedPrefix(k) { return !!this.c && /^[dø]$/i.test(k); },
-    value(v, raw) { if (!(v > 0)) return; const d = /^[dDøØ]/.test(raw.trim()); this.make(d ? v / 2 : v); },
-    point(p) { if (!this.c) { this.c = p; return; } this.make(GEO.dist(p, this.c)); },
-    make(r) { if (!(r > 1e-6)) return; snap(); const v = addVec({ type: 'circle', cx: this.c[0], cy: this.c[1], r }); this.c = null; S.sel = new Set([v.id]); done(`Circle Ø${fmtN(r * 2)} added`); },
+    value(v, raw) { if (!(v > 0)) return; const t = raw.trim(), d = /^[dDøØ]/.test(t) ? true : /^[rR]/.test(t) ? false : CAD.opts.circDia; this.make(d ? v / 2 : v, CAD.opts.autoDim ? { D: d ? v : v } : null, d); },
+    point(p) { if (!this.c) { this.c = p; return; } const lk = hudTake(); this.make(lk && lk.D != null ? (CAD.opts.circDia ? lk.D / 2 : lk.D) : GEO.dist(p, this.c), lk, CAD.opts.circDia); },
+    make(r, lk, dia) { if (!(r > 1e-6)) return; snap(); const v = addVec({ type: 'circle', cx: this.c[0], cy: this.c[1], r }); this.c = null; S.sel = new Set([v.id]); if (lk && lk.D != null) autoDimCircle(v, dia); done(`Circle Ø${fmtN(r * 2)} added`); },
     enter() { setTool('select'); }, esc() { if (this.c) this.c = null; else setTool('select'); },
-    preview(g, cur) { if (!this.c) return; const r = GEO.dist(cur, this.c); g.save(); g.strokeStyle = '#ff4f00'; g.lineWidth = 1.5; strokeVec(g, { type: 'circle', cx: this.c[0], cy: this.c[1], r }); g.restore(); rubber(g, this.c, cur); label(g, cur, `R ${fmtN(r)}  Ø ${fmtN(2 * r)}`); }
+    preview(g, cur) { if (!this.c) return; const r = GEO.dist(cur, this.c); g.save(); g.strokeStyle = C.accent; g.lineWidth = 1.5; strokeVec(g, { type: 'circle', cx: this.c[0], cy: this.c[1], r }); g.restore(); rubber(g, this.c, cur); }
   }),
   arc: () => ({ name: 'arc', c: null, s: null,
     base() { return this.s || this.c; }, wantsValue() { return !!this.s; },
@@ -875,11 +1027,11 @@ const T_ = {
     shape(sw) { const r = GEO.dist(this.s, this.c), a0 = Math.atan2(this.s[1] - this.c[1], this.s[0] - this.c[0]), n = Math.abs(sw) > Math.PI ? 2 : 1, pts = [], b = []; for (let i = 0; i <= n; i++) { const a = a0 + (sw * i) / n; pts.push([this.c[0] + r * Math.cos(a), this.c[1] + r * Math.sin(a)]); if (i < n) b.push(Math.tan(sw / n / 4)); } return { type: 'poly', pts, b, closed: false }; },
     make(sw) { if (!sw || Math.abs(sw) >= Math.PI * 2 - 1e-9) { toast('Use the circle tool for a full circle'); return; } snap(); const v = addVec(this.shape(sw)); this.c = this.s = null; S.sel = new Set([v.id]); done('Arc added'); },
     enter() { setTool('select'); }, esc() { if (this.s) this.s = null; else if (this.c) this.c = null; else setTool('select'); },
-    preview(g, cur) { if (!this.c) return; rubber(g, this.c, cur); if (!this.s) { label(g, cur, `R ${fmtN(GEO.dist(cur, this.c))}`); return; } let sw = Math.atan2(cur[1] - this.c[1], cur[0] - this.c[0]) - Math.atan2(this.s[1] - this.c[1], this.s[0] - this.c[0]); while (sw <= 1e-9) sw += Math.PI * 2; g.save(); g.strokeStyle = '#ff4f00'; g.lineWidth = 1.5; strokeVec(g, this.shape(sw)); g.restore(); label(g, cur, `${fmtN((sw * 180) / Math.PI)}°`); }
+    preview(g, cur) { if (!this.c) return; rubber(g, this.c, cur); if (!this.s) { label(g, cur, `R ${fmtN(GEO.dist(cur, this.c))}`); return; } let sw = Math.atan2(cur[1] - this.c[1], cur[0] - this.c[0]) - Math.atan2(this.s[1] - this.c[1], this.s[0] - this.c[0]); while (sw <= 1e-9) sw += Math.PI * 2; g.save(); g.strokeStyle = C.accent; g.lineWidth = 1.5; strokeVec(g, this.shape(sw)); g.restore(); label(g, cur, `${fmtN((sw * 180) / Math.PI)}°`); }
   }),
   move: () => needSel({ name: 'move', b: null, copy: false,
     base() { return this.b; }, skip() { return this.b ? S.sel : null; },
-    prompt() { return this.picking ? `${this.copy ? 'Copy' : 'Move'} — click shapes to select them, then Enter` : !this.b ? `${this.copy ? 'Copy' : 'Move'} — click the base point` : `${this.copy ? 'Copy' : 'Move'} — click where it goes, or type 100,0 · 50<90 · 50`; },
+    prompt() { return this.picking ? `${this.copy ? 'Copy' : 'Move'} — click shapes to select them, then Enter` : !this.b ? `${this.copy ? 'Copy' : 'Move'} — click the base point` : `${this.copy ? 'Copy' : 'Move'} — click where it goes, or type the distance, Tab for the angle, Enter (or 100,0 · 50<90)`; },
     pick(q) { pickToggle(q); },
     point(p) {
       if (!this.b) { this.b = p; return; }
@@ -888,7 +1040,7 @@ const T_ = {
       else { for (const v of selVecs()) putVec(v.id, GEO.transform(v, T)); this.b = null; done(`Moved ${fmtN(d[0])}, ${fmtN(d[1])}`); setTool('select'); }
     },
     enter() { if (this.picking && S.sel.size) { this.picking = false; return; } setTool('select'); }, esc() { setTool('select'); },
-    preview(g, cur) { if (!this.b) return; rubber(g, this.b, cur); ghost(g, selVecs().map((v) => GEO.transform(v, { kind: 'move', d: [cur[0] - this.b[0], cur[1] - this.b[1]] }))); label(g, cur, `${fmtN(cur[0] - this.b[0])}, ${fmtN(cur[1] - this.b[1])}`); }
+    preview(g, cur) { if (!this.b) return; rubber(g, this.b, cur); ghost(g, selVecs().map((v) => GEO.transform(v, { kind: 'move', d: [cur[0] - this.b[0], cur[1] - this.b[1]] }))); }
   }),
   copy: () => { const t = T_.move(); t.name = 'copy'; t.copy = true; return t; },
   rotate: () => needSel({ name: 'rotate', b: null,
@@ -951,7 +1103,7 @@ const T_ = {
       S.sel.delete(id); done(out.length ? 'Trimmed' : 'Removed (it crossed nothing)');
     },
     enter() { setTool('select'); }, esc() { setTool('select'); },
-    preview(g, cur) { const id = hitTest(cur[0], cur[1], true); if (id) { g.save(); g.strokeStyle = cssv('--bad'); g.lineWidth = 3; g.globalAlpha = 0.6; strokeVec(g, vecById(id)); g.restore(); } }
+    preview(g, cur) { const id = hitTest(cur[0], cur[1], true); if (id) { g.save(); g.strokeStyle = C.warn; g.lineWidth = 3; g.globalAlpha = 0.6; strokeVec(g, vecById(id)); g.restore(); } }
   }),
   fillet: () => ({ name: 'fillet', noSnap: true, cham: false,
     wantsValue() { return true; },
@@ -964,7 +1116,7 @@ const T_ = {
       snap(); putVec(h.v.id, r.v); done(this.cham ? 'Chamfered' : 'Rounded');
     },
     enter() { setTool('select'); }, esc() { setTool('select'); },
-    preview(g, cur) { const h = this.hit(cur); if (h) { g.save(); g.strokeStyle = '#ff4f00'; g.lineWidth = 2; g.beginPath(); g.arc(tx(h.p[0]), ty(h.p[1]), 9, 0, Math.PI * 2); g.stroke(); g.restore(); } }
+    preview(g, cur) { const h = this.hit(cur); if (h) { g.save(); g.strokeStyle = C.sel; g.lineWidth = 2; g.beginPath(); g.arc(tx(h.p[0]), ty(h.p[1]), 9, 0, Math.PI * 2); g.stroke(); g.restore(); } }
   }),
   chamfer: () => { const t = T_.fillet(); t.name = 'chamfer'; t.cham = true; return t; },
   measure: () => ({ name: 'measure', a: null, b: null,
@@ -972,7 +1124,7 @@ const T_ = {
     prompt() { if (this.a && this.b) { const d = [this.b[0] - this.a[0], this.b[1] - this.a[1]]; return `Distance ${fmtN(Math.hypot(d[0], d[1]))} mm · ΔX ${fmtN(d[0])} · ΔY ${fmtN(d[1])} · ${fmtN(ang(this.a, this.b))}° — click to measure again`; } return !this.a ? 'Measure — click the first point' : 'Measure — click the second point'; },
     point(p) { if (!this.a || this.b) { this.a = p; this.b = null; return; } this.b = p; },
     enter() { setTool('select'); }, esc() { setTool('select'); },
-    preview(g, cur) { const a = this.a, b = this.b || (a ? cur : null); if (!a) return; g.save(); g.strokeStyle = '#0a84ff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(tx(a[0]), ty(a[1])); g.lineTo(tx(b[0]), ty(b[1])); g.stroke(); g.restore(); label(g, b, `${fmtN(GEO.dist(a, b))} mm  ${fmtN(ang(a, b))}°`); }
+    preview(g, cur) { const a = this.a, b = this.b || (a ? cur : null); if (!a) return; g.save(); g.strokeStyle = C.measure; g.lineWidth = 1.5; g.beginPath(); g.moveTo(tx(a[0]), ty(a[1])); g.lineTo(tx(b[0]), ty(b[1])); g.stroke(); g.restore(); label(g, b, `${fmtN(GEO.dist(a, b))} mm  ${fmtN(ang(a, b))}°`); }
   }),
   place: (shapes, msg) => { const bb = ENG.bbox(shapes.map((v) => ENG.vecPts(v).pts)), c = [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2];
     return { name: 'place', b: c, base() { return null; },
@@ -982,11 +1134,253 @@ const T_ = {
       preview(g, cur) { ghost(g, shapes.map((v) => GEO.transform(v, { kind: 'move', d: [cur[0] - c[0], cur[1] - c[1]] }))); } };
   }
 };
+
+/* ---- dimensions (like Draft): two points + the dimension line; typing a new value moves the shape ---- */
+// an end is { p:[x,y], id, ref } — with id + ref it follows the shape it was placed on
+function dimEndPos(e) { const v = e.id && vecById(e.id), q = v && GEO.refPoint(v, e.ref); if (q) { e.p = q; return q; } return e.p; }
+function dimGeom(m) {
+  const a = dimEndPos(m.a), b = dimEndPos(m.b), o = m.off || 0;
+  if (m.dir === 'h') { const y = a[1] + o; return { a, b, q1: [a[0], y], q2: [b[0], y], val: Math.abs(b[0] - a[0]) }; }
+  if (m.dir === 'v') { const x = a[0] + o; return { a, b, q1: [x, a[1]], q2: [x, b[1]], val: Math.abs(b[1] - a[1]) }; }
+  const d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(d[0], d[1]) || 1, n = [-d[1] / L, d[0] / L];
+  return { a, b, q1: [a[0] + n[0] * o, a[1] + n[1] * o], q2: [b[0] + n[0] * o, b[1] + n[1] * o], val: Math.hypot(d[0], d[1]) };
+}
+function dimOffsetFor(m, w) {
+  const a = dimEndPos(m.a), b = dimEndPos(m.b);
+  if (m.dir === 'h') return w[1] - a[1]; if (m.dir === 'v') return w[0] - a[0];
+  const d = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(d[0], d[1]) || 1; return ((w[0] - a[0]) * -d[1] + (w[1] - a[1]) * d[0]) / L;
+}
+// like AutoCAD/Draft: above/below the points = horizontal, to the side = vertical, between them = aligned
+function dimAutoDir(a, b, w) {
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  if (x1 - x0 < 1e-9) return 'v'; if (y1 - y0 < 1e-9) return 'h';
+  const ox = w[0] < x0 ? x0 - w[0] : w[0] > x1 ? w[0] - x1 : 0, oy = w[1] < y0 ? y0 - w[1] : w[1] > y1 ? w[1] - y1 : 0;
+  if (!ox && !oy) return null; return oy >= ox ? 'h' : 'v';
+}
+const dimText = (v) => (Math.abs(v - Math.round(v)) < 0.005 ? String(Math.round(v)) : String(Math.round(v * 100) / 100));
+const DIMLAB = new Map();
+// dN names show while a value that may use them is being typed (as in Draft)
+const dimNamesOn = () => !$('dimEdit').hidden || /^=|\bd\d*$|[*+\-/(]\s*d/i.test($('cmd').value.trim());
+function drawDim(g, m, hl) {
+  const G = dimGeom(m), A = [tx(G.a[0]), ty(G.a[1])], B = [tx(G.b[0]), ty(G.b[1])], Q1 = [tx(G.q1[0]), ty(G.q1[1])], Q2 = [tx(G.q2[0]), ty(G.q2[1])];
+  const col = hl || C.measure;
+  g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = hl ? 2.2 : 1.2; g.setLineDash([]);
+  g.beginPath();
+  for (const [P, Q] of [[A, Q1], [B, Q2]]) { const ex = Q[0] - P[0], ey = Q[1] - P[1], el = Math.hypot(ex, ey); if (el > 0.5) { const ux = ex / el, uy = ey / el; g.moveTo(P[0] + ux * 4, P[1] + uy * 4); g.lineTo(Q[0] + ux * 6, Q[1] + uy * 6); } }
+  g.stroke();
+  g.beginPath(); g.moveTo(Q1[0], Q1[1]); g.lineTo(Q2[0], Q2[1]); g.stroke();
+  const ux = Q2[0] - Q1[0], uy = Q2[1] - Q1[1], ul = Math.hypot(ux, uy) || 1, nx = -uy / ul, ny = ux / ul;
+  if (ul > 1) for (const [px, py, s] of [[Q1[0], Q1[1], 1], [Q2[0], Q2[1], -1]]) { g.beginPath(); g.moveTo(px, py); g.lineTo(px + (ux / ul * 8 + nx * 3) * s, py + (uy / ul * 8 + ny * 3) * s); g.lineTo(px + (ux / ul * 8 - nx * 3) * s, py + (uy / ul * 8 - ny * 3) * s); g.closePath(); g.fill(); }
+  for (const P of [A, B]) { g.beginPath(); g.arc(P[0], P[1], 2.5, 0, Math.PI * 2); g.fill(); }
+  const dx = Math.abs(G.b[0] - G.a[0]), dy = Math.abs(G.b[1] - G.a[1]);
+  let txt = (m.pre || '') + dimText(G.val); if (!m.dir && !m.pre && dx > 1e-6 && dy > 1e-6) txt += `  (${dimText(dx)} × ${dimText(dy)})`;
+  const no = (S.dims || []).indexOf(m); if (no >= 0 && dimNamesOn()) txt = `d${no + 1}: ` + txt;
+  let a = Math.atan2(uy, ux); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
+  const mx = (Q1[0] + Q2[0]) / 2, my = (Q1[1] + Q2[1]) / 2;
+  g.translate(mx, my); g.rotate(a); g.font = '600 11px ' + C.mono; const w = g.measureText(txt).width;
+  g.fillStyle = C.panel; g.globalAlpha = 0.92; g.fillRect(-w / 2 - 5, -17, w + 10, 15); g.globalAlpha = 1;
+  g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(txt, 0, -4);
+  g.restore();
+  if (m.id) DIMLAB.set(m.id, { x: mx, y: my, w: w + 10, q1: Q1, q2: Q2 });
+}
+function drawDims(g) {
+  if (!CAD.showDims) return;
+  for (const m of S.dims || []) drawDim(g, m, m.id === CAD.selDim ? C.sel : null);
+}
+function hitDim(X, Y) {
+  if (!CAD.showDims) return null; let best = null, bd = 7;
+  for (const m of S.dims || []) {
+    const L = DIMLAB.get(m.id); if (!L) continue;
+    if (Math.abs(X - L.x) < L.w / 2 + 4 && Math.abs(Y - L.y) < 14) return m;
+    const dx = L.q2[0] - L.q1[0], dy = L.q2[1] - L.q1[1], L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((X - L.q1[0]) * dx + (Y - L.q1[1]) * dy) / L2)) : 0;
+    const d = Math.hypot(X - (L.q1[0] + t * dx), Y - (L.q1[1] + t * dy)); if (d < bd) { bd = d; best = m; }
+  }
+  return best;
+}
+// type a new value: the shape follows (stretch the side the 2nd point is on, or move the smaller shape)
+function driveDim(m, nv) {
+  const G = dimGeom(m), cur = G.val;
+  if (!(nv > 0) || !isFinite(nv)) { toast('The value must be above 0'); return false; }
+  if (Math.abs(nv - cur) < 1e-9) return true;
+  const va = m.a.id && m.a.ref ? vecById(m.a.id) : null, vb = m.b.id && m.b.ref ? vecById(m.b.id) : null;
+  if (!va && !vb) { toast('This dimension is not on a shape point — it only shows the distance'); return false; }
+  const ab = [G.b[0] - G.a[0], G.b[1] - G.a[1]], L = Math.hypot(ab[0], ab[1]) || 1;
+  const u = m.dir === 'h' ? [Math.sign(ab[0]) || 1, 0] : m.dir === 'v' ? [0, Math.sign(ab[1]) || 1] : [ab[0] / L, ab[1] / L], dl = nv - cur;
+  snap();
+  if (va && vb && va.id === vb.id) {
+    const v = vb, d = [u[0] * dl, u[1] * dl], ts = [m.a.ref.t, m.b.ref.t];
+    if (v.type === 'circle') { const o = JSON.parse(JSON.stringify(v)); o.r = Math.max(0.01, v.r + (ts[0] === 'cq' && ts[1] === 'cq' ? dl / 2 : dl)); putVec(v.id, o); }
+    else if (v.type === 'rect' && (Math.abs(u[0]) < 1e-9 || Math.abs(u[1]) < 1e-9)) {
+      const o = JSON.parse(JSON.stringify(v)), ax = Math.abs(u[0]) > 0.5 ? 0 : 1, pos = ax ? 'y' : 'x', size = ax ? 'h' : 'w', lo = o[pos], hi = o[pos] + o[size], bc = G.b[ax];
+      if (Math.abs(bc - hi) < 1e-6) o[size] += d[ax]; else if (Math.abs(bc - lo) < 1e-6) { o[pos] += d[ax]; o[size] -= d[ax]; } else o[pos] += d[ax];
+      if (!(o[size] > 0)) { hist.pop(); toast('That would make the shape smaller than nothing'); return false; }
+      o.r = Math.min(o.r || 0, o.w / 2, o.h / 2); putVec(v.id, o);
+    } else {
+      const P = GEO.toPoly(v), proj = (p) => (p[0] - G.b[0]) * u[0] + (p[1] - G.b[1]) * u[1];
+      P.pts = P.pts.map((p) => (proj(p) >= -1e-6 ? [p[0] + d[0], p[1] + d[1]] : p));
+      putVec(v.id, GEO.fromPoly({ ...P, id: v.id, layer: v.layer }));
+    }
+  } else {
+    const ar = (v) => { const b = ENG.bbox([ENG.vecPts(v).pts]); return (b.x1 - b.x0) * (b.y1 - b.y0); };
+    const moveB = vb && (!va || ar(vb) <= ar(va)), mv = moveB ? vb : va, s = moveB ? 1 : -1;
+    putVec(mv.id, GEO.transform(mv, { kind: 'move', d: [u[0] * dl * s, u[1] * dl * s] }));
+  }
+  const after = dimGeom(m).val;
+  if (Math.abs(after - nv) > 0.01) toast(`Could only reach ${dimText(after)} — check the shape`);
+  done(); return true;
+}
+// little value box over a dimension
+function openDimEdit(m) {
+  const box = $('dimEdit'), L = DIMLAB.get(m.id); if (!L) return;
+  CAD.selDim = m.id; box.hidden = false; box.style.left = `${Math.max(4, L.x - 70)}px`; box.style.top = `${Math.max(4, L.y - 44)}px`;
+  const inp = box.querySelector('input'); inp.value = dimText(dimGeom(m).val); box.dataset.id = m.id; inp.focus(); inp.select(); draw();
+}
+function closeDimEdit() { $('dimEdit').hidden = true; }
+$('dimEdit').addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  const m = (S.dims || []).find((x) => x.id === $('dimEdit').dataset.id);
+  if (e.key === 'Escape') { closeDimEdit(); return; }
+  if (e.key === 'Enter' && m) { const v = evalDims(e.target.value); closeDimEdit(); if (v === null) { toast('Could not read that number'); return; } driveDim(m, v); }
+});
+$('dimEdit').addEventListener('focusout', () => setTimeout(() => { if (!$('dimEdit').contains(document.activeElement)) closeDimEdit(); }, 0));
+function delDim(id) { snap(); S.dims = (S.dims || []).filter((m) => m.id !== id); CAD.selDim = null; done('Dimension removed'); }
+T_.dim = () => ({ name: 'dim', pts: [], force: undefined, lastOff: null,
+  base() { return this.pts.length === 1 ? this.pts[0].p : null; },
+  prompt() { return !this.pts.length ? 'Dimension — click the first point (snap to a corner, centre, middle…)' : this.pts.length === 1 ? 'Dimension — click the second point' : `Dimension — move to place the line and click (H / V / A = horizontal / vertical / aligned${this.force !== undefined ? ', fixed' : ''}). Then type the size you want.`; },
+  key(k) { if (this.pts.length !== 2) return false; const f = { h: 'h', v: 'v', a: null }[k]; if (f === undefined) return false; this.force = this.force === f ? undefined : f; return true; },
+  end(p) { const c = CAD.cands[CAD.ci]; return c && c.ref && c.id && GEO.dist(c.p, p) < 1e-9 ? { p: p.slice(), id: c.id, ref: c.ref } : { p: p.slice() }; },
+  cand(cur) { const a = this.pts[0].p, b = this.pts[1].p, dir = this.force !== undefined ? this.force : dimAutoDir(a, b, cur); return { id: 'tmp', a: this.pts[0], b: this.pts[1], dir, off: 0 }; },
+  point(p) {
+    if (this.pts.length === 2) { const c = this.cand(p); c.off = dimOffsetFor(c, p); c.id = uid(); snap(); S.dims = S.dims || []; S.dims.push(c); this.pts = []; this.force = undefined; done(); requestAnimationFrame(() => openDimEdit(c)); return; }
+    const e = this.end(p); if (this.pts.length === 1 && GEO.dist(e.p, this.pts[0].p) < 1e-9) return; this.pts.push(e);
+  },
+  enter() { setTool('select'); }, esc() { if (this.pts.length) { this.pts = []; this.force = undefined; } else setTool('select'); },
+  preview(g, cur) {
+    if (this.pts.length === 1) { rubber(g, this.pts[0].p, cur); label(g, cur, `${fmtN(GEO.dist(this.pts[0].p, cur))} mm`); }
+    if (this.pts.length === 2) { const c = this.cand(cur); c.off = dimOffsetFor(c, cur); drawDim(g, c, C.accent); }
+  }
+});
+
+/* ---- value boxes at the cursor — the same as Draft (cad/draft.html):
+   once the first point is down, typing goes into the first box, Tab moves to the next, Enter places the shape.
+   A typed value locks that size while the mouse sets the rest, and becomes a dimension the shape follows.
+   Values may use other dimensions: d2, 2*d1+5. ---- */
+CAD.hud = { key: '', act: 0, lock: {}, refs: {} };
+function hudFields() {
+  const T = CAD.tool; if (!T || T.picking || !T.base || V.mode !== '2d') return null;
+  const b = T.base(); if (!b) return null;
+  if (T.name === 'rect') return [{ k: 'W', lab: 'Width' }, { k: 'H', lab: 'Height' }];
+  if (T.name === 'circle') return [{ k: 'D', lab: CAD.opts.circDia ? 'Ø' : 'R' }];
+  if ((T.name === 'line' && !T.arc) || T.name === 'move' || T.name === 'copy') return [{ k: 'L', lab: 'L' }, { k: 'A', lab: '∠' }];
+  return null;
+}
+function hudSync() { // the boxes start empty for every new point
+  const F = hudFields(), b = F ? CAD.tool.base() : null, key = F ? CAD.tool.name + ':' + b[0] + ',' + b[1] + ':' + F.map((f) => f.lab).join() : '';
+  if (key !== CAD.hud.key) CAD.hud = { key, act: 0, lock: {}, refs: {} };
+  return F;
+}
+const hudLocked = () => Object.keys(CAD.hud.lock).length > 0;
+function hudTake() { const F = hudSync(); if (!F || !hudLocked()) return null; return { ...CAD.hud.lock, _refs: { ...CAD.hud.refs } }; }
+// numbers in the boxes and in the dimension box: expressions, and dN = the value of dimension N
+function evalDims(s) {
+  s = String(s).trim().replace(/^=\s*/, '').replace(/^[øØ]/, ''); if (!s) return null; let bad = false;
+  const x = s.replace(/\bd(\d+)\b/gi, (_, n) => { const m = (S.dims || [])[+n - 1]; if (!m) { bad = true; return '0'; } return '(' + dimGeom(m).val + ')'; });
+  return bad ? null : evalNum(x);
+}
+const dimRefOf = (s) => { const m = /^=?\s*d(\d+)\s*$/i.exec(String(s).trim()); return m ? (S.dims || [])[+m[1] - 1] || null : null; };
+const hudNumeric = (s) => !!s && !/[,;<#@]/.test(s) && evalDims(s) !== null;
+function hudSet(F, s) {
+  const f = F[CAD.hud.act], v = evalDims(s); if (v === null) return false;
+  if (f.k !== 'A' && !(v > 1e-9)) { toast('The value must be above 0'); return false; }
+  CAD.hud.lock[f.k] = v; const r = dimRefOf(s); if (r) CAD.hud.refs[f.k] = r.id; else delete CAD.hud.refs[f.k];
+  return true;
+}
+function hudLive(base, p) { const d = [p[0] - base[0], p[1] - base[1]]; let a = (Math.atan2(d[1], d[0]) * 180) / Math.PI; if (a < 0) a += 360; const L = Math.hypot(d[0], d[1]); return { L, A: a, W: Math.abs(d[0]), H: Math.abs(d[1]), D: CAD.opts.circDia ? 2 * L : L }; }
+function hudApply(base, p, lk) {
+  const T = CAD.tool;
+  if (T.name === 'rect') { const sx = Math.sign(p[0] - base[0]) || 1, sy = Math.sign(p[1] - base[1]) || 1; return [lk.W != null ? base[0] + sx * lk.W : p[0], lk.H != null ? base[1] + sy * lk.H : p[1]]; }
+  const dirOf = () => { const d = [p[0] - base[0], p[1] - base[1]], L = Math.hypot(d[0], d[1]); return L > 1e-9 ? [d[0] / L, d[1] / L] : [1, 0]; };
+  const at = (u, L) => [base[0] + u[0] * L, base[1] + u[1] * L].map((v) => Math.round(v * 1e9) / 1e9);
+  if (T.name === 'circle') return lk.D == null ? p : at(dirOf(), CAD.opts.circDia ? lk.D / 2 : lk.D);
+  if (lk.A != null) { const r = (lk.A * Math.PI) / 180, u = [Math.cos(r), Math.sin(r)]; return at(u, lk.L != null ? lk.L : Math.max(0, (p[0] - base[0]) * u[0] + (p[1] - base[1]) * u[1])); }
+  if (lk.L != null) return at(dirOf(), lk.L);
+  return p;
+}
+// Enter: take the typed value; a rectangle asks for both sizes, then the shape is placed
+function hudEnter(s) {
+  const F = hudSync(); if (!F) return false;
+  if (s) {
+    if (!hudNumeric(s)) return false;
+    if (!hudSet(F, s)) return true;
+    if (CAD.tool.name === 'rect' && F.some((f) => CAD.hud.lock[f.k] == null)) { CAD.hud.act = F.findIndex((f) => CAD.hud.lock[f.k] == null); cmd.focus(); updateSnap(); draw(); return true; }
+  } else if (!hudLocked()) return false;
+  updateSnap(); CAD.tool.point(CAD.pt.slice(), { typed: true }); updateSnap(); refreshCad(); return true;
+}
+function hudTab(back) {
+  const F = hudSync(); if (!F) return false;
+  const s = cmd.value.trim();
+  if (s) { if (!hudNumeric(s)) return false; if (!hudSet(F, s)) return true; cmd.value = ''; }
+  else if (CAD.cands.length > 1 && !hudLocked()) return false; // Tab still cycles overlapping snap points
+  if (F.length > 1) CAD.hud.act = (CAD.hud.act + (back ? F.length - 1 : 1)) % F.length;
+  updateSnap(); draw(); return true;
+}
+function hudUnlock() {
+  const F = hudSync(); if (!F || !hudLocked()) return false;
+  const k = F[CAD.hud.act].k; if (CAD.hud.lock[k] != null) delete CAD.hud.lock[k]; else { const ks = Object.keys(CAD.hud.lock); delete CAD.hud.lock[ks[ks.length - 1]]; }
+  updateSnap(); draw(); return true;
+}
+function hudClear() { if (!hudSync() || !hudLocked()) return false; CAD.hud.lock = {}; CAD.hud.refs = {}; updateSnap(); draw(); return true; }
+function hudClickTyped() { const F = hudSync(), s = cmd.value.trim(); if (F && s && hudNumeric(s) && hudSet(F, s)) { cmd.value = ''; updateSnap(); } }
+function drawHud(g) {
+  const F = hudSync(); if (!F || !CAD.mouse) return;
+  const T = CAD.tool, base = T.base(), live = hudLive(base, CAD.pt), lk = CAD.hud.lock, typing = document.activeElement === cmd ? cmd.value : '';
+  const W = cv.clientWidth, H = cv.clientHeight, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  g.save(); g.textBaseline = 'middle';
+  const boxes = F.map((f, i) => {
+    const act = i === CAD.hud.act, locked = lk[f.k] != null, ref = CAD.hud.refs[f.k], rn = ref ? (S.dims || []).findIndex((m) => m.id === ref) + 1 : 0;
+    const txt = act && typing ? typing + '▏' : fmtN(Math.round((locked ? lk[f.k] : live[f.k]) * 100) / 100) + (f.k === 'A' ? '°' : '') + (rn ? '  =d' + rn : '');
+    g.font = '600 13px ' + C.mono; const w = g.measureText(txt).width; g.font = '11px ' + C.mono; const lw = g.measureText(f.lab).width;
+    return { f, act, locked, txt, lw, w: lw + w + 22 };
+  });
+  const tw = boxes.reduce((a, b) => a + b.w + 4, -4), bh = 24;
+  let x = clamp(CAD.mouse[0] + 18, 2, W - tw - 2); const y = clamp(CAD.mouse[1] + 16, 2, H - bh - 18);
+  for (const b of boxes) {
+    g.fillStyle = C.panel; g.globalAlpha = 0.96; g.fillRect(x, y, b.w, bh); g.globalAlpha = 1;
+    if (b.locked) { g.fillStyle = C.accent; g.globalAlpha = 0.14; g.fillRect(x, y, b.w, bh); g.globalAlpha = 1; }
+    g.strokeStyle = b.act ? C.accent : C.line; g.lineWidth = b.act ? 1.6 : 1; g.strokeRect(x + 0.5, y + 0.5, b.w - 1, bh - 1);
+    g.font = '11px ' + C.mono; g.fillStyle = C.muted; g.fillText(b.f.lab, x + 6, y + bh / 2 + 0.5);
+    g.font = '600 13px ' + C.mono; g.fillStyle = b.locked ? C.accent : C.fg; if (!b.locked && !(b.act && typing)) g.globalAlpha = 0.78;
+    g.fillText(b.txt, x + 12 + b.lw, y + bh / 2 + 0.5); g.globalAlpha = 1;
+    if (b.locked) { g.fillStyle = C.accent; g.fillRect(x + b.w - 7, y + 4, 3, 3); }
+    x += b.w + 4;
+  }
+  if (typing || hudLocked()) { const hint = 'Tab next field · Enter place · Backspace unlock'; g.font = '10px ' + C.mono; const hw = g.measureText(hint).width + 8, hx = clamp(CAD.mouse[0] + 18, 2, W - hw - 2); g.fillStyle = C.panel; g.globalAlpha = 0.9; g.fillRect(hx, y + bh + 2, hw, 14); g.globalAlpha = 1; g.fillStyle = C.muted; g.fillText(hint, hx + 4, y + bh + 9.5); }
+  g.restore();
+}
+// typed sizes become dimensions (like Draft / SolidWorks numeric input); each end sits on the shape, so the dimension drives it
+const autoGap = () => 24 / V.s;
+function pushDims(...ms) { S.dims = S.dims || []; for (const m of ms) { m.id = uid(); S.dims.push(m); } }
+function autoDimRect(v, lk) {
+  if (!CAD.opts.autoDim || !lk) return;
+  const g = autoGap(), xm = v.x + v.w / 2, ym = v.y + v.h / 2, E = (p, i) => ({ p, id: v.id, ref: { t: 'rs', i } });
+  // measured between the middles of the sides, so a rounded rectangle can be driven too
+  if (lk.W != null) pushDims({ a: E([v.x, ym], 3), b: E([v.x + v.w, ym], 1), dir: 'h', off: v.y - g - ym });
+  if (lk.H != null) pushDims({ a: E([xm, v.y], 0), b: E([xm, v.y + v.h], 2), dir: 'v', off: v.x - g - xm });
+}
+// the dimension line sits just above the circle so its value never covers it
+function autoDimCircle(v, dia) {
+  if (!CAD.opts.autoDim) return;
+  const off = v.r + autoGap(), E = (t, i) => ({ p: GEO.refPoint(v, { t, i }), id: v.id, ref: { t, i } });
+  pushDims(dia ? { a: E('cq', 2), b: E('cq', 0), dir: null, off, pre: 'Ø' } : { a: E('cc'), b: E('cq', 0), dir: null, off, pre: 'R' });
+}
+
 function setTool(name, arg, msg) {
   if (V.mode !== '2d') { V.mode = '2d'; document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.m === '2d')); syncViewUi(); }
   CAD.tool = name === 'select' || !T_[name] ? null : T_[name](arg, msg);
   if (CAD.tool && name !== 'place') CAD.last = name;
-  CAD.ci = 0; $('cmd').value = '';
+  CAD.ci = 0; $('cmd').value = ''; hudSync();
+  if (CAD.tool && S.step !== 'vec' && !S.editing && name !== 'place') { S.step = 'vec'; renderSteps(); }
+  renderSide();
   document.querySelectorAll('#tstrip [data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === (CAD.tool ? CAD.tool.name : 'select')));
   cv.style.cursor = CAD.tool ? 'crosshair' : 'default';
   refreshCad();
@@ -1001,7 +1395,7 @@ function updateSnap() {
   if (wantsSnap()) {
     if (CAD.snapOn) {
       const skip = CAD.grip ? new Set([CAD.grip.id]) : CAD.mv ? S.sel : T && T.skip ? T.skip() : null;
-      cands = GEO.snapsNear(S.vecs, q, 10 / V.s, { skip });
+      cands = GEO.snapsNear(S.vecs, q, 10 / V.s, { skip }).filter((c) => CAD.kinds[c.k] !== false);
       if (T && T.extraSnaps) for (const p of T.extraSnaps()) { const d = GEO.dist(p, q); if (d <= 10 / V.s) cands.unshift({ p, k: 'end', d }); }
     }
     if (CAD.gridOn && CAD.grid > 0) { const g = CAD.grid; cands.push({ p: [Math.round(q[0] / g) * g, Math.round(q[1] / g) * g], k: 'grid' }); }
@@ -1013,12 +1407,14 @@ function updateSnap() {
     if (CAD.gridOn && CAD.grid > 0) p = p.map((v, i) => (Math.abs(d[0]) >= Math.abs(d[1]) ? i === 0 : i === 1) ? base[i] + Math.round((v - base[i]) / CAD.grid) * CAD.grid : v);
     kind = 'ortho';
   }
+  const F = hudSync();
+  if (F && hudLocked()) { p = hudApply(T.base(), p, CAD.hud.lock); kind = kind === 'ortho' ? null : kind; }
   CAD.pt = p; CAD.kind = kind;
 }
 function drawSnap(g) {
   if (!wantsSnap() || !CAD.kind) return;
   const X = tx(CAD.pt[0]), Y = ty(CAD.pt[1]), k = CAD.kind;
-  g.save(); g.strokeStyle = '#0a84ff'; g.lineWidth = 1.6; g.beginPath();
+  g.save(); g.strokeStyle = C.snap; g.lineWidth = 1.6; g.beginPath();
   if (k === 'end' || k === 'grid') g.rect(X - 5, Y - 5, 10, 10);
   else if (k === 'mid') { g.moveTo(X, Y - 6); g.lineTo(X + 6, Y + 5); g.lineTo(X - 6, Y + 5); g.closePath(); }
   else if (k === 'cen') g.arc(X, Y, 6, 0, Math.PI * 2);
@@ -1027,7 +1423,7 @@ function drawSnap(g) {
   else if (k === 'near') { g.moveTo(X - 5, Y - 5); g.lineTo(X + 5, Y - 5); g.lineTo(X - 5, Y + 5); g.lineTo(X + 5, Y + 5); g.closePath(); }
   else { g.moveTo(X - 6, Y); g.lineTo(X + 6, Y); g.moveTo(X, Y - 6); g.lineTo(X, Y + 6); }
   g.stroke();
-  g.font = '11px Geist, sans-serif'; g.fillStyle = '#0a84ff'; g.fillText(SNAP_NAMES[k] + (CAD.cands.length > 1 && k !== 'ortho' ? `  (Tab ${CAD.ci + 1}/${CAD.cands.length})` : ''), X + 10, Y - 9);
+  g.font = '11px ' + C.ui; g.fillStyle = C.snap; g.fillText(SNAP_NAMES[k] + (CAD.cands.length > 1 && k !== 'ortho' ? `  (Tab ${CAD.ci + 1}/${CAD.cands.length})` : ''), X + 10, Y - 9);
   g.restore();
 }
 
@@ -1046,7 +1442,7 @@ function gripApply(gp, p) {
   if (gp.k === 'cr') { o.r = GEO.dist(p, [v.cx, v.cy]); return o.r > 1e-6 ? o : null; }
   o.pts[gp.i] = p.slice(); return o;
 }
-function drawGrips(g) { for (const gp of allGrips()) { const X = tx(gp.p[0]), Y = ty(gp.p[1]); g.fillStyle = cssv('--panel'); g.strokeStyle = '#ff4f00'; g.lineWidth = 1.4; g.fillRect(X - 4, Y - 4, 8, 8); g.strokeRect(X - 4, Y - 4, 8, 8); } }
+function drawGrips(g) { for (const gp of allGrips()) { const X = tx(gp.p[0]), Y = ty(gp.p[1]); g.fillStyle = C.panel; g.strokeStyle = C.sel; g.lineWidth = 1.4; g.fillRect(X - 4, Y - 4, 8, 8); g.strokeRect(X - 4, Y - 4, 8, 8); } }
 
 /* ---- pointer input on the 2D view ---- */
 let drag = null;
@@ -1057,7 +1453,10 @@ cv.addEventListener('pointerdown', (e) => {
   if (V.mode === '3d') { drag = { k: e.button === 2 || e.shiftKey ? 'pan3' : 'rot', x: X, y: Y }; return; }
   if (e.button === 1 || e.button === 2 || CAD.spaceDown || V.mode === 'sim') { drag = { k: 'pan', x: X, y: Y, sx: X, sy: Y, btn: e.button }; if (CAD.spaceDown) CAD.spaceUsed = true; return; }
   CAD.raw = q;
-  if (CAD.tool) { updateSnap(); const T = CAD.tool; if (T.picking) T.pick(q); else T.point(T.noSnap ? q : CAD.pt); refreshCad(); return; }
+  if (CAD.tool) { CAD.mouse = [X, Y]; hudClickTyped(); updateSnap(); const T = CAD.tool; if (T.picking) T.pick(q); else T.point(T.noSnap ? q : CAD.pt.slice()); if (document.activeElement === cmd) cmd.blur(); updateSnap(); refreshCad(); return; }
+  const dm = hitDim(X, Y);
+  if (dm) { CAD.selDim = dm.id; if (S.sel.size) { S.sel = new Set(); renderSide(); } drag = { k: 'dim', id: dm.id, moved: false }; renderSide(); refreshCad(); return; }
+  if (CAD.selDim) { CAD.selDim = null; renderSide(); }
   const gp = hitGrip(X, Y);
   if (gp) { CAD.grip = { ...gp, base: gp.p }; drag = { k: 'grip' }; return; }
   // as in Draft: press on a selected shape and drag = move it; otherwise a click selects and a drag draws a selection box
@@ -1073,13 +1472,14 @@ let rafPending = false;
 const reqDraw = () => { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; draw(); }); };
 cv.addEventListener('pointermove', (e) => {
   const { X, Y, q } = worldAt(e);
-  if (V.mode === '2d') { CAD.raw = q; updateSnap(); $('vinfo').textContent = `X ${r1(CAD.pt[0])}  Y ${r1(CAD.pt[1])}`; }
+  if (V.mode === '2d') { CAD.raw = q; CAD.mouse = [X, Y]; updateSnap(); $('vinfo').textContent = `X ${r1(CAD.pt[0])}  Y ${r1(CAD.pt[1])}`; }
   if (drag) {
     if (drag.k === 'rot') { V.yaw += (X - (drag.x ?? X)) * 0.008; V.pitch = Math.max(0.05, Math.min(1.55, V.pitch + (Y - (drag.y ?? Y)) * 0.008)); }
     else if (drag.k === 'pan3') { V.px3 += X - drag.x; V.py3 += Y - drag.y; }
     else if (drag.k === 'pan') { V.ox += X - drag.x; V.oy -= Y - drag.y; }
     else if (drag.k === 'move' && CAD.mv && !CAD.mv.moved && Math.hypot(X - CAD.mv.sx, Y - CAD.mv.sy) > 3) CAD.mv.moved = true;
     else if (drag.k === 'box') CAD.box.b = [X, Y];
+    else if (drag.k === 'dim') { const m = (S.dims || []).find((x) => x.id === drag.id); if (m) { if (!drag.moved) { snap(); drag.moved = true; } m.off = dimOffsetFor(m, CAD.raw); } }
     drag.x = X; drag.y = Y;
   }
   if (V.mode !== '2d' || drag || CAD.tool) reqDraw();
@@ -1088,6 +1488,7 @@ cv.addEventListener('pointerup', (e) => {
   const { X, Y } = worldAt(e), d = drag; drag = null;
   if (!d) return;
   if (d.k === 'pan' && d.btn === 2 && Math.hypot(X - d.sx, Y - d.sy) < 4 && CAD.tool && CAD.tool.enter) { CAD.tool.enter(); refreshCad(); return; }
+  if (d.k === 'dim') { if (d.moved) done(); else refreshCad(); return; }
   if (d.k === 'grip' && CAD.grip) { const gp = CAD.grip; CAD.grip = null; const nv = gripApply(gp, CAD.pt); if (nv && GEO.dist(gp.p, CAD.pt) > 1e-9) { snap(); putVec(gp.id, nv); done(); } else refreshCad(); return; }
   if (d.k === 'move' && CAD.mv) {
     const mv = CAD.mv; CAD.mv = null;
@@ -1109,15 +1510,17 @@ cv.addEventListener('pointerup', (e) => {
   }
   draw();
 });
-cv.addEventListener('dblclick', () => { if (CAD.tool && CAD.tool.name === 'line' && CAD.tool.pts.length >= 2) { CAD.tool.finish(false); refreshCad(); } });
+cv.addEventListener('dblclick', (e) => {
+  if (!CAD.tool) { const r = cv.getBoundingClientRect(), dm = hitDim(e.clientX - r.left, e.clientY - r.top); if (dm) { openDimEdit(dm); return; } } if (CAD.tool && CAD.tool.name === 'line' && CAD.tool.pts.length >= 2) { CAD.tool.finish(false); refreshCad(); } });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
-cv.addEventListener('pointerleave', () => { if (!drag) { CAD.kind = null; reqDraw(); } });
+cv.addEventListener('pointerleave', () => { if (!drag) { CAD.kind = null; if (!hudLocked() && document.activeElement !== cmd) CAD.mouse = null; reqDraw(); } });
 
 /* ---- typed values bar ---- */
 const cmd = $('cmd');
 function submitTyped() {
   const s = cmd.value.trim(), T = CAD.tool; cmd.value = ''; cmd.blur();
   if (!T) { if (s) toast('Pick a tool first (L line, R rectangle, C circle…)'); return; }
+  if (hudEnter(s)) return;
   if (!s) { T.enter(); refreshCad(); return; }
   if (T.typed && T.typed(s)) { refreshCad(); return; }
   if (T.wantsValue && T.wantsValue() && !/[<,;#@]/.test(s)) { const v = evalNum(s.replace(/^[dDøØ]/, '')); if (v === null) toast('Could not read that number'); else T.value(v, s); refreshCad(); return; }
@@ -1128,10 +1531,16 @@ function submitTyped() {
 }
 cmd.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); submitTyped(); }
-  else if (e.key === 'Escape') { cmd.value = ''; cmd.blur(); }
-  else if (e.key === 'Tab') { e.preventDefault(); if (CAD.cands.length > 1) { CAD.ci = (CAD.ci + 1) % CAD.cands.length; updateSnap(); draw(); } }
+  else if (e.key === 'Escape') { if (cmd.value) cmd.value = ''; else hudClear(); cmd.blur(); draw(); }
+  else if (e.key === 'Tab') { e.preventDefault(); if (!hudTab(e.shiftKey) && CAD.cands.length > 1) { CAD.ci = (CAD.ci + 1) % CAD.cands.length; updateSnap(); draw(); } }
+  else if (e.key === 'Backspace' && !cmd.value) { e.preventDefault(); hudUnlock(); }
   e.stopPropagation();
 });
+cmd.addEventListener('input', () => draw());
+cmd.addEventListener('blur', () => draw());
+$('tDims').addEventListener('change', () => { CAD.showDims = $('tDims').checked; if (!CAD.showDims) CAD.selDim = null; if (S.step === 'vec') renderSide(); draw(); });
+CAD.kinds = store.get('cnc.snapKinds', {});
+document.querySelectorAll('[data-snapk]').forEach((el) => { el.checked = CAD.kinds[el.dataset.snapk] !== false; el.addEventListener('change', () => { CAD.kinds[el.dataset.snapk] = el.checked; store.set('cnc.snapKinds', CAD.kinds); updateSnap(); draw(); }); });
 ['tSnap', 'tGrid', 'tOrtho'].forEach((id) => $(id).addEventListener('change', () => { CAD.snapOn = $('tSnap').checked; CAD.gridOn = $('tGrid').checked; CAD.ortho = $('tOrtho').checked; draw(); }));
 $('gridStep').addEventListener('input', () => { const v = parseFloat($('gridStep').value); if (v > 0) CAD.grid = v; draw(); });
 
@@ -1154,7 +1563,7 @@ function closeSel() { const vs = selVecs().filter((v) => v.type === 'poly' && !v
 function cornersSel(cham) { const vs = selVecs(); const R = cham ? CAD.opts.C : CAD.opts.R; if (!vs.length || !(R > 0)) return; snap(); let n = 0; for (const v of vs) { const r = GEO.roundAll(v, R, cham); if (r.n) { putVec(v.id, r.v); n += r.n; } } done(n ? `${cham ? 'Chamfered' : 'Rounded'} ${n} corner${n > 1 ? 's' : ''}` : 'No sharp corners between straight edges'); }
 
 /* ---- keyboard (same keys as Draft) ---- */
-const KEYS = { v: 'select', l: 'line', p: 'line', r: 'rect', c: 'circle', a: 'arc', m: 'move', k: 'copy', q: 'rotate', s: 'scale', i: 'mirror', o: 'offset', t: 'trim', f: 'fillet', n: 'chamfer', d: 'measure' };
+const KEYS = { v: 'select', l: 'line', p: 'line', r: 'rect', c: 'circle', a: 'arc', m: 'move', k: 'copy', q: 'rotate', s: 'scale', i: 'mirror', o: 'offset', t: 'trim', f: 'fillet', n: 'chamfer', d: 'dim' };
 document.addEventListener('keydown', (e) => {
   const el = document.activeElement, typing = el && (/TEXTAREA|SELECT/.test(el.tagName) || (el.tagName === 'INPUT' && !/checkbox|radio|button/.test(el.type)));
   if (typing || $('dlgTools').open) return;
@@ -1170,15 +1579,15 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Shift') { CAD.shiftDown = true; updateSnap(); draw(); return; }
   if (e.key === 'F8') { e.preventDefault(); CAD.ortho = !CAD.ortho; $('tOrtho').checked = CAD.ortho; draw(); return; }
   if (e.key === 'F9') { e.preventDefault(); CAD.gridOn = !CAD.gridOn; $('tGrid').checked = CAD.gridOn; draw(); return; }
-  if (e.key === 'Tab') { if (CAD.cands.length > 1) { e.preventDefault(); CAD.ci = (CAD.ci + 1) % CAD.cands.length; updateSnap(); draw(); } return; }
-  if (e.key === 'Escape') { if (CAD.tool) CAD.tool.esc(); else if (S.sel.size) { S.sel = new Set(); renderSide(); } refreshCad(); return; }
-  if (e.key === 'Enter') { e.preventDefault(); if (CAD.tool) CAD.tool.enter(); else if (CAD.last) setTool(CAD.last); refreshCad(); return; }
+  if (e.key === 'Tab') { if (hudTab(e.shiftKey)) { e.preventDefault(); return; } if (CAD.cands.length > 1) { e.preventDefault(); CAD.ci = (CAD.ci + 1) % CAD.cands.length; updateSnap(); draw(); } return; }
+  if (e.key === 'Escape') { if (hudClear()) return; if (CAD.tool) CAD.tool.esc(); else if (CAD.selDim) { CAD.selDim = null; renderSide(); } else if (S.sel.size) { S.sel = new Set(); renderSide(); } refreshCad(); return; }
+  if (e.key === 'Enter') { e.preventDefault(); if (hudEnter('')) return; if (CAD.tool) CAD.tool.enter(); else if (CAD.last) setTool(CAD.last); refreshCad(); return; }
   if (e.key === ' ') { e.preventDefault(); if (!CAD.spaceDown) { CAD.spaceDown = true; CAD.spaceUsed = false; } return; }
-  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (!CAD.tool) delSel(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (CAD.tool && e.key === 'Backspace') { hudUnlock(); return; } if (!CAD.tool) { if (CAD.selDim) delDim(CAD.selDim); else delSel(); } return; }
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
   if (arrows) { if (!CAD.tool && S.sel.size) { e.preventDefault(); const st = e.shiftKey ? 10 : 1; snap(); for (const v of selVecs()) putVec(v.id, GEO.transform(v, { kind: 'move', d: [arrows[0] * st, arrows[1] * st] })); done(); } return; }
   const T = CAD.tool;
-  if (T && (/^[0-9.\-#@<+]$/.test(e.key) || (T.typedPrefix && T.typedPrefix(e.key)))) { e.preventDefault(); cmd.focus(); cmd.value = e.key; return; }
+  if (T && (/^[0-9.\-#@<+=(]$/.test(e.key) || (T.typedPrefix && T.typedPrefix(e.key)) || (k === 'd' && hudSync() && hudLocked()))) { e.preventDefault(); cmd.focus(); cmd.value = e.key; draw(); return; }
   if (T && T.key && T.key(k)) { refreshCad(); return; }
   if (k === 'z') { fitView(); return; }
   if (k === 'j') { joinSel(); return; }
@@ -1189,7 +1598,7 @@ document.addEventListener('keyup', (e) => {
   if (e.key === 'Shift') { CAD.shiftDown = false; updateSnap(); draw(); }
   if (e.key === ' ' && CAD.spaceDown) { CAD.spaceDown = false; const el = document.activeElement; if (!CAD.spaceUsed && !(el && /INPUT|TEXTAREA|SELECT|BUTTON/.test(el.tagName))) { if (CAD.tool) CAD.tool.enter(); else if (CAD.last) setTool(CAD.last); refreshCad(); } }
 });
-function syncViewUi() { const on = V.mode === '2d'; $('tstrip').style.display = on ? '' : 'none'; $('cmdbar').style.display = on ? '' : 'none'; if (!on) { CAD.tool = null; cv.style.cursor = 'default'; } }
+function syncViewUi() { const on = V.mode === '2d'; if (!on) { CAD.tool = null; cv.style.cursor = 'default'; document.querySelectorAll('#tstrip [data-tool]').forEach((b) => b.setAttribute('aria-pressed', 'false')); $('prompt').textContent = V.mode === '3d' ? '3D — drag to turn · right-drag or Shift+drag to pan · wheel to zoom' : 'Simulation of the visible toolpaths · drag to pan · wheel to zoom'; } else refreshCad(); }
 
 new ResizeObserver(() => draw()).observe(cv);
 new MutationObserver(() => { simCache = null; draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

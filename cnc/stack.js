@@ -84,13 +84,24 @@ const STACK = (() => {
       if (!Cr.length) warn.push('No room for dowels: the walls are too thin for the dowel size.');
       else {
         let lo = 0, hi = 2000; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (offset(Cr, -m).length) lo = m; else hi = m; }
-        const delta = Math.min(lo * 0.95, D.inset ?? 30), loops = offset(Cr, -delta).filter((p) => area(p) > 0);
-        const sp = Math.max(D.spacing || 200, 3 * (D.d || 8));
+        // contour layers: holes on the centre line of the band; full layers: a set distance in from the edge
+        const ring = common.some((p) => area(p) < 0);
+        // band of constant width w: area = w × (outer + inner length) / 2, so the centre line is area / (outer + inner) in
+        const bandHalf = ring ? Math.abs(Cr.reduce((a, p) => a + area(p), 0)) / Cr.reduce((a, p) => a + perim(p), 0) : 0;
+        const delta = ring ? Math.min(bandHalf, lo * 0.99) : Math.min(lo * 0.95, D.inset ?? 30), loops = offset(Cr.filter((p) => area(p) > 0), -delta).filter((p) => area(p) > 0); // a line at this distance in from the outside
+        const sp = Math.max(D.spacing || 200, 3 * (D.d || 8)), dd = D.d || 8;
         for (const L of loops) {
-          const len = perim(L); let cnt = Math.max(4, Math.round(len / sp)); if (cnt % 2) cnt++;
-          while (cnt > 2 && len / cnt < 3 * (D.d || 8)) cnt -= 2;
-          for (let i = 0; i < cnt; i++) { const p = along(L, ((i + 0.5) * len) / cnt); if (inRegion(Cr, p)) positions.push({ p, set: i % 2 }); }
+          // a multiple of 4 holes, started half a step from the middle of the bottom side: symmetric left/right and front/back
+          const len = perim(L), b = bbox([L]); let cnt = Math.max(4, Math.round(len / sp / 4) * 4);
+          while (cnt > 4 && len / cnt < 3 * dd) cnt -= 4;
+          // exact start: where the vertical centre line crosses the bottom of the loop
+          const mx = (b.x0 + b.x1) / 2; let s0 = 0, by = Infinity, acc = 0;
+          for (let i = 0; i < L.length; i++) { const a = L[i], c = L[(i + 1) % L.length], l = dist(a, c); if ((a[0] - mx) * (c[0] - mx) <= 0 && Math.abs(c[0] - a[0]) > 1e-12) { const t = (mx - a[0]) / (c[0] - a[0]), y = a[1] + (c[1] - a[1]) * t; if (y < by) { by = y; s0 = acc + t * l; } } acc += l; }
+          for (let i = 0; i < cnt; i++) { const p = along(L, (s0 + ((i + 0.5) * len) / cnt) % len); if (inRegion(Cr, p)) positions.push({ p, set: i % 2 }); }
         }
+        // keep holes off the lines where layers are cut in half
+        const cuts = cutLines(layers, P);
+        for (let i = positions.length - 1; i >= 0; i--) { const p = positions[i].p; if (cuts.some((c) => Math.abs((c.ax === 'x' ? p[0] : p[1]) - c.v) < r + 5)) positions.splice(i, 1); }
         if (!positions.length) warn.push('Could not place dowels.');
       }
       const nL = layers.length;
@@ -99,6 +110,15 @@ const STACK = (() => {
         const blind = i === nL - 1;
         for (const q of positions) if (sets.has(q.set)) L.holes.push({ p: q.p, set: q.set, blind, r });
       });
+    }
+    // cut layers in half (alternating direction, or one direction with staggered joints)
+    if (P.split && P.split !== 'none') for (const L of layers) {
+      const c = cutOf(L.k, layers, P), B = 1e5;
+      const halves = c.ax === 'x' ? [[[-B, -B], [c.v, -B], [c.v, B], [-B, B]], [[c.v, -B], [B, -B], [B, B], [c.v, B]]] : [[[-B, -B], [B, -B], [B, c.v], [-B, c.v]], [[-B, c.v], [B, c.v], [B, B], [-B, B]]];
+      L.pieces = halves.map((hp, j) => {
+        const reg = inter(L.region, [hp]); if (!reg.length) return null;
+        return { k: L.k, tag: j ? 'b' : 'a', solid: L.solid, region: reg, outer: reg.filter((p) => area(p) > 0), inner: reg.filter((p) => area(p) < 0).map((p) => p.slice().reverse()), holes: L.holes.filter((h) => inRegion(reg, h.p)) };
+      }).filter((x) => x && x.outer.length);
     }
     // dowel list: each joint j (between layer j and j+1) gets the dowels of set j%2
     const bom = [];
@@ -110,15 +130,25 @@ const STACK = (() => {
     return { layers, n, H, warn, positions, bom, base, bb: layers.length ? bbox(layers.flatMap((L) => L.outer)) : b0 };
   }
 
+  // where each layer is cut when splitting in half
+  function cutOf(k, layers, P) {
+    const b = bbox(layers.flatMap((L) => L.outer)), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, st = P.splitStagger ?? 40;
+    if (P.split === 'alt') return k % 2 ? { ax: 'y', v: cy } : { ax: 'x', v: cx };
+    if (P.split === 'x') return { ax: 'x', v: cx + (k % 2 ? st : -st) };
+    if (P.split === 'y') return { ax: 'y', v: cy + (k % 2 ? st : -st) };
+    return null;
+  }
+  function cutLines(layers, P) { if (!P.split || P.split === 'none') return []; const out = []; for (const L of layers) { const c = cutOf(L.k, layers, P); if (!out.some((o) => o.ax === c.ax && Math.abs(o.v - c.v) < 1e-6)) out.push(c); } return out; }
+
   /* ---------- nesting (bounding boxes, max-rects, parts inside ring holes) ---------- */
   function partOf(L, mirror) {
     const b = bbox(L.outer);
     const tf = (p) => { let x = p[0] - b.x0, y = p[1] - b.y0; if (mirror) x = b.x1 - b.x0 - x; return [x, y]; };
-    return { k: L.k, w: b.x1 - b.x0, h: b.y1 - b.y0, outer: L.outer.map((l) => l.map(tf)), inner: L.inner.map((l) => l.map(tf)), holes: L.holes.map((h) => ({ ...h, p: tf(h.p) })), mirror, solid: L.solid };
+    return { k: L.k, tag: L.tag || '', w: b.x1 - b.x0, h: b.y1 - b.y0, outer: L.outer.map((l) => l.map(tf)), inner: L.inner.map((l) => l.map(tf)), holes: L.holes.map((h) => ({ ...h, p: tf(h.p) })), mirror, solid: L.solid };
   }
   function place(part, x, y, rot) {
     const h = part.h, tf = (p) => (rot ? [x + (h - p[1]), y + p[0]] : [x + p[0], y + p[1]]);
-    return { k: part.k, rot, x, y, w: rot ? part.h : part.w, h: rot ? part.w : part.h, mirror: part.mirror, outer: part.outer.map((l) => l.map(tf)), inner: part.inner.map((l) => l.map(tf)), holes: part.holes.map((q) => ({ ...q, p: tf(q.p) })) };
+    return { k: part.k, tag: part.tag, rot, x, y, w: rot ? part.h : part.w, h: rot ? part.w : part.h, mirror: part.mirror, outer: part.outer.map((l) => l.map(tf)), inner: part.inner.map((l) => l.map(tf)), holes: part.holes.map((q) => ({ ...q, p: tf(q.p) })) };
   }
   function innerRect(loop, gap) {
     const g = offset([ccw(loop)], -gap); if (!g.length) return null;
@@ -132,8 +162,8 @@ const STACK = (() => {
     return null;
   }
   function nest(layers, S) {
-    const gap = S.gap ?? 15, m = S.margin ?? 10, top = layers.length - 1;
-    const parts = layers.map((L, i) => partOf(L, S.mirrorTop !== false && i === top && L.holes.some((h) => h.blind))).sort((a, b) => b.w * b.h - a.w * a.h);
+    const gap = S.gap ?? 15, m = S.margin ?? 10, topK = layers.length ? layers[layers.length - 1].k : -1;
+    const parts = layers.flatMap((L) => L.pieces || [L]).map((L) => partOf(L, S.mirrorTop !== false && L.k === topK && L.holes.some((h) => h.blind))).sort((a, b) => b.w * b.h - a.w * a.h);
     const sheets = [], fail = [];
     const newSheet = () => ({ free: [{ x: m, y: m, w: S.W - 2 * m + gap, h: S.H - 2 * m + gap }], parts: [] });
     const tryFit = (sh, w, h) => { let best = null; for (const f of sh.free) for (const rot of S.rot === false ? [false] : [false, true]) { const pw = (rot ? h : w) + gap, ph = (rot ? w : h) + gap; if (pw <= f.w + 1e-6 && ph <= f.h + 1e-6) { const sc = Math.min(f.w - pw, f.h - ph); if (!best || sc < best.sc || (sc === best.sc && f.y + f.x * 1e-3 < best.f.y + best.f.x * 1e-3)) best = { f, rot, sc, pw, ph }; } } return best; };
@@ -150,7 +180,7 @@ const STACK = (() => {
     };
     for (const part of parts) {
       const fits = (part.w + 2 * m <= S.W && part.h + 2 * m <= S.H) || (S.rot !== false && part.h + 2 * m <= S.W && part.w + 2 * m <= S.H);
-      if (!fits) { fail.push(part.k); continue; }
+      if (!fits) { if (!fail.includes(part.k)) fail.push(part.k); continue; }
       let sh = null, fit = null;
       for (const s of sheets) { fit = tryFit(s, part.w, part.h); if (fit) { sh = s; break; } }
       if (!fit) { sh = newSheet(); sheets.push(sh); fit = tryFit(sh, part.w, part.h); if (!fit) { fail.push(part.k); sheets.pop(); continue; } }
