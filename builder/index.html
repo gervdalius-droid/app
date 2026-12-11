@@ -13836,7 +13836,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="062aac077d"</script>
+<script>window.NV_BUILD="8d4a3a9593"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15889,6 +15889,8 @@ function matDock(c) {
 }
 function matTarget(c, part) {   // which setting a board's material comes from: [key, label]
   if (!part) return null;
+  var xr = part.kind === 'panel' && /PAPILD_/.test(part.name || '') && S._info && S._info[S.sel] && S._info[S.sel].r, xp = xr ? xr.panels.filter(function (q) { return q.name === part.name; })[0] : null;
+  if (xp && xp.xi != null && c.extras && c.extras[xp.xi]) return ['x:' + xp.xi, (S.lang === 'en' ? 'extra board ' : 'papildoma plokštė ') + (c.extras[xp.xi].name || '')];   // an extra board has its own material
   if (part.kind === 'worktop') return ['worktop', t('mdWt')];
   if (part.kind === 'plinth') return ['plinth', t('exPlinth')];
   var role = part.role || '';
@@ -15904,6 +15906,7 @@ function dropMat(c, part, name) {
   var k = tg[0], lab = tg[1];
   if (k === 'worktop') { c.worktop = c.worktop || {}; c.worktop.mat = name; }
   else if (k === 'plinth') { var pi = plinthIdx(c); if (pi >= 0) c.extras[pi].mat = name; }
+  else if (/^x:/.test(k)) { var xb = c.extras[+k.slice(2)]; if (xb) xb.mat = name; }
   else if (k === 'sideL' || k === 'sideR') {   // a side in the fronts' material: a visible side; otherwise the carcass
     if (name === c.mat.facade && name !== c.mat.carc) { c.vis = Object.assign({}, c.vis || {}); c.vis[k === 'sideL' ? 'L' : 'R'] = true; lab = k === 'sideL' ? t('visL') : t('visR'); }
     else c.mat.carc = name;
@@ -21762,7 +21765,7 @@ function nvpOpen(part, x, y) {
   var matNow = part.kind === 'worktop' ? (c.worktop && c.worktop.mat) || '' : part.kind === 'plinth' ? (pi >= 0 ? c.extras[pi].mat : '') || '' : (p && p.mat) || '';
   var size = p ? fmt(p.L) + ' × ' + fmt(p.W) + ' × ' + fmt(p.T) + ' mm' : part.kind === 'worktop' && wt ? fmt(wt.L) + ' × ' + fmt(wt.y1 - wt.y0) + ' × ' + fmt(wt.T) + ' mm' : '';
   var b = function (k, label, cls) { return '<button type="button" class="nv-btn sm ' + (cls || '') + '" data-nvp="' + k + '">' + label + '</button>'; }, acts = '';
-  var scope = tg ? (tg[0] === 'carc' || /^side/.test(tg[0]) ? L('keičia visą karkasą', 'changes the whole carcass') : tg[0] === 'facade' ? L('keičia visus fasadus', 'changes all fronts') : tg[0] === 'back' ? L('keičia nugarą', 'changes the back') : '') : '';
+  var scope = tg ? (tg[0] === 'carc' || /^side/.test(tg[0]) ? L('keičia visą karkasą', 'changes the whole carcass') : tg[0] === 'facade' ? L('keičia visus fasadus', 'changes all fronts') : tg[0] === 'back' ? L('keičia nugarą', 'changes the back') : /^x:/.test(tg[0]) ? L('tik ši plokštė', 'this board only') : '') : '';
   if (/^(NUGARA|PLAUSAS)/.test(role)) acts += b('backswap', /^NUGARA/.test(role) ? L('Keisti į plaušą', 'Make it fibreboard') : L('Keisti į kietą 18 mm', 'Make it solid 18 mm')) + b('backoff', L('Pašalinti nugarą', 'Remove the back'), 'danger');
   if (/^JUOSTA/.test(role)) acts += b('railoff', L('Pašalinti juostą', 'Remove this rail'), 'danger');
   if (/^(KAIRE|DESINE)/.test(role)) { var sd = /^KAIRE/.test(role) ? 'L' : 'R', on = !!(c.vis && c.vis[sd]); acts += b('vis' + sd, on ? L('Nebe matomas šonas', 'Not a visible side') : L('Matomas šonas (fasadų medžiaga)', 'Visible side (front material)')); }
@@ -22676,6 +22679,7 @@ function nv3dStart(e) {
   var others = r.panels.filter(function (q) { return q.place && q !== G.p && q.frontOf == null && !q.drawerOf && !/^(FASADAS|DURYS)$/.test(q.role); }).map(function (q) { return { name: q.name, ext: nv3dExt(q) }; });
   NV3.xdrag = { xi: G.xi, top: top, ext0: G.ext, hp: G.hp, th: G.th, edge: G.edge, others: others, sx: e.clientX, sy: e.clientY, ax: G.edge ? G.edge.a : null, moved: false, ext: G.ext, ghost: [], lit: [] };
   NV3.ctl.enabled = false; try { NV3.R.domElement.setPointerCapture(e.pointerId); } catch (x) {}
+  NV3.fly = null; NV3.down = [e.clientX, e.clientY];   // the view's own handler is skipped: a plain click must still select (mark) the board
   e.stopImmediatePropagation();
 }
 function nv3dPickAxis(D, e) {   // the model axis whose picture on the screen runs most like the pointer's way
