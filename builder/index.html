@@ -3960,10 +3960,13 @@ function buildCabinet(c, idx, projName) {
           if (hingedSec && lo > hi) warnOnce(lbl(si) + ': vidiniai stalčiai užima vietą lankstams — sumažinkite jų skaičių');
           divs.forEach(function (d) { if (d.z + t/2 > dz && d.z + t/2 < dz + dh) { if (d.z - dz < dh/2) lo = Math.max(lo, d.z + t + clr - dz); else hi = Math.min(hi, d.z - clr - dz); } });   // plates clear of a dividing shelf behind the door
           var nH = +s.hingeN >= 2 ? Math.min(6, Math.round(+s.hingeN)) : 0;   // hinges per door chosen in the section, or by the door height
-          var ys = hingeYs(dh, nH).map(function (y) { return Math.max(lo, Math.min(hi, y)); });
-          var fits = !hingedSec || (hingesFit(dh, o.hingeFix === 'press', nH) && ys.every(function (y, q) { return q === 0 || ys[q] - ys[q-1] >= hr0.cupD + 3; }));
+          var hpS = (Array.isArray(s.hingePos) ? s.hingePos : String(s.hingePos == null ? '' : s.hingePos).split(/[ ,;]+/)).map(Number).filter(function (v) { return v > 0 && v < dh; }).sort(function (a, b) { return a - b; });
+          if (hpS.length >= 2) nH = hpS.length;   // hinges where the section says
+          var ys = hpS.length >= 2 ? hpS : hingeYs(dh, nH).map(function (y) { return Math.max(lo, Math.min(hi, y)); });
+          if (hpS.length >= 2 && hpS.some(function (y) { return y < lo - 0.5 || y > hi + 0.5; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': įrašytas lankstas per arti dugno / viršaus — plokštelė patenka po plokšte, patikrinkite');
+          var fits = !hingedSec || ((hpS.length >= 2 || hingesFit(dh, o.hingeFix === 'press', nH)) && ys.every(function (y, q) { return q === 0 || ys[q] - ys[q-1] >= hr0.cupD + 3; }));
           if (hingedSec && o.hinges && !fits) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': per žemos lankstams — lankstų skylės nepridėtos');
-          if (hingedSec && o.hinges && fits && hingeYs(dh, nH).some(function (y, q) { return Math.abs(y - ys[q]) > 0.01; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': lankstas perkeltas, kad plokštelė nepatektų po viršumi/juosta');
+          if (hingedSec && o.hinges && fits && hpS.length < 2 && hingeYs(dh, nH).some(function (y, q) { return Math.abs(y - ys[q]) > 0.01; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': lankstas perkeltas, kad plokštelė nepatektų po viršumi/juosta');
           var inl = !!blW && !liftT && ((blL && k === 0) || (!blL && k === nd - 1));   // hung on the fixed front: in-line hinges
           doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo || liftT ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo, lift:liftT, inline:inl });
           if (liftT) { var lp = liftPick(liftT, H, dw, dh, fT, warnOnce, lbl(si)); lp.hw.forEach(function (q) { hw.push(q); }); doors[doors.length - 1].liftInfo = lp; }
@@ -9853,6 +9856,8 @@ function dim(a, b, nr, off, label, o) {
   else out += line([A[0] - u[0] * 4, A[1] - u[1] * 4], A, 0.15, col) + line(B, [B[0] + u[0] * 4, B[1] + u[1] * 4], 0.15, col) + arrow(A, u, col) + arrow(B, [-u[0], -u[1]], col);
   var ang = Math.atan2(u[1], u[0]) * 180 / Math.PI; if (ang > 89.99) ang -= 180; else if (ang <= -90.01) ang += 180;
   var th = ang * Math.PI / 180, up = [Math.sin(th), -Math.cos(th)], m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], w = tw(label, size);
+  if (o.fit && w + 3 >= len && len > 6) { size = Math.max(1.5, size * (len - 3.3) / w); w = tw(label, size); }   // a clear-opening figure: smaller, but inside its own opening (beside the end it lands in the next one)
+  if (o.fit && w + 3 >= len) return out + txt(m[0] + 1.2, m[1] + size * 0.35, label, size, { anchor:"start", fill:col });   // still too low: level, beside the line
   var along = w + 3 < len ? 0 : (len / 2 + w / 2 + 3) * (o.before ? -1 : 1), lift = 0.9 + (o.push || 0) * (size + 0.8);   // no room between the arrows: beside the end, stepped out
   var tp = [m[0] + u[0] * along + up[0] * lift, m[1] + u[1] * along + up[1] * lift];
   out += txt(tp[0], tp[1], label, size, { anchor:'middle', fill:col, rot:ang, bold:o.bold, italic:o.italic });
@@ -10046,7 +10051,7 @@ function openingDims(order, m, V, dims) {
       .map(function (b) { return b.e[2]; }).sort(function (a, b) { return a[0] - b[0]; });
     var merged = []; hz.forEach(function (z) { var l = merged[merged.length - 1]; if (l && z[0] <= l[1] + 0.5) l[1] = Math.max(l[1], z[1]); else merged.push(z.slice()); });
     for (var j = 0; j + 1 < merged.length; j++) { var a = merged[j][1], b = merged[j + 1][0]; if (b - a < 40) continue;
-      var xd = cx[0] + (cx[1] - cx[0]) * (0.3 + 0.4 * ((k + j) % 2) * 0); s += dim(P(xm, a), P(xm, b), [1, 0], 0, nm(b - a), { size:2.2 }); }
+      var xd = cx[0] + (cx[1] - cx[0]) * (0.3 + 0.4 * ((k + j) % 2) * 0); s += dim(P(xm, a), P(xm, b), [1, 0], 0, nm(b - a), { size:2.2, fit:true }); }
     s += dim(P(cx[0], dims.topZ), P(cx[1], dims.topZ), [0, -1], 6, nm(cx[1] - cx[0]), { size:2.3 });
   });
   return s;
@@ -10381,7 +10386,7 @@ function cabLists(c, r) {
   var extras = (c.extras || []).filter(function (x) { return x && +x.L > 0 && +x.W > 0 && !(x.qty !== '' && x.qty != null && !(+x.qty > 0)); });   // as in the parts list: no size or quantity 0 → not made
   var groups = [], byKey = {}, posOf = {};
   parts.forEach(function (p) { var eb = p.eb || {}, nL = (eb.y0 ? 1 : 0) + (eb.y1 ? 1 : 0), nW = (eb.x0 ? 1 : 0) + (eb.x1 ? 1 : 0);
-    var k = [p.role, Math.round(p.L * 10), Math.round(p.W * 10), Math.round(p.T * 10), p.mat || '', nL, nW].join('|');
+    var k = [p.role, Math.round(p.L * 10), Math.round(p.W * 10), Math.round(p.T * 10), p.mat || '', nL, nW, (p.holes || []).length + '/' + (p.edges || []).length].join('|');   // a fixed shelf (drilled ends) is not the adjustable one of its size
     var g = byKey[k]; if (!g) { g = byKey[k] = { members:[], p:p, nL:nL, nW:nW }; groups.push(g); } g.members.push(p); });
   groups = groups.filter(function (g) { return !g.p.drawerOf; }).concat(groups.filter(function (g) { return g.p.drawerOf; }));   // carcass and fronts first (they get the balloons), the drawer boxes after
   groups.forEach(function (g, i) { g.nr = i + 1; g.main = !g.p.drawerOf; g.members.forEach(function (p) { posOf[p.name] = g.nr; }); });
@@ -13831,7 +13836,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="475d40affa"</script>
+<script>window.NV_BUILD="062aac077d"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15867,7 +15872,7 @@ function opRow(bind, on, title, desc, verified, applies, more) {
 function matsBlock(c) {
   var b = 'c.', hasFront = c.dishwasher || c.sections.some(function (s) { return s.kind === 'drawers' || s.kind === 'doors' || s.kind === 'cargo'; }) || !!(c.kind === 'box' && c.box && c.box.fronts && c.box.fronts.length);
   var req = function (html, val) { return html.replace('<span>', '<span>').replace('</span>', ' <i class="req" aria-hidden="true">*</i></span>').replace('type="text"', 'type="text" required' + (val ? '' : ' aria-invalid="true"')); };
-  return matDock(c) + '<p class="note reqnote"><i class="req">*</i> ' + t('reqNote') + '</p><div class="row">' + (c.dishwasher ? fT(t('mCarc'), b + 'mat.carc', c.mat.carc, 'dl-mat') : req(fT(t('mCarc'), b + 'mat.carc', c.mat.carc, 'dl-mat'), c.mat.carc)) + (hasFront ? req(fT(t('mFac'), b + 'mat.facade', c.mat.facade, 'dl-mat'), c.mat.facade) : fT(t('mFac'), b + 'mat.facade', c.mat.facade, 'dl-mat')) + (c.dishwasher ? '' : fT(t('mBack'), b + 'mat.back', c.mat.back, 'dl-mat')) + (!c.dishwasher && c.kind !== 'box' && c.cnc && c.cnc.top === 'full' ? fT(t('mTop'), b + 'mat.top', c.mat.top || '', 'dl-mat').replace('type="text"', 'type="text" placeholder="' + esc(c.mat.carc || t('mTopPh')) + '"') : '') +
+  return matDock(c) + '<p class="note reqnote"><i class="req">*</i> ' + t('reqNote') + '</p><div class="row">' + (c.dishwasher ? fT(t('mCarc'), b + 'mat.carc', c.mat.carc, 'dl-mat') : req(fT(t('mCarc'), b + 'mat.carc', c.mat.carc, 'dl-mat'), c.mat.carc)) + (hasFront ? req(fT(t('mFac'), b + 'mat.facade', c.mat.facade, 'dl-mat'), c.mat.facade) : fT(t('mFac'), b + 'mat.facade', c.mat.facade, 'dl-mat')) + (c.dishwasher ? '' : fT(t('mBack'), b + 'mat.back', c.mat.back, 'dl-mat')) + (!c.dishwasher && (c.cnc && c.cnc.backs || []).indexOf('hdf') >= 0 ? fT(t('bHdf'), b + 'mat.hdf', c.mat.hdf || '', 'dl-mat').replace('type="text"', 'type="text" placeholder="' + esc(E.R.hdf.mat || 'HDF 3 mm') + '"') : '') + (!c.dishwasher && c.kind !== 'box' && c.cnc && c.cnc.top === 'full' ? fT(t('mTop'), b + 'mat.top', c.mat.top || '', 'dl-mat').replace('type="text"', 'type="text" placeholder="' + esc(c.mat.carc || t('mTopPh')) + '"') : '') +
       (usesMerivo(c) ? fT(t('mDrw'), b + 'mat.drawer', c.mat.drawer || '', 'dl-mat').replace('type="text"', 'type="text" placeholder="' + esc(c.mat.carc || t('mTopPh')) + '"') : '') + '</div>' +
     '<div class="row" style="margin-top:10px">' + fT(t('eCarc'), b + 'edge.carc', c.edge.carc, 'dl-edge') + fT(t('eFac'), b + 'edge.facade', c.edge.facade, 'dl-edge') + '</div>' +
     '<div class="lookwrap"><h4>' + t('lookT') + '</h4><p class="note">' + t('lookL') + '</p>' + lookBlock(lookNames([c])) + '</div>';
@@ -15889,7 +15894,8 @@ function matTarget(c, part) {   // which setting a board's material comes from: 
   var role = part.role || '';
   if (role === 'FASADAS' || role === 'DURYS') return ['facade', t('mFac')];
   if (role === 'VIRSUS' && c.cnc && c.cnc.top === 'full') return ['top', t('mTop')];
-  if (role === 'NUGARA' || role === 'PLAUSAS') return ['back', t('mBack')];
+  if (role === 'PLAUSAS') return ['hdf', t('bHdf')];   // the fibreboard back has its own material (c.mat.hdf)
+  if (role === 'NUGARA') return ['back', t('mBack')];
   if (role === 'KAIRE' || role === 'DESINE') return ['side' + (role === 'KAIRE' ? 'L' : 'R'), t('mCarc')];
   return ['carc', t('mCarc')];
 }
@@ -18320,7 +18326,8 @@ function nvcInsideRules(out, X) {
           if (d0.h > LM.doorMaxH) nvcAdd(out, { id: 'door.tall', cab: i, c: c, topic: 'inside', sec: k, col: col,
             msg: L('Sekcija ' + nm + ': durys ' + nvcMm(d0.h) + ' mm aukščio — tokios aukštos durys išsikraipo', 'Section ' + nm + ': a door ' + nvcMm(d0.h) + ' mm high — a door this tall warps'),
             hint: L('Dalinkite į dvi sekcijas arba dėkite durų tiesintuvą.', 'Split it into two sections or fit a door straightener.') });
-          if (hn >= 2 && hn < needN) nvcAdd(out, { id: 'door.hinges', cab: i, c: c, topic: 'inside', sec: k, col: col, field: nvcFid(b + 'hingeN'),
+          var hpT = String(s.hingePos == null ? '' : s.hingePos).split(/[ ,;]+/).filter(function (v) { return +v > 0; }).length;
+          if (hpT < 2 && hn >= 2 && hn < needN) nvcAdd(out, { id: 'door.hinges', cab: i, c: c, topic: 'inside', sec: k, col: col, field: nvcFid(b + 'hingeN'),
             msg: L('Sekcija ' + nm + ': ' + nvcMm(d0.h) + ' mm durims reikia ' + needN + ' lankstų, nurodyta ' + hn, 'Section ' + nm + ': a ' + nvcMm(d0.h) + ' mm door needs ' + needN + ' hinges, ' + hn + ' are set'),
             act: { label: L('Skaičiuoti pagal aukštį', 'Count by height'), nv: 'nvcfix', v: 'hingen:' + k, i: i } });
         }
@@ -19382,6 +19389,7 @@ function nveSecEditor(c, s, i, z, zoneHtml0) {
       fS(t('hinge'), b + 'hinge', s.hinge, E.DOOR_HW.map(function (v) { return [v, hingeLabel(v)]; }).concat(E.DOOR_HW.indexOf(s.hinge) < 0 ? [[s.hinge, s.hinge]] : [])).replace('class="f"', 'class="f nve-wide"') +
       (nd >= 2 && !stack ? '' : segF(t('hside'), b + 'hingeSide', s.hingeSide || 'auto', [['auto', t('hsAuto')], ['left', t('hsL')], ['right', t('hsR')]])) +   // a pair side by side opens from the outer sides
       (s.hinge === 'BE FURNITŪROS' ? '' : segF(t('hingeN'), b + 'hingeN', +s.hingeN >= 2 ? String(Math.round(+s.hingeN)) : 'auto', [['auto', t('hsAuto') + ' (' + E.hingesPerDoor(stack ? secH / Math.max(1, nd || 1) - g : secH - g) + ')'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], true)) +
+      (s.hinge === 'BE FURNITŪROS' ? '' : '<label class="f nve-wide" for="f-hp-' + i + '"><span>' + L('Lankstų vietos, mm nuo durų apačios', 'Hinge heights, mm from the door bottom') + '</span><input id="f-hp-' + i + '" type="text" data-bind="' + b + 'hingePos" value="' + esc(Array.isArray(s.hingePos) ? s.hingePos.join(', ') : (s.hingePos || '')) + '" placeholder="' + L('tuščia — pagal taisyklę', 'empty — by the rule') + '" autocomplete="off"></label>') +
       nveStep(t('shelves'), b + 'shelves', s.shelves) + (num(s.shelves) > 0 ? segF(L('Lentynos', 'Shelves are'), b + 'shelfAdj', s.shelfAdj !== false, [['true', t('adj')], ['false', t('fixed')]]) : '') +
       nveInner(b, s, secH) +
       (stack || s.hinge === 'BE FURNITŪROS' ? '' : segF(L('Aklas fasadas (kampinė)', 'Blind front (corner)'), b + 'blindSide', s.blindSide === 'L' || s.blindSide === 'R' ? s.blindSide : 'none', [['none', L('Nėra', 'None')], ['L', L('Kairėje', 'Left')], ['R', L('Dešinėje', 'Right')]]) +
