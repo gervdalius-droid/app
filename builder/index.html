@@ -3968,7 +3968,7 @@ function buildCabinet(c, idx, projName) {
           if (hingedSec && o.hinges && !fits) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': per žemos lankstams — lankstų skylės nepridėtos');
           if (hingedSec && o.hinges && fits && hpS.length < 2 && hingeYs(dh, nH).some(function (y, q) { return Math.abs(y - ys[q]) > 0.01; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': lankstas perkeltas, kad plokštelė nepatektų po viršumi/juosta');
           var inl = !!blW && !liftT && ((blL && k === 0) || (!blL && k === nd - 1));   // hung on the fixed front: in-line hinges
-          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo || liftT ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo, lift:liftT, inline:inl });
+          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo || liftT ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo, lift:liftT, inline:inl, man:hpS.length >= 2 });
           if (liftT) { var lp = liftPick(liftT, H, dw, dh, fT, warnOnce, lbl(si)); lp.hw.forEach(function (q) { hw.push(q); }); doors[doors.length - 1].liftInfo = lp; }
           if (cargo) hw.push({ item:String(cargoHw).toUpperCase() + ' W=' + Math.round(cols > 1 ? FW + 2 * gap : W), qty:1, unit:'kompl.' });
           else if (hingedSec && s.hinge && inl) hw.push({ item:'BLUM 79B9550 CLIP top BLUMOTION 95° vienos plokštumos + plokštelė 173H7130 (kryžminė +3 mm)', qty:nH || hingesPerDoor(dh), unit:'vnt.' });
@@ -4012,23 +4012,35 @@ function buildCabinet(c, idx, projName) {
       var nAdj = keep.filter(function (s) { return !s.fixed; }).length; if (nAdj) hw.push({ item:'Lentynų laikikliai', qty:4 * nAdj, unit:'vnt.' }); }
     shelves = shelves.filter(function (s) { return keep.indexOf(s) >= 0; });
   })();
-  /* a hinge's mounting plate (±22 mm on the side face, from 18 to 62 mm behind the front edge) must not sit where a shelf
-     of the same column is: the hinge moves just above or below the shelf, or a note asks to move the shelf */
+  /* a hinge's mounting plate (±23 mm on the side face, from 18 to 62 mm behind the front edge) must not sit where a shelf of the
+     same column is, nor on an adjustable shelf's support holes (the front pin row is in the same strip, 37 mm from the front):
+     an automatic hinge moves to the nearest free place; a hinge whose place was typed is not moved — a note names it */
   doors.forEach(function (d) {
     if (!d.hinged || !d.ys) return;
     var hr = R.hinge, half = 23, clr = hr.plateSpacing/2 + hr.plateD/2 + 3, sh = shelves.filter(function (s) { return (s.col || 0) === d.col; });
     var lo = Math.max(hr.cupD/2 + 3, t + clr - d.z), hi = Math.min(d.h - hr.cupD/2 - 3, t + Lside - (topFull ? 0 : t) - clr - d.z);
-    var hits = function (y) { var z = d.z + y; return sh.some(function (s) { return z + half > s.z && z - half < s.z + t; }); };
-    var moved = false, stuck = false;
+    var pr = R.pins, pinOn = o.pins && o.pins !== 'off' && pinF - pr.d/2 < 62 + 1, pinGap = half + pr.d/2 + 1.5;
+    var nCol = d.hingeLeft === true ? d.col - 1 : d.hingeLeft === false ? d.col + 1 : -9;   // hinged on a partition: the next column's shelf pins come in from its other face (12 mm pin + plate screw > the board)
+    var pinSh = sh.concat(shelves.filter(function (s) { return (s.col || 0) === nCol; }));
+    var rows = pinOn ? pinSh.filter(function (s) { return !s.fixed; }).map(function (s) { var zc = s.z - pr.below; return [zc].concat(o.pins === 'row' ? pinRowXs(zc, o) : []); }) : [];
+    var why = function (y) { var z = d.z + y;
+      if (sh.some(function (s) { return z + half > s.z && z - half < s.z + t; })) return 'lentyna';
+      if (rows.some(function (r) { return r.some(function (zp) { return Math.abs(zp - z) < pinGap; }); })) return 'lentynos laikiklių skylės';
+      return ''; };
+    var moved = false, stuck = [], typed = [];
     d.ys = d.ys.map(function (y, qi, all) {
-      if (!hits(y)) return y;
+      var w0 = why(y); if (!w0) return y;
+      if (d.man) { typed.push(num(Math.round(y)) + ' mm (' + w0 + ')'); return y; }
       var cands = []; sh.forEach(function (s) { cands.push(s.z - half - 0.5 - d.z, s.z + t + half + 0.5 - d.z); });
-      cands = cands.filter(function (yy) { return yy >= lo && yy <= hi && !hits(yy) && all.every(function (o, k) { return k === qi || Math.abs(o - yy) >= hr.cupD + 3; }); })
+      rows.forEach(function (r) { cands.push(Math.min.apply(null, r) - pinGap - 0.5 - d.z, Math.max.apply(null, r) + pinGap + 0.5 - d.z); });
+      cands = cands.filter(function (yy) { return yy >= lo && yy <= hi && !why(yy) && all.every(function (o2, k) { return k === qi || Math.abs(o2 - yy) >= hr.cupD + 3; }); })
         .sort(function (a, b) { return Math.abs(a - y) - Math.abs(b - y); });
-      if (cands.length && Math.abs(cands[0] - y) <= 120) { moved = true; return Math.round(cands[0] * 10) / 10; }
-      stuck = true; return y; });
-    if (moved) warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lankstas perkeltas, kad plokštelė nesikirstų su lentyna — patikrinkite');
-    if (stuck) warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lanksto plokštelė kertasi su lentyna — patikrinkite lentynų aukščius');
+      if (cands.length && Math.abs(cands[0] - y) <= 200) { moved = true; all[qi] = Math.round(cands[0] * 10) / 10; return all[qi]; }
+      stuck.push(num(Math.round(y)) + ' mm (' + w0 + ')'); return y; });
+    var dn = 'durys ' + num(d.w) + '×' + num(d.h);
+    if (moved) warnOnce(dn + ': lankstas perkeltas, kad plokštelė nesikirstų su lentyna ar jos laikiklių skylėmis — patikrinkite');
+    if (stuck.length) warnOnce(dn + ': lanksto plokštelė kertasi — ' + stuck.join(', ') + '; perkelkite lentyną arba įrašykite lankstų vietas');
+    if (typed.length) warnOnce(dn + ': įrašytas lankstas kertasi — ' + typed.join(', ') + '; pakeiskite lankstų vietas');
   });
 
 
@@ -13851,7 +13863,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="f5109fe4f8"</script>
+<script>window.NV_BUILD="6c9fac8df9"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -22735,6 +22747,17 @@ function nv3dStop(D, a, ext, lo, hi) {   // sliding along axis a the board stops
   });
   return hit;
 }
+/* where the board may stand on axis a: where it is asked to, when that cuts into no part (parts it was already through at the start
+   do not count); else touching one of the parts in its way — the touching place nearest to where it was asked */
+function nv3dFree(D, a, ext) {
+  var e0 = D.ext0, ov = function (q, x, i) { return Math.min(x[i][1], q.ext[i][1]) - Math.max(x[i][0], q.ext[i][0]) > 0.5; };
+  var parts = D.others.filter(function (q) { return ![0, 1, 2].every(function (i) { return ov(q, e0, i); }) && [0, 1, 2].every(function (i) { return i === a || ov(q, ext, i); }); });
+  var clear = function (sh) { var x = ext.map(function (r) { return r.slice(); }); x[a][0] += sh; x[a][1] += sh; return !parts.some(function (q) { return ov(q, x, a); }); };
+  if (clear(0)) return null;
+  var best = null;
+  parts.forEach(function (q) { [q.ext[a][0] - ext[a][1], q.ext[a][1] - ext[a][0]].forEach(function (sh) { if (clear(sh) && (!best || Math.abs(sh) < Math.abs(best.sh))) best = { sh: sh, q: q }; }); });
+  return best || { sh: 0 };
+}
 function nv3dTip(e, txt) {
   var tip = document.getElementById('nv3d-tip');
   if (!tip) { tip = document.createElement('div'); tip.id = 'nv3d-tip'; document.body.appendChild(tip); }
@@ -22759,8 +22782,8 @@ function nv3dMove(e) {
   } else {
     ext[a][0] += dv; ext[a][1] += dv; D.ext = ext;
     sn = nv3dSnap(D, a, [ext[a][0], ext[a][1]], e.shiftKey); if (sn) { ext[a][0] += sn.s; ext[a][1] += sn.s; }
-    var st = e.shiftKey ? null : nv3dStop(D, a, ext, dv < 0, dv > 0);   // it does not go through a part: it stops against it
-    if (st) { var sh = st.s ? st.f - ext[a][1] : st.f - ext[a][0]; ext[a][0] += sh; ext[a][1] += sh; sn = { s: 0, q: st.q }; }
+    var st = e.shiftKey ? null : nv3dFree(D, a, ext);   // it never sits inside a part: the free place nearest the pointer — against the part, or past it once the pointer is past it
+    if (st) { ext[a][0] += st.sh; ext[a][1] += st.sh; if (st.q) sn = { s: 0, q: st.q }; }
   }
   [0, 1].forEach(function (k) { ext[a][k] = Math.round(ext[a][k] * 2) / 2; });
   D.ext = ext;
