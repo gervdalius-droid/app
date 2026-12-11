@@ -464,6 +464,17 @@ body.pw-resizing .pw-tbl th:hover{background:#F0EDE5}
 .rot-btn:hover{background:#2f54eb;color:#fff;border-color:#2f54eb}
 
 /* ═══ PRINT VIEW — shown only when body has .print-mode ═══ */
+#nest-busy{position:fixed;inset:0;z-index:9999;background:rgba(27,30,38,.28);display:flex;align-items:center;justify-content:center;cursor:progress;animation:nbIn .15s ease-out}
+#nest-busy .nb-card{background:#fff;border-radius:14px;padding:22px 30px 20px;box-shadow:0 18px 50px rgba(0,0,0,.25);text-align:center;min-width:250px}
+#nest-busy .nb-blade{display:block;margin:0 auto 12px;animation:nbSpin .9s linear infinite;will-change:transform}
+#nest-busy .nb-t{font-size:15px;font-weight:700;color:#1b1e26}
+#nest-busy .nb-s{font-size:12px;color:#667085;margin-top:4px}
+#nest-busy .nb-bar{height:4px;border-radius:2px;background:#e6e8ed;margin-top:14px;overflow:hidden}
+#nest-busy .nb-bar i{display:block;height:100%;width:40%;background:#2f54eb;border-radius:2px;animation:nbBar 1.2s ease-in-out infinite;will-change:transform}
+@keyframes nbSpin{to{transform:rotate(360deg)}}
+@keyframes nbBar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@keyframes nbIn{from{opacity:0}to{opacity:1}}
+@media print{#nest-busy{display:none!important}}
 .print-root{display:none;background:#fff;color:#1b1e26;font-family:sans-serif}
 body.print-mode .hdr,body.print-mode .app,body.print-mode .ov2,
 body.print-mode .pw-overlay,body.print-mode .ga-panel,body.print-mode .dxf-overlay,
@@ -12727,7 +12738,45 @@ function _rectTryAll(partsList, uw, uh, kerf, color, usedTrim, grainLocked){
   return { layouts: finalLayouts, placedIds: placedIds };
 }
 
+// The packers run on the main thread and can take several seconds on big jobs, so
+// optimize() first puts up a "working" card (its spinner is a CSS transform, which the
+// browser keeps animating while the script is busy) and runs the nesting a frame later.
 function optimize(){
+  if(!boards.length||!parts.length){alert(t('alertAddBoardsParts'));return;}
+  if(document.getElementById('nest-busy')) return;                 // already running
+  if(layouts.length && _autoVersionFp !== null && layoutsFingerprint() !== _autoVersionFp){
+    if(!confirm('⚠ Your current layout has manual changes since the last Optimize.\n\n'
+      +'Re-optimizing will REPLACE the arrangement on every sheet.\n\n'
+      +'Tip: click Cancel, then 💾 Save as… to keep your current layout as a named version first.\n\n'
+      +'Continue with re-optimize?')) return;
+  }
+  _autoVersionFp=null;                                              // confirmed (or nothing to lose)
+  _nestBusy(true);
+  requestAnimationFrame(function(){ setTimeout(function(){
+    try { _optimizeNow(); }
+    catch(e){ console.error('optimize failed', e); alert('⚠ '+(e&&e.message||e)); }
+    finally { _nestBusy(false); }
+  }, 30); });
+}
+function _nestBusy(on){
+  var el=document.getElementById('nest-busy');
+  if(!on){ if(el) el.remove(); return; }
+  if(el) return;
+  var lt=(typeof _lang==='undefined'||_lang!=='en');
+  var n=parts.reduce(function(a,p){ return a+(+p.qty||1); },0);
+  el=document.createElement('div'); el.id='nest-busy';
+  el.innerHTML='<div class="nb-card">'
+    +'<svg class="nb-blade" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">'
+    +'<path fill="#2f54eb" d="'+(function(){ var d='', N=16; for(var i=0;i<N;i++){ var a0=i/N*2*Math.PI, a1=(i+0.55)/N*2*Math.PI, a2=(i+1)/N*2*Math.PI;
+        var P=function(r,a){ return (32+r*Math.cos(a)).toFixed(2)+' '+(32+r*Math.sin(a)).toFixed(2); };
+        d+=(i?'L':'M')+P(25,a0)+'L'+P(31,a1)+'L'+P(25,a2); } return d+'Z'; })()+'"/>'
+    +'<circle cx="32" cy="32" r="17" fill="#fff"/><circle cx="32" cy="32" r="13" fill="none" stroke="#2f54eb" stroke-width="2" stroke-dasharray="4 3"/><circle cx="32" cy="32" r="4.5" fill="#1b1e26"/></svg>'
+    +'<div class="nb-t">'+(lt?'Generuojami lapai…':'Generating sheets…')+'</div>'
+    +'<div class="nb-s">'+(lt?n+' detalių · gali užtrukti kelias sekundes':n+' parts · this can take a few seconds')+'</div>'
+    +'<div class="nb-bar"><i></i></div></div>';
+  document.body.appendChild(el);
+}
+function _optimizeNow(){
   if(!boards.length||!parts.length){alert(t('alertAddBoardsParts'));return;}
   // ── Guard: warn if operator would lose manual changes by re-optimizing.
   // Trigger only when layouts already exist AND they've drifted from the
