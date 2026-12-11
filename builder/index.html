@@ -4888,24 +4888,37 @@ function buildCabinet(c, idx, projName) {
         if (M.type === 'none') return;
         if (Q.T < 12) { warnOnce(M.lbl + ': prie plonos plokštės (' + num(Q.T) + ' mm) jungčių negręžiama'); return; }
         var w = hi - lo, plane = dir > 0 ? Qe[a][0] : Qe[a][1], mid = (Pe[Pax][0] + Pe[Pax][1]) / 2, edgeK = a === fr.u ? (dir > 0 ? 'x1' : 'x0') : (dir > 0 ? 'y1' : 'y0');
-        var bs = boxSpots(w, M.type), ptAt = function (s) { var pt = [0, 0, 0]; pt[a] = plane; pt[Pax] = mid; pt[b] = lo + s; return pt; };
+        /* each contact is a joint of its own (key xb_<board>__<part>): the 3D Jungtys view drags its connectors and can change its type;
+           c.cnc.joints[key] = { type, pos } (pos in mm from the contact's start), else the board's connection at the default places */
+        var jkey = 'xb_' + P.name.slice(P.name.indexOf('PAPILD_') + 7) + '__' + (Q.name.indexOf(base + '_') === 0 ? Q.name.slice(base.length + 1) : Q.name);
+        var Jx = J[jkey] || {}, typ = JT_LT[Jx.type] && Jx.type !== 'none' ? Jx.type : M.type, man = Array.isArray(Jx.pos);
+        var bsD = boxSpots(w, M.type), bs = boxSpots(w, typ);
+        if (man) { bs.pos = Jx.pos.map(Number).filter(function (v) { return isFinite(v); }).map(function (v) { return Math.round(Math.max(9, Math.min(w - 9, v)) * 10) / 10; }).sort(function (u1, u2) { return u1 - u2; });
+          bs.dowels = typ === 'cam' ? pairedDowels(bs.pos, w, cm.dowel.offset) : []; }
+        var got = [], gotD = [], ptAt = function (s) { var pt = [0, 0, 0]; pt[a] = plane; pt[Pax] = mid; pt[b] = lo + s; return pt; };
         var qFace = Math.abs(locOf(Q, ptAt(0)).n) < tol ? 'A' : 'B';
-        var free = function (s, d) { var l = locOf(Q, ptAt(s)); return !Q.holes.some(function (h) { return (h.through || h.face === qFace || M.type === 'confirmat') && Math.hypot(h.x - l.x, h.y - l.y) < (h.d + d) / 2 + 2; }); };
+        var free = function (s, d) { var l = locOf(Q, ptAt(s)); return !Q.holes.some(function (h) { return (h.through || h.face === qFace || typ === 'confirmat') && Math.hypot(h.x - l.x, h.y - l.y) < (h.d + d) / 2 + 2; }); };
         var shiftOf = function (s, ds) { var tries = [0, 16, -16, 32, -32, 48, -48]; for (var i = 0; i < tries.length; i++) { var s2 = s + tries[i]; if (s2 < 9 || s2 > w - 9) continue; if (ds.every(function (dd) { return free(s2 + dd[0], dd[1]); })) return tries[i]; } return null; };
         var put = function (s, kind, d, depth, th) { var pt = ptAt(s), lp = locOf(P, pt), lq = locOf(Q, pt);
           if (kind === 'edge') edge(P, edgeK, edgeK[0] === 'x' ? lp.y : lp.x, d, depth);
           else if (kind === 'cam') { var ce = cm.cam.fromEdge, hx = edgeK === 'x0' ? ce : edgeK === 'x1' ? P.L - ce : lp.x, hy = edgeK === 'y0' ? ce : edgeK === 'y1' ? P.W - ce : lp.y; hole(P, M.x.camFace === 'B' ? 'B' : 'A', hx, hy, d, depth); }
           else hole(Q, qFace, lq.x, lq.y, d, depth, th ? { through:true } : null); };
         bs.pos.forEach(function (s, i) {
-          var dws = M.type === 'cam' && bs.dowels[i] != null ? [[bs.dowels[i] - s, cm.dowel.d]] : [];
-          var sh = shiftOf(s, [[0, M.type === 'cam' ? cm.bolt.d : M.type === 'dowel' ? cm.dowel.d : cf.d]].concat(dws));
+          var dws = typ === 'cam' && bs.dowels[i] != null ? [[bs.dowels[i] - s, cm.dowel.d]] : [];
+          var sh = man ? (function () { var ok = [[0, typ === 'cam' ? cm.bolt.d : typ === 'dowel' ? cm.dowel.d : cf.d]].concat(dws).every(function (dd) { return free(s + dd[0], dd[1]); }); return ok ? 0 : null; })()   // a place set by hand is not moved
+            : shiftOf(s, [[0, typ === 'cam' ? cm.bolt.d : typ === 'dowel' ? cm.dowel.d : cf.d]].concat(dws));
           if (sh == null) { warnOnce(M.lbl + ' – ' + Q.name.split('_').pop() + ': jungtis ' + num(s) + ' mm kliūna kitas skyles — praleista'); return; }
-          var s2 = s + sh; nJ++;
-          if (M.type === 'confirmat') { put(s2, 'edge', cf.pilot.d, cf.pilot.depth); put(s2, 'face', cf.d, 0, true); }
-          else if (M.type === 'dowel') { put(s2, 'edge', cm.dowel.d, cm.dowel.depthEdge); put(s2, 'face', cm.dowel.d, cm.dowel.depthFace); }
+          var s2 = s + sh; nJ++; got.push(Math.round(s2 * 10) / 10); dws.forEach(function (dd) { gotD.push(Math.round((s2 + dd[0]) * 10) / 10); });
+          if (typ === 'confirmat') { put(s2, 'edge', cf.pilot.d, cf.pilot.depth); put(s2, 'face', cf.d, 0, true); }
+          else if (typ === 'dowel') { put(s2, 'edge', cm.dowel.d, cm.dowel.depthEdge); put(s2, 'face', cm.dowel.d, cm.dowel.depthFace); }
           else { put(s2, 'cam', cm.cam.d, cm.cam.depth); put(s2, 'edge', cm.bolt.d, cm.bolt.depthEdge); put(s2, 'face', cm.bolt.d, cm.bolt.depthFace);
             dws.forEach(function (dd) { put(s2 + dd[0], 'edge', cm.dowel.d, cm.dowel.depthEdge); put(s2 + dd[0], 'face', cm.dowel.d, cm.dowel.depthFace); }); }
         });
+        if (!seenJ[jkey]) { seenJ[jkey] = 1;
+          var qlab = Q.name.indexOf('PAPILD_') >= 0 ? Q.name.slice(Q.name.indexOf('PAPILD_') + 7) : Q.name.split('_').pop();
+          var sd1 = { type:typ, pos:got, dowels:gotD, n:got.length, e:got.length ? got[0] : 0, manual:man, custom:man || typ !== M.type, defPos:bsD.pos.slice(), defN:bsD.n, defE:bsD.e, minGap:16, minEdge:9 };
+          jointsInfo.push(Object.assign({ key:jkey, label:M.lbl + ' – ' + qlab, dflt:M.type, w:w, xboard:true }, sd1, { split:false, single:true, sides:{ L:sd1, R:sd1 } }));
+          var dv = [0, 0, 0]; dv[b] = 1; seams.push({ key:jkey, side:'L', o:ptAt(0), d:dv, w:w }); }
         var qn = Q.name.indexOf('PAPILD_') >= 0 ? Q.name.slice(Q.name.indexOf('PAPILD_') + 7) : Q.name.split('_').pop(); P.note += '; jungtis su ' + qn; Q._xHit = true;
         if (Q.note.indexOf(P.name) < 0) Q.note += '; prie jos ' + P.name.slice(P.name.indexOf('PAPILD_') + 7) + ' (' + JT_LT[M.type] + ')';
       });
@@ -13836,7 +13849,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="8d4a3a9593"</script>
+<script>window.NV_BUILD="c1606f14d0"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15633,7 +15646,10 @@ function cap1(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.sli
 function boxLabel(s) { if (S.lang !== 'en') return cap1(s); var m = { 'apačia':'bottom', 'viršus':'top', 'kairė':'left', 'dešinė':'right', 'nugara':'back', 'priekis':'front', 'pertvara':'partition', 'lentyna':'shelf' };
   return cap1(String(s || '').replace(/[a-ząčęėįšųūž]+/gi, function (w) { var k = w.toLowerCase(); return m[k] || w; })); }
 function tJ(k) { var mS = /^jk_shelf(\d+)$/.exec(k); if (mS) return (S.lang === 'en' ? 'Fixed shelf ' : 'Fiksuota lentyna ') + mS[1];
-  if (/^jk_b_/.test(k)) { var r = S._info && S._info[S.sel] && S._info[S.sel].r, j = r && (r.joints || []).filter(function (x) { return 'jk_' + x.key === k; })[0]; return j ? boxLabel(j.label) : k; } return t(k); }
+  if (/^jk_b_/.test(k)) { var r = S._info && S._info[S.sel] && S._info[S.sel].r, j = r && (r.joints || []).filter(function (x) { return 'jk_' + x.key === k; })[0]; return j ? boxLabel(j.label) : k; }
+  if (/^jk_xb_/.test(k)) { var rx = S._info && S._info[S.sel] && S._info[S.sel].r, jx = rx && (rx.joints || []).filter(function (x) { return 'jk_' + x.key === k; })[0];   // an extra board's contact: its own name
+    if (jx) { var mx = /„(.*)“ – (.*)$/.exec(jx.label || ''); return mx ? (S.lang === 'en' ? 'Extra board ' : 'Papildoma plokštė ') + mx[1] + ' – ' + mx[2] : jx.label; } return k; }
+  return t(k); }
 /* doors and drawers of a 3D construction: one row per front group, on an opening the engine found */
 function boxFrontsBlock(c, rb) {
   var fr = c.box.fronts || [], ops = rb.openings || [], nCol = (rb.comps || [[0, 0]]).length, lt0 = S.lang === 'lt';
@@ -22120,7 +22136,7 @@ function nv3Screws(r, root, expOff) {
       var cam = !h.op && !h.mark && !h.through && Math.abs(h.d - 15) < 0.1, conf = !h.op && !h.mark && h.through && Math.abs(h.d - 8) < 0.1, pin = h.op === 'pin'; if (!cam && !conf && !pin) return;
       var face = conf ? (outA ? 'A' : (h.face === 'B' ? 'A' : 'B')) : (h.face || 'A'), sg = face === 'B' ? -1 : 1, n = new T.Vector3(pl.n[0] * sg, pl.n[1] * sg, pl.n[2] * sg);
       var o = new T.Vector3(pl.o[0] + pl.u[0] * h.x + pl.v[0] * h.y + pl.n[0] * (face === 'B' ? -p.T : 0), pl.o[1] + pl.u[1] * h.x + pl.v[1] * h.y + pl.n[1] * (face === 'B' ? -p.T : 0), pl.o[2] + pl.u[2] * h.x + pl.v[2] * h.y + pl.n[2] * (face === 'B' ? -p.T : 0));
-      if (expOff) { var eo = expOff([0, 1, 2].map(function (i) { return pl.o[i] + pl.u[i] * p.L / 2 + pl.v[i] * p.W / 2 - pl.n[i] * p.T / 2; })); o.x += eo[0]; o.y += eo[1]; o.z += eo[2]; }
+      if (expOff) { var eo = expOff([0, 1, 2].map(function (i) { return pl.o[i] + pl.u[i] * p.L / 2 + pl.v[i] * p.W / 2 - pl.n[i] * p.T / 2; }), p); o.x += eo[0]; o.y += eo[1]; o.z += eo[2]; }
       var qn = new T.Quaternion().setFromUnitVectors(up, n), K = 1, put = function (g, color, off, opt) { var m = new T.Mesh(g, nv3Mat(color, opt || steel)); m.position.copy(o).addScaledVector(n, off * K); m.quaternion.copy(qn); m.scale.setScalar(K); root.add(m); return m; };   // true size, also when pulled apart: what is seen beside a board's edge is what will be drilled there
       var model = function (kind, lift) { var g = nv3ConnModel(kind); g.position.copy(o).addScaledVector(n, lift); g.quaternion.copy(qn); g.scale.setScalar(K); root.add(g); return g; };
       if (conf) model('confirmat', expOff ? 50 * K + 14 : 0);   // pulled apart: the whole screw, out of its hole, on the side it is driven from
@@ -22219,10 +22235,17 @@ function nv3Build() {
   var jKeep = null;
   if (jm && NV3.jSel) { var jj = (r.joints || []).filter(function (x) { return x.key === NV3.jSel.key; })[0]; jKeep = [];
     (r.seams || []).forEach(function (s0) { if (s0.key === NV3.jSel.key && (!jj || jj.single || NV3.jBoth || !s0.side || s0.side === NV3.jSel.side)) jKeep = jKeep.concat(nv3JKeys(r, s0)); }); }
-  var ex = NV3.edges && !focus && NV3.eExp !== false, jx = (jm && NV3.jExp !== false) || ex, expOff = function (cen) { return [0, 1, 2].map(function (i) { return Math.max(-1, Math.min(1, (cen[i] - mid[i]) / Math.max(1, ext[i] / 2))) * Math.max(130, Math.max(W, H, D) * 0.09); }); };   // the same gap whatever the cabinet's size   // joints: the boards pulled apart so every joint shows what goes into what
+  var ex = NV3.edges && !focus && NV3.eExp !== false, jx = (jm && NV3.jExp !== false) || ex, expOff = function (cen, p) {   // the boards pulled apart as an assembly drawing: the shell (sides, top, bottom, back) out along its own normal, the boards inside
+      // only across (a shelf sideways from the sides and partitions, never up or down off its joints), a board outside the carcass one more step out
+      var g = Math.max(130, Math.max(W, H, D) * 0.09), nx = -1; if (p && p.place) { var pn = p.place.n; nx = 0; [1, 2].forEach(function (i) { if (Math.abs(pn[i]) > Math.abs(pn[nx])) nx = i; }); }
+      return [0, 1, 2].map(function (i) { var rt = (cen[i] - mid[i]) / Math.max(1, ext[i] / 2), cl = Math.max(-1, Math.min(1, rt));
+        if (nx < 0) return cl * g;
+        if (cen[i] < -1 || cen[i] > ext[i] + 1) return (rt < 0 ? -2 : 2) * g;   // an extra board beside the carcass
+        if (i === nx) return Math.abs(rt) >= 0.85 ? (rt < 0 ? -g : g) : 0;     // along its normal: only the shell moves
+        return cl * g; }); };   // the same gap whatever the cabinet's size   // joints: the boards pulled apart so every joint shows what goes into what
   (r.panels || []).forEach(function (p) { if (!p.place || isFront(p) || (p.drawerOf && !(focus && p.key === focus))) return;   // a drawer's own board comes out of its drawer when its edges are set
     var bm = nv3Board(p, MC(p.mat, '#e9e6de'), { dim: (jm && !jx) || (focus && p.key !== focus) || !!(jx && jKeep && jKeep.indexOf(p.key) < 0) });
-    if (jx) { var eo = expOff(bm.userData.cen), eg = new T.Group(); eg.position.set(eo[0], eo[1], eo[2]); eg.add(bm); root.add(eg); } else root.add(place(bm, p)); });
+    if (jx) { var eo = expOff(bm.userData.cen, p), eg = new T.Group(); eg.position.set(eo[0], eo[1], eo[2]); eg.add(bm); root.add(eg); } else root.add(place(bm, p)); });
   if (jm) nv3Seams(r, root, jx ? expOff : null);
   var faint = focus ? { transparent: true, opacity: 0.16, depthWrite: false } : null;
   if (c.hang !== true && !jx) (r.legs || []).forEach(function (l) {
@@ -22439,7 +22462,7 @@ function nv3Seams(r, root, expOff) {
       var M = [0, 1, 2].map(function (i) { return s.o[i] + d.getComponent(i) * s.w / 2; }), found = [];
       boards.forEach(function (p) { var pl = p.place, rel = [0, 1, 2].map(function (i) { return M[i] - pl.o[i]; }), dot = function (v) { return rel[0] * v[0] + rel[1] * v[1] + rel[2] * v[2]; }, a1 = dot(pl.u), b1 = dot(pl.v), t1 = -dot(pl.n);
         if (a1 < -2 || a1 > p.L + 2 || b1 < -2 || b1 > p.W + 2 || t1 < -2 || t1 > p.T + 2) return;
-        var cen = [0, 1, 2].map(function (i) { return pl.o[i] + pl.u[i] * p.L / 2 + pl.v[i] * p.W / 2 - pl.n[i] * p.T / 2; }), o1 = expOff(cen);
+        var cen = [0, 1, 2].map(function (i) { return pl.o[i] + pl.u[i] * p.L / 2 + pl.v[i] * p.W / 2 - pl.n[i] * p.T / 2; }), o1 = expOff(cen, p);
         o1.key = p.key; o1.cen = cen; o1.edge = Math.abs(t1 - p.T / 2) < p.T / 4;   // the joint runs down the middle of this board's edge
         if (!found.some(function (f) { return Math.hypot(f[0] - o1[0], f[1] - o1[1], f[2] - o1[2]) < 1; })) found.push(o1); });
       if (found.length) offs = found.slice(0, 2);
