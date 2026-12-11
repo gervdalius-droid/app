@@ -15,7 +15,7 @@
   --canvas:#2c303a; --grid:#31353f; --grid2:#3a3f4a; --axis:#4b5262;
   --accent:#5b9bff; --accent-soft:#33415c; --accent-fg:#ffffff; --icon:#d6e2f7; --ifill:#5b9bff;
   --sel:#f5a142; --hot:#ff6b5a; --win:#5b9bff; --cross:#57c28c; --warn:#ff7a6b; --ok:#5cc79a; --amber:#e9b04f; --measure:#f0a35e; --snap:#e9c45a;
-  --board:#4a423b; --boardLine:#7c6a58; --donate:#e0605a;
+  --board:#4a423b; --boardLine:#7c6a58; --donate:#e0605a; --bodyTop:#c4a57c; --bodySide:#a1835e;
   --ui:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,Arial,sans-serif;
   --mono:"IBM Plex Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
   color-scheme:dark;
@@ -26,7 +26,7 @@
   --canvas:#f2f4f7; --grid:#e7eaf0; --grid2:#d9dee6; --axis:#bcc4d1;
   --accent:#2f6fe0; --accent-soft:#e1eafc; --accent-fg:#ffffff; --icon:#33476b; --ifill:#3b7cf0;
   --sel:#e07a10; --hot:#d6452f; --win:#2f6fe0; --cross:#2c8a57; --warn:#c23a2a; --ok:#2c7a55; --amber:#b7791f; --measure:#c2551f; --snap:#b8902f;
-  --board:#efe5d6; --boardLine:#c2ab88; color-scheme:light}
+  --board:#efe5d6; --boardLine:#c2ab88; --bodyTop:#d9bf98; --bodySide:#b4946b; color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -341,13 +341,13 @@ let S = {
   step: 'job', sel: new Set(), editing: null, results: {}
 };
 const saved = store.get('cnc.job', null);
-S.dims = [];
-if (saved) { S.job = { ...DEF_JOB, ...saved.job }; S.vecs = saved.vecs || []; S.tps = saved.tps || []; S.dims = saved.dims || []; S.step = saved.step || 'vec'; }
+S.dims = []; S.bodies = [];
+if (saved) { S.job = { ...DEF_JOB, ...saved.job }; S.vecs = saved.vecs || []; S.tps = saved.tps || []; S.dims = saved.dims || []; S.bodies = saved.bodies || []; S.step = saved.step || 'vec'; }
 const hist = [];
-const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); if (hist.length > 100) hist.shift(); if (typeof CAD !== 'undefined') CAD.redo = []; };
-function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } if (typeof CAD !== 'undefined') CAD.redo.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); if (typeof refreshCad === 'function') refreshCad(); }
+const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies })); if (hist.length > 100) hist.shift(); if (typeof CAD !== 'undefined') CAD.redo = []; };
+function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } if (typeof CAD !== 'undefined') CAD.redo.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.bodies = o.bodies || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); if (typeof refreshCad === 'function') refreshCad(); }
 let saveT = 0;
-const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, step: S.step }), 300); };
+const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies, step: S.step }), 300); };
 
 /* ================= compute ================= */
 let compT = 0, simCache = null;
@@ -387,8 +387,10 @@ function tpWarnings(tp, ops, st) {
   if (!tp.vecIds.some((id) => S.vecs.some((v) => v.id === id))) w.push('Its shapes were deleted.');
   return w;
 }
+let BSC = null;
+const bodySolve = () => (window.BODY ? BSC || (BSC = BODY.solve(S, ENG.vecPts)) : new Map());
 function changed(opts = {}) {
-  persist(); clearTimeout(compT);
+  BSC = null; persist(); clearTimeout(compT);
   if (opts.now) { recompute(); renderAll(); return; }
   renderSide(); draw();
   compT = setTimeout(() => { recompute(); renderSide(); draw(); }, 200);
@@ -439,11 +441,12 @@ function sideVec() {
   const open = S.vecs.filter((v) => v.type === 'poly' && !v.closed).length;
   const tb = (n, key, lab) => `<button data-tool="${n}" title="${lab} (${key})">${svgI(n)}<span>${lab}</span><kbd>${key}</kbd></button>`;
   return `${S.stackDraw ? `<section class="card hl"><h2>Drawing a shape for 3D stack</h2><p class="hint" style="margin:0 0 8px">Draw the outline as seen from above with the tools (e.g. L, click points, C to close), or select an existing closed shape. Then click <b>Use for 3D stack</b>.</p><div class="row">${S.sel.size === 1 ? '<button class="pri" data-stackuse>Use for 3D stack</button>' : ''}<button class="sm" data-stackcancel>Cancel</button></div></section>` : ''}${sideTool()}
-  ${CAD.selDim ? sideDim() : ''}${S.sel.size ? sideSel() : ''}${sideDims()}
+  ${sideBody()}${CAD.selDim ? sideDim() : ''}${S.sel.size ? sideSel() : ''}${sideDims()}
   <section class="card"><h2>Import</h2>
     <div class="row"><button class="pri" id="impDxf">Import DXF or 3D…</button><span class="hint" style="margin:0">or drop a .dxf / .stl on the drawing</span></div>
     <p class="hint">A 3D part (STL or OBJ) becomes its outline, holes and pockets with their depths. Design it in <a href="https://solidcraft.io/app" target="_blank" rel="noopener">SolidCraft ↗</a> (free 3D CAD in the browser), then File › Export STL and drop the file here.</p></section>
-  <section class="card"><h2>3D stack</h2><p class="hint" style="margin:0 0 8px">Coffee tables, stools, benches: design a solid, slice it into sheet layers with dowel holes and nest them on sheets. Select a closed shape first to stack your own outline.</p><button class="dark" data-stack>Open 3D stack</button></section>
+  <section class="card"><h2>3D bodies <small style="color:var(--mute);font-weight:400">${(S.bodies || []).length}</small></h2><p class="hint" style="margin:0 0 8px">Select closed shapes and <b>Extrude</b> them into a body (height, tapered or curved sides, round or chamfered edges). <b>Cut extrude</b> makes pockets and holes in it. A body from one sheet becomes toolpaths; a taller one is sliced into layers (3D stack).</p>
+    <div class="row"><button class="pri" data-cmd2="extrude">Extrude</button><button class="sm" data-cmd2="cutx">Cut extrude</button><button class="sm" data-cmd2="stack">Slice body…</button></div></section>
   <section class="card"><h2>Shapes <small style="color:var(--mute);font-weight:400">${S.vecs.length}</small></h2>
     ${open ? `<ul class="msgs" style="margin-bottom:8px"><li>${open} open shape${open > 1 ? 's' : ''} (red dots at the ends). Profile outside/inside and pockets need closed shapes — join them (J) or close them.</li></ul>` : ''}
     ${Object.keys(layers).length ? `<h3 style="margin-top:0">Select by layer</h3><div class="row">${Object.entries(layers).map(([l, n]) => `<button class="sm" data-layer="${esc(l)}">${esc(l)} · ${n}</button>`).join('')}<button class="sm ghost" id="selAll">All</button><button class="sm ghost" id="selNone">None</button></div>` : ''}
@@ -487,6 +490,26 @@ function sideDim() {
     <p class="hint">${on ? 'Type a new size and press Enter: the side with the second point moves (or the smaller of two shapes).' : 'Placed on free points — it only shows the distance.'}</p>
     <div class="row"><button class="sm" data-dimdir="h" ${m.dir === 'h' ? 'aria-pressed="true"' : ''}>Horizontal</button><button class="sm" data-dimdir="v">Vertical</button><button class="sm" data-dimdir="a">Aligned</button><button class="sm" data-dimdel style="color:var(--bad)">Delete</button></div></section>`;
 }
+const segB = (k, opts, v) => `<div class="seg">${opts.map(([a, l]) => `<button type="button" data-bseg="${k}" data-v="${a}" aria-pressed="${v === a}">${l}</button>`).join('')}</div>`;
+const bodyFlat = (b) => b.side === 'straight' || !(Math.abs(b.sideAmt) > 0.01);
+function sideBody() {
+  const b = (S.bodies || []).find((x) => x.id === CAD.selBody); if (!b) return '';
+  const R = bodySolve().get(b.id), bb = R && R.region.length ? BODY.bbox(R.region) : null, size = bb ? `${fmtN(bb.x1 - bb.x0)} × ${fmtN(bb.y1 - bb.y0)} × ${fmtN(b.cut ? b.depth : b.h)}` : 'its shapes are gone';
+  const foot = `<div class="row" style="margin-top:8px"><button class="sm" data-bodysel>Select its shapes</button><button class="sm" data-bodydel>Delete</button><span class="grow"></span><button class="sm ghost" data-bodyx>Close</button></div>`;
+  if (b.cut) return `<section class="card hl"><h2>Cut extrude <em>${esc(size)}</em></h2>
+    <div class="g2">${num('body.depth', 'Depth', b.depth, 'min="0.1"')}<label>Name<input type="text" data-k="body.name" value="${esc(b.name)}"></label></div>
+    <p class="hint">Removes material from the top of the bodies under it — a pocket, or a hole when the depth reaches through.</p>${foot}</section>`;
+  const flat = bodyFlat(b), msg = !R || !R.region.length ? '<ul class="msgs"><li class="bad">The shapes of this body were deleted.</li></ul>' : '';
+  return `<section class="card hl"><h2>Body <em>${esc(size)}</em></h2>${msg}
+    <div class="g2">${num('body.h', 'Height', b.h, 'min="0.1"')}<label>Name<input type="text" data-k="body.name" value="${esc(b.name)}"></label></div>
+    <h3>Sides</h3>${segB('side', [['straight', 'Straight'], ['taper', 'Tapered'], ['curve', 'Curved']], b.side)}
+    ${b.side !== 'straight' ? `<div class="g2" style="margin-top:6px">${num('body.sideAmt', b.side === 'taper' ? 'Top smaller by' : 'Middle bulges out by', b.sideAmt)}<div></div></div>` : ''}
+    <h3>Edges</h3><div class="g2">${num('body.rTop', 'Top edge size', b.rTop || 0, 'min="0"')}<div><span class="hint" style="display:block;margin:0 0 3px">Top edge</span>${segB('topKind', [['round', 'Round'], ['chamfer', 'Chamfer']], b.topKind || 'round')}</div>
+      ${num('body.rBot', 'Bottom edge size', b.rBot || 0, 'min="0"')}<div><span class="hint" style="display:block;margin:0 0 3px">Bottom edge</span>${segB('botKind', [['round', 'Round'], ['chamfer', 'Chamfer']], b.botKind || 'round')}</div></div>
+    <p class="hint">Round-over or chamfer on the outside top and bottom edge, in mm (0 = sharp). See it in the 3D view.</p>
+    <div class="row" style="margin-top:10px"><button class="${flat ? 'pri' : 'sm'}" data-bodytp ${flat ? '' : 'disabled'}>Make toolpaths</button><button class="${flat ? 'sm' : 'pri'}" data-bodystack>Slice into layers…</button></div>
+    <p class="hint">${flat ? `<b>Make toolpaths</b> cuts it from one ${fmtN(b.h)} mm sheet: outline, holes, pockets and the top edge. <b>Slice</b> stacks it from thinner sheets.` : 'Shaped sides can’t be cut from one sheet — slice it into layers.'}</p>${foot}</section>`;
+}
 function sideSel() {
   const vs = selVecs(), one = vs.length === 1 ? vs[0] : null, bb = selBox(), f = (k, lab, v) => num('pp.' + k, lab, fmtN(v));
   let fields = '';
@@ -498,7 +521,7 @@ function sideSel() {
   return `<section class="card"><h2>${one ? esc(vecLabel(one)) : `${vs.length} shapes selected`}</h2>
     ${fields}
     ${m ? `<p class="hint">${m.closed ? `Closed · area ${fmtN(m.area / 100)} cm²` : '<span style="color:var(--bad)">Open</span>'} · length ${fmtN(m.length)} mm</p>` : ''}
-    ${one && (one.type !== 'poly' || one.closed) ? `<button class="${S.stackDraw ? 'pri' : 'sm'}" data-stackuse style="margin-top:8px">Use for 3D stack</button>` : ''}
+    ${one && (one.type !== 'poly' || one.closed) && !S.stackDraw ? '<button class="sm" data-cmd2="extrude" style="margin-top:8px">Extrude…</button>' : ''}${one && (one.type !== 'poly' || one.closed) && S.stackDraw ? `<button class="pri" data-stackuse style="margin-top:8px">Use for 3D stack</button>` : ''}
     <h3>Corners</h3><div class="g3">${num('opt.R', 'Fillet R', CAD.opts.R)}${num('opt.C', 'Chamfer', CAD.opts.C)}<div></div></div>
     <div class="row" style="margin-top:6px"><button class="sm" data-act="fillAll">Round all corners</button><button class="sm" data-act="chamAll">Chamfer all corners</button></div>
     <h3>Arrange</h3><div class="row"><button class="sm" data-act="center">Centre on sheet</button><button class="sm" data-act="bl">Bottom-left +15</button>${hasOpen ? '<button class="sm" data-act="join">Join (J)</button><button class="sm" data-act="close">Close</button>' : ''}<button class="sm" data-act="explode">Explode (X)</button><button class="sm" data-act="del" style="color:var(--bad)">Delete</button></div></section>`;
@@ -643,6 +666,7 @@ function target(k) {
   if (root === 'job') return [S.job, rest.join('.')];
   if (root === 'post') return [S.post, rest.join('.')];
   if (root === 'opt') return [CAD.opts, rest.join('.')];
+  if (root === 'body') return [(S.bodies || []).find((b) => b.id === CAD.selBody) || null, rest.join('.')];
   if (root === 'pp' || root === 'dimv') return [null, null];
   if (S.editing) return [S.editing, k];
   return [null, null];
@@ -652,8 +676,9 @@ side.addEventListener('input', (e) => {
   const [obj, path] = target(k); if (!obj) return;
   let v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseFloat(el.value) : el.value;
   if (el.type === 'number' && !Number.isFinite(v)) return;
-  if (obj === S.job && !el._snap) { snap(); el._snap = true; }
+  if ((obj === S.job || obj.vecIds) && !el._snap) { snap(); el._snap = true; }
   setPath(obj, path, v);
+  if (obj.vecIds) { BSC = null; persist(); draw(); if (window.__chromeReady) renderTree(); return; }
   if (obj === S.post) { store.set('cnc.post', S.post); if (el.type === 'checkbox') renderSide(); return; }
   if (obj === CAD.opts) { store.set('cnc.cadOpts', CAD.opts); if (el.type === 'checkbox') renderSide(); refreshCad(); return; }
   if (obj === S.editing) { liveEdit(el.type === 'checkbox' || el.tagName === 'SELECT'); return; }
@@ -695,6 +720,13 @@ side.addEventListener('click', (e) => {
   if (d.dimdel !== undefined) { if (CAD.selDim) delDim(CAD.selDim); return; }
   if (d.dimdir) { const m = (S.dims || []).find((x) => x.id === CAD.selDim); if (m) { snap(); m.dir = d.dimdir === 'a' ? null : d.dimdir; m.off = 0; done(); } return; }
   if (d.stack !== undefined) { window.STACKUI && STACKUI.open(); return; }
+  if (d.cmd2) { runCmd(d.cmd2); return; }
+  if (d.bseg) { const bo = (S.bodies || []).find((x) => x.id === CAD.selBody); if (bo) { snap(); bo[d.bseg] = d.v; if (d.bseg === 'side' && d.v !== 'straight' && !bo.sideAmt) bo.sideAmt = d.v === 'taper' ? 40 : 30; changed({ now: true }); } return; }
+  if (d.bodysel !== undefined) { const bo = (S.bodies || []).find((x) => x.id === CAD.selBody); if (bo) { S.sel = new Set(bo.vecIds.filter((id) => vecById(id))); V.mode === '2d' || setModeView('2d'); renderAll(); } return; }
+  if (d.bodydel !== undefined) { snap(); S.bodies = S.bodies.filter((x) => x.id !== CAD.selBody); CAD.selBody = null; done('Body deleted'); return; }
+  if (d.bodyx !== undefined) { CAD.selBody = null; renderAll(); return; }
+  if (d.bodytp !== undefined) { const bo = (S.bodies || []).find((x) => x.id === CAD.selBody); if (bo) makeBodyTps(bo); return; }
+  if (d.bodystack !== undefined) { window.STACKUI && STACKUI.open({ bodyId: CAD.selBody }); return; }
   if (d.stackuse !== undefined) { const v = selVecs()[0]; if (!v || (v.type === 'poly' && !v.closed)) { toast('Select one closed shape'); return; } S.stackDraw = false; setTool('select'); renderSide(); window.STACKUI && STACKUI.open({ useSel: true }); return; }
   if (d.stackcancel !== undefined) { S.stackDraw = false; renderSide(); window.STACKUI && STACKUI.open(); return; }
   if (b.id === 'impDxf') { $('dxfFile').click(); return; }
@@ -770,7 +802,7 @@ view.addEventListener('dragover', (e) => { e.preventDefault(); view.classList.ad
 view.addEventListener('dragleave', () => view.classList.remove('drag'));
 view.addEventListener('drop', async (e) => { e.preventDefault(); view.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f) importFile(f); });
 $('saveJob').addEventListener('click', async () => {
-  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, tools: S.tools }, null, 1);
+  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies, tools: S.tools }, null, 1);
   const name = (S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob';
   await saveFile(name, data);
 });
@@ -778,7 +810,7 @@ $('jobFile').addEventListener('change', async (e) => { const f = e.target.files[
 function openJob(text) {
   try {
     const o = JSON.parse(text); if (!o.job || !Array.isArray(o.vecs)) throw 0;
-    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || []; S.dims = o.dims || [];
+    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || []; S.dims = o.dims || []; S.bodies = o.bodies || [];
     if (Array.isArray(o.tools)) for (const t of o.tools) if (!S.tools.some((x) => x.id === t.id)) S.tools.push(t);
     store.set('cnc.tools', S.tools); S.sel = new Set(); S.editing = null; S.step = 'tp'; changed({ now: true }); fitView(); toast('Job opened');
   } catch (e) { toast('Not a CNC Studio job file'); }
@@ -854,6 +886,7 @@ function draw2d(g, w, h) {
   g.stroke(); g.globalAlpha = 1;
   if (typeof CAD !== 'undefined' && CAD.gridOn && CAD.grid * V.s >= 7) { const gs = CAD.grid, gx0 = Math.floor(ix(0) / gs) * gs, gx1 = ix(w), gy0 = Math.floor(iy(h) / gs) * gs, gy1 = iy(0); g.fillStyle = C.axis; for (let x = gx0; x <= gx1; x += gs) for (let y = gy0; y <= gy1; y += gs) g.fillRect(tx(x) - 0.75, ty(y) - 0.75, 1.5, 1.5); }
   g.strokeStyle = C.boardLine; g.lineWidth = 1; g.strokeRect(tx(0), ty(J.H), J.W * V.s, J.H * V.s);
+  if (window.__chromeReady) drawBodies2d(g);
   // origin marker
   const o = ENG.origin(J), OX = tx(o.ox), OY = ty(o.oy);
   g.strokeStyle = C.hot; g.lineWidth = 2; g.beginPath(); g.moveTo(OX, OY); g.lineTo(OX + 30, OY); g.moveTo(OX, OY); g.lineTo(OX, OY - 30); g.stroke();
@@ -906,6 +939,7 @@ function draw3d(g) {
   g.beginPath(); box(0).forEach((p, i) => { const q = P(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.fill(); g.globalAlpha = 1;
   for (const z of [0, -J.T]) { g.beginPath(); box(z).forEach((p, i) => { const q = P(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); }
   g.beginPath(); for (const [x, y] of [[0, 0], [J.W, 0], [J.W, J.H], [0, J.H]]) { const a = P(x, y, 0), b = P(x, y, -J.T); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+  drawBodies3d(g, P, J);
   for (const v of S.vecs) { const { pts, closed } = ENG.vecPts(v); g.strokeStyle = S.sel.has(v.id) ? C.sel : C.muted; g.lineWidth = 1; g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1], 0); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); if (closed) g.closePath(); g.stroke(); }
   if ($('showTp').checked) for (const { tp, i } of shownTps()) {
     const R = S.results[tp.id]; if (!R) continue;
@@ -1005,7 +1039,7 @@ const selVecs = () => S.vecs.filter((v) => S.sel.has(v.id));
 const vecById = (id) => S.vecs.find((v) => v.id === id);
 function addVec(v) { v.id = uid(); v.layer = v.layer || 'Drawn'; S.vecs.push(v); return v; }
 function putVec(id, nv) { const i = S.vecs.findIndex((v) => v.id === id); if (i < 0) return; nv.id = id; nv.layer = S.vecs[i].layer; S.vecs[i] = nv; }
-function redoAct() { const h = CAD.redo.pop(); if (!h) { toast('Nothing to redo'); return; } hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); }
+function redoAct() { const h = CAD.redo.pop(); if (!h) { toast('Nothing to redo'); return; } hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.bodies = o.bodies || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); }
 function done(msg) { changed({ now: true }); if (msg) toast(msg); refreshCad(); }
 
 /* ---- tools ---- */
@@ -1289,6 +1323,10 @@ function driveDim(m, nv) {
   if (va && vb && va.id === vb.id) {
     const v = vb, d = [u[0] * dl, u[1] * dl], ts = [m.a.ref.t, m.b.ref.t];
     if (v.type === 'circle') { const o = JSON.parse(JSON.stringify(v)); o.r = Math.max(0.01, v.r + (ts[0] === 'cq' && ts[1] === 'cq' ? dl / 2 : dl)); putVec(v.id, o); }
+    else if (ts[0] === 'pc' && ts[1] === 'pm') { // radius of an arc: keep its ends, change how far it bulges
+      if (v.type === 'rect') { const o = JSON.parse(JSON.stringify(v)); if (nv > Math.min(o.w, o.h) / 2 + 1e-9) { hist.pop(); toast(`The corner can be at most R${dimText(Math.min(o.w, o.h) / 2)}`); return false; } o.r = nv; putVec(v.id, o); }
+      else { const P = GEO.toPoly(v), i = m.a.ref.i, n = P.pts.length, c = GEO.dist(P.pts[i], P.pts[(i + 1) % n]); if (nv < c / 2 - 1e-9) { hist.pop(); toast(`The arc needs at least R${dimText(c / 2)} for its ends`); return false; } const b0 = P.b[i], sw = 2 * Math.asin(Math.min(1, c / (2 * nv))) * (Math.abs(4 * Math.atan(b0)) > Math.PI ? -1 : 1) + (Math.abs(4 * Math.atan(b0)) > Math.PI ? 2 * Math.PI : 0); P.b[i] = Math.sign(b0) * Math.tan(sw / 4); putVec(v.id, GEO.fromPoly({ ...P, id: v.id, layer: v.layer })); }
+    }
     else if (v.type === 'rect' && (Math.abs(u[0]) < 1e-9 || Math.abs(u[1]) < 1e-9)) {
       const o = JSON.parse(JSON.stringify(v)), ax = Math.abs(u[0]) > 0.5 ? 0 : 1, pos = ax ? 'y' : 'x', size = ax ? 'h' : 'w', lo = o[pos], hi = o[pos] + o[size], bc = G.b[ax];
       if (Math.abs(bc - hi) < 1e-6) o[size] += d[ax]; else if (Math.abs(bc - lo) < 1e-6) { o[pos] += d[ax]; o[size] -= d[ax]; } else o[pos] += d[ax];
@@ -1323,18 +1361,48 @@ $('dimEdit').addEventListener('keydown', (e) => {
 });
 $('dimEdit').addEventListener('focusout', () => setTimeout(() => { if (!$('dimEdit').contains(document.activeElement)) closeDimEdit(); }, 0));
 function delDim(id) { snap(); S.dims = (S.dims || []).filter((m) => m.id !== id); CAD.selDim = null; done('Dimension removed'); }
-T_.dim = () => ({ name: 'dim', pts: [], force: undefined, lastOff: null,
+// Smart dimension (as in SolidWorks / SolidCraft): click a line → its length, a circle → Ø, an arc or round corner → R,
+// a rectangle side → its width or height. Or click two points (a corner, centre, middle…). Move to place, click, type the size.
+const STRONG = new Set(['end', 'mid', 'cen', 'int', 'qua']);
+function dimEntityAt(q) {
+  const tol = 8 / V.s; let best = null;
+  for (const v of S.vecs) {
+    if (v.type === 'circle') { const d = Math.abs(GEO.dist([v.cx, v.cy], q) - v.r); if (d < tol && (!best || d < best.d)) best = { d, v, kind: 'circle' }; continue; }
+    for (const sg of GEO.segsOf(v)) { const n = GEO.nearest(sg, q); if (n.d < tol && (!best || n.d < best.d)) best = { d: n.d, v, s: sg, kind: sg.kind }; }
+  }
+  return best;
+}
+function dimFromEntity(h) {
+  const v = h.v, E = (t, i) => ({ p: GEO.refPoint(v, { t, i }), id: v.id, ref: { t, i } });
+  if (h.kind === 'circle') return { a: E('cq', 2), b: E('cq', 0), dir: null, pre: 'Ø' };
+  if (h.kind === 'arc') return { a: E('pc', h.s.i), b: E('pm', h.s.i), dir: null, pre: 'R' };
+  if (v.type === 'rect') { const side = v.r > 1e-6 ? h.s.i / 2 : h.s.i; return side % 2 === 0 ? { a: E('rs', 3), b: E('rs', 1), dir: 'h' } : { a: E('rs', 0), b: E('rs', 2), dir: 'v' }; }
+  const n = GEO.toPoly(v).pts.length, j = (h.s.i + 1) % n, a = h.s.p0, b = h.s.p1;
+  return { a: E('pv', h.s.i), b: E('pv', j), dir: Math.abs(a[1] - b[1]) < 1e-6 ? 'h' : Math.abs(a[0] - b[0]) < 1e-6 ? 'v' : null };
+}
+function hiliteEntity(g, h) {
+  g.save(); g.strokeStyle = C.accent; g.lineWidth = 3; g.globalAlpha = 0.85; g.beginPath();
+  if (h.kind === 'circle') g.arc(tx(h.v.cx), ty(h.v.cy), h.v.r * V.s, 0, Math.PI * 2);
+  else if (h.kind === 'arc') { for (let k = 0; k <= 24; k++) { const p = GEO.segPt(h.s, k / 24); k ? g.lineTo(tx(p[0]), ty(p[1])) : g.moveTo(tx(p[0]), ty(p[1])); } }
+  else { g.moveTo(tx(h.s.p0[0]), ty(h.s.p0[1])); g.lineTo(tx(h.s.p1[0]), ty(h.s.p1[1])); }
+  g.stroke(); g.restore();
+}
+T_.dim = () => ({ name: 'dim', pts: [], force: undefined, pre: '', ent: false,
   base() { return this.pts.length === 1 ? this.pts[0].p : null; },
-  prompt() { return !this.pts.length ? 'Dimension — click the first point (snap to a corner, centre, middle…)' : this.pts.length === 1 ? 'Dimension — click the second point' : `Dimension — move to place the line and click (H / V / A = horizontal / vertical / aligned${this.force !== undefined ? ', fixed' : ''}). Then type the size you want.`; },
-  key(k) { if (this.pts.length !== 2) return false; const f = { h: 'h', v: 'v', a: null }[k]; if (f === undefined) return false; this.force = this.force === f ? undefined : f; return true; },
+  prompt() { return !this.pts.length ? 'Dimension — click a line, circle or arc to size it, or click a point (corner, centre, middle) to measure between two points' : this.pts.length === 1 ? 'Dimension — click the second point' : `Dimension — move to place it and click, then type the size you want${this.ent ? '' : ' (H / V / A = horizontal / vertical / aligned)'}`; },
+  key(k) { if (this.pts.length !== 2 || this.ent) return false; const f = { h: 'h', v: 'v', a: null }[k]; if (f === undefined) return false; this.force = this.force === f ? undefined : f; return true; },
   end(p) { const c = CAD.cands[CAD.ci]; return c && c.ref && c.id && GEO.dist(c.p, p) < 1e-9 ? { p: p.slice(), id: c.id, ref: c.ref } : { p: p.slice() }; },
-  cand(cur) { const a = this.pts[0].p, b = this.pts[1].p, dir = this.force !== undefined ? this.force : dimAutoDir(a, b, cur); return { id: 'tmp', a: this.pts[0], b: this.pts[1], dir, off: 0 }; },
+  cand(cur) { const a = this.pts[0].p, b = this.pts[1].p, dir = this.force !== undefined ? this.force : dimAutoDir(a, b, cur); return { id: 'tmp', a: this.pts[0], b: this.pts[1], dir, off: 0, pre: this.pre || undefined }; },
+  hover() { return !this.pts.length && !STRONG.has(CAD.kind) ? dimEntityAt(CAD.raw) : null; },
   point(p) {
-    if (this.pts.length === 2) { const c = this.cand(p); c.off = dimOffsetFor(c, p); c.id = uid(); snap(); S.dims = S.dims || []; S.dims.push(c); this.pts = []; this.force = undefined; done(); requestAnimationFrame(() => openDimEdit(c)); return; }
+    if (this.pts.length === 2) { const c = this.cand(p); c.off = dimOffsetFor(c, p); c.id = uid(); if (!c.pre) delete c.pre; snap(); S.dims = S.dims || []; S.dims.push(c); this.pts = []; this.force = undefined; this.pre = ''; this.ent = false; done(); requestAnimationFrame(() => openDimEdit(c)); return; }
+    const h = this.hover();
+    if (h) { const d = dimFromEntity(h); this.pts = [d.a, d.b]; this.force = d.dir; this.pre = d.pre || ''; this.ent = true; return; }
     const e = this.end(p); if (this.pts.length === 1 && GEO.dist(e.p, this.pts[0].p) < 1e-9) return; this.pts.push(e);
   },
-  enter() { setTool('select'); }, esc() { if (this.pts.length) { this.pts = []; this.force = undefined; } else setTool('select'); },
+  enter() { setTool('select'); }, esc() { if (this.pts.length) { this.pts = []; this.force = undefined; this.pre = ''; this.ent = false; } else setTool('select'); },
   preview(g, cur) {
+    if (!this.pts.length) { const h = this.hover(); if (h) { hiliteEntity(g, h); const d = dimFromEntity(h); label(g, cur, `${d.pre || ''}${dimText(dimGeom({ ...d, off: 0 }).val)} — click to dimension`); } }
     if (this.pts.length === 1) { rubber(g, this.pts[0].p, cur); label(g, cur, `${fmtN(GEO.dist(this.pts[0].p, cur))} mm`); }
     if (this.pts.length === 2) { const c = this.cand(cur); c.off = dimOffsetFor(c, cur); drawDim(g, c, C.accent); }
   }
@@ -1708,6 +1776,8 @@ const RI = {
   explode: '<path class="a" d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/><circle class="f" cx="12" cy="12" r="2"/>',
   del: '<path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14"/><path class="a" d="M10 10v6M14 10v6"/>',
   import: '<path d="M4 14v6h16v-6"/><path class="a" d="M12 3v10"/><path class="f" d="M12 16.5l-4.5-5h9z"/>',
+  extrude: '<path class="s" d="M4 14l8 4 8-4-8-4z"/><path d="M4 14l8 4 8-4-8-4zM4 14v-0M12 18v0"/><path class="a" d="M12 13V3"/><path class="f" d="M12 2l-3 4h6z"/>',
+  cutx: '<path class="s" d="M8 12h8v5H8z"/><path d="M3 9l9 4 9-4M3 9v8l9 4 9-4V9l-9-4z"/><path class="a" d="M12 2v8"/><path class="f" d="M12 12l-3-4h6z"/>',
   stack: '<path class="s" d="M3 16l9 4 9-4-9-4z"/><path d="M3 12l9 4 9-4M3 16l9 4 9-4M3 8l9 4 9-4-9-4z"/>',
   newjob: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path class="a" d="M12 10v7M8.5 13.5h7"/>',
   open: '<path class="s" d="M3 6h6l2 2h10v11H3z"/><path d="M3 6h6l2 2h10v11H3z"/>',
@@ -1757,7 +1827,7 @@ function newJob() {
 async function saveAllNc() { const fs = files(); if (!fs.length) { goStep('out'); toast('Nothing to export yet — add toolpaths first'); return; } for (let i = 0; i < fs.length; i++) await exportFile(i); }
 addCmd('join', 'Join', 'join', () => joinSel(), { key: 'J' }); addCmd('explode', 'Explode', 'explode', () => explodeSel(), { key: 'X' }); addCmd('del', 'Delete', 'del', () => delSel(), { key: 'Del' });
 addCmd('import', 'Import DXF / 3D', 'import', () => $('dxfFile').click(), { tip: 'Import a DXF drawing or a 3D part (STL / OBJ)' });
-addCmd('stack', '3D Stack', 'stack', () => window.STACKUI && STACKUI.open(), { tip: 'Slice a 3D shape into stacked sheet layers' });
+addCmd('stack', 'Slice', 'stack', () => window.STACKUI && STACKUI.open(), { tip: 'Slice a body into stacked sheet layers (3D stack)' });
 addCmd('newjob', 'New Job', 'newjob', newJob); addCmd('open', 'Open Job', 'open', () => $('jobFile').click(), { key: 'Ctrl O' }); addCmd('save', 'Save Job', 'save', () => $('saveJob').click(), { key: 'Ctrl S' });
 addCmd('tools', 'Tool Library', 'tools', () => $('tools').click());
 for (const k of Object.keys(KINDS)) addCmd('tp_' + k, KINDS[k].name, { profile: 'profile', pocket: 'pocket', drill: 'drill', edge: 'edge', chamfer: 'vchamfer' }[k], () => newTpCmd(k), { tip: KINDS[k].sub, needSel: true });
@@ -1769,10 +1839,93 @@ addCmd('fit', 'Fit', 'fit', () => fitView(), { key: 'Z' }); addCmd('zin', 'Zoom 
 addCmd('tpaths', 'Toolpaths', 'tpaths', () => toggleBox('showTp'), { box: 'showTp' }); addCmd('rapid', 'Rapid Moves', 'rapid', () => toggleBox('showRapid'), { box: 'showRapid' });
 addCmd('dims', 'Dimensions', 'dim', () => toggleBox('tDims'), { box: 'tDims' }); addCmd('grid', 'Grid', 'grid', () => toggleBox('tGrid'), { box: 'tGrid', key: 'F9' });
 addCmd('theme', 'Dark / Light', 'theme', () => $('theme').click());
+/* ---------- Extrude / Cut extrude: 3D bodies from closed shapes ---------- */
+const setModeView = (m) => { const b = document.querySelector(`#mode [data-m="${m}"]`); if (b) b.click(); };
+const closedSel = () => selVecs().filter((v) => v.type !== 'poly' || v.closed);
+function extrudeCmd(cut) {
+  const vs = closedSel();
+  if (!vs.length) { goStep('vec'); setTool('select'); toast(cut ? 'Select the closed shapes to cut into a body, then press Cut extrude' : 'Select one or more closed shapes (a shape inside another becomes a hole), then press Extrude'); return; }
+  const n = (S.bodies || []).filter((b) => !!b.cut === !!cut).length + 1;
+  if (cut && !(S.bodies || []).some((b) => !b.cut)) { toast('Extrude a body first, then cut into it'); return; }
+  snap(); S.bodies = S.bodies || [];
+  const b = cut ? { id: uid(), name: `Cut ${n}`, vecIds: vs.map((v) => v.id), cut: true, depth: Math.min(6, S.job.T) }
+    : { id: uid(), name: `Body ${n}`, vecIds: vs.map((v) => v.id), h: S.job.T, z0: 0, side: 'straight', sideAmt: 0, rTop: 0, topKind: 'round', rBot: 0, botKind: 'round' };
+  S.bodies.push(b); CAD.selBody = b.id; S.sel = new Set(); S.step = 'vec'; BSC = null;
+  changed({ now: true }); if (V.mode !== '3d') setModeView('3d');
+  toast(cut ? `${b.name}: ${b.depth} mm deep — change it in the panel` : `${b.name}: ${b.h} mm high — set the height, sides and edges in the panel`);
+  requestAnimationFrame(() => { const i = side.querySelector(cut ? '[data-k="body.depth"]' : '[data-k="body.h"]'); if (i) { i.focus(); i.select(); } });
+}
+// a flat body → toolpaths: pockets (cut extrudes), holes, top edge, outline
+function makeBodyTps(b) {
+  const R = bodySolve().get(b.id); if (!R || !R.region.length) { toast('This body has no shapes'); return; }
+  const J = S.job, vs = b.vecIds.map(vecById).filter(Boolean), tl = S.tools;
+  const inPoly = (p, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], q = pts[j]; if ((a[1] > p[1]) !== (q[1] > p[1]) && p[0] < ((q[0] - a[0]) * (p[1] - a[1])) / (q[1] - a[1]) + a[0]) c = !c; } return c; };
+  const outers = [], holes = [];
+  for (const v of vs) { const p = ENG.vecPts(v).pts[0]; const k = vs.filter((o) => o !== v && inPoly(p, ENG.vecPts(o).pts)).length; (k % 2 ? holes : outers).push(v); }
+  const flats = tl.filter((t) => t.type === 'flat').sort((a, c) => c.d - a.d), prof = tl.find((t) => t.id === 'leitz12') || flats[0], ball = tl.find((t) => t.type === 'ball');
+  const drillFor = (d) => tl.find((t) => t.type === 'drill' && Math.abs(t.d - d) < 0.06);
+  if (!prof) { toast('Add a flat end mill to the Tool library first'); return; }
+  snap(); const notes = [];
+  if (Math.abs(J.T - b.h) > 0.01) { notes.push(`material set to ${fmtN(b.h)} mm`); J.T = b.h; }
+  const tps = [], tp = (kind, name, toolId, vecIds, p) => vecIds.length && toolId && tps.push({ id: uid(), kind, name: `${b.name}: ${name}`, toolId, vecIds, p });
+  const lead = () => ({ on: true, len: 10, rad: 50 }), tabs = () => ({ on: false, n: 4, len: 8, h: 3 });
+  const prf = (side) => ({ side, depth: b.h, start: 0, ramp: 30, dir: 'climb', order: 'small', allow: 0, lead: lead(), tabs: tabs() });
+  for (const c of R.cuts) { const cb = S.bodies.find((x) => x.id === c.id); if (!cb) continue; if (c.depth < b.h - 0.01) tp('pocket', `${cb.name} ${fmtN(c.depth)} mm`, prof.id, cb.vecIds, { depth: c.depth, start: 0, ramp: 30, dir: 'climb', allow: 0 }); else tp('profile', `${cb.name} through`, prof.id, cb.vecIds, prf('inside')); }
+  const drilled = new Map(), cutHoles = [];
+  for (const v of holes) { const dr = v.type === 'circle' && drillFor(v.r * 2); if (dr) { if (!drilled.has(dr.id)) drilled.set(dr.id, []); drilled.get(dr.id).push(v.id); } else cutHoles.push(v.id); }
+  for (const [id, ids] of drilled) tp('drill', `holes Ø${fmtN(vecById(ids[0]).r * 2)}`, id, ids, { depth: b.h + 0.5, start: 0, peck: 6, dir: 'climb' });
+  tp('profile', 'holes and cut-outs', prof.id, cutHoles, prf('inside'));
+  if (b.rTop > 0) { if (ball) tp('edge', `top edge ${b.topKind === 'chamfer' ? 'chamfer' : 'R'}${fmtN(b.rTop)}`, ball.id, outers.map((v) => v.id), { profile: b.topKind === 'chamfer' ? 'chamfer' : 'round', a: Math.min(b.rTop, b.h), b: Math.min(b.rTop, b.h), step: 1, allow: 0.5, roughId: prof.id, ramp: 40, cutout: false, through: 0, dir: 'climb', lead: lead(), tabs: tabs() }); else notes.push('no ball-nose tool for the edge'); }
+  tp('profile', 'outline', prof.id, outers.map((v) => v.id), prf('outside'));
+  if (b.rBot > 0) notes.push('the bottom edge needs the part turned over — route it by hand or as a second job');
+  S.tps.push(...tps); S.step = 'tp'; S.editing = null; CAD.selBody = null;
+  changed({ now: true }); if (V.mode === '3d') setModeView('2d');
+  toast(`${tps.length} toolpaths made${notes.length ? ' · ' + notes.join(' · ') : ''}`);
+}
+// bodies in the 2D drawing: a light tint inside their outline
+function drawBodies2d(g) {
+  const B = bodySolve();
+  for (const b of S.bodies || []) {
+    const R = B.get(b.id), loops = R ? R.region : b.cut ? BODY.region(b.vecIds.map(vecById).filter(Boolean), ENG.vecPts) : [];
+    if (!loops.length) continue;
+    g.beginPath(); for (const l of loops) { l.forEach((p, i) => (i ? g.lineTo(tx(p[0]), ty(p[1])) : g.moveTo(tx(p[0]), ty(p[1])))); g.closePath(); }
+    g.fillStyle = b.cut ? C.measure : C.accent; g.globalAlpha = b.id === CAD.selBody ? 0.2 : 0.08; g.fill('evenodd'); g.globalAlpha = 1;
+  }
+}
+// bodies in the 3D view, as stacked slabs (fine near round edges), far ones first
+const shadeRGB = (c, k) => { const m = /(\d+),\s*(\d+),\s*(\d+)/.exec(c) || [0, 180, 150, 120]; return `rgb(${[1, 2, 3].map((i) => Math.round(Math.min(255, m[i] * k))).join(',')})`; };
+function drawBodies3d(g, P, J) {
+  const B = bodySolve(), cyw = Math.cos(V.yaw), syw = Math.sin(V.yaw), top = cssv('--bodyTop'), sideC = cssv('--bodySide');
+  const items = (S.bodies || []).filter((b) => !b.cut).map((b) => ({ b, R: B.get(b.id) })).filter((x) => x.R && x.R.slabs.length);
+  for (const it of items) { const bb = BODY.bbox(it.R.region), cx = (bb.x0 + bb.x1) / 2 - J.W / 2, cy = (bb.y0 + bb.y1) / 2 - J.H / 2; it.d = cx * syw + cy * cyw; }
+  items.sort((a, b) => b.d - a.d);
+  for (const { b, R } of items) {
+    const base = -J.T + (b.z0 || 0), sel = b.id === CAD.selBody;
+    for (const sl of R.slabs) {
+      const z0 = base + sl.za, z1 = base + sl.zb, walls = [];
+      for (const loop of sl.loops) {
+        for (let i = 0; i < loop.length; i++) {
+          const a = loop[i], c = loop[(i + 1) % loop.length], nx = c[1] - a[1], ny = -(c[0] - a[0]), nl = Math.hypot(nx, ny) || 1;
+          if ((nx * syw + ny * cyw) / nl >= 0) continue;
+          const A = P(a[0], a[1], z0), Bq = P(c[0], c[1], z0), k = 0.62 + 0.38 * Math.max(0, (-nx * 0.5 + ny * 0.8) / nl);
+          walls.push({ d: ((a[0] + c[0]) / 2 - J.W / 2) * syw + ((a[1] + c[1]) / 2 - J.H / 2) * cyw, q: [A, Bq, P(c[0], c[1], z1), P(a[0], a[1], z1)], k });
+        }
+      }
+      walls.sort((p, q) => q.d - p.d);
+      for (const w of walls) { g.beginPath(); w.q.forEach((p, n) => (n ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); const col = shadeRGB(sideC, w.k); g.fillStyle = col; g.fill(); g.strokeStyle = col; g.lineWidth = 0.8; g.stroke(); }
+      g.beginPath(); for (const l of sl.loops) { l.forEach((p, n) => { const q = P(p[0], p[1], z1); n ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); }
+      g.fillStyle = top; g.fill('evenodd');
+      if (sl === R.slabs[R.slabs.length - 1] || sl.zb - sl.za > 3) { g.strokeStyle = sel ? C.accent : shadeRGB(sideC, 0.75); g.lineWidth = sel ? 1.6 : 0.8; g.stroke(); }
+    }
+  }
+}
+addCmd('extrude', 'Extrude', 'extrude', () => extrudeCmd(false), { tip: 'Turn the selected closed shapes into a 3D body' });
+addCmd('cutx', 'Cut Extrude', 'cutx', () => extrudeCmd(true), { tip: 'Cut a pocket or hole into a body with the selected shapes' });
+
 // tabs: groups of [label, commands, more (in the group's ⌄ menu)]
 const TABS = {
-  job: [['File', ['newjob', 'open', 'save']], ['Setup', ['tools', 'format']], ['Design', ['import', 'stack']]],
-  vec: [['Select', ['select']], ['Sketch', ['line', 'rect', 'circle', 'arc']], ['Modify', ['move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'fillet', 'chamfer'], ['scale', 'join', 'explode', 'del']], ['Annotate', ['dim', 'measure']], ['Insert', ['import', 'stack']]],
+  job: [['File', ['newjob', 'open', 'save']], ['Setup', ['tools', 'format']], ['Design', ['import', 'extrude', 'stack']]],
+  vec: [['Select', ['select']], ['Sketch', ['line', 'rect', 'circle', 'arc']], ['Modify', ['move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'fillet'], ['chamfer', 'scale', 'join', 'explode', 'del']], ['Solid', ['extrude', 'cutx', 'stack']], ['Annotate', ['dim', 'measure']], ['Insert', ['import']]],
   tp: [['Create', ['tp_profile', 'tp_pocket', 'tp_drill', 'tp_edge', 'tp_chamfer']], ['Tools', ['tools']], ['Check', ['sim', 'v3d']]],
   out: [['Export', ['export']], ['Machine', ['format', 'tools']], ['Check', ['sim', 'v3d']]],
   view: [['Workspace', ['v2d', 'v3d', 'vsim']], ['Zoom', ['fit', 'zin', 'zout']], ['Show', ['tpaths', 'rapid', 'dims', 'grid']], ['Theme', ['theme']]]
@@ -1834,7 +1987,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 // job tree, floating over the drawing
-const TREE = { open: { root: true, shapes: false, tps: true, dims: false }, min: innerWidth < 860, find: false, q: '' };
+const TREE = { open: { root: true, shapes: false, bodies: true, tps: true, dims: false }, min: innerWidth < 860, find: false, q: '' };
 function renderTree() {
   const el = $('tree'), q = TREE.q.trim().toLowerCase(), has = (s) => !q || String(s).toLowerCase().includes(q), op = (k) => TREE.open[k] || !!q;
   const row = (lv, k, icon, label, extra = '', attrs = '', on = false) => `<div class="tn${on ? ' on' : ''}" style="--lv:${lv}" ${attrs}><span class="tw" ${k ? `data-tog="${k}"` : ''}>${k ? chev(op(k)) : ''}</span>${icon}<span class="tl">${label}</span>${extra}</div>`;
@@ -1845,6 +1998,8 @@ function renderTree() {
     const vs = S.vecs.filter((v) => has(vecLabel(v) + ' ' + (v.layer || '')));
     out.push(row(1, 'shapes', ric('folder').replace('class="ic"', 'class="ic ti"'), 'Shapes', `<small>${S.vecs.length}</small>`, 'data-tstep="vec"'));
     if (op('shapes')) for (const v of vs.slice(0, 300)) out.push(row(2, '', ric('shape').replace('class="ic"', 'class="ic ti"'), esc(vecLabel(v)), v.layer ? `<small>${esc(v.layer)}</small>` : '', `data-tvec="${v.id}"`, S.sel.has(v.id)));
+    const BB = S.bodies || [];
+    if (BB.length) { out.push(row(1, 'bodies', ric('folder').replace('class="ic"', 'class="ic ti"'), 'Bodies', `<small>${BB.length}</small>`)); if (op('bodies')) for (const b of BB) if (has(b.name)) out.push(row(2, '', ric(b.cut ? 'cutx' : 'extrude').replace('class="ic"', 'class="ic ti"'), esc(b.name), `<small>${b.cut ? '−' + fmtN(b.depth) : fmtN(b.h)}</small>`, `data-tbody="${b.id}"`, CAD.selBody === b.id)); }
     out.push(row(1, 'tps', ric('folder').replace('class="ic"', 'class="ic ti"'), 'Toolpaths', `<small>${S.tps.length}</small>`, 'data-tstep="tp"'));
     if (op('tps')) S.tps.forEach((t, i) => { if (has(t.name)) out.push(row(2, '', `<i class="dot" style="background:${COLORS[i % COLORS.length]}"></i>`, esc(t.name), `<button class="eye ${t.hidden ? 'off' : ''}" data-teye="${t.id}" aria-label="${t.hidden ? 'Show' : 'Hide'} ${esc(t.name)}" title="${t.hidden ? 'Hidden, not exported' : 'Shown and exported'}">${ric(t.hidden ? 'eyeoff' : 'eye')}</button>`, `data-ttp="${t.id}"`, S.editing && S.editing.id === t.id)); });
     const D = S.dims || [];
@@ -1859,10 +2014,11 @@ function renderTree() {
 }
 $('tree').addEventListener('click', (e) => {
   const h = e.target.closest('[data-th]');
-  if (h) { const k = h.dataset.th; if (k === 'min') TREE.min = !TREE.min; if (k === 'find') { TREE.find = !TREE.find; if (!TREE.find) TREE.q = ''; } if (k === 'all') { const o = !TREE.open.shapes || !TREE.open.tps; for (const x of ['shapes', 'tps', 'dims']) TREE.open[x] = o; TREE.open.root = true; } renderTree(); if (TREE.find && k === 'find') $('treeQ').focus(); return; }
+  if (h) { const k = h.dataset.th; if (k === 'min') TREE.min = !TREE.min; if (k === 'find') { TREE.find = !TREE.find; if (!TREE.find) TREE.q = ''; } if (k === 'all') { const o = !TREE.open.shapes || !TREE.open.tps; for (const x of ['shapes', 'bodies', 'tps', 'dims']) TREE.open[x] = o; TREE.open.root = true; } renderTree(); if (TREE.find && k === 'find') $('treeQ').focus(); return; }
   const tg = e.target.closest('[data-tog]'); if (tg) { TREE.open[tg.dataset.tog] = !TREE.open[tg.dataset.tog]; renderTree(); return; }
   const ey = e.target.closest('[data-teye]'); if (ey) { snap(); const t = S.tps.find((x) => x.id === ey.dataset.teye); t.hidden = !t.hidden; changed(); renderAll(); return; }
   const n = e.target.closest('.tn'); if (!n) return; const d = n.dataset; RTAB = null;
+  if (d.tbody) { CAD.selBody = d.tbody; S.step = 'vec'; S.editing = null; renderAll(); return; }
   if (d.tvec) { S.step = S.step === 'tp' ? 'tp' : 'vec'; if (e.shiftKey || e.ctrlKey || e.metaKey) { S.sel.has(d.tvec) ? S.sel.delete(d.tvec) : S.sel.add(d.tvec); } else S.sel = new Set([d.tvec]); CAD.selDim = null; renderAll(); return; }
   if (d.ttp) { S.step = 'tp'; S.editing = S.tps.find((x) => x.id === d.ttp); S.sel = new Set(S.editing.vecIds); renderAll(); return; }
   if (d.tdim) { S.step = 'vec'; CAD.selDim = d.tdim; S.sel = new Set(); renderAll(); requestAnimationFrame(() => { const m = (S.dims || []).find((x) => x.id === d.tdim); if (m) openDimEdit(m); }); return; }
@@ -1889,15 +2045,31 @@ function renderChrome() {
   document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === V.mode));
 }
 
+// a sheet nested in the Nesting app comes back here (?from=nesting): outlines, rings, dowel drills, edges → toolpaths
+function importNestSheet(h) {
+  const parts = h.parts.map((p) => ({ name: p.name, outer: [p.outer], inner: p.holes || [], holes: (p.drills || []).map((d) => ({ p: [d.x, d.y], blind: d.blind })), edges: p.edges || [] }));
+  const r = STACKUI.jobFromParts(parts, { hd: h.dowelD || 8, t: h.T, blind: h.blind || 10 });
+  snap(); S.job = { ...S.job, name: h.name, W: Math.round(h.W), H: Math.round(h.H), T: h.T }; S.vecs = r.vecs; S.tps = r.tps; S.dims = []; S.bodies = []; S.sel = new Set(); S.editing = null; S.step = 'tp';
+  changed({ now: true }); if (V.mode !== '2d') setModeView('2d'); fitView();
+  toast(`${h.name}: ${parts.length} parts and ${r.tps.length} toolpaths from the Nesting app${r.notes.length ? ' · ' + r.notes.join(' · ') : ''} — check them, then Export`);
+}
+if (/[?&]from=nesting\b/.test(location.search)) addEventListener('load', () => {
+  let h = null; try { h = JSON.parse(localStorage.getItem('cncHandoff') || 'null'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  if (h && h.kind === 'sheet' && Date.now() - (+h.at || 0) < 30 * 60 * 1000) { try { localStorage.removeItem('cncHandoff'); } catch (e) {} importNestSheet(h); }
+  else toast('No sheet from the Nesting app was waiting — press “→ CNC Studio” there again');
+});
 window.__chromeReady = true; renderChrome(); requestAnimationFrame(fitView);
 window.__S = S; window.__cad = { CAD, tx, ty, ix, iy, setTool, GEO };
 window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView, toast, uid, saveFile,
+  get bodies() { return S.bodies; }, selectBody(id) { CAD.selBody = id; S.step = 'vec'; renderAll(); }, bodySolve: () => bodySolve(),
   startStackDraw() { S.stackDraw = true; S.step = 'vec'; S.editing = null; S.sel = new Set(); renderAll(); setTool('line'); toast('Draw a closed shape, then click “Use for 3D stack”'); } };
 
 }
 </script>
 <script src="stack.js"></script>
 <script src="stack-ui.js"></script>
+<script src="bodies.js"></script>
 <script src="mesh.js"></script>
 <script src="mesh-ui.js"></script>
 </body>

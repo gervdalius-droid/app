@@ -34,6 +34,8 @@ get itself cross-origin isolated on GitHub Pages).
 **Outputs the shop actually uses** — cut list, Zebra LP2824 labels with QR codes (scan a part
 at a station and it's tracked), and DXF export for vCarve.
 
+**From CNC Studio** — the 3D stack's *True-shape nest in Nesting app* opens `?from=cnc` with every layer as a real shape (rings as holes, dowel holes carried along). After **Shape nest**, **→ CNC Studio** in the top bar sends the shown sheet back to CNC Studio with its toolpaths (dowel drills, ring insides, edges, outlines).
+
 **Part groups** keep parts that share a grain pattern together, and offcuts/scrap can be fed
 back in from the warehouse so a usable remnant gets used instead of re-cut from a full sheet.
 

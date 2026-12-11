@@ -653,6 +653,7 @@ body.print-mode{background:#fff}
     <button id="redoBtn" class="urbtn" onclick="redo()" data-i18n-title="redoTip" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
     <button class="btn bs" onclick="newProjectPrompt()" data-i18n-title="newProjTip" title="Start a new project (current one is preserved)" style="padding:4px 10px;color:#2f54eb;border-color:#2f54eb"><span data-i18n="newProj">🆕 New</span></button>
     <button class="btn bs" onclick="openHistory()" data-i18n-title="openHistory" title="Open project history" style="padding:4px 10px"><span data-i18n="history">🗂 History</span></button>
+    <button id="cncBackBtn" class="btn bs" onclick="openSheetInCnc()" title="Open the shown sheet in CNC Studio with its toolpaths (dowel holes, rings, edges, outlines)" style="display:none;padding:4px 10px;color:#2f54eb;border-color:#2f54eb">→ CNC Studio</button>
     <span id="auth-chip" style="display:none;align-items:center;gap:6px;font-size:11px;color:#9aa3b2;font-family:monospace;background:#232a36;border:1px solid #2c3340;border-radius:6px;padding:3px 8px">
       <span>👤</span><span class="auth-chip-name"></span>
       <button onclick="authLogout()" title="Atsijungti" style="background:none;border:none;color:#9aa3b2;cursor:pointer;font-size:13px;padding:0 0 0 4px;line-height:1">⎋</button>
@@ -6009,6 +6010,8 @@ function bootApp(){
   if(urlGvs)GVS_PROJECT_ID=urlGvs;
   // ?from=builder → the cabinet builder (same site) left this project's .xlsx (ReportLists, DB_PartList v20) in localStorage: start a new project with it.
   if(!urlName && /[?&]from=builder\b/.test(location.search) && builderHandoff()) return;
+  // ?from=cnc → CNC Studio's 3D stack sends its layers as real shapes for true-shape nesting
+  if(!urlName && /[?&]from=cnc\b/.test(location.search)){ cncPartsHandoff(); return; }
   if(urlName){
     loadProjectByName(urlName).then(function(ok){
       if(!ok){startupNew(true);var pn=document.getElementById('projName');if(pn)pn.value=urlName;}
@@ -6022,6 +6025,61 @@ function bootApp(){
   showStartupModal();
 }
 
+// ── CNC Studio ⇄ Nesting ─────────────────────────────────────────────
+// In:  CNC Studio (3D stack) leaves {kind:'parts', name, thick, mat, sheet:{W,H}, parts:[{name, shape:[[x,y]], holes:[[[x,y]]], drills, edges}]}
+//      in localStorage 'dbNestHandoff' (same site), or posts it to this window when it opened us from elsewhere.
+// Out: openSheetInCnc() turns the shown sheet into a CNC Studio job (outlines, ring insides, dowel drills, edges) and opens CNC Studio.
+function cncPartsHandoff(){
+  var h=null; try{h=JSON.parse(localStorage.getItem('dbNestHandoff')||'null');}catch(e){}
+  if(h&&h.kind==='parts'&&Date.now()-(+h.at||0)<30*60*1000){ try{localStorage.removeItem('dbNestHandoff');}catch(e){} cncLoadParts(h); return; }
+  // opened from another site (e.g. the Claude preview): ask the opener for the parts
+  var done=false;
+  window.addEventListener('message',function(ev){
+    var d=ev.data; if(done||!d||d.type!=='db-nest-handoff'||!d.data||d.data.kind!=='parts') return;
+    done=true; cncLoadParts(d.data);
+  });
+  try{ if(window.opener) window.opener.postMessage({type:'db-nest-ready'},'*'); }catch(e){}
+  setTimeout(function(){ if(!done) showStartupModal(); },4000);
+}
+function cncLoadParts(h){
+  startupNew(true);
+  var pn=document.getElementById('projName'); if(pn){ pn.value=(h.name||'CNC stack'); try{onProjectNameChange();}catch(e){} }
+  try{history.replaceState(null,'',location.pathname);}catch(e){}
+  var mat=normalizeMat(h.mat||('STACK '+(h.thick||18)+' mm')), b=ensureBoard(mat);
+  if(h.sheet){ b.w=+h.sheet.W||b.w; b.h=+h.sheet.H||b.h; } b.thickness=+h.thick||b.thickness; try{renderBoards();}catch(e){}
+  var P=function(pts){ return pts.map(function(q){ return {x:q[0], y:q[1]}; }); };
+  (h.parts||[]).forEach(function(c,i){
+    var bb=c.shape.reduce(function(a,q){ return [Math.min(a[0],q[0]),Math.min(a[1],q[1]),Math.max(a[2],q[0]),Math.max(a[3],q[1])]; },[1e9,1e9,-1e9,-1e9]);
+    parts.push({ id:Date.now()+i, name:c.name, origName:c.name, l:Math.ceil(bb[2]-bb[0]), w:Math.ceil(bb[3]-bb[1]), mat:mat, thick:+h.thick||18,
+      eb:{eb1:'',eb2:'',eb3:'',eb4:''}, op1:'', op2:'', hasCNC:true, allowRotate:true,
+      shape:P(c.shape), holes:(c.holes||[]).map(P),
+      cnc:{ src:'cnc-stack', drills:c.drills||[], edges:c.edges||[], dowelD:h.dowelD||8, blind:h.blind||10 } });
+  });
+  renderParts();
+  var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='✓ '+(h.parts||[]).length+' layers from CNC Studio — press Shape nest (true shape), then “→ CNC Studio” for each sheet'; }
+  try{ if(typeof resetHistory==='function') resetHistory(); }catch(e){}
+  cncBackBtnSync();
+}
+function cncBackBtnSync(){ var b=document.getElementById('cncBackBtn'); if(b) b.style.display=parts.some(function(p){ return p.cnc; })?'':'none'; }
+function openSheetInCnc(){
+  var lay=layouts[curSheet];
+  if(!lay){ alert('Nest the parts first (Shape nest), then open a sheet in CNC Studio.'); return; }
+  var pl=lay.placements.filter(function(p){ return p.part&&p.part.cnc; });
+  if(!pl.length){ alert('This sheet has no parts from CNC Studio.'); return; }
+  var out=[], thick=0;
+  pl.forEach(function(p){
+    var g=_ncPlacementGeom(lay,p), x=lay.trim+p.x, y=lay.sh-(lay.trim+p.y)-p.ph, f=_markPlacer(p);
+    var at=function(q){ var t=f({x:q.x, y:q.y}); return [x+t[0], y+(p.ph-t[1])]; };
+    thick=Math.max(thick, +p.part.thick||0);
+    out.push({ name:p.part.origName||p.part.name, outer:g.outer, holes:g.holes,
+      drills:(p.part.cnc.drills||[]).map(function(d){ var q=at({x:d.x, y:d.y}); return {x:q[0], y:q[1], d:d.d, blind:!!d.blind}; }),
+      edges:p.part.cnc.edges||[] });
+  });
+  var data={ kind:'sheet', at:Date.now(), name:(document.getElementById('projName').value||'Nested')+' – sheet '+(curSheet+1)+' of '+layouts.length,
+    W:lay.sw, H:lay.sh, T:thick||18, parts:out, dowelD:(pl[0].part.cnc.dowelD||8), blind:(pl[0].part.cnc.blind||10) };
+  try{ localStorage.setItem('cncHandoff', JSON.stringify(data)); }catch(e){ alert('Could not hand the sheet over: '+e.message); return; }
+  window.open('../cnc/?from=nesting','_blank');
+}
 function builderHandoff(){
   var h=null; try{h=JSON.parse(localStorage.getItem('dbNestHandoff')||'null');}catch(e){}
   if(!h||!h.b64||Date.now()-(+h.at||0)>30*60*1000) return false;   // only a fresh hand-over
@@ -8209,6 +8267,7 @@ function _reoptimizeSoon(){
 
 function renderParts(){
   try{ updatePrintLogBadge(); }catch(e){}
+  try{ cncBackBtnSync(); }catch(e){}
   document.getElementById('pc').textContent=parts.length;
   // Print counter in header
   var stats = getPrintStats();
