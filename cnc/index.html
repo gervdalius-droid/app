@@ -86,6 +86,7 @@ button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6
 .card h3{font-size:12px;margin:10px 0 6px;font-weight:600}
 .side>button{margin:10px 12px;flex:none}
 .hint{font-size:12px;color:var(--muted);margin:4px 0 0}
+.side a,dialog a{color:var(--accent);font-weight:600}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px}
 .full{grid-column:1/-1}
 label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
@@ -195,7 +196,7 @@ td input,td select{height:26px}
 <section class="view" id="view">
   <canvas id="cv"></canvas>
   <div class="zoomctl"><button id="zIn" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button><button id="zOut" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button><button id="fit" type="button" title="Fit (Z)" aria-label="Fit"><svg viewBox="0 0 16 16"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></button></div>
-  <div class="drophint">Drop DXF to import</div>
+  <div class="drophint">Drop a DXF, STL or OBJ to import</div>
   <div class="dimedit" id="dimEdit" hidden><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Dimension value"><span class="hint" style="margin:0">Enter = apply · d1, 2*d3…</span></div>
 </section>
 <aside class="side" id="side"></aside>
@@ -221,7 +222,7 @@ td input,td select{height:26px}
 </footer>
 <dialog id="dlgTools"><div class="dlg" id="dlgToolsBody"></div></dialog>
 <div class="toast" id="toast" role="status"></div>
-<input type="file" id="dxfFile" accept=".dxf" hidden>
+<input type="file" id="dxfFile" accept=".dxf,.stl,.obj" hidden>
 <script src="clipper.min.js"></script>
 <script src="engine.js"></script>
 <script src="geo.js"></script>
@@ -369,7 +370,8 @@ function sideVec() {
   return `${S.stackDraw ? `<section class="card hl"><h2>Drawing a shape for 3D stack</h2><p class="hint" style="margin:0 0 8px">Draw the outline as seen from above with the tools (e.g. L, click points, C to close), or select an existing closed shape. Then click <b>Use for 3D stack</b>.</p><div class="row">${S.sel.size === 1 ? '<button class="pri" data-stackuse>Use for 3D stack</button>' : ''}<button class="sm" data-stackcancel>Cancel</button></div></section>` : ''}${sideTool()}
   ${CAD.selDim ? sideDim() : ''}${S.sel.size ? sideSel() : ''}${sideDims()}
   <section class="card"><h2>Import</h2>
-    <div class="row"><button class="pri" id="impDxf">Import DXF…</button><span class="hint" style="margin:0">or drop a .dxf on the drawing</span></div></section>
+    <div class="row"><button class="pri" id="impDxf">Import DXF or 3D…</button><span class="hint" style="margin:0">or drop a .dxf / .stl on the drawing</span></div>
+    <p class="hint">A 3D part (STL or OBJ) becomes its outline, holes and pockets with their depths. Design it in <a href="https://solidcraft.io/app" target="_blank" rel="noopener">SolidCraft ↗</a> (free 3D CAD in the browser), then File › Export STL and drop the file here.</p></section>
   <section class="card"><h2>3D stack</h2><p class="hint" style="margin:0 0 8px">Coffee tables, stools, benches: design a solid, slice it into sheet layers with dowel holes and nest them on sheets. Select a closed shape first to stack your own outline.</p><button class="dark" data-stack>Open 3D stack</button></section>
   <section class="card"><h2>Shapes <small style="color:var(--mute);font-weight:400">${S.vecs.length}</small></h2>
     ${open ? `<ul class="msgs" style="margin-bottom:8px"><li>${open} open shape${open > 1 ? 's' : ''} (red dots at the ends). Profile outside/inside and pockets need closed shapes — join them (J) or close them.</li></ul>` : ''}
@@ -685,11 +687,17 @@ function importDXF(text, name) {
   toast(`Imported ${add.length} shapes${sk ? ` (skipped ${sk})` : ''}`);
   S.step = 'vec'; changed({ now: true }); fitView();
 }
-$('dxfFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) importDXF(await f.text(), f.name); e.target.value = ''; });
+async function importFile(f) {
+  if (/\.dxf$/i.test(f.name)) importDXF(await f.text(), f.name);
+  else if (/\.(stl|obj)$/i.test(f.name)) window.MESHUI.open(f);
+  else if (/\.(json|cncjob)$/i.test(f.name)) openJob(await f.text());
+  else toast('Use a .dxf, .stl or .obj file');
+}
+$('dxfFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; });
 const view = $('view');
 view.addEventListener('dragover', (e) => { e.preventDefault(); view.classList.add('drag'); });
 view.addEventListener('dragleave', () => view.classList.remove('drag'));
-view.addEventListener('drop', async (e) => { e.preventDefault(); view.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.dxf$/i.test(f.name)) importDXF(await f.text(), f.name); else if (/\.(json|cncjob)$/i.test(f.name)) openJob(await f.text()); else toast('Drop a .dxf file'); });
+view.addEventListener('drop', async (e) => { e.preventDefault(); view.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f) importFile(f); });
 $('saveJob').addEventListener('click', async () => {
   const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, tools: S.tools }, null, 1);
   const name = (S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob';
@@ -1614,5 +1622,7 @@ $('stackBtn').addEventListener('click', () => window.STACKUI && STACKUI.open());
 </script>
 <script src="stack.js"></script>
 <script src="stack-ui.js"></script>
+<script src="mesh.js"></script>
+<script src="mesh-ui.js"></script>
 </body>
 </html>
