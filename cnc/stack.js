@@ -54,7 +54,11 @@ const STACK = (() => {
     const layers = [], fill = P.fill || (P.wall > 0 ? 'contour' : 'full'), over = P.layerFill || {};
     // side shape: straight, tapered (top smaller by sideAmt) or curved (middle bulges out by sideAmt; negative = waist)
     const sideAt = (z) => (P.side === 'taper' ? (P.sideAmt || 0) * (z / H) : P.side === 'curve' ? -(P.sideAmt || 0) * (1 - (2 * z / H - 1) ** 2) : 0);
-    const totAt = (z) => sideAt(z) + insetAt(z, P, H);
+    // an edge no bigger than one layer is machined on that layer (Edge round toolpath) instead of stepping the layers
+    const faceDown = !!(P.dowel && P.dowel.on !== false && n > 1 && (!P.sheet || P.sheet.mirrorTop !== false));
+    const mTop = P.rTop > 0 && P.rTop <= t + 1e-9, mBot = P.rBot > 0 && P.rBot <= t + 1e-9;
+    const PE = { ...P, rTop: mTop ? 0 : P.rTop, rBot: mBot ? 0 : P.rBot }, edgeNotes = [];
+    const totAt = (z) => sideAt(z) + insetAt(z, PE, H);
     for (let k = 0; k < n; k++) {
       const z0 = k * t, z1 = z0 + t, zs = [z0, (z0 + z1) / 2, z1].map(totAt);
       const tot = P.steps === 'in' ? Math.max(...zs) : P.steps === 'mid' ? zs[1] : Math.min(...zs);
@@ -111,13 +115,27 @@ const STACK = (() => {
         for (const q of positions) if (sets.has(q.set)) L.holes.push({ p: q.p, set: q.set, blind, r });
       });
     }
+    // the edge each outer layer carries
+    if (layers.length) {
+      const top = layers[layers.length - 1], bot = layers[0], kind = (k) => (k === 'chamfer' ? 'chamfer' : 'round-over');
+      if (P.rTop > 0) {
+        if (!mTop) edgeNotes.push(`Top ${kind(P.topKind)} ${P.rTop} mm is taller than one layer: the top ${Math.ceil(P.rTop / t)} layers step in — sand the steps smooth.`);
+        else if (faceDown && top !== bot) { (top.edges = top.edges || []).push({ face: 'top', kind: P.topKind, r: P.rTop, cnc: false }); edgeNotes.push(`Top ${kind(P.topKind)} ${P.rTop} mm: the top layer is cut face down for its blind dowel holes, so route this edge by hand after gluing (or untick “Cut the top layer face down” to cut it on the CNC).`); }
+        else { (top.edges = top.edges || []).push({ face: 'top', kind: P.topKind, r: P.rTop, cnc: true }); edgeNotes.push(`Top ${kind(P.topKind)} ${P.rTop} mm: cut on the CNC on the top layer (Edge round toolpath, ball nose).`); }
+      }
+      if (P.rBot > 0) {
+        if (!mBot) edgeNotes.push(`Bottom ${kind(P.botKind)} ${P.rBot} mm is taller than one layer: the bottom ${Math.ceil(P.rBot / t)} layers step in — sand the steps smooth.`);
+        else if (bot === top) edgeNotes.push(`Bottom ${kind(P.botKind)} ${P.rBot} mm: one layer only — route it by hand.`);
+        else { (bot.edges = bot.edges || []).push({ face: 'bottom', kind: P.botKind, r: P.rBot, cnc: true }); edgeNotes.push(`Bottom ${kind(P.botKind)} ${P.rBot} mm: the bottom layer is cut face down and gets an Edge round toolpath.`); }
+      }
+    }
     // cut layers in half (alternating direction, or one direction with staggered joints)
     if (P.split && P.split !== 'none') for (const L of layers) {
       const c = cutOf(L.k, layers, P), B = 1e5;
       const halves = c.ax === 'x' ? [[[-B, -B], [c.v, -B], [c.v, B], [-B, B]], [[c.v, -B], [B, -B], [B, B], [c.v, B]]] : [[[-B, -B], [B, -B], [B, c.v], [-B, c.v]], [[-B, c.v], [B, c.v], [B, B], [-B, B]]];
       L.pieces = halves.map((hp, j) => {
         const reg = inter(L.region, [hp]); if (!reg.length) return null;
-        return { k: L.k, tag: j ? 'b' : 'a', solid: L.solid, region: reg, outer: reg.filter((p) => area(p) > 0), inner: reg.filter((p) => area(p) < 0).map((p) => p.slice().reverse()), holes: L.holes.filter((h) => inRegion(reg, h.p)) };
+        return { k: L.k, tag: j ? 'b' : 'a', solid: L.solid, edges: L.edges, region: reg, outer: reg.filter((p) => area(p) > 0), inner: reg.filter((p) => area(p) < 0).map((p) => p.slice().reverse()), holes: L.holes.filter((h) => inRegion(reg, h.p)) };
       }).filter((x) => x && x.outer.length);
     }
     // dowel list: each joint j (between layer j and j+1) gets the dowels of set j%2
@@ -127,7 +145,7 @@ const STACK = (() => {
       const blind = Math.min(D.blind || 10, t - 3), add = (len, cnt) => { const f = bom.find((x) => x.len === len); if (f) f.cnt += cnt; else bom.push({ len, cnt }); };
       for (let j = 0; j < nL - 1; j++) add(j + 1 === nL - 1 ? Math.round(t + blind - 2) : Math.round(2 * t - 2), per[j % 2]);
     }
-    return { layers, n, H, warn, positions, bom, base, bb: layers.length ? bbox(layers.flatMap((L) => L.outer)) : b0 };
+    return { layers, n, H, warn, edgeNotes, positions, bom, base, bb: layers.length ? bbox(layers.flatMap((L) => L.outer)) : b0 };
   }
 
   // where each layer is cut when splitting in half
@@ -144,11 +162,11 @@ const STACK = (() => {
   function partOf(L, mirror) {
     const b = bbox(L.outer);
     const tf = (p) => { let x = p[0] - b.x0, y = p[1] - b.y0; if (mirror) x = b.x1 - b.x0 - x; return [x, y]; };
-    return { k: L.k, tag: L.tag || '', w: b.x1 - b.x0, h: b.y1 - b.y0, outer: L.outer.map((l) => l.map(tf)), inner: L.inner.map((l) => l.map(tf)), holes: L.holes.map((h) => ({ ...h, p: tf(h.p) })), mirror, solid: L.solid };
+    return { k: L.k, tag: L.tag || '', w: b.x1 - b.x0, h: b.y1 - b.y0, outer: L.outer.map((l) => l.map(tf)), inner: L.inner.map((l) => l.map(tf)), holes: L.holes.map((h) => ({ ...h, p: tf(h.p) })), mirror, solid: L.solid, edges: L.edges || [] };
   }
   function place(part, x, y, rot) {
     const h = part.h, tf = (p) => (rot ? [x + (h - p[1]), y + p[0]] : [x + p[0], y + p[1]]);
-    return { k: part.k, tag: part.tag, rot, x, y, w: rot ? part.h : part.w, h: rot ? part.w : part.h, mirror: part.mirror, outer: part.outer.map((l) => l.map(tf)), inner: part.inner.map((l) => l.map(tf)), holes: part.holes.map((q) => ({ ...q, p: tf(q.p) })) };
+    return { k: part.k, tag: part.tag, rot, x, y, w: rot ? part.h : part.w, h: rot ? part.w : part.h, mirror: part.mirror, edges: part.edges, outer: part.outer.map((l) => l.map(tf)), inner: part.inner.map((l) => l.map(tf)), holes: part.holes.map((q) => ({ ...q, p: tf(q.p) })) };
   }
   function innerRect(loop, gap) {
     const g = offset([ccw(loop)], -gap); if (!g.length) return null;
@@ -163,7 +181,7 @@ const STACK = (() => {
   }
   function nest(layers, S) {
     const gap = S.gap ?? 15, m = S.margin ?? 10, topK = layers.length ? layers[layers.length - 1].k : -1;
-    const parts = layers.flatMap((L) => L.pieces || [L]).map((L) => partOf(L, S.mirrorTop !== false && L.k === topK && L.holes.some((h) => h.blind))).sort((a, b) => b.w * b.h - a.w * a.h);
+    const parts = layers.flatMap((L) => L.pieces || [L]).map((L) => partOf(L, (S.mirrorTop !== false && L.k === topK && L.holes.some((h) => h.blind)) || (L.edges || []).some((e) => e.face === 'bottom' && e.cnc))).sort((a, b) => b.w * b.h - a.w * a.h);
     const sheets = [], fail = [];
     const newSheet = () => ({ free: [{ x: m, y: m, w: S.W - 2 * m + gap, h: S.H - 2 * m + gap }], parts: [] });
     const tryFit = (sh, w, h) => { let best = null; for (const f of sh.free) for (const rot of S.rot === false ? [false] : [false, true]) { const pw = (rot ? h : w) + gap, ph = (rot ? w : h) + gap; if (pw <= f.w + 1e-6 && ph <= f.h + 1e-6) { const sc = Math.min(f.w - pw, f.h - ph); if (!best || sc < best.sc || (sc === best.sc && f.y + f.x * 1e-3 < best.f.y + best.f.x * 1e-3)) best = { f, rot, sc, pw, ph }; } } return best; };
