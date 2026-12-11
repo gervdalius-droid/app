@@ -4883,7 +4883,7 @@ function buildCabinet(c, idx, projName) {
         /* boards running through each other */
         if ([0, 1, 2].every(function (i) { return Math.min(Pe[i][1], Qe[i][1]) - Math.max(Pe[i][0], Qe[i][0]) > tol; })) { warnOnce(M.lbl + ': kertasi su ' + Q.name.split('_').pop() + ' — patikrinkite padėtį'); return; }
         var dir = Math.abs(Pe[a][1] - Qe[a][0]) < tol ? 1 : Math.abs(Pe[a][0] - Qe[a][1]) < tol ? -1 : 0; if (!dir) return;
-        if (Pe[Pax][0] < Qe[Pax][0] - tol || Pe[Pax][1] > Qe[Pax][1] + tol) return;   // its edge must lie on the other board's face
+        var mT = (Pe[Pax][0] + Pe[Pax][1]) / 2; if (mT < Qe[Pax][0] + 5 - tol || mT > Qe[Pax][1] - 5 + tol) return;   // the middle of its edge must lie on the other board's face (it may stand a little past it, e.g. flush with a fibreboard back)
         var b = 3 - a - Pax, lo = Math.max(Pe[b][0], Qe[b][0]), hi = Math.min(Pe[b][1], Qe[b][1]); if (hi - lo < 30) return;
         if (M.type === 'none') return;
         if (Q.T < 12) { warnOnce(M.lbl + ': prie plonos plokštės (' + num(Q.T) + ' mm) jungčių negręžiama'); return; }
@@ -4902,7 +4902,9 @@ function buildCabinet(c, idx, projName) {
         var put = function (s, kind, d, depth, th) { var pt = ptAt(s), lp = locOf(P, pt), lq = locOf(Q, pt);
           if (kind === 'edge') edge(P, edgeK, edgeK[0] === 'x' ? lp.y : lp.x, d, depth);
           else if (kind === 'cam') { var ce = cm.cam.fromEdge, hx = edgeK === 'x0' ? ce : edgeK === 'x1' ? P.L - ce : lp.x, hy = edgeK === 'y0' ? ce : edgeK === 'y1' ? P.W - ce : lp.y; hole(P, M.x.camFace === 'B' ? 'B' : 'A', hx, hy, d, depth); }
-          else hole(Q, qFace, lq.x, lq.y, d, depth, th ? { through:true } : null); };
+          else { hole(Q, qFace, lq.x, lq.y, d, depth, th ? { through:true } : null);
+            var wall = Math.min(lq.x, Q.L - lq.x, lq.y, Q.W - lq.y) - d / 2;   // board left beside the hole
+            if (wall < 4) warnOnce(M.lbl + ' – ' + Q.name.split('_').pop() + ': skylė tik ' + num(Math.round(wall * 10) / 10) + ' mm nuo krašto — gali išlūžti, patikrinkite'); } };
         bs.pos.forEach(function (s, i) {
           var dws = typ === 'cam' && bs.dowels[i] != null ? [[bs.dowels[i] - s, cm.dowel.d]] : [];
           var sh = man ? (function () { var ok = [[0, typ === 'cam' ? cm.bolt.d : typ === 'dowel' ? cm.dowel.d : cf.d]].concat(dws).every(function (dd) { return free(s + dd[0], dd[1]); }); return ok ? 0 : null; })()   // a place set by hand is not moved
@@ -13849,7 +13851,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="c1606f14d0"</script>
+<script>window.NV_BUILD="f5109fe4f8"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
