@@ -1900,6 +1900,7 @@ button.nve-more:hover{color:var(--ink);text-decoration:underline}
 .nve-fgh:hover,.nve-fgh.drag{opacity:1;background:#c96a00}
 .nve-fgtip{position:absolute;z-index:7;transform:translate(-50%,-190%);background:#1c211e;color:#fff;font:600 12px var(--f-body);padding:4px 9px;border-radius:8px;white-space:nowrap;pointer-events:none}
 .nve-fg .fgblk .row{gap:10px}
+.shpos .fh{grid-template-columns:30px 84px 116px auto;gap:5px}.shpos .fh input{min-width:0;width:100%}.shpos .fh-fix{font-size:13px;height:34px}
 
 </style>
 <style>
@@ -3669,6 +3670,9 @@ function orient(p) {
 }
 
 /* ----------------------------------------------------------------- cabinet defaults */
+/* shelf-pin row: the holes at a shelf's pin height — c.cnc.pinsN in all (one under the shelf, the rest every pitch below / above), else the rule's ±extra */
+function pinRowXs(xc, o) { var pr = R.pins, n = Math.round(+(o && o.pinsN)) > 0 ? Math.min(25, Math.round(+o.pinsN)) : 2 * pr.extra + 1, up = Math.floor((n - 1) / 2), dn = n - 1 - up, r = [], k;
+  for (k = 1; k <= dn; k++) r.push(xc - k * pr.pitch); for (k = 1; k <= up; k++) r.push(xc + k * pr.pitch); return r; }
 function cncDefaults(c) {
   c.cnc = Object.assign({ joinery:'confirmat', back:'none', backFix:'confirmat', joints:{}, top:'rails', rails:null, railW:0, legs:true, topOverFacade:false, facadeT:18,
                           runnerMarks:true, tbFront:'mark', hinges:false, hingeFix:'screw', pins:'off' }, c.cnc || {});
@@ -3973,14 +3977,15 @@ function buildCabinet(c, idx, projName) {
       } else if ((s.kind === 'doors' || s.kind === 'open') && +s.shelves > 0 && !cargoOf(s)) {
         var ns = Math.round(+s.shelves), z0 = Math.max(yCur, t), z1 = Math.min(yCur + secH, topFull ? H - t : H - t);
         innerDr.forEach(function (q) { if (q.sec !== si || q.col !== col) return; if (s.innerPos === 'top') z1 = Math.min(z1, q.bottom - t); else z0 = Math.max(z0, q.bottom + q.h); });   // shelves above (or under) the inner drawers
-        var manual = Array.isArray(s.shelfPos) && (s.shelfMode === 'manual' || s.shelfPos.some(function (v) { return +v > 0; })), shInf = { col:col, sec:si, base:yCur, zc:[] };
+        var nAdjS = 0, manual = Array.isArray(s.shelfPos) && (s.shelfMode === 'manual' || s.shelfPos.some(function (v) { return +v > 0; })), shInf = { col:col, sec:si, base:yCur, zc:[] };
         for (var m = 0; m < ns; m++) {
           var zc = z0 + (m + 1)*(z1 - z0)/(ns + 1);                        // shelf centre
           if (manual && +s.shelfPos[m] > 0) zc = Math.max(z0 + t/2, Math.min(z1 - t/2, yCur + (+s.shelfPos[m])));   // offer app: height of the shelf (its middle) from the section bottom
-          shelves.push({ z:zc - t/2, sec:si, fixed:s.shelfAdj === false, col:col }); shInf.zc.push(zc);
+          var sfx = s.shelfFix && s.shelfFix[m], fxd = sfx === 'fix' ? true : sfx === 'adj' ? false : s.shelfAdj === false;   // this shelf fixed / adjustable, or as the section says
+          shelves.push({ z:zc - t/2, sec:si, fixed:fxd, col:col }); shInf.zc.push(zc); if (!fxd) nAdjS++;
         }
         shelfInfo.push(shInf);   // for the editor: each shelf's height from the section bottom
-        if (s.shelfAdj !== false) hw.push({ item:'Lentynų laikikliai', qty:4*ns, unit:'vnt.' });
+        if (nAdjS) hw.push({ item:'Lentynų laikikliai', qty:4*nAdjS, unit:'vnt.' });
       }
       yCur += secH;
     });
@@ -4274,7 +4279,7 @@ function buildCabinet(c, idx, projName) {
         if (o.runnerMarks !== false) myRun.forEach(function (r) { var rt = R.runner[r.type], up = runnerUp(rt), x = r.fb + runnerFa(rt) + up - z0; if (x < 5 || x > hP - 5) return;
           runnerMarks(rt, r.rail).map(function (m0) { return m0 + (+r.set || 0); }).forEach(function (mm) { if (mm > Dsp - 5) return; hole(sp, 'A', x, Yf2(mm), R.legs.markD, R.legs.markDepth, { mark:true }); }); });
         if (o.pins && o.pins !== 'off') myShel.forEach(function (sh) { var pr = R.pins, xc = sh.z - pr.below - z0, xs = [xc], yB = shSb + (Dside - clearBackK(k) - shSb) - pr.fromBack;
-          if (o.pins === 'row') for (var kk = 1; kk <= pr.extra; kk++) { xs.push(xc - kk * pr.pitch); xs.push(xc + kk * pr.pitch); }
+          if (o.pins === 'row') pinRowXs(xc, o).forEach(function (v) { xs.push(v); });
           xs.forEach(function (x) { if (x < 10 || x > hP - 10) return; [pinF, yB].forEach(function (y) { if (!sp.holes.some(function (g) { return Math.hypot(g.x - x, g.y - Yf2(y)) < (g.d + pr.d)/2 + 1.5; })) hole(sp, 'A', x, Yf2(y), pr.d, pr.depth, { op:'pin' }); }); }); });
         if (sd === 'L') place(sp, [xw + t, 0, z0], Z, Y, X); else place(sp, [xw - t, Dsp, z0], Z, neg(Y), neg(X));
         sp.mat = mCarc; sp.eb[sd === 'L' ? 'y0' : 'y1'] = eCarc; out.push(sp);
@@ -4429,7 +4434,7 @@ function buildCabinet(c, idx, projName) {
         if (s.fixed || s.skip || s.col !== myCol || (right ? s.offR : s.offL)) return;   // on a spacer board instead
         var yB = shSb + s.depth - pr.fromBack;
         var xc = s.z - pr.below - t, xs = [xc];
-        if (o.pins === 'row') for (var k = 1; k <= pr.extra; k++) { xs.push(xc - k*pr.pitch); xs.push(xc + k*pr.pitch); }
+        if (o.pins === 'row') pinRowXs(xc, o).forEach(function (v) { xs.push(v); });
         xs.forEach(function (x) {
           if (x < 10 || x > Lside - 10) return;
           [pinF, yB].forEach(function (y) {
@@ -4515,7 +4520,7 @@ function buildCabinet(c, idx, projName) {
       if (o.pins && o.pins !== 'off') shelves.forEach(function (s) {
         if (s.fixed || s.skip || s.col !== colk || (isA ? s.offL : s.offR)) return;   // on a spacer board instead
         var pr = R.pins, xc3 = s.z - pr.below - t, xs = [xc3], sh = isA ? 10 : 0;
-        if (o.pins === 'row') for (var q = 1; q <= pr.extra; q++) { xs.push(xc3 - q*pr.pitch); xs.push(xc3 + q*pr.pitch); }
+        if (o.pins === 'row') pinRowXs(xc3, o).forEach(function (v) { xs.push(v); });
         xs.forEach(function (x) { if (x < 10 || x > Lp - 10) return;
           [pinF + sh, shSb + s.depth - pr.fromBack - sh].forEach(function (yf) { var y = yf - y0p;
             if (!free(x, y, pr.d, pr.depth)) { warnOnce('lentyna ' + num(s.z + t) + ' mm aukštyje: laikiklio skylė pertvaroje kliūna už kitos skylės — praleista, perkelkite lentyną'); return; }
@@ -5192,7 +5197,7 @@ function buildBox(c, idx, projName) {
   boards.forEach(function (S1) {
     if (S1.kind !== 'shelf' || !S1.adj) return;
     var pr = R.pins, zc = S1.ext[2][0] - pr.below, ys = [S1.ext[1][0] - shSb + shelfPinF(shSb), S1.ext[1][1] - pr.fromBack];
-    var zs = [zc]; if (bx.pinRow) for (var k = 1; k <= pr.extra; k++) zs.push(zc - k*pr.pitch, zc + k*pr.pitch);
+    var zs = [zc]; if (bx.pinRow) pinRowXs(zc, o).forEach(function (v) { zs.push(v); });
     [[S1.ext[0][0], -1], [S1.ext[0][1], 1]].forEach(function (end) {
       var Q = boards.filter(function (q) { return q.ax === 0 && Math.abs((end[1] < 0 ? q.ext[0][1] : q.ext[0][0]) - end[0]) < R.shelf.clearW && !q.thin; })[0];
       if (!Q) { warnOnce(cap(S1.lt) + ': šone nėra plokštės laikikliams'); return; }
@@ -13818,7 +13823,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="7532ecfea2"</script>
+<script>window.NV_BUILD="7e1423798e"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -13875,7 +13880,7 @@ lt:{
  oHinge:'Lankstų skylės', oHingeD:'Ø35 puodelis duryse su 2 varžtų žymėmis (Ø5 × 2) + 2 plokštelės žymės šone (Ø5 × 2, kaip post-procesoriuje). Blum katalogo matmenys.',
  hfScrew:'Prisukamas (+2 žymės Ø5 × 2)', hfPress:'Įspaudžiamas (+2 × Ø8)',
  oPins:'Lentynų laikiklių skylės', oPinsD:'Ø5 skylės abiejuose šonuose po kiekviena kilnojama lentyna.',
- pinShelf:'Tik po lentyna', pinRow:'Eilė ±2 kas 32',
+ pinShelf:'Tik po lentyna', pinRow:'Eilė kas 32 mm',
  notNeeded:'šiai spintelei nereikia', verified:'patikrinta', unverified:'nepatikrinta',
  s5:'Medžiagos ir kraštai', s5l:'Pavadinimai keliauja į detalių sąrašą ir nesting programą.',
  colTooWide:'Kolonų pločiai netelpa į spintelės plotį — kolonos padalintos po lygiai', numBad:'Netinkamas skaičius', numRange:'Leidžiama {a}–{b}', numSome:'Kai kurios reikšmės nebuvo skaičiai — praleistos', perLenBad:'Patikrinkite formatą: „450: 35,195,420; 500: 35,227,470“', wtWallNote:'Tai pakabinama spintelė — ar tikrai reikia stalviršio? Jis bus detalių sąraše.', wtL:'Stalviršis', wtNo:'Nėra', wtYes:'Yra', wtMat:'Stalviršio medžiaga', wtT:'Storis', wtOver:'Už fasadų', wtLeft:'Kairėje už šono', wtRight:'Dešinėje už šono', wtEdge:'Stalviršio kraštas', wtSize:'Stalviršis', wtNote:'Gretimų spintelių stalviršiai (Baldų skirtuke vienas šalia kito, ta pati medžiaga ir storis) detalių sąraše sujungiami į vieną gabalą. Kraštas klijuojamas priekyje ir galuose, kurie kyšo už šono.', setWt:'Stalviršių sąrašas', mCarc:'Karkasas', mFac:'Fasadai', mBack:'Nugara', eCarc:'Karkaso kraštas', eFac:'Fasado kraštas', legH:'Kojelių aukštis',
@@ -14023,7 +14028,7 @@ en:{
  oHinge:'Hinge holes', oHingeD:'Ø35 cup in the door with 2 screw marks (Ø5 × 2) + 2 plate marks in the side (Ø5 × 2, as the post-processor makes them). Blum catalogue values.',
  hfScrew:'Screw-on (+2 marks Ø5 × 2)', hfPress:'Press-in (+2 × Ø8)',
  oPins:'Shelf support holes', oPinsD:'Ø5 holes in both sides under every adjustable shelf.',
- pinShelf:'Under the shelf only', pinRow:'Row ±2 at 32',
+ pinShelf:'Under the shelf only', pinRow:'Row at 32 mm',
  notNeeded:'not needed for this cabinet', verified:'verified', unverified:'unverified',
  s5:'Materials and edges', s5l:'Names go to the part list and the nesting app.',
  colTooWide:'The column widths do not fit the cabinet width — the columns are split equally', numBad:'Not a number', numRange:'Allowed {a}–{b}', numSome:'Some values were not numbers — left out', perLenBad:'Check the format: “450: 35,195,420; 500: 35,227,470”', wtWallNote:'This is a wall cabinet — does it really need a worktop? It goes into the part list.', wtL:'Worktop', wtNo:'None', wtYes:'Yes', wtMat:'Worktop material', wtT:'Thickness', wtOver:'Past the fronts', wtLeft:'Past the left side', wtRight:'Past the right side', wtEdge:'Worktop edge', wtSize:'Worktop', wtNote:'Worktops of cabinets standing side by side in the Furniture tab (same material and thickness) are joined into one piece in the part list. The edge goes on the front and on ends that stick out past a side.', setWt:'Worktop list', mCarc:'Carcass', mFac:'Fronts', mBack:'Back', eCarc:'Carcass edge', eFac:'Front edge', legH:'Leg height',
@@ -16168,6 +16173,8 @@ function shelfPosEditor(c, s, i) {
     var real = info && info.zc[q] != null ? info.zc[q] - info.base : null, id = 'f-c-sections-' + i + '-shelfPos-' + q;
     rows += '<label class="fh' + (own ? ' own' : '') + '" for="' + id + '"><span class="fh-no">' + (q === ns - 1 ? '↑ ' : q === 0 ? '↓ ' : '') + (q + 1) + '</span>' +
       '<input id="' + id + '" type="text" inputmode="decimal" data-bind="c.sections.' + i + '.shelfPos.' + q + '" data-num="1" data-empty="1" value="' + (own ? esc(fmt(pos[q])) : '') + '" placeholder="' + (real != null ? fmt(Math.round(real * 10) / 10) : '') + '">' +
+      (function () { var sf = s.shelfFix && s.shelfFix[q], v0 = sf === 'fix' || sf === 'adj' ? sf : '', all = s.shelfAdj === false ? (S.lang === 'en' ? 'fixed' : 'fiksuota') : (S.lang === 'en' ? 'adjustable' : 'kilnojama');   // this shelf: fixed / adjustable / as the section
+        return '<select class="fh-fix" style="width:116px;min-width:116px;padding:0 20px 0 7px" title="' + (S.lang === 'en' ? 'As all: ' : 'Kaip visos: ') + all + '" data-bind="c.sections.' + i + '.shelfFix.' + q + '" aria-label="' + (S.lang === 'en' ? 'Shelf ' : 'Lentyna ') + (q + 1) + '">' + [['', S.lang === 'en' ? 'As all' : 'Kaip visos'], ['fix', S.lang === 'en' ? 'Fixed' : 'Fiksuota'], ['adj', S.lang === 'en' ? 'Adjustable' : 'Kilnojama']].map(function (o2) { return '<option value="' + o2[0] + '"' + (o2[0] === v0 ? ' selected' : '') + '>' + o2[1] + '</option>'; }).join('') + '</select>'; })() +
       (real != null ? '<span class="fh-real">' + fmt(Math.round(real * 10) / 10) + ' mm</span>' : '') + '</label>';
   }
   return '<div class="fronts shpos"><div class="fh-head"><b>' + t('shPosT') + '</b><span class="unit">' + t('shPosN') + '</span>' +
@@ -19812,9 +19819,11 @@ function nvtCncRows(c) {
   if (has(function (s) { return s.kind === 'doors' && s.hinge !== 'BE FURNITŪROS'; })) rows.push(nvtOp(b + 'hinges', o.hinges, t('oHinge'),
     L('Duryse išgręžiami Ø35 lizdai lankstams, šonuose pažymimos jų plokštelės.', 'Ø35 cups for the hinges are drilled in the doors, their plates are marked in the sides.'),
     nvtSegF(L('Lanksto puodelis', 'Hinge cup'), b + 'hingeFix', o.hingeFix, [['screw', t('hfScrew')], ['press', t('hfPress')]])));
-  if (has(function (s) { return (s.kind === 'doors' || s.kind === 'open') && num(s.shelves) > 0 && s.shelfAdj !== false; })) rows.push(nvtOp(b + 'pinsOn', o.pins !== 'off', t('oPins'),
+  if (has(function (s) { var sf = s.shelfFix || {}; return (s.kind === 'doors' || s.kind === 'open') && num(s.shelves) > 0 && (s.shelfAdj !== false || Object.keys(sf).some(function (k) { return sf[k] === 'adj' && +k < num(s.shelves); })); })) rows.push(nvtOp(b + 'pinsOn', o.pins !== 'off', t('oPins'),
     L('Šonuose išgręžiamos Ø5 skylės kilnojamų lentynų laikikliams.', 'Ø5 holes for the supports of the adjustable shelves are drilled in the sides.'),
-    nvtSegF(L('Kiek skylių', 'How many holes'), b + 'pins', o.pins, [['shelf', t('pinShelf')], ['row', t('pinRow')]])));
+    nvtSegF(L('Kiek skylių', 'How many holes'), b + 'pins', o.pins, [['shelf', t('pinShelf')], ['row', t('pinRow')]]) +
+    (o.pins === 'row' ? '<div class="nv-fields">' + fN(L('Skylių eilėje', 'Holes in the row'), b + 'pinsN', num(o.pinsN) > 0 ? o.pinsN : 5, 's') + '</div>' +
+      '<p class="nv-hint">' + L('Iš viso skylių vienoje eilėje (3, 5, 7…): viena po lentyna, kitos kas 32 mm žemyn ir aukštyn.', 'Holes in one row in all (3, 5, 7…): one under the shelf, the rest every 32 mm down and up.') + '</p>' : '')));
   return rows;
 }
 function nvtCnc(c) {
