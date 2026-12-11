@@ -156,7 +156,7 @@
     const Hs = R.H + view.explode * (R.layers.length - 1), ext = Math.max(Math.hypot(bb.x1 - bb.x0, bb.y1 - bb.y0) / 2, Hs * 0.8) + 20;
     const sc = (Math.min(w, h) / (2.3 * ext)) * view.zoom, ox = w / 2 + view.px, oy = h / 2 + view.py + Hs * sp * sc * 0.35;
     const pr = (x, y, z) => { x -= cx0; y -= cy0; const X = x * cy - y * sy, Y = x * sy + y * cy; return [ox + X * sc, oy + (-(Y * cp) - z * sp) * sc, Y]; };
-    const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    const dark = document.documentElement.dataset.theme !== 'light';
     const top = dark ? [176, 152, 118] : [222, 200, 164], side = dark ? [120, 98, 72] : [190, 160, 120];
     const shade = (c, k) => `rgb(${c.map((v) => Math.round(v * k)).join(',')})`;
     const L3 = [0.5, -0.8];

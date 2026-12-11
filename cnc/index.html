@@ -5,82 +5,137 @@
 <script src="/hub/shared/gate.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CNC Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* Same look as Draft (cad/draft.html) and the other Dėdės Baldai apps: one palette, one type system,
-   tool rail on the left, drawing in the middle, panel on the right, command line and snap chips at the bottom. */
+/* CAD-style frame: title bar, ribbon with tabs and grouped commands, workspace switcher,
+   floating job tree over the drawing, view gizmo, property panel on the right, command line at the bottom. Dark by default. */
 :root{
-  --bg:#e7eae6; --panel:#f5f6f3; --raise:#ffffff; --line:#d0d6cf; --fg:#1b2420; --muted:#5b6862;
-  --canvas:#fbfcf9; --grid:#edf0ec; --grid2:#dbe1da; --axis:#bcc6bb;
-  --accent:#9c5a14; --accent-soft:#f1e2cc; --accent-fg:#ffffff; --sel:#d46f12; --hot:#c0390b;
-  --win:#2e6bb0; --cross:#2c8a57; --warn:#b03a2a; --ok:#2c7a55; --amber:#b7791f; --measure:#b4532a; --snap:#b8902f;
-  --board:#f1e8d8; --boardLine:#c7b28c;
-  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
-  --mono:"Cascadia Mono","JetBrains Mono",Consolas,"SF Mono",ui-monospace,monospace;
-  color-scheme:light;
-  /* older names used by the panels */
+  --title:#1c1f26; --ribbon:#262a32; --bg:#1c1f26; --panel:#2a2e37; --raise:#323743; --line:#3b414d; --fg:#e3e6ec; --muted:#9aa1ad;
+  --canvas:#2c303a; --grid:#31353f; --grid2:#3a3f4a; --axis:#4b5262;
+  --accent:#5b9bff; --accent-soft:#33415c; --accent-fg:#ffffff; --icon:#d6e2f7; --ifill:#5b9bff;
+  --sel:#f5a142; --hot:#ff6b5a; --win:#5b9bff; --cross:#57c28c; --warn:#ff7a6b; --ok:#5cc79a; --amber:#e9b04f; --measure:#f0a35e; --snap:#e9c45a;
+  --board:#4a423b; --boardLine:#7c6a58; --donate:#e0605a;
+  --ui:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+  --mono:"IBM Plex Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
+  color-scheme:dark;
   --ink:var(--fg); --mute:var(--muted); --acc:var(--accent); --accInk:var(--accent-fg); --bad:var(--warn);
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#111415; --panel:#181c1d; --raise:#202627; --line:#2b3335; --fg:#e2e8e4; --muted:#8b9791;
-  --canvas:#0d1011; --grid:#151a1b; --grid2:#1e2526; --axis:#2e383a;
-  --accent:#e3a352; --accent-soft:#38291a; --accent-fg:#1a1208; --sel:#f39a3d; --hot:#ff7043;
-  --win:#5b9be3; --cross:#56c18c; --warn:#ec7563; --ok:#5cc79a; --amber:#e9b04f; --measure:#ef8a5e; --snap:#e3bd57;
-  --board:#231f1a; --boardLine:#5a4d3c; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#111415; --panel:#181c1d; --raise:#202627; --line:#2b3335; --fg:#e2e8e4; --muted:#8b9791;
-  --canvas:#0d1011; --grid:#151a1b; --grid2:#1e2526; --axis:#2e383a;
-  --accent:#e3a352; --accent-soft:#38291a; --accent-fg:#1a1208; --sel:#f39a3d; --hot:#ff7043;
-  --win:#5b9be3; --cross:#56c18c; --warn:#ec7563; --ok:#5cc79a; --amber:#e9b04f; --measure:#ef8a5e; --snap:#e3bd57;
-  --board:#231f1a; --boardLine:#5a4d3c; color-scheme:dark}
+:root[data-theme="light"]{
+  --title:#e6e9ef; --ribbon:#f4f6f9; --bg:#e6e9ef; --panel:#ffffff; --raise:#f4f6f9; --line:#d7dce5; --fg:#1d2230; --muted:#687082;
+  --canvas:#f2f4f7; --grid:#e7eaf0; --grid2:#d9dee6; --axis:#bcc4d1;
+  --accent:#2f6fe0; --accent-soft:#e1eafc; --accent-fg:#ffffff; --icon:#33476b; --ifill:#3b7cf0;
+  --sel:#e07a10; --hot:#d6452f; --win:#2f6fe0; --cross:#2c8a57; --warn:#c23a2a; --ok:#2c7a55; --amber:#b7791f; --measure:#c2551f; --snap:#b8902f;
+  --board:#efe5d6; --boardLine:#c2ab88; color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font:13px/1.35 var(--ui);display:grid;grid-template-columns:80px minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font:13px/1.35 var(--ui);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
-/* top bar */
-.top{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.brand{display:flex;align-items:baseline;gap:8px;margin-right:10px}
-.brand b{font-size:14px;letter-spacing:.02em}
-.brand .ver{font-family:var(--mono);font-size:10px;color:var(--muted)}
-.dblogo{display:inline-block;align-self:center;flex:none;width:26px;height:26px;margin-right:0;background:currentColor;-webkit-mask:url(https://app.dedesbaldai.lt/hub/shared/logo-mask.png) center/contain no-repeat;mask:url(https://app.dedesbaldai.lt/hub/shared/logo-mask.png) center/contain no-repeat}
-.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
-.grow{flex:1}
-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:3px 10px;border:1px solid var(--line);background:var(--raise);border-radius:4px;cursor:pointer;white-space:nowrap;font-size:13px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:3px 10px;border:1px solid var(--line);background:var(--raise);border-radius:6px;cursor:pointer;white-space:nowrap;font-size:13px}
 button:hover{border-color:var(--accent)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 button.pri,button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
 button.dark{background:var(--raise);border-color:var(--accent);color:var(--accent);font-weight:600}
 button.sm{min-height:26px;padding:2px 8px;font-size:12px}
-button.ghost{background:transparent;border-color:transparent}
-button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
+button.ghost,.ib{background:transparent;border-color:transparent}
+button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--raise)}
-.seg button{border:0;border-radius:0;background:none;min-height:28px;padding:0 10px;flex:1 0 auto}
-.seg button+button{border-left:1px solid var(--line)}
-.seg button[aria-pressed=true],.seg button[aria-current=true]{background:var(--accent);color:var(--accent-fg)}
-.steps b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1px solid currentColor;font:600 10px var(--mono);margin-right:2px}
-/* tool rail */
-.tools{grid-row:2;display:grid;grid-template-columns:repeat(2,34px);grid-auto-rows:min-content;justify-content:center;align-content:start;gap:2px;padding:6px 4px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
-.tools .grp{grid-column:1/-1;font-size:9px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);text-align:center;margin:6px 0 2px}
-.tools button.tool{position:relative;width:34px;height:32px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:4px;background:none;color:var(--fg)}
-.tools button.tool svg{width:20px;height:20px;stroke-width:1.5}
-.tools button.tool:hover{background:var(--raise);border-color:var(--line)}
-.tools button.tool[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
-.tools button.tool kbd{position:absolute;right:2px;bottom:0;font:9px var(--mono);color:var(--muted)}
-/* drawing */
-.view{grid-row:2;position:relative;min-height:0;overflow:hidden;background:var(--canvas)}
+/* ---- title bar ---- */
+.titlebar{display:flex;align-items:center;gap:4px;height:46px;padding:0 10px;background:var(--title);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;margin-right:8px;font-weight:600;font-size:16px;white-space:nowrap}
+.dblogo{display:inline-block;flex:none;width:24px;height:24px;background:var(--accent);-webkit-mask:url(https://app.dedesbaldai.lt/hub/shared/logo-mask.png) center/contain no-repeat;mask:url(https://app.dedesbaldai.lt/hub/shared/logo-mask.png) center/contain no-repeat}
+.ib{min-height:34px;width:34px;padding:0;border-radius:6px;color:var(--fg)}
+.ib:hover{background:var(--raise);border-color:transparent}
+.ib svg{width:19px;height:19px}
+.tsep{width:1px;height:22px;background:var(--line);margin:0 6px}
+.menuBtn{background:none;border-color:transparent;font-size:14px;padding:4px 10px}
+.menuBtn:hover,.menuBtn[aria-expanded=true]{background:var(--raise);border-color:transparent}
+.doctab{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px 0 14px;background:var(--raise);border-radius:7px;margin-left:6px;font-weight:600;font-size:14px;max-width:340px}
+.doctab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doctab i{width:6px;height:6px;border-radius:50%;background:var(--fg);flex:none}
+.grow{flex:1}
+.ver{font-family:var(--mono);font-size:12px;color:var(--muted);margin-left:6px}
+.menu{position:absolute;z-index:30;min-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.menu button{display:flex;width:100%;justify-content:flex-start;gap:10px;border:0;background:none;padding:6px 10px;min-height:32px;border-radius:5px}
+.menu button:hover,.menu button.on{background:var(--accent-soft)}
+.menu button kbd{margin-left:auto;font:11px var(--mono);color:var(--muted)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.menu svg{width:20px;height:20px}
+/* ---- ribbon ---- */
+.ribbonbar{display:flex;gap:8px;padding:8px;background:var(--bg)}
+.wscard{flex:none;width:140px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:var(--ribbon);border:1px solid var(--line);border-radius:8px;cursor:pointer;padding:8px 4px;position:relative;min-height:0}
+.wscard::before{content:"";position:absolute;top:0;left:12px;right:12px;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
+.wscard svg{width:34px;height:34px}
+.wscard b{font-size:15px;font-weight:600}
+.wscard small{font-size:12px;color:var(--muted)}
+.wscard:hover{border-color:var(--accent)}
+.ribbon{flex:1;background:var(--ribbon);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-width:0}
+.rtabs{display:flex;align-items:center;gap:4px;padding:6px 8px 4px;border-bottom:1px solid var(--line)}
+.rtabs button{background:none;border-color:transparent;font-size:15px;padding:3px 14px;min-height:32px}
+.rtabs button:hover{background:var(--raise)}
+.rtabs button[aria-current=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.search{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);width:270px;position:relative}
+.search svg{width:17px;height:17px;flex:none;stroke:var(--fg)}
+.search input[type=text]{border:0;background:none;outline:none;flex:1;height:30px;font:14px var(--ui);padding:0}
+.search kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted)}
+.search .menu{top:36px;right:0;width:320px}
+.rbody{display:flex;align-items:stretch;overflow-x:auto;overflow-y:hidden;padding:6px 4px 2px;scrollbar-width:thin}
+.rgrp{display:flex;flex-direction:column;padding:0 6px;border-right:1px solid var(--line);flex:none}
+.rgrp:last-child{border-right:0}
+.rgrp .cmds{display:flex;gap:2px;flex:1;align-items:flex-start}
+.rgrp .glab{text-align:center;font-size:12px;color:var(--muted);padding:4px 0 2px;white-space:nowrap}
+.rb{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-width:64px;max-width:92px;min-height:76px;padding:6px 6px 4px;border:1px solid transparent;background:none;border-radius:6px;font-size:13px;line-height:1.15;white-space:normal;text-align:center;color:var(--fg)}
+.rb:hover{background:var(--raise);border-color:transparent}
+.rb[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.rb svg{width:30px;height:30px;stroke:var(--icon);stroke-width:1.5;flex:none}
+.rb:disabled{opacity:.35}
+.ic{fill:none;stroke:var(--icon);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ti{width:18px;height:18px;flex:none}
+.ic .f{fill:var(--ifill);stroke:var(--ifill)}
+.ic .s{fill:color-mix(in srgb,var(--ifill) 30%,transparent)}
+.ic .a{stroke:var(--ifill)}
+/* ---- work area ---- */
+.work{position:relative;min-height:0}
+.view{position:absolute;inset:0;overflow:hidden;background:var(--canvas)}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.zoomctl{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:4px;z-index:3}
-.zoomctl button{width:32px;height:32px;min-height:0;padding:0;background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.08)}
-.drophint{position:absolute;inset:12px;border:2px dashed var(--accent);border-radius:8px;display:none;place-items:center;background:color-mix(in srgb,var(--canvas) 80%,transparent);font-size:16px;pointer-events:none}
+.float{background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.tree{position:absolute;left:8px;top:8px;width:300px;max-height:calc(100% - 16px);display:flex;flex-direction:column;z-index:4}
+.tree header{display:flex;align-items:center;gap:2px;padding:4px 4px 4px 10px;border-bottom:1px solid var(--line);min-height:40px}
+.tree header b{flex:1;font-weight:600;font-size:13px}
+.tree header input{flex:1;height:28px;border:1px solid var(--line);border-radius:5px;background:var(--raise);padding:0 8px;font-size:13px}
+.tree .tb{overflow:auto;padding:4px 0}
+.tree.min .tb{display:none}.tree.min header{border-bottom:0}
+.tn{display:flex;align-items:center;gap:6px;padding:0 8px 0 calc(8px + var(--lv,0) * 18px);height:32px;cursor:pointer;font-size:14px;white-space:nowrap}
+.tn:hover{background:var(--raise)}
+.tn.on{background:var(--accent-soft)}
+.tn .tw{width:16px;flex:none;color:var(--muted);display:grid;place-items:center}
+.tn .tw svg{width:12px;height:12px}
+.tn .ti{width:18px;height:18px;flex:none}
+.tn .tl{flex:1;overflow:hidden;text-overflow:ellipsis}
+.tn small{color:var(--muted);font:11px var(--mono)}
+.tn .eye{width:26px;height:26px;min-height:0;padding:0;border:0;background:none;color:var(--muted)}
+.tn .eye svg{width:17px;height:17px}
+.tn .eye.off{opacity:.45}
+.tn .dot{width:10px;height:10px;border-radius:2px;flex:none}
+.tn .radio{width:15px;height:15px;border-radius:50%;border:2px solid var(--accent);display:grid;place-items:center;flex:none}
+.tn .radio::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.gizmo{position:absolute;top:8px;right:360px;width:150px;height:150px;z-index:3;pointer-events:none}
+.gizmo svg{width:100%;height:100%;overflow:visible}
+.gizmo .gb{pointer-events:auto;cursor:pointer}
+.gizmo text{font:700 13px var(--ui);fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.zoomctl{position:absolute;right:360px;bottom:12px;display:flex;flex-direction:column;gap:4px;z-index:3}
+.zoomctl button{width:34px;height:34px;min-height:0;padding:0;background:var(--panel)}
+.drophint{position:absolute;inset:12px;border:2px dashed var(--accent);border-radius:10px;display:none;place-items:center;background:color-mix(in srgb,var(--canvas) 80%,transparent);font-size:16px;pointer-events:none;z-index:6}
 .view.drag .drophint{display:grid}
-.dimedit{position:absolute;z-index:4;display:flex;gap:6px;align-items:center;background:var(--panel);border:1.6px solid var(--accent);border-radius:4px;padding:4px 6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
-.dimedit input{width:110px;height:26px;border:1px solid var(--line);border-radius:3px;background:var(--raise);padding:0 6px;font:600 13px var(--mono)}
+.dimedit{position:absolute;z-index:5;display:flex;gap:6px;align-items:center;background:var(--panel);border:1.6px solid var(--accent);border-radius:6px;padding:4px 6px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.dimedit input{width:110px;height:26px;border:1px solid var(--line);border-radius:4px;background:var(--raise);padding:0 6px;font:600 13px var(--mono)}
 .dimedit .hint{font-family:var(--mono);font-size:10px}
-/* right panel */
-.side{grid-row:2;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}
+/* property panel */
+.side{position:absolute;right:8px;top:8px;bottom:8px;width:340px;display:flex;flex-direction:column;overflow-y:auto;z-index:4}
 .card{padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
-.card.hl{box-shadow:inset 3px 0 0 var(--accent);background:color-mix(in srgb,var(--accent-soft) 45%,var(--panel))}
+.card:last-child{border-bottom:0}
+.card.hl{box-shadow:inset 3px 0 0 var(--accent);background:color-mix(in srgb,var(--accent-soft) 55%,var(--panel))}
 .card h2,.side h2{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .card h2 small,.card h2 em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--fg)!important;font-weight:500;font-size:12px}
 .card h3{font-size:12px;margin:10px 0 6px;font-weight:600}
@@ -90,14 +145,18 @@ button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px}
 .full{grid-column:1/-1}
 label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
-input[type=number],input[type=text],select,textarea{width:100%;height:27px;padding:0 6px;border:1px solid var(--line);border-radius:3px;background:var(--raise);color:var(--fg);font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+input[type=number],input[type=text],select,textarea{width:100%;height:28px;padding:0 7px;border:1px solid var(--line);border-radius:5px;background:var(--raise);color:var(--fg);font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
 input[type=text]:not([data-k]),label input[type=text][data-k="job.name"]{font-family:var(--ui)}
 textarea{height:auto;min-height:72px;padding:6px;font:12px/1.4 var(--mono);resize:vertical}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--raise)}
+.seg button{border:0;border-radius:0;background:none;min-height:28px;padding:0 10px;flex:1 0 auto}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true],.seg button[aria-current=true]{background:var(--accent);color:var(--accent-fg)}
 .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .chk{display:flex;flex-direction:row;gap:6px;align-items:center;font-size:12px;color:var(--fg);cursor:pointer}
 .chk input{margin:0;accent-color:var(--accent)}
 .list{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto}
-.item{display:flex;gap:6px;align-items:center;padding:3px 4px;border-radius:3px;font-size:12px;cursor:pointer}
+.item{display:flex;gap:6px;align-items:center;padding:3px 4px;border-radius:4px;font-size:12px;cursor:pointer}
 .item:hover{background:var(--raise)}
 .item.on{background:var(--accent-soft)}
 .item input{margin:0;accent-color:var(--accent)}
@@ -108,13 +167,13 @@ textarea{height:auto;min-height:72px;padding:6px;font:12px/1.4 var(--mono);resiz
 .big button{display:grid;gap:2px;justify-items:start;text-align:left;white-space:normal;padding:6px 8px;min-height:50px}
 .big button span{font-size:11px;color:var(--muted);font-weight:400}
 .origin{display:grid;grid-template-columns:repeat(3,18px);grid-template-rows:repeat(3,18px);gap:3px;padding:4px;width:max-content}
-.origin button{min-height:0;padding:0;width:18px;height:18px;border-radius:2px}
+.origin button{min-height:0;padding:0;width:18px;height:18px;border-radius:3px}
 .origin button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
 .msgs{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:12px}
 .msgs li{border-left:3px solid var(--amber);padding:1px 0 1px 8px}
 .msgs li.bad{border-color:var(--warn);color:var(--warn)}.msgs li.ok{border-color:var(--ok)}
 .mlist{display:flex;flex-direction:column;gap:1px;margin-bottom:6px}
-.mrow{display:grid;grid-template-columns:30px minmax(0,1fr) 22px;align-items:center;gap:6px;padding:3px 6px;border-radius:3px;font-family:var(--mono);font-size:12px;cursor:pointer}
+.mrow{display:grid;grid-template-columns:30px minmax(0,1fr) 22px;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;font-family:var(--mono);font-size:12px;cursor:pointer}
 .mrow:hover{background:var(--raise)}
 .mrow.on{background:var(--accent-soft)}
 .mrow .mn{color:var(--muted)}
@@ -124,17 +183,17 @@ textarea{height:auto;min-height:72px;padding:6px;font:12px/1.4 var(--mono);resiz
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px}.kv span:nth-child(odd){color:var(--muted);font-family:var(--mono)}
 .tline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 6px}
 .tline b{font-size:13px}.tline span{font:11px var(--mono);color:var(--muted)}
-pre{margin:0;max-height:260px;overflow:auto;font:12px/1.45 var(--mono);background:var(--raise);border:1px solid var(--line);border-radius:3px;padding:8px}
+pre{margin:0;max-height:260px;overflow:auto;font:12px/1.45 var(--mono);background:var(--raise);border:1px solid var(--line);border-radius:5px;padding:8px}
 details summary{cursor:pointer}
-.empty{border:1px dashed var(--line);border-radius:4px;padding:10px;color:var(--muted);font-size:12px;text-align:center}
-/* bottom: command line + status chips */
-.bottom{grid-column:1/-1;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line)}
-.cmd{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12px}
+.empty{border:1px dashed var(--line);border-radius:6px;padding:10px;color:var(--muted);font-size:12px;text-align:center}
+/* ---- command line + status ---- */
+.bottom{display:flex;flex-direction:column;background:var(--title);border-top:1px solid var(--line)}
+.cmd{display:flex;align-items:center;gap:8px;padding:5px 10px;font-family:var(--mono);font-size:12px}
 .cmd #prompt{color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
-.cmd input{flex:1;min-width:80px;height:26px;border:1px solid var(--line);border-radius:3px;background:var(--raise);padding:0 8px;font-family:var(--mono)}
-.status{display:flex;align-items:center;gap:4px;padding:3px 8px;font-size:11px;flex-wrap:wrap}
+.cmd input{flex:1;min-width:80px;height:26px;border:1px solid var(--line);border-radius:5px;background:var(--panel);padding:0 8px;font-family:var(--mono)}
+.status{display:flex;align-items:center;gap:4px;padding:2px 8px 4px;font-size:11px;flex-wrap:wrap}
 .status .co{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:22ch;color:var(--muted)}
-.tg{display:inline-flex;flex-direction:row;align-items:center;gap:0;border:1px solid transparent;background:none;border-radius:3px;padding:2px 7px;cursor:pointer;color:var(--muted);font-size:11px;user-select:none}
+.tg{display:inline-flex;flex-direction:row;align-items:center;gap:0;border:1px solid transparent;background:none;border-radius:4px;padding:2px 7px;cursor:pointer;color:var(--muted);font-size:11px;user-select:none}
 .tg input[type=checkbox]{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
 .tg:has(input[type=checkbox]:checked){color:var(--fg);border-color:var(--line);background:var(--raise)}
 .tg:has(input[type=checkbox]:checked)::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:5px}
@@ -144,8 +203,8 @@ details summary{cursor:pointer}
 .status .vsep{width:1px;height:14px;background:var(--line);margin:0 4px}
 .status .info{margin-left:auto;color:var(--muted);font-family:var(--mono)}
 /* dialogs */
-dialog{border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);padding:0;width:min(980px,96vw);max-height:90vh}
-dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);padding:0;width:min(980px,96vw);max-height:90vh}
+dialog::backdrop{background:rgba(0,0,0,.5)}
 .dlg{padding:14px;display:grid;gap:10px;max-height:88vh;overflow:auto}
 .dlg h2{margin:0;font-size:14px}
 table{border-collapse:collapse;width:100%;font-size:12px}
@@ -153,53 +212,64 @@ th{text-align:left;font-size:11px;color:var(--muted);font-weight:500;padding:3px
 td{padding:2px}
 td input,td select{height:26px}
 .scroll{overflow-x:auto}
-.toast{position:fixed;left:50%;top:54px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:4px;font-size:13px;max-width:min(560px,90vw);box-shadow:0 4px 18px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13px;max-width:min(560px,90vw);box-shadow:0 4px 18px rgba(0,0,0,.35);opacity:0;transition:opacity .2s;pointer-events:none;z-index:40}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media (max-width:1100px){.search{width:180px}.wscard{width:110px}.rb{min-width:56px}}
 @media (max-width:860px){
-  body{grid-template-columns:46px minmax(0,1fr);grid-template-rows:auto minmax(300px,1fr) minmax(0,42vh) auto;overflow:auto}
-  .tools{grid-template-columns:34px;grid-row:2}
-  .view{grid-row:2}
-  .side{grid-row:3;grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
-  .bottom{grid-row:4}
-  .top{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 8px;gap:5px}
-  .top::-webkit-scrollbar{display:none}
-  .top>*{flex-shrink:0}
-  .brand .ver,.hide-sm,.zoomctl{display:none}
-  .cmd #prompt{max-width:45%}
-  .toast{top:auto;bottom:84px}
+  body{overflow:auto;grid-template-rows:auto auto auto auto}
+  .work{display:flex;flex-direction:column}.view{position:relative;height:62vh;min-height:380px}
+  .titlebar{overflow-x:auto;scrollbar-width:none}.titlebar>*{flex-shrink:0}.ver,.brand span{display:none}
+  .wscard{display:none}.search{display:none}
+  .side{position:static;width:auto;margin:8px;max-height:none;overflow:visible}
+  .gizmo{right:8px;width:110px;height:110px}.zoomctl{right:8px}
+  .tree{width:220px}.tree:not(.min){max-height:50%}
+  .bottom{position:sticky;bottom:0;z-index:8}
 }
 </style>
 <body>
-<header class="top">
-  <div class="brand"><i class="dblogo" role="img" aria-label="Dėdės Baldai"></i><b>CNC Studio</b><span class="ver">v1.4</span></div>
-  <div class="seg" id="mode"><button data-m="2d" aria-pressed="true">2D</button><button data-m="3d" aria-pressed="false">3D</button><button data-m="sim" aria-pressed="false">Simulation</button></div>
-  <span class="sep"></span>
-  <nav class="seg steps" id="steps" aria-label="Steps">
-    <button data-step="job"><b>1</b>Job</button>
-    <button data-step="vec"><b>2</b>Shapes</button>
-    <button data-step="tp"><b>3</b>Toolpaths</button>
-    <button data-step="out"><b>4</b>Export</button>
-  </nav>
-  <span class="sep"></span>
-  <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7 5 3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10h-2"/></svg></button>
-  <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 20 20"><path d="m13 5 4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h2"/></svg></button>
+<header class="titlebar">
+  <div class="brand"><i class="dblogo" role="img" aria-label="Dėdės Baldai"></i><span>CNC Studio</span></div>
+  <a class="ib" href="https://app.dedesbaldai.lt/hub/shopfloor/" title="All apps (hub)" aria-label="All apps" style="display:inline-grid;place-items:center;text-decoration:none"><svg viewBox="0 0 20 20"><path d="M3 9.5 10 3.5l7 6M5 8.5V16h4v-4h2v4h4V8.5"/></svg></a>
+  <span class="tsep"></span>
+  <button class="menuBtn" id="fileBtn" aria-haspopup="true" aria-expanded="false">File</button>
+  <button class="ib" id="saveJob" title="Save job (Ctrl+S)" aria-label="Save job"><svg viewBox="0 0 20 20"><path d="M4 3h10l3 3v11H4z"/><path d="M7 3v5h6V3M7 17v-5h7v5"/></svg></button>
+  <button class="ib" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7 5 3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10h-2"/></svg></button>
+  <button class="ib" id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 20 20"><path d="m13 5 4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h2"/></svg></button>
+  <span class="tsep"></span>
+  <div class="doctab" id="docTab" title="Job — click for job settings"><span id="docName">New job</span><i aria-hidden="true"></i></div>
   <span class="grow"></span>
-  <button class="primary" id="stackBtn" title="Slice a 3D shape into stacked sheet layers">3D stack</button>
-  <button id="tools">Tool library</button>
-  <button id="openJob"><svg viewBox="0 0 20 20"><path d="M3 6h5l2 2h7v8H3z"/></svg>Open job</button>
-  <button id="saveJob"><svg viewBox="0 0 20 20"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12"/></svg>Save job</button>
-  <button id="theme" title="Light / dark" aria-label="Light or dark theme"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/></svg></button>
+  <button class="ib" id="theme" title="Dark / light" aria-label="Dark or light theme"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/></svg></button>
+  <button class="ib" id="tools" title="Tool library" aria-label="Tool library"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg></button>
+  <span class="ver">v1.5</span>
   <input type="file" id="jobFile" accept=".json,.cncjob" hidden>
 </header>
-<nav class="tools" id="tstrip" role="toolbar" aria-label="Drawing tools"></nav>
-<section class="view" id="view">
-  <canvas id="cv"></canvas>
-  <div class="zoomctl"><button id="zIn" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button><button id="zOut" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button><button id="fit" type="button" title="Fit (Z)" aria-label="Fit"><svg viewBox="0 0 16 16"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></button></div>
-  <div class="drophint">Drop a DXF, STL or OBJ to import</div>
-  <div class="dimedit" id="dimEdit" hidden><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Dimension value"><span class="hint" style="margin:0">Enter = apply · d1, 2*d3…</span></div>
-</section>
-<aside class="side" id="side"></aside>
+<div class="ribbonbar">
+  <button class="wscard" id="wsBtn" aria-haspopup="true" aria-expanded="false" title="Change workspace"><span id="wsIcon"></span><b id="wsName">Design</b><small>Workspace ⌄</small></button>
+  <div class="menu" id="mode" hidden role="menu"><button data-m="2d" aria-pressed="true"></button><button data-m="3d" aria-pressed="false"></button><button data-m="sim" aria-pressed="false"></button></div>
+  <div class="ribbon">
+    <div class="rtabs">
+      <nav id="steps" style="display:contents" aria-label="Steps"><button data-step="job">Job</button><button data-step="vec">Draw</button><button data-step="tp">Toolpaths</button><button data-step="out">Export</button></nav>
+      <button data-rtab="view" id="viewTab">View</button>
+      <span class="grow"></span>
+      <div class="search"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="cmdSearch" type="text" placeholder="Search commands" autocomplete="off" spellcheck="false" aria-label="Search commands"><kbd>/</kbd><div class="menu" id="searchMenu" hidden></div></div>
+    </div>
+    <div class="rbody" id="ribbon" role="toolbar" aria-label="Commands"></div>
+  </div>
+</div>
+<div class="work">
+  <section class="view" id="view">
+    <canvas id="cv"></canvas>
+    <div class="tree float" id="tree"></div>
+    <div class="gizmo" id="gizmo"></div>
+    <div class="zoomctl"><button id="zIn" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button><button id="zOut" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button><button id="fit" type="button" title="Fit (Z)" aria-label="Fit"><svg viewBox="0 0 16 16"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></button></div>
+    <div class="drophint">Drop a DXF, STL or OBJ to import</div>
+    <div class="dimedit" id="dimEdit" hidden><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Dimension value"><span class="hint" style="margin:0">Enter = apply · d1, 2*d3…</span></div>
+  </section>
+  <aside class="side float" id="side"></aside>
+</div>
+<div class="menu" id="fileMenu" hidden role="menu"></div>
+<nav id="tstrip" hidden></nav>
 <footer class="bottom">
   <div class="cmd"><span id="prompt" role="status"></span><input id="cmd" type="text" autocomplete="off" spellcheck="false" aria-label="Typed value"></div>
   <div class="status" id="status">
@@ -334,6 +404,7 @@ function renderSide() {
   const keep = side.scrollTop, act = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
   side.innerHTML = f();
   side.scrollTop = keep;
+  if (window.__chromeReady) renderChrome();
   if (act) { const e = side.querySelector(`[data-k="${act}"]`); if (e) { e.focus(); try { const n = e.value.length; e.setSelectionRange && e.type === 'text' && e.setSelectionRange(n, n); } catch (er) {} } }
 }
 
@@ -703,7 +774,6 @@ $('saveJob').addEventListener('click', async () => {
   const name = (S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob';
   await saveFile(name, data);
 });
-$('openJob').addEventListener('click', () => $('jobFile').click());
 $('jobFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) openJob(await f.text()); e.target.value = ''; });
 function openJob(text) {
   try {
@@ -749,9 +819,10 @@ const cssv = (() => { const p = document.createElement('span'); p.style.display 
 const C = {};
 function readCols() { for (const k of ['fg', 'muted', 'panel', 'raise', 'line', 'accent', 'sel', 'hot', 'measure', 'snap', 'win', 'cross', 'canvas', 'grid', 'grid2', 'axis', 'board', 'boardLine', 'warn']) C[k] = cssv('--' + k); const cs = getComputedStyle(document.body); C.mono = cs.getPropertyValue('--mono').trim() || 'monospace'; C.ui = cs.getPropertyValue('--ui').trim() || 'sans-serif'; }
 function fitView() {
-  const w = cv.clientWidth, h = cv.clientHeight, pad = 60;
+  const sideR = side.offsetParent && getComputedStyle(side).position === 'absolute' ? side.offsetWidth + 16 : 0, tr = $('tree'), treeL = tr && !tr.classList.contains('min') && tr.offsetHeight > cv.clientHeight * 0.3 ? tr.offsetWidth + 16 : 0;
+  const w = cv.clientWidth - sideR - treeL, h = cv.clientHeight, pad = 40;
   V.s = Math.min((w - pad * 2 - 50) / S.job.W, (h - pad * 2 - 70) / S.job.H);
-  V.ox = (w - S.job.W * V.s) / 2 + 25; V.oy = (h - S.job.H * V.s) / 2 + 30; V.zoom3 = 1; V.px3 = 0; V.py3 = 0; draw();
+  V.ox = treeL + (w - S.job.W * V.s) / 2 + 25; V.oy = (h - S.job.H * V.s) / 2 + 30; V.zoom3 = 1; V.px3 = 0; V.py3 = 0; draw();
 }
 const tx = (x) => V.ox + x * V.s, ty = (y) => cv.clientHeight - V.oy - y * V.s;
 const ix = (X) => (X - V.ox) / V.s, iy = (Y) => (cv.clientHeight - V.oy - Y) / V.s;
@@ -821,7 +892,7 @@ function draw2d(g, w, h) {
   if (CAD.box) { const B = CAD.box, cross = B.b[0] < B.a[0]; g.save(); g.fillStyle = g.strokeStyle = cross ? C.cross : C.win; g.globalAlpha = 0.08; if (cross) g.setLineDash([5, 4]); g.fillRect(Math.min(B.a[0], B.b[0]), Math.min(B.a[1], B.b[1]), Math.abs(B.b[0] - B.a[0]), Math.abs(B.b[1] - B.a[1])); g.globalAlpha = 1; g.strokeRect(Math.min(B.a[0], B.b[0]), Math.min(B.a[1], B.b[1]), Math.abs(B.b[0] - B.a[0]), Math.abs(B.b[1] - B.a[1])); g.restore(); }
   drawSnap(g);
   drawHud(g);
-  if (!S.vecs.length && !CAD.tool) { g.fillStyle = C.muted; g.font = '14px ' + C.ui; g.textAlign = 'center'; g.fillText('Import a DXF, or pick a tool on the left (L line, R rectangle, C circle)', w / 2, h / 2); g.textAlign = 'left'; }
+  if (!S.vecs.length && !CAD.tool) { g.fillStyle = C.muted; g.font = '14px ' + C.ui; g.textAlign = 'center'; g.fillText('Drop a DXF or 3D part (STL), or draw: Draw tab · L line, R rectangle, C circle', w / 2, h / 2); g.textAlign = 'left'; }
 }
 function proj3(J) {
   const cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch), w = cv.clientWidth, h = cv.clientHeight;
@@ -890,7 +961,7 @@ $('fit').addEventListener('click', () => { if (V.mode === '3d') { V.zoom3 = 1; V
 function zoomBy(k) { if (V.mode === '3d') { V.zoom3 = Math.max(0.3, Math.min(80, V.zoom3 * k)); draw(); return; } const X = cv.clientWidth / 2, Y = cv.clientHeight / 2, wx = ix(X), wy = iy(Y); V.s = Math.max(0.02, Math.min(60, V.s * k)); V.ox = X - wx * V.s; V.oy = cv.clientHeight - Y - wy * V.s; draw(); }
 $('zIn').addEventListener('click', () => zoomBy(1.3)); $('zOut').addEventListener('click', () => zoomBy(1 / 1.3));
 { const th = store.get('cnc.theme', null); if (th) document.documentElement.dataset.theme = th; }
-$('theme').addEventListener('click', () => { const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches, t = dark ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('cnc.theme', t); });
+$('theme').addEventListener('click', () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; store.set('cnc.theme', t); });
 $('showTp').addEventListener('change', draw); $('showRapid').addEventListener('change', draw);
 document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { S.step = b.dataset.step; S.editing = null; persist(); renderAll(); }));
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redoAct);
@@ -1606,7 +1677,7 @@ document.addEventListener('keyup', (e) => {
   if (e.key === 'Shift') { CAD.shiftDown = false; updateSnap(); draw(); }
   if (e.key === ' ' && CAD.spaceDown) { CAD.spaceDown = false; const el = document.activeElement; if (!CAD.spaceUsed && !(el && /INPUT|TEXTAREA|SELECT|BUTTON/.test(el.tagName))) { if (CAD.tool) CAD.tool.enter(); else if (CAD.last) setTool(CAD.last); refreshCad(); } }
 });
-function syncViewUi() { const on = V.mode === '2d'; if (!on) { CAD.tool = null; cv.style.cursor = 'default'; document.querySelectorAll('#tstrip [data-tool]').forEach((b) => b.setAttribute('aria-pressed', 'false')); $('prompt').textContent = V.mode === '3d' ? '3D — drag to turn · right-drag or Shift+drag to pan · wheel to zoom' : 'Simulation of the visible toolpaths · drag to pan · wheel to zoom'; } else refreshCad(); }
+function syncViewUi() { if (window.__chromeReady) requestAnimationFrame(renderChrome); const on = V.mode === '2d'; if (!on) { CAD.tool = null; cv.style.cursor = 'default'; document.querySelectorAll('#tstrip [data-tool]').forEach((b) => b.setAttribute('aria-pressed', 'false')); $('prompt').textContent = V.mode === '3d' ? '3D — drag to turn · right-drag or Shift+drag to pan · wheel to zoom' : 'Simulation of the visible toolpaths · drag to pan · wheel to zoom'; } else refreshCad(); }
 
 new ResizeObserver(() => draw()).observe(cv);
 new MutationObserver(() => { simCache = null; draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -1614,10 +1685,215 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 
 recompute(); renderAll(); syncViewUi(); setTool('select'); requestAnimationFrame(fitView);
 (async () => { if (!window.claude || !claude.use) return; try { downloads = await claude.use('downloads'); } catch (e) {} })();
+/* ================= CAD-style frame (layout like SolidCraft; own icons): ribbon, workspace, job tree, view gizmo, command search ================= */
+// two-tone icons (own artwork): outline in --icon, .f solid accent, .s soft accent fill, .a accent line
+const RI = {
+  select: '<path class="f" d="M6 3l12 7.5-5.6 1.4L9.6 18z"/>',
+  line: '<path d="M5 19 19 5"/><circle class="f" cx="5" cy="19" r="2"/><circle class="f" cx="19" cy="5" r="2"/>',
+  rect: '<rect class="s" x="3.5" y="6" width="17" height="12" rx="1"/><circle class="f" cx="3.5" cy="18" r="1.7"/><circle class="f" cx="20.5" cy="6" r="1.7"/>',
+  circle: '<circle class="s" cx="12" cy="12" r="8"/><circle class="f" cx="12" cy="12" r="1.7"/><path class="a" d="M12 12l5.6-5.6"/>',
+  arc: '<path d="M4 18a9 9 0 0 1 15-10"/><circle class="f" cx="4" cy="18" r="1.7"/><circle class="f" cx="19" cy="8" r="1.7"/><circle cx="12" cy="17" r="1.2"/>',
+  move: '<path class="a" d="M12 4v16M4 12h16"/><path class="f" d="M12 2l-2.8 3.2h5.6zM12 22l-2.8-3.2h5.6zM2 12l3.2-2.8v5.6zM22 12l-3.2-2.8v5.6z"/>',
+  copy: '<rect x="3.5" y="8.5" width="11" height="11" rx="1"/><rect class="s" x="9.5" y="3.5" width="11" height="11" rx="1"/>',
+  rotate: '<path d="M19 12a7 7 0 1 1-2.1-5"/><path class="f" d="M20.5 3v6.2h-6.2z"/>',
+  scale: '<rect x="3.5" y="3.5" width="17" height="17" rx="1"/><rect class="s" x="3.5" y="11" width="9.5" height="9.5"/><path class="a" d="M13 11l6-6M15 5h4v4"/>',
+  mirror: '<path class="a" d="M12 2v20" stroke-dasharray="2 2"/><path class="s" d="M10 5v14H3z"/><path d="M14 5v14h7z"/>',
+  offset: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><rect class="s" x="8" y="8" width="8" height="8" rx="1"/>',
+  trim: '<circle cx="6" cy="17" r="2.5"/><circle cx="6" cy="7" r="2.5"/><path class="a" d="M8.2 8.5 20 16M8.2 15.5 20 8"/>',
+  fillet: '<path class="s" d="M4 12a8 8 0 0 0 8 8H4z"/><path d="M4 3v9a8 8 0 0 0 8 8h9"/>',
+  chamfer: '<path class="s" d="M4 13l7 7H4z"/><path d="M4 3v10l7 7h10"/>',
+  dim: '<path d="M4 6v12M20 6v12"/><path class="a" d="M5 12h14"/><path class="f" d="M4.5 12l3.5-2.6v5.2zM19.5 12l-3.5-2.6v5.2z"/>',
+  measure: '<path class="s" d="M2.6 15.2 17.1 6.8l3.7 6.4L6.3 21.6z"/><path d="M2.6 15.2 17.1 6.8l3.7 6.4L6.3 21.6zM7 12.7l1.2 2M10 11l1.2 2M13 9.2l1.2 2"/>',
+  join: '<path class="a" d="M9 15l6-6"/><path d="M10.5 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8"/>',
+  explode: '<path class="a" d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/><circle class="f" cx="12" cy="12" r="2"/>',
+  del: '<path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14"/><path class="a" d="M10 10v6M14 10v6"/>',
+  import: '<path d="M4 14v6h16v-6"/><path class="a" d="M12 3v10"/><path class="f" d="M12 16.5l-4.5-5h9z"/>',
+  stack: '<path class="s" d="M3 16l9 4 9-4-9-4z"/><path d="M3 12l9 4 9-4M3 16l9 4 9-4M3 8l9 4 9-4-9-4z"/>',
+  newjob: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path class="a" d="M12 10v7M8.5 13.5h7"/>',
+  open: '<path class="s" d="M3 6h6l2 2h10v11H3z"/><path d="M3 6h6l2 2h10v11H3z"/>',
+  save: '<path d="M5 3h11l3 3v15H5z"/><path class="s" d="M8 13h8v8H8z"/><path d="M8 3v5h7V3"/>',
+  tools: '<path class="s" d="M9 2h6v7H9z"/><path d="M9 2h6v7H9zM10 9l-1 4 3 9 3-9-1-4"/><path class="a" d="M10.4 13.4l3.4 2M10.4 16.6l2.8 1.6"/>',
+  profile: '<path class="s" d="M7 7h10v10H7z"/><path d="M7 7h10v10H7z"/><path class="a" d="M3.5 3.5h17v17h-17z" stroke-dasharray="3 2"/><circle class="f" cx="3.5" cy="12" r="1.8"/>',
+  pocket: '<path d="M3 6h18v12H3z"/><path class="s" d="M7 9h10v6H7z"/><path class="a" d="M8 10.5h8M8 13.5h8"/>',
+  drill: '<path d="M3 18h18"/><path class="s" d="M9 2h6v6H9z"/><path d="M9 2h6v6H9zM10 8v7l2 4 2-4V8"/><path class="a" d="M10 10.5l4 2M10 13.5l4 1.5"/>',
+  edge: '<path class="s" d="M12 7a8 8 0 0 1 8 8h-8z"/><path d="M3 20V7h9a8 8 0 0 1 8 8v5z"/>',
+  vchamfer: '<path class="s" d="M9 7h6l-3 7z"/><path d="M3 7h6l3 7 3-7h6v12H3z"/>',
+  sim: '<rect x="3" y="4" width="18" height="16" rx="2"/><path class="f" d="M10 8.5v7l6-3.5z"/>',
+  export: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path class="a" d="M12 9v7"/><path class="f" d="M12 19l-3.5-4h7z"/>',
+  format: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/><path class="a" d="M14 4l-4 16"/>',
+  v2d: '<rect class="s" x="4" y="4" width="16" height="16" rx="1"/><rect x="4" y="4" width="16" height="16" rx="1"/><path class="a" d="M4 12h16M12 4v16"/>',
+  v3d: '<path class="s" d="M12 3l8 4.5v9L12 21z"/><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect class="s" x="8" y="8" width="8" height="8"/>',
+  zin: '<circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/><path class="a" d="M10 7v6M7 10h6"/>',
+  zout: '<circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/><path class="a" d="M7 10h6"/>',
+  tpaths: '<path class="a" d="M3 18c4 0 4-12 8-12s4 12 8 12"/><circle class="f" cx="3" cy="18" r="1.7"/><circle class="f" cx="19" cy="18" r="1.7"/>',
+  rapid: '<path class="a" d="M3 18L18 7" stroke-dasharray="3 2.5"/><path class="f" d="M21.5 4.5l-7 1.3 4 4.4z"/>',
+  grid: '<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/>',
+  theme: '<circle cx="12" cy="12" r="8"/><path class="f" d="M12 4v16a8 8 0 0 0 0-16z"/>',
+  job: '<rect class="s" x="3" y="6" width="18" height="12" rx="1"/><path d="M3 6h18v12H3z"/><path class="a" d="M3 10h18"/>',
+  shape: '<path class="s" d="M4 18l5-12 5 7 3-4 3 9z"/><path d="M4 18l5-12 5 7 3-4 3 9z"/>',
+  folder: '<path class="s" d="M3 6h6l2 2h10v11H3z"/><path d="M3 6h6l2 2h10v11H3z"/>',
+  eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><path d="M4 20 20 4"/>'
+};
+const ric = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${RI[n] || RI.shape}</svg>`;
+const chev = (open) => `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${open ? 'M2.5 4.5 6 8l3.5-3.5' : 'M4.5 2.5 8 6l-3.5 3.5'}"/></svg>`;
+
+// every command once: ribbon, File menu and search all run the same thing
+const CMD = {};
+const addCmd = (id, label, icon, run, o = {}) => { CMD[id] = { id, label, icon, run, ...o }; };
+for (const [t, k, nm] of RAIL.flatMap((g) => g[1])) addCmd(t, nm.replace(/ [/(].*/, ''), t, () => setTool(t), { key: k, tool: t, tip: nm });
+const toggleBox = (id) => { const b = $(id); b.checked = !b.checked; b.dispatchEvent(new Event('change')); renderChrome(); };
+const goStep = (st) => { if (S.step !== st) { S.step = st; S.editing = null; persist(); renderAll(); } };
+const setMode = (m) => { const b = document.querySelector(`#mode [data-m="${m}"]`); if (b) b.click(); };
+function newTpCmd(k) {
+  if (!S.sel.size) { goStep('vec'); toast(`Select the shapes for the ${KINDS[k].name.toLowerCase()} first, then pick it again`); return; }
+  goStep('tp'); S.editing = newTp(k); liveEdit(true); renderChrome();
+}
+function newJob() {
+  if ((S.vecs.length || S.tps.length) && !confirm('Start a new job? Shapes and toolpaths of this job are cleared (Undo brings them back).')) return;
+  snap(); S.vecs = []; S.tps = []; S.dims = []; S.sel = new Set(); S.editing = null; S.job.name = 'New job'; S.step = 'job'; changed({ now: true }); renderAll(); fitView();
+}
+async function saveAllNc() { const fs = files(); if (!fs.length) { goStep('out'); toast('Nothing to export yet — add toolpaths first'); return; } for (let i = 0; i < fs.length; i++) await exportFile(i); }
+addCmd('join', 'Join', 'join', () => joinSel(), { key: 'J' }); addCmd('explode', 'Explode', 'explode', () => explodeSel(), { key: 'X' }); addCmd('del', 'Delete', 'del', () => delSel(), { key: 'Del' });
+addCmd('import', 'Import DXF / 3D', 'import', () => $('dxfFile').click(), { tip: 'Import a DXF drawing or a 3D part (STL / OBJ)' });
+addCmd('stack', '3D Stack', 'stack', () => window.STACKUI && STACKUI.open(), { tip: 'Slice a 3D shape into stacked sheet layers' });
+addCmd('newjob', 'New Job', 'newjob', newJob); addCmd('open', 'Open Job', 'open', () => $('jobFile').click(), { key: 'Ctrl O' }); addCmd('save', 'Save Job', 'save', () => $('saveJob').click(), { key: 'Ctrl S' });
+addCmd('tools', 'Tool Library', 'tools', () => $('tools').click());
+for (const k of Object.keys(KINDS)) addCmd('tp_' + k, KINDS[k].name, { profile: 'profile', pocket: 'pocket', drill: 'drill', edge: 'edge', chamfer: 'vchamfer' }[k], () => newTpCmd(k), { tip: KINDS[k].sub, needSel: true });
+addCmd('sim', 'Simulate', 'sim', () => setMode('sim'), { mode: 'sim' });
+addCmd('export', 'Save .nc', 'export', saveAllNc, { tip: 'Save the machine files' });
+addCmd('format', 'Machine Format', 'format', () => { goStep('out'); requestAnimationFrame(() => { const d = [...side.querySelectorAll('details')].find((x) => /Machine format/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }); });
+addCmd('v2d', 'Design 2D', 'v2d', () => setMode('2d'), { mode: '2d' }); addCmd('v3d', '3D View', 'v3d', () => setMode('3d'), { mode: '3d' }); addCmd('vsim', 'Simulate', 'sim', () => setMode('sim'), { mode: 'sim' });
+addCmd('fit', 'Fit', 'fit', () => fitView(), { key: 'Z' }); addCmd('zin', 'Zoom In', 'zin', () => zoomBy(1.3)); addCmd('zout', 'Zoom Out', 'zout', () => zoomBy(1 / 1.3));
+addCmd('tpaths', 'Toolpaths', 'tpaths', () => toggleBox('showTp'), { box: 'showTp' }); addCmd('rapid', 'Rapid Moves', 'rapid', () => toggleBox('showRapid'), { box: 'showRapid' });
+addCmd('dims', 'Dimensions', 'dim', () => toggleBox('tDims'), { box: 'tDims' }); addCmd('grid', 'Grid', 'grid', () => toggleBox('tGrid'), { box: 'tGrid', key: 'F9' });
+addCmd('theme', 'Dark / Light', 'theme', () => $('theme').click());
+// tabs: groups of [label, commands, more (in the group's ⌄ menu)]
+const TABS = {
+  job: [['File', ['newjob', 'open', 'save']], ['Setup', ['tools', 'format']], ['Design', ['import', 'stack']]],
+  vec: [['Select', ['select']], ['Sketch', ['line', 'rect', 'circle', 'arc']], ['Modify', ['move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'fillet', 'chamfer'], ['scale', 'join', 'explode', 'del']], ['Annotate', ['dim', 'measure']], ['Insert', ['import', 'stack']]],
+  tp: [['Create', ['tp_profile', 'tp_pocket', 'tp_drill', 'tp_edge', 'tp_chamfer']], ['Tools', ['tools']], ['Check', ['sim', 'v3d']]],
+  out: [['Export', ['export']], ['Machine', ['format', 'tools']], ['Check', ['sim', 'v3d']]],
+  view: [['Workspace', ['v2d', 'v3d', 'vsim']], ['Zoom', ['fit', 'zin', 'zout']], ['Show', ['tpaths', 'rapid', 'dims', 'grid']], ['Theme', ['theme']]]
+};
+let RTAB = null; // null = follow the step
+const pressed = (c) => (c.tool ? V.mode === '2d' && (CAD.tool ? CAD.tool.name : 'select') === c.tool : c.mode ? V.mode === c.mode : c.box ? $(c.box).checked : false);
+const enabled = (c) => !(c.needSel && !S.sel.size && S.step !== 'vec');
+function renderRibbon() {
+  const tab = RTAB || S.step;
+  document.querySelectorAll('#steps button').forEach((b) => b.setAttribute('aria-current', !RTAB && b.dataset.step === S.step));
+  $('viewTab').setAttribute('aria-current', RTAB === 'view');
+  $('ribbon').innerHTML = TABS[tab].map(([g, ids, more]) => `<div class="rgrp"><div class="cmds">${ids.map((id) => { const c = CMD[id]; return `<button class="rb" data-cmd="${id}" title="${esc(c.tip || c.label)}${c.key ? ` (${c.key})` : ''}" ${c.tool || c.mode || c.box ? `aria-pressed="${pressed(c)}"` : ''} ${enabled(c) ? '' : 'aria-disabled="true"'}>${ric(c.icon)}<span>${esc(c.label)}</span></button>`; }).join('')}</div>
+    <button class="glab ghost" style="min-height:0;padding:2px 6px;border:0;font-size:12px;color:var(--muted)" ${more ? `data-more="${tab}|${g}" aria-haspopup="true"` : 'tabindex="-1"'}>${g}${more ? ' ⌄' : ''}</button></div>`).join('');
+}
+// floating menus (File, workspace, group ⌄, search)
+let openMenu = null;
+function showMenu(menu, anchor, items) {
+  closeMenu();
+  if (items) menu.innerHTML = items.map((it) => (it === '-' ? '<hr>' : `<button data-cmd="${it}" role="menuitem">${ric(CMD[it].icon)}<span>${esc(CMD[it].label)}</span>${CMD[it].key ? `<kbd>${CMD[it].key}</kbd>` : ''}</button>`)).join('');
+  const r = anchor.getBoundingClientRect(); menu.hidden = false; menu.style.position = 'fixed'; menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 8) + 'px'; menu.style.top = r.bottom + 4 + 'px';
+  anchor.setAttribute('aria-expanded', 'true'); openMenu = { menu, anchor };
+}
+function closeMenu() { if (!openMenu) return; openMenu.menu.hidden = true; openMenu.anchor.setAttribute('aria-expanded', 'false'); openMenu = null; }
+document.addEventListener('pointerdown', (e) => { if (openMenu && !openMenu.menu.contains(e.target) && !openMenu.anchor.contains(e.target)) closeMenu(); if (!e.target.closest('.search')) $('searchMenu').hidden = true; });
+function runCmd(id) { const c = CMD[id]; if (!c) return; closeMenu(); $('searchMenu').hidden = true; c.run(); renderChrome(); }
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && !b.closest('#side')) { runCmd(b.dataset.cmd); } });
+$('ribbon').addEventListener('click', (e) => { const m = e.target.closest('[data-more]'); if (!m) return; const [t, g] = m.dataset.more.split('|'), grp = TABS[t].find((x) => x[0] === g); showMenu($('fileMenu'), m, grp[2]); });
+$('fileBtn').addEventListener('click', (e) => { if (openMenu && openMenu.anchor === e.currentTarget) { closeMenu(); return; } showMenu($('fileMenu'), e.currentTarget, ['newjob', 'open', 'save', '-', 'import', 'stack', '-', 'export', 'format', 'tools']); });
+const WS = { '2d': ['v2d', 'Design'], '3d': ['v3d', '3D View'], sim: ['sim', 'Simulate'] };
+document.querySelectorAll('#mode button').forEach((b) => { b.innerHTML = `${ric(WS[b.dataset.m][0])}<span>${WS[b.dataset.m][1]}</span>`; b.addEventListener('click', closeMenu); });
+$('wsBtn').addEventListener('click', (e) => { if (openMenu && openMenu.anchor === e.currentTarget) { closeMenu(); return; } showMenu($('mode'), e.currentTarget); });
+$('viewTab').addEventListener('click', () => { RTAB = 'view'; renderRibbon(); });
+document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { RTAB = null; renderRibbon(); }));
+$('docTab').addEventListener('click', () => { RTAB = null; goStep('job'); renderChrome(); });
+
+// command search: type, arrows, Enter
+let SR = { list: [], i: 0 };
+function searchRender() {
+  const q = $('cmdSearch').value.trim().toLowerCase(), menu = $('searchMenu');
+  if (!q) { menu.hidden = true; return; }
+  const all = Object.values(CMD).filter((c, i, a) => a.findIndex((x) => x.label === c.label) === i);
+  SR.list = all.filter((c) => (c.label + ' ' + (c.tip || '')).toLowerCase().includes(q)).sort((a, b) => a.label.toLowerCase().indexOf(q) - b.label.toLowerCase().indexOf(q)).slice(0, 10); SR.i = Math.min(SR.i, Math.max(0, SR.list.length - 1));
+  menu.innerHTML = SR.list.length ? SR.list.map((c, i) => `<button data-cmd="${c.id}" class="${i === SR.i ? 'on' : ''}">${ric(c.icon)}<span>${esc(c.label)}</span>${c.key ? `<kbd>${c.key}</kbd>` : ''}</button>`).join('') : '<div class="hint" style="padding:8px 10px;margin:0">No command found</div>';
+  menu.style.position = 'absolute'; menu.style.left = ''; menu.style.top = ''; menu.hidden = false;
+}
+$('cmdSearch').addEventListener('input', () => { SR.i = 0; searchRender(); });
+$('cmdSearch').addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); SR.i = Math.max(0, Math.min(SR.list.length - 1, SR.i + (e.key === 'ArrowDown' ? 1 : -1))); searchRender(); }
+  else if (e.key === 'Enter') { const c = SR.list[SR.i]; if (c) { $('cmdSearch').value = ''; $('cmdSearch').blur(); runCmd(c.id); } }
+  else if (e.key === 'Escape') { $('cmdSearch').value = ''; $('searchMenu').hidden = true; $('cmdSearch').blur(); }
+});
+document.addEventListener('keydown', (e) => {
+  const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (!inField && (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) { e.preventDefault(); e.stopImmediatePropagation(); $('cmdSearch').focus(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); $('saveJob').click(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); e.stopImmediatePropagation(); $('jobFile').click(); return; }
+  if (e.key === 'Escape' && openMenu) closeMenu();
+}, true);
+
+// job tree, floating over the drawing
+const TREE = { open: { root: true, shapes: false, tps: true, dims: false }, min: innerWidth < 860, find: false, q: '' };
+function renderTree() {
+  const el = $('tree'), q = TREE.q.trim().toLowerCase(), has = (s) => !q || String(s).toLowerCase().includes(q), op = (k) => TREE.open[k] || !!q;
+  const row = (lv, k, icon, label, extra = '', attrs = '', on = false) => `<div class="tn${on ? ' on' : ''}" style="--lv:${lv}" ${attrs}><span class="tw" ${k ? `data-tog="${k}"` : ''}>${k ? chev(op(k)) : ''}</span>${icon}<span class="tl">${label}</span>${extra}</div>`;
+  const J = S.job, out = [];
+  out.push(row(0, 'root', '<span class="radio" aria-hidden="true"></span>', `<b style="font-weight:500">${esc(J.name || 'Job')}</b>`, '', 'data-tstep="job"'));
+  if (op('root')) {
+    out.push(row(1, '', ric('job').replace('class="ic"', 'class="ic ti"'), 'Sheet', `<small>${J.W} × ${J.H} × ${J.T}</small>`, 'data-tstep="job"'));
+    const vs = S.vecs.filter((v) => has(vecLabel(v) + ' ' + (v.layer || '')));
+    out.push(row(1, 'shapes', ric('folder').replace('class="ic"', 'class="ic ti"'), 'Shapes', `<small>${S.vecs.length}</small>`, 'data-tstep="vec"'));
+    if (op('shapes')) for (const v of vs.slice(0, 300)) out.push(row(2, '', ric('shape').replace('class="ic"', 'class="ic ti"'), esc(vecLabel(v)), v.layer ? `<small>${esc(v.layer)}</small>` : '', `data-tvec="${v.id}"`, S.sel.has(v.id)));
+    out.push(row(1, 'tps', ric('folder').replace('class="ic"', 'class="ic ti"'), 'Toolpaths', `<small>${S.tps.length}</small>`, 'data-tstep="tp"'));
+    if (op('tps')) S.tps.forEach((t, i) => { if (has(t.name)) out.push(row(2, '', `<i class="dot" style="background:${COLORS[i % COLORS.length]}"></i>`, esc(t.name), `<button class="eye ${t.hidden ? 'off' : ''}" data-teye="${t.id}" aria-label="${t.hidden ? 'Show' : 'Hide'} ${esc(t.name)}" title="${t.hidden ? 'Hidden, not exported' : 'Shown and exported'}">${ric(t.hidden ? 'eyeoff' : 'eye')}</button>`, `data-ttp="${t.id}"`, S.editing && S.editing.id === t.id)); });
+    const D = S.dims || [];
+    if (D.length) { out.push(row(1, 'dims', ric('dim').replace('class="ic"', 'class="ic ti"'), 'Dimensions', `<small>${D.length}</small>`)); if (op('dims')) D.forEach((m, i) => { const t = `d${i + 1}  ${m.pre || ''}${dimText(dimGeom(m).val)}`; if (has(t)) out.push(row(2, '', '', esc(t), '', `data-tdim="${m.id}"`, CAD.selDim === m.id)); }); }
+  }
+  el.className = 'tree float' + (TREE.min ? ' min' : '');
+  el.innerHTML = `<header>${TREE.find ? `<input id="treeQ" type="text" placeholder="Find in job" value="${esc(TREE.q)}" aria-label="Find in job">` : '<b>Job</b>'}
+    <button class="ib" data-th="find" title="Find" aria-label="Find"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg></button>
+    <button class="ib" data-th="all" title="Expand / collapse all" aria-label="Expand or collapse all"><svg viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.2" fill="currentColor"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="15.5" cy="10" r="1.2" fill="currentColor"/></svg></button>
+    <button class="ib" data-th="min" title="${TREE.min ? 'Show' : 'Hide'} the tree" aria-label="${TREE.min ? 'Show' : 'Hide'} the tree"><svg viewBox="0 0 20 20"><path d="${TREE.min ? 'M5 8l5 5 5-5' : 'M5 12l5-5 5 5'}"/></svg></button></header>
+    <div class="tb" role="tree">${out.join('')}</div>`;
+}
+$('tree').addEventListener('click', (e) => {
+  const h = e.target.closest('[data-th]');
+  if (h) { const k = h.dataset.th; if (k === 'min') TREE.min = !TREE.min; if (k === 'find') { TREE.find = !TREE.find; if (!TREE.find) TREE.q = ''; } if (k === 'all') { const o = !TREE.open.shapes || !TREE.open.tps; for (const x of ['shapes', 'tps', 'dims']) TREE.open[x] = o; TREE.open.root = true; } renderTree(); if (TREE.find && k === 'find') $('treeQ').focus(); return; }
+  const tg = e.target.closest('[data-tog]'); if (tg) { TREE.open[tg.dataset.tog] = !TREE.open[tg.dataset.tog]; renderTree(); return; }
+  const ey = e.target.closest('[data-teye]'); if (ey) { snap(); const t = S.tps.find((x) => x.id === ey.dataset.teye); t.hidden = !t.hidden; changed(); renderAll(); return; }
+  const n = e.target.closest('.tn'); if (!n) return; const d = n.dataset; RTAB = null;
+  if (d.tvec) { S.step = S.step === 'tp' ? 'tp' : 'vec'; if (e.shiftKey || e.ctrlKey || e.metaKey) { S.sel.has(d.tvec) ? S.sel.delete(d.tvec) : S.sel.add(d.tvec); } else S.sel = new Set([d.tvec]); CAD.selDim = null; renderAll(); return; }
+  if (d.ttp) { S.step = 'tp'; S.editing = S.tps.find((x) => x.id === d.ttp); S.sel = new Set(S.editing.vecIds); renderAll(); return; }
+  if (d.tdim) { S.step = 'vec'; CAD.selDim = d.tdim; S.sel = new Set(); renderAll(); requestAnimationFrame(() => { const m = (S.dims || []).find((x) => x.id === d.tdim); if (m) openDimEdit(m); }); return; }
+  if (d.tstep) { goStep(d.tstep); renderChrome(); }
+});
+$('tree').addEventListener('input', (e) => { if (e.target.id === 'treeQ') { TREE.q = e.target.value; const p = e.target.selectionStart; renderTree(); const i = $('treeQ'); i.focus(); i.setSelectionRange(p, p); } });
+$('tree').addEventListener('keydown', (e) => { if (e.target.id === 'treeQ') { e.stopPropagation(); if (e.key === 'Escape') { TREE.find = false; TREE.q = ''; renderTree(); } } });
+
+// view gizmo: home = fit, axes switch the view, Z = 3D
+function renderGizmo() {
+  const c = [75, 82], ax = (x, y, col, t, m, filled = true) => `<g class="gb" data-gz="${m}"><title>${t === 'Z' ? '3D view' : 'Top view (2D)'}</title><line x1="${c[0]}" y1="${c[1]}" x2="${x}" y2="${y}" stroke="${col}" stroke-width="3"/><circle cx="${x}" cy="${y}" r="${filled ? 13 : 8}" fill="${filled ? col : 'none'}" stroke="${col}" stroke-width="${filled ? 0 : 2.5}"/>${filled ? `<text x="${x}" y="${y}">${t}</text>` : ''}</g>`;
+  $('gizmo').innerHTML = `<svg viewBox="0 0 150 150" aria-label="View">
+    <circle cx="${c[0]}" cy="${c[1]}" r="62" fill="color-mix(in srgb, var(--panel) 35%, transparent)" stroke="var(--line)"/>
+    ${ax(23, 82, '#d9534f', '', '2d', false)}${ax(75, 134, '#4caf50', '', '2d', false)}${ax(75, 30, '#4caf50', 'Y', '2d')}${ax(127, 82, '#d9534f', 'X', '2d')}
+    <g class="gb" data-gz="3d"><title>3D view</title><circle cx="${c[0]}" cy="${c[1]}" r="14" fill="#3f6fe0"/><text x="${c[0]}" y="${c[1]}">Z</text></g>
+    <g class="gb" data-gz="fit"><title>Fit the sheet (Z)</title><circle cx="14" cy="14" r="15" fill="var(--panel)" stroke="var(--line)"/><path d="M7 15 14 8.5l7 6.5M9.5 13.5V20h9v-6.5" fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round"/></g>
+    <g class="gb" data-gz="${V.mode === '2d' ? '3d' : '2d'}"><title>${V.mode === '2d' ? '3D view' : 'Back to 2D'}</title><circle cx="136" cy="14" r="15" fill="var(--panel)" stroke="var(--line)"/><path d="M130 18a6.5 6.5 0 1 1 6 4" fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linecap="round"/><path d="M127.5 14.5l2.5 4 3.5-2.8" fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+}
+$('gizmo').addEventListener('click', (e) => { const g = e.target.closest('[data-gz]'); if (!g) return; const m = g.dataset.gz; if (m === 'fit') fitView(); else setMode(m); renderChrome(); });
+function renderChrome() {
+  renderRibbon(); renderTree(); renderGizmo();
+  $('docName').textContent = S.job.name || 'Job'; document.title = (S.job.name ? S.job.name + ' — ' : '') + 'CNC Studio';
+  const w = WS[V.mode]; $('wsIcon').innerHTML = ric(w[0]); $('wsName').textContent = w[1];
+  document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === V.mode));
+}
+
+window.__chromeReady = true; renderChrome(); requestAnimationFrame(fitView);
 window.__S = S; window.__cad = { CAD, tx, ty, ix, iy, setTool, GEO };
 window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView, toast, uid, saveFile,
   startStackDraw() { S.stackDraw = true; S.step = 'vec'; S.editing = null; S.sel = new Set(); renderAll(); setTool('line'); toast('Draw a closed shape, then click “Use for 3D stack”'); } };
-$('stackBtn').addEventListener('click', () => window.STACKUI && STACKUI.open());
+
 }
 </script>
 <script src="stack.js"></script>
