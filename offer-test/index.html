@@ -64,6 +64,26 @@
   .ot-sum .offer .sk{color:rgba(255,255,255,.7)}
   .ot-sum .offer .sv{color:#fff;font-size:15px}
   .ot-tools{display:flex;align-items:center;gap:6px;flex:none}
+  /* the standard app bar: Home · File · Save · Undo · Redo · the document (its name, a dot while it has unsaved changes) */
+  .ot-file{display:flex;align-items:center;gap:2px;flex:none}
+  .ot-ib{width:34px;height:34px;display:inline-grid;place-items:center;border:0;background:none;border-radius:8px;color:var(--ink);cursor:pointer;text-decoration:none;padding:0}
+  .ot-ib:hover{background:var(--line)}.ot-ib:disabled{opacity:.35;cursor:default;background:none}
+  .ot-ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .ot-menuBtn{font:500 14px var(--sans);border:0;background:none;color:var(--ink);padding:7px 11px;border-radius:8px;cursor:pointer}
+  .ot-menuBtn:hover,.ot-menuBtn[aria-expanded=true]{background:var(--line)}
+  .ot-tsep{width:1px;height:22px;background:var(--line2);margin:0 6px}
+  .ot-doc{display:flex;align-items:center;gap:4px;background:var(--bg,#f3f4f2);border-radius:8px;padding-right:10px}
+  .ot-doc input{background:transparent}
+  .ot-doc i{width:7px;height:7px;border-radius:50%;background:var(--ink);flex:none;visibility:hidden}
+  body.dirty .ot-doc i{visibility:visible}
+  .ot-fmenu{position:fixed;z-index:80;min-width:270px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.18)}
+  .ot-fmenu button{display:flex;align-items:center;width:100%;gap:10px;border:0;background:none;padding:7px 10px;min-height:32px;border-radius:6px;font:14px var(--sans);color:var(--ink);cursor:pointer;text-align:left}
+  .ot-fmenu button:hover{background:var(--accent-soft)}.ot-fmenu button:disabled{opacity:.4;cursor:default;background:none}
+  .ot-fmenu button kbd{margin-left:auto;font:11px var(--mono,monospace);color:var(--muted)}
+  .ot-fmenu button small{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap}
+  .ot-fmenu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+  .ot-fmenu .mh{font-size:11px;font-weight:600;color:var(--muted);padding:6px 10px 2px;text-transform:uppercase;letter-spacing:.4px}
+  .projsearch{width:100%;margin:0 0 10px}
   .ot-tools>button{font:600 13px var(--sans);cursor:pointer;border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:8px;min-height:32px;padding:4px 11px}
   .ot-tools>button:hover{border-color:var(--ink)}
   .lang{display:inline-flex}
@@ -535,11 +555,20 @@ html.drawonly .drwgo{border:1px solid var(--line2);background:var(--ink,#1c1c1a)
 <header class="ot">
   <div class="ot-in">
     <span class="ot-brand"><span class="logo"><img id="brandLogo" alt="Dėdės Baldai"></span><span class="ot-brand-t" data-i="appShort">Pasiūlymai</span></span>
-    <div class="ot-proj"><input id="projName" placeholder="" autocomplete="off" oninput="S.projectName=this.value;saveNow()"></div>
+    <div class="ot-file">
+      <a class="ot-ib" id="hubBtn" href="https://app.dedesbaldai.lt/hub/shopfloor/" title="Visos programos" aria-label="Visos programos"><svg viewBox="0 0 20 20"><path d="M3 9.5 10 3.5l7 6M5 8.5V16h4v-4h2v4h4V8.5"/></svg></a>
+      <span class="ot-tsep"></span>
+      <button type="button" class="ot-menuBtn" id="fileBtn" aria-haspopup="true" aria-expanded="false" onclick="fileMenu(this)">Failas</button>
+      <button type="button" class="ot-ib" id="saveBtn" onclick="fileSave()" title="Išsaugoti (Ctrl+S)" aria-label="Išsaugoti"><svg viewBox="0 0 20 20"><path d="M4 3h10l3 3v11H4z"/><path d="M7 3v5h6V3M7 17v-5h7v5"/></svg></button>
+      <button type="button" class="ot-ib" id="undoBtn" onclick="appUndo()" title="Atšaukti (Ctrl+Z)" aria-label="Atšaukti"><svg viewBox="0 0 20 20"><path d="M7 5 3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10h-2"/></svg></button>
+      <button type="button" class="ot-ib" id="redoBtn" onclick="appRedo()" title="Grąžinti (Ctrl+Y)" aria-label="Grąžinti"><svg viewBox="0 0 20 20"><path d="m13 5 4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h2"/></svg></button>
+      <span class="ot-tsep"></span>
+    </div>
+    <div class="ot-proj ot-doc" title="Projekto pavadinimas — spustelėkite, kad pakeistumėte"><input id="projName" placeholder="" autocomplete="off" oninput="S.projectName=this.value;saveNow()" onkeydown="if(event.key==='Enter')this.blur()"><i id="dirtyDot" aria-hidden="true"></i></div>
+    <div class="ot-fmenu" id="fileMenuBox" hidden role="menu"></div>
     <nav class="ot-stages" id="tabbar"></nav>
     <div class="ot-sum" id="summaryBar"></div>
     <div class="ot-tools">
-      <button type="button" onclick="openProjects()" data-i="projects">Projektai</button>
       <span class="lang"><button type="button" id="lt" class="on" onclick="setLang('lt')">LT</button><button type="button" id="en" onclick="setLang('en')">EN</button></span>
     </div>
   </div>
@@ -792,21 +821,13 @@ html.drawonly .drwgo{border:1px solid var(--line2);background:var(--ink,#1c1c1a)
   </div>
 </div></div>
 <div class="modal" id="projModal"><div class="box">
-  <div class="mh"><h2 data-i="projTitle">Projektai</h2><div style="flex:1"></div><button class="icon-btn" onclick="closeProjects()">✕</button></div>
+  <div class="mh"><h2 id="projTitle">Atidaryti projektą</h2><div style="flex:1"></div><button class="btn sm" onclick="document.getElementById('importJsonFile').click()" id="projFromFile">Iš failo…</button><button class="icon-btn" onclick="closeProjects()">✕</button></div>
   <div class="mb">
-    <div class="addbar" style="margin-bottom:6px">
-      <input id="projSaveName" placeholder="" style="flex:1;min-width:180px">
-      <button class="btn sm primary" onclick="saveProject()" data-i="projSave">⤓ Išsaugoti projektą</button>
-      <button class="btn sm" onclick="newProject()" data-i="projNew">＋ Naujas</button>
-    </div>
-    <div class="addbar" style="margin:0 0 12px">
-      <button class="btn sm" onclick="exportJSON()" data-i="export">Eksportuoti</button>
-      <button class="btn sm" onclick="document.getElementById('importJsonFile').click()" data-i="import">Importuoti</button>
-      <input type="file" id="importJsonFile" accept=".json" hidden onchange="importJSON(event)">
-      <div style="flex:1"></div>
-      <button class="btn sm danger" onclick="resetAll()" data-i="reset">Iš naujo</button>
-    </div>
-    <details style="margin-bottom:10px;border:1px solid var(--line);border-radius:9px;padding:8px 11px">
+    <input id="projSaveName" type="hidden">
+    <input type="file" id="importJsonFile" accept=".json" hidden onchange="importJSON(event)">
+    <input type="search" id="projSearch" class="projsearch" placeholder="Ieškoti projekto…" autocomplete="off" oninput="filterProjects()">
+    <div id="projList"></div>
+    <details id="cloudBox" style="margin-top:12px;border:1px solid var(--line);border-radius:9px;padding:8px 11px">
       <summary style="cursor:pointer;font-weight:600">☁ Debesis (Supabase) — sinchronizuoti tarp įrenginių</summary>
       <div id="cloudStatus" class="muted" style="font-size:12px;margin:8px 0"></div>
       <label class="f"><span class="l">Project URL</span><input id="cloudUrl" placeholder="https://xxxx.supabase.co"></label>
@@ -818,11 +839,17 @@ html.drawonly .drwgo{border:1px solid var(--line2);background:var(--ink,#1c1c1a)
       </div>
       <div class="muted" style="font-size:11px;margin-top:6px">Prisijungus, projektai saugomi debesyje ir matomi iš bet kurio įrenginio. Ši naršyklė lieka kaip atsarginė kopija.</div>
     </details>
-    <div id="projList"></div>
     <details id="projHistBox" style="margin-top:12px;border:1px solid var(--line);border-radius:9px;padding:8px 11px" ontoggle="if(this.open)renderHistory()">
       <summary style="cursor:pointer;font-weight:600" id="projHistSum">⟲ Atkurti — paskutinės būsenos prieš projekto keitimą</summary>
       <div id="projHist" style="margin-top:8px"></div>
     </details>
+  </div>
+</div></div>
+<div class="modal" id="saveAsModal"><div class="box" style="max-width:460px">
+  <div class="mh"><h2 id="saveAsTitle">Išsaugoti kaip</h2><div style="flex:1"></div><button class="icon-btn" onclick="closeSaveAs()">✕</button></div>
+  <div class="mb">
+    <label class="f"><span class="l" id="saveAsL">Projekto pavadinimas</span><input id="saveAsName" autocomplete="off" onkeydown="if(event.key==='Enter')doSaveAs()"></label>
+    <div class="addbar" style="margin-top:12px;justify-content:flex-end"><button class="btn sm" onclick="closeSaveAs()" id="saveAsCancel">Atšaukti</button><button class="btn sm primary" onclick="doSaveAs()" id="saveAsOk">Išsaugoti</button></div>
   </div>
 </div></div>
 <div class="toast" id="toast"></div>
@@ -971,14 +998,26 @@ const LOGO_BLACK="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAO4AAADwCAYAAAAH
 /* The open project is kept per browser tab (sessionStorage) so two tabs never overwrite each other;
    localStorage keeps the last one used, for a new tab. */
 let _lsWarned=false;
-function saveNow(m){const j=JSON.stringify(S);try{sessionStorage.setItem(LS,j);}catch(e){}
+function saveNow(m){const j=JSON.stringify(S);undoTrack(j);updDirty(j);try{sessionStorage.setItem(LS,j);}catch(e){}
   try{localStorage.setItem(LS,j);}catch(e){if(!_lsWarned){_lsWarned=true;toast(LANG==='lt'?"Naršyklės atmintis pilna — išsaugokite projektą (Projektai) arba ištrinkite senus / nuotraukas":"Browser storage is full — save the project (Projects) or delete old ones / images");}}
   if(m)toast(LANG==='lt'?"Išsaugota":"Saved");}
 /* unsaved changes: the state as last saved / opened (hash) */
 const BLS="dedesBaldai.baseline";
 const _h=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36)+':'+str.length;};
 function stateHash(){return _h(JSON.stringify(S));}
-function setBaseline(){const h=stateHash();try{sessionStorage.setItem(BLS,h);}catch(e){}try{localStorage.setItem(BLS,h);}catch(e){}}
+function setBaseline(){const h=stateHash();try{sessionStorage.setItem(BLS,h);}catch(e){}try{localStorage.setItem(BLS,h);}catch(e){}updDirty();}
+/* the dot on the document tab: changes not saved yet */
+function updDirty(j){let b=null;try{b=sessionStorage.getItem(BLS)||localStorage.getItem(BLS);}catch(e){}const d=b!==_h(j||JSON.stringify(S));document.body.classList.toggle('dirty',d&&!!hasContent());}
+/* ---- undo / redo of the whole project: a state kept at each change (changes made within a moment are one step) ---- */
+const UNDO={past:[],future:[],cur:null,at:0,busy:false};
+function undoTrack(j){if(UNDO.busy)return;if(UNDO.cur==null){UNDO.cur=j;return;}if(j===UNDO.cur)return;
+  const now=Date.now();if(now-UNDO.at>700||!UNDO.past.length){UNDO.past.push(UNDO.cur);let tot=UNDO.past.reduce((a,x)=>a+x.length,0);while(UNDO.past.length>80||(tot>60e6&&UNDO.past.length>3)){tot-=UNDO.past.shift().length;}}
+  UNDO.at=now;UNDO.cur=j;UNDO.future=[];undoChrome();}
+function undoApply(j){UNDO.busy=true;try{S=Object.assign(DEFAULT_STATE(),JSON.parse(j));normalizeState();renderAll();saveNow();}finally{UNDO.busy=false;}UNDO.cur=j;UNDO.at=0;undoChrome();updDirty();}
+function appUndo(){if(!UNDO.past.length)return;UNDO.future.push(UNDO.cur);undoApply(UNDO.past.pop());toast(LL('Atšaukta','Undone'));}
+function appRedo(){if(!UNDO.future.length)return;UNDO.past.push(UNDO.cur);undoApply(UNDO.future.pop());toast(LL('Grąžinta','Redone'));}
+function undoReset(){UNDO.past=[];UNDO.future=[];UNDO.cur=JSON.stringify(S);UNDO.at=0;undoChrome();}
+function undoChrome(){const u=document.getElementById('undoBtn'),r=document.getElementById('redoBtn');if(u)u.disabled=!UNDO.past.length;if(r)r.disabled=!UNDO.future.length;}
 function isDirty(){let b=null;try{b=sessionStorage.getItem(BLS)||localStorage.getItem(BLS);}catch(e){}return b!==stateHash();}
 const hasContent=()=>(S.cabinets&&S.cabinets.length)||(S.boards&&S.boards.length)||((S.quote&&S.quote.lineItems)||[]).length;
 /* safety copies: the last 20 states before switching to another project */
@@ -1021,7 +1060,7 @@ function normalizeState(){
 }
 function load(){try{let r=null;try{r=sessionStorage.getItem(LS);}catch(e){}if(!r)r=localStorage.getItem(LS);if(r){const o=JSON.parse(r);S=Object.assign(DEFAULT_STATE(),o);normalizeState();}}catch(e){}}
 function exportJSON(){const nm=(S.projectName||"dedes-baldai-skaiciuokle").replace(/[^\w\-]+/g,"_");const b=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nm+".json";a.click();}
-function importJSON(ev){const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=async()=>{try{const o=JSON.parse(rd.result);await beforeSwitch('import');S=Object.assign(DEFAULT_STATE(),o);normalizeState();renderAll();saveNow();setBaseline();toast(LANG==='lt'?"Įkelta":"Loaded");}catch(e){toast("Error")}};rd.readAsText(f);ev.target.value="";}
+function importJSON(ev){const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=async()=>{try{const o=JSON.parse(rd.result);await beforeSwitch('import');S=Object.assign(DEFAULT_STATE(),o);normalizeState();setFile('');closeProjects();renderAll();saveNow();setBaseline();undoReset();toast(LANG==='lt'?"Įkelta":"Loaded");}catch(e){toast("Error")}};rd.readAsText(f);ev.target.value="";}
 function resetAll(){if(!confirm(LANG==='lt'?"Išvalyti viską?":"Clear everything?"))return;pushHistory('reset');S=DEFAULT_STATE();renderAll();saveNow();}
 
 /* ===== named projects (stored separately in this browser) ===== */
@@ -1056,12 +1095,64 @@ function renderHistory(){const box=document.getElementById('projHist');if(!box)r
   const why={open:lt?'prieš atidarant kitą':'before opening another',new:lt?'prieš naują':'before new',import:lt?'prieš importą':'before import',reset:lt?'prieš išvalymą':'before reset',restore:lt?'prieš atkūrimą':'before restore'};
   box.innerHTML=h.length?`<div class="tblwrap"><table><tbody>${h.map((r,i)=>{const d=new Date(r.at);return `<tr><td><b>${escapeHtml(r.name||(lt?'(be pavadinimo)':'(untitled)'))}</b><div class="muted" style="font-size:11px">${d.toLocaleDateString(lt?'lt-LT':'en-GB')} ${d.toLocaleTimeString(lt?'lt-LT':'en-GB',{hour:'2-digit',minute:'2-digit'})} · ${why[r.why]||''} · ${r.n} ${lt?'spint.':'cab.'} · € ${eur(r.cost||0)}${r.img?(lt?' · be nuotraukų':' · no images'):''}</div></td><td class="right"><button class="btn sm" onclick="openHistory(${i})">${lt?'Atverti':'Open'}</button></td></tr>`;}).join('')}</tbody></table></div>`
     :`<div class="empty">${lt?'Kol kas nieko — kopija sukuriama automatiškai kiekvieną kartą prieš atidarant kitą projektą.':'Nothing yet — a copy is kept automatically every time before another project is opened.'}</div>`;}
-function openProjects(){document.getElementById('projModal').classList.add('on');renderHistory();document.getElementById('projSaveName').value=S.projectName||"";renderCloudStatus();renderProjects();}
+function openProjects(part){closeFileMenu();const m=document.getElementById('projModal');m.classList.add('on');
+  document.getElementById('projTitle').textContent=part==='history'?LL('Atkurti ankstesnę būseną','Restore an earlier state'):part==='cloud'?LL('Debesis (Supabase)','Cloud (Supabase)'):LL('Atidaryti projektą','Open project');
+  document.getElementById('projFromFile').textContent=LL('Iš failo…','From a file…');const q=document.getElementById('projSearch');q.value='';q.placeholder=LL('Ieškoti projekto…','Search projects…');
+  const hb=document.getElementById('projHistBox'),cb=document.getElementById('cloudBox');if(hb)hb.open=part==='history';if(cb)cb.open=part==='cloud';
+  renderHistory();renderCloudStatus();renderProjects().then(()=>{if(!part)setTimeout(()=>q.focus(),30);});
+  if(part==='history'&&hb)setTimeout(()=>hb.scrollIntoView({block:'start'}),60);if(part==='cloud'&&cb)setTimeout(()=>cb.scrollIntoView({block:'start'}),60);}
+function filterProjects(){const q=(document.getElementById('projSearch').value||'').trim().toLowerCase();document.querySelectorAll('#projList tr').forEach(tr=>{tr.style.display=!q||tr.textContent.toLowerCase().includes(q)?'':'none';});}
+/* ---- the File menu ---- */
+function closeFileMenu(){const m=document.getElementById('fileMenuBox'),b=document.getElementById('fileBtn');if(m)m.hidden=true;if(b)b.setAttribute('aria-expanded','false');}
+function recentProjects(){let rows=[];if(cloudOn()&&cloudCache.length){const seen={};cloudCache.forEach((r,i)=>{if(seen[r.name])return;seen[r.name]=1;rows.push({name:r.name,when:Date.parse(r.updated_at)||0,row:i});});}
+  else{const all=loadProjects();rows=Object.keys(all).map(nm=>({name:nm,when:all[nm].savedAt||0}));}
+  return rows.sort((a,b)=>b.when-a.when).slice(0,6);}
+function fileMenu(btn){const m=document.getElementById('fileMenuBox');if(!m.hidden){closeFileMenu();return;}
+  const it=(fn,lbl,k,dis)=>`<button type="button" onclick="closeFileMenu();${fn}"${dis?' disabled':''}><span>${lbl}</span>${k?`<kbd>${k}</kbd>`:''}</button>`;
+  const rec=recentProjects(),cur=curFile();
+  m.innerHTML=it('newProject()',LL('Naujas projektas','New project'),'')+it('openProjects()',LL('Atidaryti…','Open…'),'Ctrl+O')
+    +(rec.length?`<div class="mh">${LL('Naujausi','Recent')}</div>`+rec.map(r=>{const e=escapeHtml(r.name).replace(/'/g,"\\'");return `<button type="button" onclick="closeFileMenu();${r.row!=null?`openRecent('${e}')`:`loadProject('${e}')`}"><span>${escapeHtml(r.name)}${r.name===cur?' ✓':''}</span><small>${r.when?new Date(r.when).toLocaleDateString(LANG==='lt'?'lt-LT':'en-GB'):''}</small></button>`;}).join(''):'')
+    +'<hr>'+it('fileSave()',LL('Išsaugoti','Save'),'Ctrl+S')+it('saveAsDialog()',LL('Išsaugoti kaip…','Save as…'),'Ctrl+Shift+S')
+    +'<hr>'+it("document.getElementById('importJsonFile').click()",LL('Importuoti iš failo (.json)…','Import from a file (.json)…'),'')+it('exportJSON()',LL('Eksportuoti į failą (.json)','Export to a file (.json)'),'')
+    +'<hr>'+it("openProjects('history')",LL('Atkurti ankstesnę būseną…','Restore an earlier state…'),'')+it("openProjects('cloud')",LL('Debesies nustatymai…','Cloud settings…'),'')
+    +'<hr>'+it('resetAll()',LL('Išvalyti viską','Clear everything'),'');
+  const r=btn.getBoundingClientRect();m.hidden=false;m.style.left=Math.min(r.left,innerWidth-m.offsetWidth-8)+'px';m.style.top=(r.bottom+4)+'px';btn.setAttribute('aria-expanded','true');
+  if(cloudOn()&&!cloudCache.length)cloudList().then(l=>{cloudCache=l;if(!m.hidden){m.hidden=true;fileMenu(btn);}}).catch(()=>{});}
+async function openRecent(nm){if(nm===curFile()&&!isDirty())return;const hit=cloudCache.find(r=>r.name===nm);if(hit&&hit.data){await beforeSwitch('open');openData(JSON.parse(JSON.stringify(hit.data)),nm);}else loadProject(nm);}
+document.addEventListener('pointerdown',e=>{const m=document.getElementById('fileMenuBox');if(m&&!m.hidden&&!m.contains(e.target)&&!e.target.closest('#fileBtn'))closeFileMenu();});
+/* the keys every program has */
+document.addEventListener('keydown',e=>{const k=(e.key||'').toLowerCase(),mod=e.ctrlKey||e.metaKey;
+  if(e.key==='Escape'){closeFileMenu();}
+  if(!mod||e.altKey)return;
+  if(k==='s'){e.preventDefault();if(e.shiftKey)saveAsDialog();else fileSave();return;}
+  if(k==='o'){e.preventDefault();openProjects();return;}
+  const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!a.readOnly)return;   // in a field: its own text undo
+  if(k==='z'&&!e.shiftKey){e.preventDefault();appUndo();}else if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();appRedo();}});
+function fileChrome(){const T=(id,lt,en,attr)=>{const el=document.getElementById(id);if(el)el[attr||'title']=LL(lt,en);};
+  T('fileBtn','Failas','File','textContent');T('saveBtn','Išsaugoti (Ctrl+S)','Save (Ctrl+S)');T('undoBtn','Atšaukti (Ctrl+Z)','Undo (Ctrl+Z)');T('redoBtn','Grąžinti (Ctrl+Y)','Redo (Ctrl+Y)');T('hubBtn','Visos programos','All apps');
+  const d=document.querySelector('.ot-doc');if(d)d.title=LL('Projekto pavadinimas — spustelėkite, kad pakeistumėte','Project name — click to change');
+  undoChrome();updDirty();}
 function closeProjects(){document.getElementById('projModal').classList.remove('on');}
 async function saveProject(){const inp=document.getElementById('projSaveName'),nm=(inp.value||"").trim();if(!nm){toast(LANG==='lt'?"Įveskite pavadinimą":"Enter a name");return;}
   const exists=(cloudOn()?cloudCache.some(r=>r.name===nm):false)||Object.prototype.hasOwnProperty.call(loadProjects(),nm);
   if(exists&&!confirm(LANG==='lt'?`Projektas „${nm}“ jau išsaugotas.\n\nPerrašyti jį šiuo variantu?\n(Atšaukite ir įrašykite kitą pavadinimą, jei norite išsaugoti kaip naują.)`:`A project named "${nm}" already exists.\n\nOverwrite it with this version?\n(Cancel and type another name to save it as a new one.)`)){inp.focus();inp.select();return;}
   await saveProjectAs(nm,false);}
+const FLS="dedesBaldai.file";
+function curFile(){try{return sessionStorage.getItem(FLS)||'';}catch(e){return '';}}
+function setFile(nm){try{sessionStorage.setItem(FLS,nm||'');}catch(e){}}
+/* File → Save: the project open now, under its name; a new or renamed one asks (Save as) */
+async function fileSave(){const nm=(S.projectName||'').trim();
+  if(!nm||nm!==curFile()){saveAsDialog();return;}
+  await saveProjectAs(nm,false);}
+function saveAsDialog(){closeFileMenu();const m=document.getElementById('saveAsModal');const i=document.getElementById('saveAsName');i.value=(S.projectName||'').trim();
+  document.getElementById('saveAsTitle').textContent=LL('Išsaugoti kaip','Save as');document.getElementById('saveAsL').textContent=LL('Projekto pavadinimas','Project name');document.getElementById('saveAsOk').textContent=LL('Išsaugoti','Save');document.getElementById('saveAsCancel').textContent=LL('Atšaukti','Cancel');
+  m.classList.add('on');setTimeout(()=>{i.focus();i.select();},30);
+  if(cloudOn()&&!cloudCache.length)cloudList().then(l=>{cloudCache=l;}).catch(()=>{});}
+function closeSaveAs(){document.getElementById('saveAsModal').classList.remove('on');}
+async function doSaveAs(){const inp=document.getElementById('saveAsName'),nm=(inp.value||'').trim();if(!nm){toast(LL('Įveskite pavadinimą','Enter a name'));inp.focus();return;}
+  const exists=nm!==curFile()&&((cloudOn()?cloudCache.some(r=>r.name===nm):false)||Object.prototype.hasOwnProperty.call(loadProjects(),nm));
+  if(exists&&!confirm(LL(`Projektas „${nm}“ jau yra.\n\nPerrašyti jį šiuo projektu?`,`A project named "${nm}" already exists.\n\nReplace it with this one?`))){inp.focus();inp.select();return;}
+  if(await saveProjectAs(nm,false))closeSaveAs();}
 async function saveProjectAs(nm,quiet){
   // someone else is editing this offer (locks.js): it may be saved only under another name — as your own copy
   if(window.__offerRO&&window.__offerRO.project===nm){toast(LANG==='lt'?`„${nm}“ dabar redaguoja ${window.__offerRO.name||'kitas žmogus'} — išsaugokite kitu pavadinimu (kopija).`:`"${nm}" is being edited by ${window.__offerRO.name||'someone else'} — save it under another name (a copy).`);return false;}
@@ -1069,13 +1160,13 @@ async function saveProjectAs(nm,quiet){
   if(cloudOn()){
     try{if(!cloudCache.length)cloudCache=await cloudList();await cloudSave(nm,data);}catch(e){toast((LANG==='lt'?"Debesio klaida: ":"Cloud error: ")+e.message);return false;}
     try{const all=loadProjects();all[nm]={savedAt:Date.now(),data:data};storeProjects(all);}catch(_){}        // best-effort local cache
-    document.getElementById('projName').value=nm;saveNow();setBaseline();await renderProjects();toast((LANG==='lt'?"Išsaugota debesyje: ":"Saved to cloud: ")+nm);return true;
+    document.getElementById('projName').value=nm;setFile(nm);saveNow();setBaseline();renderProjects();toast((LANG==='lt'?"Išsaugota debesyje: ":"Saved to cloud: ")+nm);return true;
   }
   const all=loadProjects();const prev=all[nm];all[nm]={savedAt:Date.now(),data:data};
   if(!storeProjects(all)){if(prev)all[nm]=prev;else delete all[nm];toast(LANG==='lt'?"Nepavyko išsaugoti (per daug nuotraukų?)":"Save failed (too many images?)");return false;}
-  document.getElementById('projName').value=nm;saveNow();setBaseline();renderProjects();toast((LANG==='lt'?"Projektas išsaugotas: ":"Project saved: ")+nm);return true;}
+  document.getElementById('projName').value=nm;setFile(nm);saveNow();setBaseline();renderProjects();toast((LANG==='lt'?"Projektas išsaugotas: ":"Project saved: ")+nm);return true;}
 async function loadCloudRow(i){const hit=cloudCache[i];if(!hit||!hit.data)return;const d=JSON.parse(JSON.stringify(hit.data)),nm=hit.name;await beforeSwitch('open');openData(d,nm);}
-function openData(data,nm){S=Object.assign(DEFAULT_STATE(),JSON.parse(JSON.stringify(data)));normalizeState();closeProjects();renderAll();saveNow();setBaseline();toast((LANG==='lt'?"Atvertas: ":"Opened: ")+nm);}
+function openData(data,nm){S=Object.assign(DEFAULT_STATE(),JSON.parse(JSON.stringify(data)));normalizeState();setFile(nm);closeProjects();renderAll();saveNow();setBaseline();undoReset();toast((LANG==='lt'?"Atvertas: ":"Opened: ")+nm);}
 function openHistory(i){const h=loadHistory()[i];if(!h)return;pushHistory('restore');S=Object.assign(DEFAULT_STATE(),h.data);normalizeState();closeProjects();renderAll();saveNow();
   toast((LANG==='lt'?"Atkurta: ":"Restored: ")+(h.name||'—')+(h.img?(LANG==='lt'?' (be nuotraukų)':' (without images)'):''));}
 async function loadProject(nm){let data=null;
@@ -1100,8 +1191,8 @@ async function newProject(){if(!confirm(t('projNewConfirm')))return;await before
   f.prelim.sys={drawers:0,doors:0,innerDrawers:0,hingesPerDoor:num(oldP.sys&&oldP.sys.hingesPerDoor)||2,drawerBoxH:num(oldP.sys&&oldP.sys.drawerBoxH)||140};
   f.prelim.mat=oldP.mat||f.prelim.mat; f.prelim.hw=oldP.hw||f.prelim.hw;  // keep material/hardware prices
   if(oldP.margin!=null)f.prelim.margin=oldP.margin;
-  S=f; S.projectName="";
-  closeProjects();renderAll();saveNow();setBaseline();toast(LANG==='lt'?'Naujas tuščias projektas':'New blank project');}
+  S=f; S.projectName="";setFile('');
+  closeProjects();renderAll();saveNow();setBaseline();undoReset();toast(LANG==='lt'?'Naujas tuščias projektas':'New blank project');}
 async function renderProjects(){const box=document.getElementById('projList');if(!box)return;const lt=LANG==='lt';let rows=[];
   if(cloudOn()){
     box.innerHTML=`<div class="empty">${lt?'Kraunama iš debesies…':'Loading from cloud…'}</div>`;
@@ -2312,8 +2403,7 @@ function roomMount(focus){
 }
 function goTab(id){if(DRAW_ONLY&&!TABS.some(x=>x.id===id))id='cabinets';activeTab=id;document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));const p=document.getElementById('p-'+id);if(p)p.classList.add('on');renderTabs();window.scrollTo({top:0});if(id==='room')roomMount(true);if(id==='drawings'&&window.DBStepViews&&DBStepViews.tab)DBStepViews.tab();}
 /* Ctrl+Z in Baldai takes back the last change there */
-document.addEventListener('keydown',e=>{if(activeTab!=='room'||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||e.shiftKey)return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
-  if(RMS.undo.length){e.preventDefault();const u=RMS.undo.pop(),o=JSON.parse(u);S.cabinets=o.cabinets;S.layout=o.layout;RMS.confirm=null;rmAfter(true);toast(LL('Atšaukta','Undone'));}});
+/* Ctrl+Z in the room: the whole app's undo (File bar) */
 
 /* ===================== BOARDS ===================== */
 function addBoard(){S.boards.push({id:uid(),note:"",L:600,W:400,qty:1,mat:"",m2price:29,lamL:0,lamW:0,waste:20,markup:5});renderBoards();recalc();saveNow();}
@@ -2998,7 +3088,7 @@ function renderSummary(){const el=document.getElementById('summaryBar');if(!el)r
   el.innerHTML=`
     <div class="sx"><span class="sk">${LANG==='lt'?'Savikaina':'Cost'}</span><span class="sv">€ ${eur(Q.fullCost)}</span></div>
     <div class="sx offer" onclick="${goQuote}" title="${LANG==='lt'?'Eiti į pasiūlymą':'Go to quote'}"><span class="sk">${LANG==='lt'?'Pasiūlymas'+(Q.pvmRate?' su PVM':''):'Quote'+(Q.pvmRate?' incl. VAT':'')}</span><span class="sv">€ ${eur(Q.withVat)}</span></div>`;}
-function renderAll(){applyI18n();renderTabs();renderMaterials();renderRates();renderCabinets();renderBoards();renderQuoteControls();renderExtras();renderLineItems('quote');renderImages('quote');renderLineItems('prelim');renderImages('prelim');const pr=document.getElementById('pl_remarks');if(pr)pr.value=S.prelim.remarks||"";plFillInputs();plRenderAcc();plRecalc();recalc();if(activeTab==='room')roomMount();
+function renderAll(){applyI18n();fileChrome();renderTabs();renderMaterials();renderRates();renderCabinets();renderBoards();renderQuoteControls();renderExtras();renderLineItems('quote');renderImages('quote');renderLineItems('prelim');renderImages('prelim');const pr=document.getElementById('pl_remarks');if(pr)pr.value=S.prelim.remarks||"";plFillInputs();plRenderAcc();plRecalc();recalc();if(activeTab==='room')roomMount();
   const pn=document.getElementById('projName');if(pn){pn.value=S.projectName||"";pn.placeholder=t('projName');}
   const ps=document.getElementById('projSaveName');if(ps)ps.placeholder=t('projName');}
 function applyI18n(){document.documentElement.lang=LANG;document.querySelectorAll('[data-i]').forEach(el=>{const v=I18N[LANG][el.getAttribute('data-i')];if(v!==undefined){if(/<|&/.test(v))el.innerHTML=v;else el.textContent=v;}});
@@ -3006,6 +3096,8 @@ function applyI18n(){document.documentElement.lang=LANG;document.querySelectorAl
 function setLang(l){LANG=l;document.getElementById('lt').classList.toggle('on',l==='lt');document.getElementById('en').classList.toggle('on',l==='en');renderAll();saveNow();}
 load();const _bl=document.getElementById('brandLogo');if(_bl)_bl.src=LOGO_WHITE;renderAll();
 try{if(!(sessionStorage.getItem(BLS)||localStorage.getItem(BLS)))setBaseline();else if(!sessionStorage.getItem(BLS))sessionStorage.setItem(BLS,localStorage.getItem(BLS));}catch(e){}
+try{if(sessionStorage.getItem(FLS)==null&&S.projectName)setFile(S.projectName);}catch(e){}   // the project last open: Save writes to it
+undoReset();updDirty();
 function syncHeaderH(){const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px');}
 syncHeaderH();window.addEventListener('resize',syncHeaderH);if(_bl)_bl.addEventListener('load',syncHeaderH);
 window.addEventListener('beforeunload',()=>saveNow());
