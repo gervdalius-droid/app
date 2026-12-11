@@ -3226,9 +3226,9 @@ var R = {
   feet: { d:15, h:10, fromFront:50, fromBack:50, holeD:8, holeDepth:10 },   // pėdutės: Ø15 buttons under the sides (and partitions), one Ø8 × 10 hole each, 50 from the front and the back
   legs: { fromSide:55, fromFront:95, fromBack:55, markD:5, markDepth:2, markOff:14.85, drawD:40 },
   runner: {
-    "BLUM TANDEM":    { marks:[37,165,229],          up:37, facade:null, perLen:'250: 19,37,69,133; 260: 19,37,69,133; 270: 19,37,69,133; 285: 19,37,69,165,261; 300: 19,37,69,165,261; 310: 19,37,69,165,261; 320: 19,37,69,165,261; 335: 19,37,69,165,261; 350: 19,37,69,165,261; 360: 19,37,69,165,261; 380: 19,37,69,165,261; 400: 19,37,69,165,229; 410: 19,37,69,165,229; 420: 19,37,69,165,229; 435: 19,37,69,165,261; 450: 19,37,69,165,261; 460: 19,37,69,165,261; 480: 19,37,69,165,261; 500: 19,37,69,243,261,284; 510: 19,37,69,243,261,284; 520: 19,37,69,243,261,284; 535: 19,37,69,243,261,284; 550: 19,37,69,243,261,284; 560: 19,37,69,243,261,284; 600: 19,37,69,243,261,325' },
+    "BLUM TANDEM":    { marks:[37,165,229],          up:37, facade:null, under:true,   /* the shop's board box like DTC (Blum: LW − 42, recess 13, clearance 14); the runner marks Blum's own */ perLen:'250: 19,37,69,133; 260: 19,37,69,133; 270: 19,37,69,133; 285: 19,37,69,165,261; 300: 19,37,69,165,261; 310: 19,37,69,165,261; 320: 19,37,69,165,261; 335: 19,37,69,165,261; 350: 19,37,69,165,261; 360: 19,37,69,165,261; 380: 19,37,69,165,261; 400: 19,37,69,165,229; 410: 19,37,69,165,229; 420: 19,37,69,165,229; 435: 19,37,69,165,261; 450: 19,37,69,165,261; 460: 19,37,69,165,261; 480: 19,37,69,165,261; 500: 19,37,69,243,261,284; 510: 19,37,69,243,261,284; 520: 19,37,69,243,261,284; 535: 19,37,69,243,261,284; 550: 19,37,69,243,261,284; 560: 19,37,69,243,261,284; 600: 19,37,69,243,261,325' },
     /* Blum MOVENTO 760H (40 kg): screw positions per NL (catalogue); drawer as TANDEM: LW − 42 (16 mm sides), NL − 10 */
-    "BLUM MOVENTO":   { marks:[19,37,69,243,261,293], up:37, facade:null, perLen:'250: 19,37,69,197; 270: 19,37,69,197; 300: 19,37,69,261; 320: 19,37,69,261; 350: 19,37,69,261; 380: 19,37,69,243,261,293; 400: 19,37,69,243,261,293; 420: 19,37,69,243,261,293; 450: 19,37,69,243,261,293; 480: 19,37,69,243,261,293; 500: 19,37,69,243,261,293; 520: 19,37,69,243,261,293; 550: 19,37,69,243,261,293; 600: 19,37,69,243,261,293' },
+    "BLUM MOVENTO":   { marks:[19,37,69,243,261,293], up:37, facade:null, under:true, perLen:'250: 19,37,69,197; 270: 19,37,69,197; 300: 19,37,69,261; 320: 19,37,69,261; 350: 19,37,69,261; 380: 19,37,69,243,261,293; 400: 19,37,69,243,261,293; 420: 19,37,69,243,261,293; 450: 19,37,69,243,261,293; 480: 19,37,69,243,261,293; 500: 19,37,69,243,261,293; 520: 19,37,69,243,261,293; 550: 19,37,69,243,261,293; 600: 19,37,69,243,261,293' },
     "BLUM TANDEMBOX": { marks:[19,28,37,261,293,453], up:33, fa:18, perLen:'270: 19,37,115,133; 300: 19,37,133,165; 350: 19,37,133,165; 400: 19,37,165,229; 450: 19,37,165,261',
                         facade:{d:10, depth:12, fromSide:32, ys:[65.5,97.5], yGallery:225.5} },
     /* side-mount 45 mm ball-bearing runners for simple jobs: the marks depend on the runner length (runnerMarks) and
@@ -3314,7 +3314,7 @@ function runnerMarks(rt, rail) {
   if (!rt) return [];
   if (rt.merivo) { var Lm = +rail || 500, om = lenList(R.merivo.perLen, Lm);
     return (om || String(R.merivo.marks || '').split(/[ ,;]+/).map(Number).filter(function (v) { return v > 0 && v < Lm - 10; })).sort(function (a, c) { return a - c; }); }
-  if (rt.under) { var Lu = +rail || 500, ou = lenList(R.under.perLen, Lu);
+  if (rt.under && !rt.marks) { var Lu = +rail || 500, ou = lenList(R.under.perLen, Lu);   // Blum TANDEM / MOVENTO (board box too) keep their own marks
     return (ou || String(R.under.marks || '').split(/[ ,;]+/).map(Number).filter(function (v) { return v > 0 && v < Lu - 10; })).sort(function (a, c) { return a - c; }); }
   if (!rt.ball) { var oL = rt.perLen ? lenList(rt.perLen, +rail || 500) : null; return (oL || rt.marks).slice().sort(function (a, c) { return a - c; }); }
   var b = R.ball, L = +rail || 500, own = String(b.perLen || '').split(/[;\n]+/).map(function (x) { var m = x.split(':'); return m.length === 2 && Math.abs(+m[0] - L) < 0.5 ? m[1].split(/[ ,]+/).map(Number).filter(function (v) { return v > 0 && v < L; }) : null; }).filter(function (x) { return x && x.length; })[0];
@@ -4687,6 +4687,8 @@ function buildCabinet(c, idx, projName) {
     var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, note('apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), apačia Y=0'));
     confB.forEach(function (v) { edge(pg, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
     acrossB.forEach(function (x) { hole(pg, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    [11, SKW - 11].forEach(function (x) { hole(pg, 'B', x, 7, R.legs.markD, R.legs.markDepth, { mark:true }); });   // the runners' rear hooks: Ø6 × 10 bores in the back's rear face, 7 up, 11 in from the sides' inner faces (Blum template T65)
+    pg.note += '; galinėje pusėje — bėgelių kabliukų žymės (Ø6 × 10, 7 nuo apačios, 11 nuo šono vidaus)';
     place(pg, [bx0 + bt, BD - bt, zB + rc], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = f.pname; out.push(pg);
     /* bottom: between the sides, from the sub-front to the box's back end; face A up */
     var pb = panel(nm(base2 + 'DUGNAS'), 'STALC_DUGNAS', SKW, BDb, bt, note('įleistas ' + num(rc) + ' mm, vidinė pusė viršuje, priekis Y=0'));
@@ -5299,6 +5301,8 @@ function buildBox(c, idx, projName) {
     var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, ctx.lbl + ', apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), apačia Y=0');
     confB.forEach(function (v) { edge(pg, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
     acrossB.forEach(function (x) { hole(pg, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    [11, SKW - 11].forEach(function (x) { hole(pg, 'B', x, 7, R.legs.markD, R.legs.markDepth, { mark:true }); });   // the runners' rear hooks: Ø6 × 10 bores in the back's rear face, 7 up, 11 in from the sides' inner faces (Blum template T65)
+    pg.note += '; galinėje pusėje — bėgelių kabliukų žymės (Ø6 × 10, 7 nuo apačios, 11 nuo šono vidaus)';
     place(pg, [bx0 + bt, y0 + BD - bt, zB + rc], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = ctx.pname; res.push(pg);
     var pb = panel(nm(base2 + 'DUGNAS'), 'STALC_DUGNAS', SKW, BDb, bt, ctx.lbl + ', įleistas ' + num(rc) + ' mm, vidinė pusė viršuje, priekis Y=0');
     alongB.forEach(function (u) { edge(pb, 'x0', u, cf.pilot.d, cf.pilot.depth); edge(pb, 'x1', u, cf.pilot.d, cf.pilot.depth); });
@@ -13739,7 +13743,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="3e86a63d2d"</script>
+<script>window.NV_BUILD="654f0ccefa"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -16011,7 +16015,7 @@ function noteTxt(x) {   // a part's orientation note (how it lies on the machine
   return s.replace(new RegExp('(^|[^A-Za-z\\u00C0-\\u017E])(' + NOTE_EN_W.map(function (q) { return q[0]; }).join('|') + ')(?![A-Za-z\\u00C0-\\u017E])', 'g'), function (m, pre, w) { return pre + map[w]; });
 }
 function hingeLabel(v) { if (S.lang !== 'en') return { 'CARGO DTC PURE PRO':'Cargo — DTC Pure Pro' }[v] || v; return { 'BLUM LANKSTAI':'Blum hinges', 'BLUM TIP-ON':'Blum TIP-ON (push to open)', 'KT. LANKSTAI':'Other hinges', 'CARGO DTC PURE PRO':'Cargo pull-out — DTC Pure Pro', 'BE FURNITŪROS':'No hardware' }[v] || v; }
-function railLengths(hw) { var rt = E.R.runner[hw]; return rt && rt.ball ? (E.R.ball.lengths || [300, 400, 450, 500, 550]).slice() : rt && rt.under ? (E.R.under.lengths || [250, 300, 350, 400, 450, 500, 550, 600]).slice() : rt && rt.merivo ? E.R.merivo.lengths.slice() : [270, 300, 350, 400, 450, 500, 550, 600, 650]; }
+function railLengths(hw) { var rt = E.R.runner[hw]; return rt && rt.ball ? (E.R.ball.lengths || [300, 400, 450, 500, 550]).slice() : rt && rt.under && !rt.marks ? (E.R.under.lengths || [250, 300, 350, 400, 450, 500, 550, 600]).slice() : rt && rt.merivo ? E.R.merivo.lengths.slice() : [270, 300, 350, 400, 450, 500, 550, 600, 650]; }
 /* MERIVOBOX: the box height (auto picks N, M or E with the gallery railing by the front) and, for E, railing or BOXCAP */
 function mvFields(b, s) {
   if (!(E.R.runner[s.hw] || {}).merivo) return '';
