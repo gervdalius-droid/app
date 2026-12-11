@@ -4070,7 +4070,7 @@ function buildCabinet(c, idx, projName) {
   var VERIFIED = { bottom:['confirmat', 'cam'], top:['confirmat', 'cam'], railF:['confirmat'], railB:['confirmat'], railV:['confirmat'], railBottom:['confirmat'], back:['confirmat'] };
   /* o.joints[key] = { type, n, e, pos } for both sides, or { L:{…}, R:{…} } when the left and right side differ */
   function joint(key, w, kind, label, dflt) {
-    var J0 = J[key] || {}, split = !!(J0.L || J0.R), res = {};
+    var J0 = J[key] || (/^shelf\d+$/.test(key) && J.shelf) || {}, split = !!(J0.L || J0.R), res = {};
     dflt = dflt || o.joinery;
     ['L', 'R'].forEach(function (sd) { res[sd] = resolve(split ? (J0[sd] || {}) : J0, w, kind, split ? label + ' (' + (sd === 'L' ? 'kairė' : 'dešinė') + ')' : label, dflt); });
     var same = res.L.type === res.R.type && res.L.pos.join() === res.R.pos.join() && res.L.dowels.join() === res.R.dowels.join();
@@ -4349,7 +4349,7 @@ function buildCabinet(c, idx, projName) {
   }
 
   /* ---- shelves: adjustable ones are drawn and get pins; fixed ones (and oven supports) are joined like a rail */
-  var shelfPanels = [];
+  var shelfPanels = [], nFixSh = 0;
   shelves.forEach(function (s, i) {
     var p, k = s.col || 0, Lc = ix1(k) - ix0(k), cb = clearBackK(k);
     s.depth = Dside - cb - shSb;   // adjustable shelf depth (the pins follow it)
@@ -4358,9 +4358,10 @@ function buildCabinet(c, idx, projName) {
       var sb = s.oven ? 0 : shSb, dF = Dside - cb - sb - (s.fridge ? R.fridgeVent : 0);   // a fridge niche's shelf stops short of the back: the air goes up there
       p = panel(nm('LENTYNA' + (i + 1)), 'LENTYNA', Lc, dF, t, (s.fridge ? 'šaldytuvo nišos lentyna, gale ' + R.fridgeVent + ' mm tarpas orui' : s.oven ? 'orkaitės atrama' : 'fiksuota lentyna') + (cols > 1 ? ', kolona ' + (k + 1) : '') + ', viršus viršuje, priekis Y=0');
       var zc = s.z + t/2 - t;   // side x of the shelf's mid-thickness
-      endJoint(p, Lc, s.oven ? joint('oven', dF, 'shelf', s.fridge ? 'šaldytuvo nišos lentynos' : 'orkaitės atramos') : joint('shelf', dF, 'shelf', 'fiksuotos lentynos'), 'B', function (a) { return { x:zc, yf:sb + a }; }, cols > 1 ? tgL(k) : null, cols > 1 ? tgR(k) : null);
-      if (cols === 1) seam(s.oven ? 'oven' : 'shelf', [t, sb, s.z + t/2], Y, dF);
-      else { seamS(s.oven ? 'oven' : 'shelf', 'L', [ix0(k), sb, s.z + t/2], Y, dF); seamS(s.oven ? 'oven' : 'shelf', 'R', [ix1(k), sb, s.z + t/2], Y, dF); }
+      var kSh = s.oven ? 'oven' : 'shelf' + (++nFixSh);   // every fixed shelf its own joint
+      endJoint(p, Lc, s.oven ? joint('oven', dF, 'shelf', s.fridge ? 'šaldytuvo nišos lentynos' : 'orkaitės atramos') : joint(kSh, dF, 'shelf', 'fiksuota lentyna ' + nFixSh), 'B', function (a) { return { x:zc, yf:sb + a }; }, cols > 1 ? tgL(k) : null, cols > 1 ? tgR(k) : null);
+      if (cols === 1) seam(kSh, [t, sb, s.z + t/2], Y, dF);
+      else { seamS(kSh, 'L', [ix0(k), sb, s.z + t/2], Y, dF); seamS(kSh, 'R', [ix1(k), sb, s.z + t/2], Y, dF); }
       place(p, [ix0(k), sb, s.z + t], X, Y, Z);
     } else {
       p = panel(nm('LENTYNA' + (i + 1)), 'LENTYNA', Lc - R.shelf.clearW - (s.spL || 0) - (s.spR || 0), s.depth, t, 'lentyna' + (cols > 1 ? ', kolona ' + (k + 1) : ''));
@@ -13830,7 +13831,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="c89f42b05e"</script>
+<script>window.NV_BUILD="aa63c117e4"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15626,7 +15627,8 @@ function cap1(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.sli
 /* joint names of a 3D construction come from the engine in Lithuanian ('Lentyna 1 – kairė') */
 function boxLabel(s) { if (S.lang !== 'en') return cap1(s); var m = { 'apačia':'bottom', 'viršus':'top', 'kairė':'left', 'dešinė':'right', 'nugara':'back', 'priekis':'front', 'pertvara':'partition', 'lentyna':'shelf' };
   return cap1(String(s || '').replace(/[a-ząčęėįšųūž]+/gi, function (w) { var k = w.toLowerCase(); return m[k] || w; })); }
-function tJ(k) { if (/^jk_b_/.test(k)) { var r = S._info && S._info[S.sel] && S._info[S.sel].r, j = r && (r.joints || []).filter(function (x) { return 'jk_' + x.key === k; })[0]; return j ? boxLabel(j.label) : k; } return t(k); }
+function tJ(k) { var mS = /^jk_shelf(\d+)$/.exec(k); if (mS) return (S.lang === 'en' ? 'Fixed shelf ' : 'Fiksuota lentyna ') + mS[1];
+  if (/^jk_b_/.test(k)) { var r = S._info && S._info[S.sel] && S._info[S.sel].r, j = r && (r.joints || []).filter(function (x) { return 'jk_' + x.key === k; })[0]; return j ? boxLabel(j.label) : k; } return t(k); }
 /* doors and drawers of a 3D construction: one row per front group, on an opening the engine found */
 function boxFrontsBlock(c, rb) {
   var fr = c.box.fronts || [], ops = rb.openings || [], nCol = (rb.comps || [[0, 0]]).length, lt0 = S.lang === 'lt';
