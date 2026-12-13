@@ -15,6 +15,7 @@
   var S = D.S, want = null, grantedAt = null;
   var lt = function () { return S.lang !== "en"; };
   function recOf(id) { var r = D.lib().filter(function (x) { return x.id === id; })[0]; return r || null; }
+  function changed() { try { return !!(window.__nv && window.__nv.file && window.__nv.file.dirty()); } catch (e) { return !!S.roDirty; } }   // builder2: unsaved changes (15-file.js; looking is not a change)
   function keepPlace(fn) { var t = S.tab, s = S.sel, k = S.picking; fn(); S.tab = t; S.sel = s; S.picking = k; }
   function ms(x) { var v = Date.parse(x || ""); return isNaN(v) ? 0 : v; }
 
@@ -31,8 +32,12 @@
         var id = S.proj.id;
         window.BuilderCloud.sync().then(function () {
           if (!S.proj || S.proj.id !== id || S.ro || S.proj.updated !== grantedAt) return;   // already edited here: keep it
+          if (changed()) return;   // builder2: unsaved changes (kept from before) stay; Save keeps the newer save as a version (15-file.js)
           var r = recOf(id);
-          if (r && ms(r.updated) > ms(S.proj.updated)) { keepPlace(function () { D.openProject(r.data); }); D.render(); D.toast(lt() ? "Atnaujinta naujausia versija" : "Updated to the latest version"); }
+          if (r && ms(r.updated) > ms(S.proj.updated)) {
+            try { if (D.VER) D.VER.snap(S.proj, "", lt() ? "prieš atnaujinant iš debesies" : "before the update from the cloud"); } catch (e) {}   // what was on the screen stays a version
+            keepPlace(function () { D.openProject(r.data); }); D.render(); D.toast(lt() ? "Atnaujinta naujausia versija" : "Updated to the latest version");
+          }
         });
       }
     },
@@ -56,7 +61,7 @@
     var id = !S.home && S.proj ? S.proj.id : null;
     if (id === want) return;
     want = id;
-    if (!id) { L.close(); if (S.ro) { S.ro = null; S.roDirty = false; } return; }
+    if (!id) { L.close(); if (S.ro) { S.ro = null; S.roDirty = false; try { if (window.__nv) { window.__nv.file.keep(); D.render(); } } catch (e) {} } return; }   // builder2: changes made while viewing are kept as the project's unsaved changes, and its card says so
     if (!W.signedIn()) { S.ro = null; return; }          // no account here: works as before (this browser only)
     S.ro = { checking: true }; S.roDirty = false;
     L.open(id, S.proj.name || "");
@@ -67,7 +72,7 @@
 
   // while only viewing: follow the editor's saves (unless something was changed here)
   setInterval(function () {
-    if (!S.ro || S.ro.checking || S.roDirty || !S.proj || S.home) return;
+    if (!S.ro || S.ro.checking || !S.proj || S.home || changed()) return;   // builder2: changed here (looking is not a change)
     var r = recOf(S.proj.id);
     if (r && ms(r.updated) > ms(S.proj.updated)) { var ro = S.ro; keepPlace(function () { D.openProject(r.data); }); S.ro = ro; D.render(); }
   }, 15000);

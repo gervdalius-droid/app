@@ -60,7 +60,7 @@
     chip.style.color = st === "err" ? "#a33" : st === "ok" ? "#2c6b3c" : "#2b302c";
     if (!chip.parentNode && document.body) document.body.appendChild(chip);
   }
-  function set(st) { state = st; paint(); }
+  function set(st) { state = st; paint(); if (window.nvfCloudSt) { try { window.nvfCloudSt(st); } catch (e) {} } }   // builder2: Save says when the cloud has it (15-file.js)
 
   /* ---- sync: pull, merge, push ---- */
   function sync() {
@@ -218,5 +218,5 @@
       .then(function (rows) { var d = rows && rows[0] && rows[0].data; return d && Array.isArray(d.v) ? d.v : []; })
       .catch(function () { return []; });
   }
-  window.BuilderCloud = { sync: sync, signIn: signIn, verPush: verPush, verPull: verPull };
+  window.BuilderCloud = { sync: sync, signIn: signIn, verPush: verPush, verPull: verPull, state: function () { return state; } };   // builder2: Save says where it is saved (15-file.js)
 })();
