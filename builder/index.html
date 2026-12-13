@@ -14279,7 +14279,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="d741801ab5"</script>
+<script>window.NV_BUILD="ac12947274"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -18143,7 +18143,8 @@ NVLIVE.stagebadge = function (c, inf, arg) { return nvStageBadge(arg); };
 /* where the project is kept: signed in to the workshop cloud, or only in this browser — "saved" alone hid that */
 function nvSavedWhere() {
   if (typeof nvfCloudOk === 'function' && nvfCloudOk()) return L('išsaugota debesyje', 'saved in the cloud');
-  if (typeof NVF !== 'undefined' && NVF.cw) return L('išsaugota šiame kompiuteryje, siunčiama į debesį', 'saved on this computer, sending it to the cloud');
+  if (typeof nvfCloudOn === 'function' && nvfCloudOn()) return L('išsaugota šiame kompiuteryje, siunčiama į debesį', 'saved on this computer, sending it to the cloud');   // signed in, reachable: the next sync takes it
+  if (typeof nvfSignedIn === 'function' && nvfSignedIn() && nvfCloudSt0() === 'off') return L('išsaugota šiame kompiuteryje (debesiui reikia prisijungti iš naujo)', 'saved on this computer (sign in again for the cloud)');
   return L('išsaugota šiame kompiuteryje', 'saved on this computer') + (typeof nvfSignedIn === 'function' && nvfSignedIn() ? L(' (debesis nepasiekiamas)', ' (the cloud cannot be reached)') : '');
 }
 function nvHeader() {
@@ -19156,9 +19157,13 @@ var NVF = { gen: 0, saved: null, cur: null, menu: false, ask: null, as: null, op
 /* which tabs are open: each marks itself (dbKurejas.alive.<tab>, renewed every half minute) and takes the mark away when its
    page goes (a reload too). A mark not renewed for 3 minutes is of a tab gone without saying so */
 function nvfAlive(t) { try { var a = +localStorage.getItem('dbKurejas.alive.' + t); return a > 0 && Date.now() - a < 180000; } catch (e) { return false; } }
-function nvfBeat() { try { localStorage.setItem('dbKurejas.alive.' + NVF.tab, String(Date.now())); } catch (e) {} }
-function nvfUnbeat() { try { localStorage.removeItem('dbKurejas.alive.' + NVF.tab); } catch (e) {} }
+function nvfBeat() { try { var t = String(Date.now()), d = sessionStorage.getItem('hub.lockdev.v1'); localStorage.setItem('dbKurejas.alive.' + NVF.tab, t); if (d) localStorage.setItem('dbKurejas.alive.dev.' + d, t); } catch (e) {} }
+function nvfUnbeat() { try { var d = sessionStorage.getItem('hub.lockdev.v1'); localStorage.removeItem('dbKurejas.alive.' + NVF.tab); if (d) localStorage.removeItem('dbKurejas.alive.dev.' + d); } catch (e) {} }
+/* the edit lock's device (project-lock.js, sessionStorage 'hub.lockdev.v1', read after this file) is the tab's: a duplicated tab has
+   the other one's — while that one is open, this one takes a new one, so the two are not one editor */
+(function () { try { var d = sessionStorage.getItem('hub.lockdev.v1'); if (d && nvfAlive('dev.' + d)) sessionStorage.removeItem('hub.lockdev.v1'); } catch (e) {} })();
 nvfBeat(); setInterval(nvfBeat, 30000);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', nvfBeat); else setTimeout(nvfBeat, 0);
 window.addEventListener('pagehide', nvfUnbeat); document.addEventListener('freeze', nvfUnbeat);
 window.addEventListener('pageshow', function (e) { if (e.persisted) nvfBeat(); }); document.addEventListener('resume', nvfBeat);
 (function () { try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf('dbKurejas.alive.') === 0 && Date.now() - (+localStorage.getItem(k) || 0) > 864e5) localStorage.removeItem(k); } } catch (e) {} })();
@@ -19302,19 +19307,23 @@ function nvfDirty() {
 }
 /* the list was written (here, another tab, the cloud): a screen that is the saved project starts from that save; an untouched
    screen of an older version takes the newer one, as a program reloads a file changed elsewhere */
-function nvfFollow() {
-  if (!S.proj || S.ro) return;
+function nvfFollow() {   // view only too (locks.js): the screen follows the editor's saves
+  var cl = !!S.proj && NVF.cloudGot === S.proj.id && !S.ro; NVF.cloudGot = null;
+  if (!S.proj) return;
   var s = nvfSaved(); if (!s.rec) return;
   var b = nvfBase(), body = nvfBody(S.proj); nvfTouch(b, body);
   if (body === s.body) { if (b.body !== s.body || b.upd !== s.rec.updated || b.t) NVF.base = { id: S.proj.id, body: s.body, upd: s.rec.updated, t: false }; return; }
   if (b.body == null || b.t || s.rec.updated === b.upd) return;   // changed here, or no newer save
-  S.proj = nvfNorm(s.rec.data); store('dbKurejas.current', S.proj);
+  if (cl) { try { VER.snap(S.proj, '', L('prieš atnaujinant iš debesies', 'before the update from the cloud')); } catch (e) {} }   // a save from another computer: what was shown stays a version
+  S.proj = nvfNorm(s.rec.data); if (!S.ro) store('dbKurejas.current', S.proj);
   NVF.base = { id: S.proj.id, body: s.body, upd: s.rec.updated, t: false }; NVF.cur = null;
   S.sel = Math.max(0, Math.min(S.sel, S.proj.cabinets.length - 1)); S.confirm = null; NV.secSel = null;
   if (typeof roomSelSync === 'function') roomSelSync();
   NV.hist.id = null; nvHistBase();   // the other save is not a step to undo
   render();
+  if (cl) toast(L('Atnaujinta: rodomas naujausias išsaugojimas iš kito kompiuterio.', 'Updated: the latest save from another computer is shown.'));
 }
+window.nvfCloudGot = function (id) { NVF.cloudGot = id; };   // cloud.js: a newer save of the open project came from the cloud
 function nvfFollowSoon() { clearTimeout(NVF.ft); NVF.ft = setTimeout(function () { try { nvfFollow(); } catch (e) { if (window.console) console.error(e); } nvfPaint(); }, 0); }
 /* the dot, its words and the page's title follow — after every save (typing redraws only parts of the page) and render */
 function nvfPaint() {
@@ -19337,19 +19346,31 @@ function nvfK(k, shift) { return NVF_MAC ? (shift ? '⇧' : '') + '⌘' + k : 'C
 /* ----------------------------------------------------------------- save, save as */
 function nvfSignedIn() { var W = window.WorkshopAuth; try { return !!(W && W.signedIn && W.signedIn()); } catch (e) { return false; } }
 function nvfCloudSt0() { var C = window.BuilderCloud; try { return C && C.state ? C.state() : ''; } catch (e) { return ''; } }
-function nvfCloudOn() { return nvfSignedIn() && navigator.onLine !== false && nvfCloudSt0() !== 'err'; }   // signed in, the cloud reachable as far as is known
-function nvfCloudOk() { return nvfCloudOn() && nvfCloudSt0() === 'ok' && !NVF.cw; }   // and it has what was saved
-/* a Save, signed in: the cloud follows the list a moment later (cloud.js). "In the cloud" is said only once a sync that started
-   after the Save has come back; a failed one says so */
-window.nvfCloudSt = function (st) {
-  var w = NVF.cw; if (!w) return;
-  if (st === 'sync') { w.phase = 1; return; }
-  if (w.phase !== 1 && st !== 'err') return;   // a sync that started before the Save
-  NVF.cw = null; clearTimeout(w.t);
-  if (st === 'ok') toast(L('Išsaugota ir debesyje', 'Saved in the cloud too') + (w.nm ? ': ' + w.nm : ''));
-  else if (st === 'err') toast(L('Į debesį nusiųsti nepavyko — projektas išsaugotas šiame kompiuteryje (☁ apačioje kairėje).', 'Could not send it to the cloud — the project is saved on this computer (☁ at the bottom left).'), true);
-  else if (st === 'off') toast(L('Į debesį nenusiųsta — reikia prisijungti iš naujo (☁ apačioje kairėje). Projektas išsaugotas šiame kompiuteryje.', 'Not sent to the cloud — sign in again (☁ at the bottom left). The project is saved on this computer.'), true);
-  nvfPaint();
+function nvfCloudIn() { return nvfSignedIn() && nvfCloudSt0() !== 'off'; }   // signed in, and the cloud has not refused the session
+function nvfCloudOn() { return nvfCloudIn() && navigator.onLine !== false && nvfCloudSt0() !== 'err'; }   // and reachable as far as is known
+function nvfCloudHas(id, upd) { var C = window.BuilderCloud; try { return !!(C && C.has && C.has(id, upd)); } catch (e) { return false; } }   // the cloud has this save
+function nvfCloudKnown(id) { var C = window.BuilderCloud; try { return C && C.known ? C.known(id) || 0 : 0; } catch (e) { return 0; } }
+function nvfCloudOk() { if (!nvfCloudOn() || NVF.cw || !S.proj) return false; var s = nvfSaved(); return !!(s && s.rec) && nvfCloudHas(s.rec.id, s.rec.updated); }   // and it has the saved project
+var NVF_CL_LATE = ['Į debesį dar nenusiųsta — projektas išsaugotas šiame kompiuteryje; bus bandoma vėl (☁ apačioje kairėje).', 'Not sent to the cloud yet — the project is saved on this computer; it will be tried again (☁ at the bottom left).'];
+/* a Save, signed in: the cloud follows the list a moment later (cloud.js). "In the cloud" is said only once the cloud has that save
+   (BuilderCloud.has); a failure only of a sync that started after the Save (an earlier one did not carry it); a later save from
+   another computer that took its place is said by cloud.js */
+window.nvfCloudSt = function (st, t0) {
+  var w = NVF.cw;
+  if (w) {
+    var rec = lib().filter(function (r) { return r.id === w.id; })[0], fin = null;
+    if (st === 'ok' && nvfCloudHas(w.id, w.upd)) fin = 'ok';
+    else if (st === 'ok' && (!rec || (rec.updated !== w.upd && !nvfCloudHas(w.id, w.upd)) && nvfCloudHas(w.id, rec.updated))) fin = 'gone';
+    else if (st === 'err' && t0 >= w.at) fin = 'err';
+    else if (st === 'off') fin = 'off';
+    if (fin) {
+      NVF.cw = null; clearTimeout(w.t);
+      if (fin === 'ok') toast(L('Išsaugota ir debesyje', 'Saved in the cloud too') + (w.nm ? ': ' + w.nm : ''));
+      else if (fin === 'err') toast(L('Į debesį nusiųsti nepavyko — projektas išsaugotas šiame kompiuteryje; bus bandoma vėl (☁ apačioje kairėje).', 'Could not send it to the cloud — the project is saved on this computer; it will be tried again (☁ at the bottom left).'), true);
+      else if (fin === 'off') toast(L('Į debesį nenusiųsta — reikia prisijungti iš naujo (☁ apačioje kairėje). Projektas išsaugotas šiame kompiuteryje.', 'Not sent to the cloud — sign in again (☁ at the bottom left). The project is saved on this computer.'), true);
+    }
+  }
+  nvfPaintSoon();   // the dot's words follow the cloud's state
 };
 /* the working copy → the project list (and, signed in, the cloud after it). It is read back: only a project really in the list
    is "saved" (its kept copy dropped, the offer app told). → false: not written · 'other': saved, and a newer save from elsewhere
@@ -19361,6 +19382,9 @@ function nvfWrite() {
     other = true;   // with a label: an automatic version of the same text (the other tab's own) is folded away by the next one; a named version stays
     try { VER.snap(nvfNorm(s.rec.data), L('Išsaugota kitur', 'Saved elsewhere'), L('išsaugota kitur — pakeista vėlesniu išsaugojimu', 'saved elsewhere — replaced by a later save')); } catch (e) {}
   }
+  var prev = Math.max(Date.parse(s.rec && s.rec.updated || '') || 0, Date.parse(b.upd || '') || 0, nvfCloudKnown(S.proj.id));
+  S.proj.updated = new Date(Math.max(Date.now(), prev + 1)).toISOString();   // the save's own time, after the save it replaces even with this clock behind
+  NVF.wroteAt = Date.now(); try { VER.touched(); } catch (e) {}   // its version (changes made while only viewing were not counted)
   NVF.fail = null; saveFailShown = false; clearTimeout(libTimer); libSave(); NVF.cur = null;   // each Save says it again if it fails
   var id = S.proj.id, r = lib().filter(function (x) { return x.id === id; })[0], ok = false;
   try { ok = !NVF.fail && !!r && nvfBody(r.data) === body; } catch (e) {}
@@ -19379,11 +19403,18 @@ function saveFailed() {
 }
 function nvfSaved1(nm, other, wrote) {   // wrote: the list was written now (else nothing had changed)
   if (NVF.fail) return;
-  var cl = nvfCloudOn(), wait = cl && wrote, has = cl && !wrote && !NVF.cw && nvfCloudSt0() === 'ok';
-  if (wait) { if (NVF.cw) clearTimeout(NVF.cw.t); NVF.cw = { phase: 0, nm: nm, t: setTimeout(function () { NVF.cw = null; nvfPaint(); }, 30000) }; }
-  toast((has ? L('Išsaugota — ir debesyje', 'Saved — and in the cloud') : L('Išsaugota šiame kompiuteryje', 'Saved on this computer')) + (nm ? ': ' + nm : '') +
-    (wait ? L(' — siunčiama į debesį…', ' — sending it to the cloud…') : nvfSignedIn() && !cl ? L(' (debesis dabar nepasiekiamas)', ' (the cloud cannot be reached now)') : '') +
-    (other ? L('. Projektą buvo išsaugojęs ir kitas langas ar kompiuteris — ta versija rasite: Failas → Atkurti ankstesnę būseną.', '. Another window or computer had saved it too — that version is under File → Restore an earlier state.') : ''));
+  var reach = nvfCloudIn() && navigator.onLine !== false;   // signed in and online: a Save is tried (after a failed sync too) and its outcome said
+  var wait = reach && wrote, sv = nvfSaved(), rec = sv && sv.rec, has = reach && !wrote && !NVF.cw && !!rec && nvfCloudHas(rec.id, rec.updated);
+  if (wait && rec) {
+    if (NVF.cw) clearTimeout(NVF.cw.t);
+    var w = NVF.cw = { id: rec.id, upd: rec.updated, at: NVF.wroteAt || Date.now(), nm: nm };
+    w.t = setTimeout(function () { if (NVF.cw !== w) return; NVF.cw = null; nvfPaint(); toast(L(NVF_CL_LATE[0], NVF_CL_LATE[1]), true); }, 70000);   // no answer yet (a request hanging): said
+  }
+  var where = wait ? L(' — siunčiama į debesį…', ' — sending it to the cloud…')
+    : nvfSignedIn() && nvfCloudSt0() === 'off' ? L(' (į debesį — prisijungus iš naujo, ☁ apačioje kairėje)', ' (to the cloud once signed in again, ☁ at the bottom left)')
+    : nvfSignedIn() && (!reach || (!has && nvfCloudSt0() === 'err')) ? L(' (debesis dabar nepasiekiamas)', ' (the cloud cannot be reached now)') : '';
+  toast((has ? L('Išsaugota — ir debesyje', 'Saved — and in the cloud') : L('Išsaugota šiame kompiuteryje', 'Saved on this computer')) + (nm ? ': ' + nm : '') + where +
+    (other ? (wait ? ' ' : '. ') + L('Projektą buvo išsaugojęs ir kitas langas ar kompiuteris — ta versija rasite: Failas → Atkurti ankstesnę būseną.', 'Another window or computer had saved it too — that version is under File → Restore an earlier state.') : ''));
 }
 var NVF_WAIT = ['Dar tikrinama, ar projekto neredaguoja kitas žmogus — po akimirkos.', 'Still checking that nobody else is editing it — a moment.'];
 function nvfSave(then) {   // the keys and the menu offer it only in a project; the question before leaving may come on the start screen
@@ -19639,7 +19670,7 @@ function nvfDoc() {
 function nvfMenuHtml() {
   var open = !!S.proj && !S.home, rec = nvfList().slice(0, 6), cur = S.proj && S.proj.id, k = function (s) { return '<kbd>' + s + '</kbd>'; };
   var it = function (a, lbl, key, dis) { return '<button type="button" role="menuitem" data-nvf="' + a + '"' + (dis ? ' disabled' : '') + '><span>' + lbl + '</span>' + (key || '') + '</button>'; };
-  var cloud = window.BuilderCloud && window.WorkshopAuth ? (nvfCloudOn() ? L('Debesis: prisijungta — atsijungti…', 'Cloud: signed in — sign out…') : L('Debesis: prisijungti…', 'Cloud: sign in…')) : '';
+  var cloud = window.BuilderCloud && window.WorkshopAuth ? (nvfCloudIn() ? L('Debesis: prisijungta — atsijungti…', 'Cloud: signed in — sign out…') : nvfSignedIn() ? L('Debesis: prisijungti iš naujo…', 'Cloud: sign in again…') : L('Debesis: prisijungti…', 'Cloud: sign in…')) : '';
   return it('new', L('Naujas projektas', 'New project'), '') + it('open', L('Atidaryti…', 'Open…'), k(nvfK('O'))) +
     (rec.length ? '<div class="nvf-mh" role="presentation">' + L('Naujausi', 'Recent') + '</div>' + rec.map(function (r) {
       return '<button type="button" role="menuitem" data-nvf="rec" data-v="' + esc(r.id) + '"><span>' + esc(r.name || t('noName')) + (r.id === cur ? ' ✓' : '') + '</span><small>' + (r.unsaved ? L('neišsaugota', 'not saved') : esc(nvhAgo(r.updated))) + '</small></button>'; }).join('') : '') +
@@ -19718,7 +19749,7 @@ function nvfClick(e) {
   else if (a === 'ver') { if (S.proj) verOpen(S.proj.id); }
   else if (a === 'cloud') {
     var W = window.WorkshopAuth;
-    if (nvfCloudOn()) { if (confirm(L('Atsijungti nuo debesies? Projektai liks šioje naršyklėje.', 'Sign out of the cloud? Projects stay in this browser.'))) { W.logout(); render(); } }
+    if (nvfCloudIn()) { if (confirm(L('Atsijungti nuo debesies? Projektai liks šioje naršyklėje.', 'Sign out of the cloud? Projects stay in this browser.'))) { W.logout(); render(); } }
     else if (window.BuilderCloud && window.BuilderCloud.signIn) window.BuilderCloud.signIn();
   }
 }
@@ -26471,7 +26502,9 @@ window.__nv = {
   build: function () { return buildProjectAll(); },
   drwHandoff: function () { return nvmDrwHandoff(buildProjectAll()); }, projHandoff: function () { return nvmProjHandoff(); },   // the drawing sheets that go to ShopFlow with the project (60-make.js)
   topics: function () { return typeof NVTOPICS !== 'undefined' ? NVTOPICS : []; },
-  file: { F: NVF, dirty: function () { return nvfDirty(); }, list: function () { return nvfList(); }, keep: function () { nvfWcKeep(); } },   // saving (15-file.js); locks.js uses dirty and keep
+  file: { F: NVF, dirty: function () { return nvfDirty(); }, list: function () { return nvfList(); }, keep: function () { nvfWcKeep(); },   // saving (15-file.js): locks.js uses keep and
+    follow: function () { nvfFollowSoon(); }, same: function (a, b) { return nvfBody(a) === nvfBody(b); },                       // follow; cloud.js same and snap (a version
+    snap: function (d, label, why) { return VER.snap(nvfNorm(d), label, why); } },                                                 // kept when two saves met)
   /* the drawing on a part: a program point → where it is on the screen (tests click there) */
   skScreen: function (x, y) { var X = skCtx(), sv = document.querySelector('.sk-svg'); if (!X || !sv) return null; var d = X.F.to(x, y), pt = sv.createSVGPoint(); pt.x = d[0]; pt.y = -d[1]; var q = pt.matrixTransform(sv.getScreenCTM()); return [q.x, q.y]; },
   spScreen: function (x, z) { return typeof nspScreen === 'function' ? nspScreen(x, z) : null; },   // the drawing of a construction in spaces (72-spaces.js)

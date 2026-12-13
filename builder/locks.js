@@ -12,12 +12,10 @@
   "use strict";
   var D = window.__dbk, PL = window.ProjectLock, W = window.WorkshopAuth;
   if (!D || !PL || !W || !D.openProject) return;
-  var S = D.S, want = null, grantedAt = null;
+  var S = D.S, want = null, handing = null;
   var lt = function () { return S.lang !== "en"; };
   function recOf(id) { var r = D.lib().filter(function (x) { return x.id === id; })[0]; return r || null; }
-  function changed() { try { return !!(window.__nv && window.__nv.file && window.__nv.file.dirty()); } catch (e) { return !!S.roDirty; } }   // builder2: unsaved changes (15-file.js; looking is not a change)
   function keepPlace(fn) { var t = S.tab, s = S.sel, k = S.picking; fn(); S.tab = t; S.sel = s; S.picking = k; }
-  function ms(x) { var v = Date.parse(x || ""); return isNaN(v) ? 0 : v; }
 
   var L = PL.create({
     app: "builder",
@@ -25,23 +23,17 @@
     edit: function () {
       var dirty = S.roDirty; S.ro = null; S.roDirty = false;
       if (dirty) D.saveNow();
-      grantedAt = S.proj && S.proj.updated;
       D.render();
-      // the newest copy from the cloud, if the last editor saved after this browser last synced
-      if (window.BuilderCloud && S.proj) {
-        var id = S.proj.id;
-        window.BuilderCloud.sync().then(function () {
-          if (!S.proj || S.proj.id !== id || S.ro || S.proj.updated !== grantedAt) return;   // already edited here: keep it
-          if (changed()) return;   // builder2: unsaved changes (kept from before) stay; Save keeps the newer save as a version (15-file.js)
-          var r = recOf(id);
-          if (r && ms(r.updated) > ms(S.proj.updated)) {
-            try { if (D.VER) D.VER.snap(S.proj, "", lt() ? "prieš atnaujinant iš debesies" : "before the update from the cloud"); } catch (e) {}   // what was on the screen stays a version
-            keepPlace(function () { D.openProject(r.data); }); D.render(); D.toast(lt() ? "Atnaujinta naujausia versija" : "Updated to the latest version");
-          }
-        });
+      if (handing) {   // builder2: the one editing left — this window edits now (changes made while viewing stay)
+        var h = handing; handing = null;
+        D.toast(lt() ? (h.self ? "Kitas langas baigė redaguoti — dabar redaguojate čia." : (h.name || "Kitas žmogus") + " baigė redaguoti — dabar redaguojate jūs.")
+                     : (h.self ? "The other window stopped editing — you edit here now." : (h.name || "The other person") + " stopped editing — you edit now."));
       }
+      // builder2: the newest save from the cloud (the last editor may have saved after this browser last synced) — the list takes
+      // it, an untouched screen follows it (what it showed stays a version) and changes made here stay (15-file.js nvfFollow)
+      if (window.BuilderCloud && S.proj) window.BuilderCloud.sync();
     },
-    view: function (who) { S.ro = who || {}; D.render(); },
+    view: function (who) { handing = null; S.ro = who || {}; D.render(); },
     copy: function (id) {
       var src = S.proj && S.proj.id === id ? S.proj : (recOf(id) || {}).data;   // what is on screen (with any changes made while viewing)
       if (!src) { S.ro = null; S.home = true; D.render(); return; }
@@ -62,7 +54,7 @@
     if (id === want) return;
     want = id;
     if (!id) { L.close(); if (S.ro) { S.ro = null; S.roDirty = false; try { if (window.__nv) { window.__nv.file.keep(); D.render(); } } catch (e) {} } return; }   // builder2: changes made while viewing are kept as the project's unsaved changes, and its card says so
-    if (!W.signedIn()) { S.ro = null; return; }          // no account here: works as before (this browser only)
+    if (!W.signedIn()) { L.close(); if (S.ro) { S.ro = null; S.roDirty = false; D.render(); } return; }   // no account here: works as before (this browser only) — builder2: the view-only bar goes too
     S.ro = { checking: true }; S.roDirty = false;
     L.open(id, S.proj.name || "");
   }
@@ -70,12 +62,24 @@
   document.addEventListener("click", function () { setTimeout(tick, 0); }, true);
   W.onChange(function () { want = undefined; tick(); });   // signed in / out: check again
 
-  // while only viewing: follow the editor's saves (unless something was changed here)
+  // while only viewing: follow the editor's saves (unless something was changed here) — builder2: as for another tab's save, so the
+  // screen's saved version and undo start from it (15-file.js nvfFollow; the list's writes call it too)
   setInterval(function () {
-    if (!S.ro || S.ro.checking || !S.proj || S.home || changed()) return;   // builder2: changed here (looking is not a change)
-    var r = recOf(S.proj.id);
-    if (r && ms(r.updated) > ms(S.proj.updated)) { var ro = S.ro; keepPlace(function () { D.openProject(r.data); }); S.ro = ro; D.render(); }
+    if (!S.ro || S.ro.checking || !S.proj || S.home) return;
+    try { window.__nv.file.follow(); } catch (e) {}
   }, 15000);
+  // builder2: while only viewing, the one editing leaves (the lock is free): this window edits — as a program says a file in use is free
+  // now. Only on an answer that the lock is free (a failed question changes nothing)
+  setInterval(function () {
+    if (!S.ro || S.ro.checking || !S.proj || S.home || L.mode !== "view" || L.current !== S.proj.id || !W.signedIn() || document.hidden) return;
+    var id = S.proj.id, ro = S.ro;
+    W.rest("rpc/lock_list", { method: "POST", body: JSON.stringify({ p_app: "builder" }) }).then(function (rows) {
+      if (S.ro !== ro || L.mode !== "view" || !S.proj || S.proj.id !== id || S.home || !Array.isArray(rows)) return;
+      if (rows.some(function (r) { return r && r.project === id; })) return;
+      handing = { name: ro.name, self: !!ro.self };
+      want = null; tick();   // asks for the lock: free → editing (taken again meanwhile → the usual question)
+    }, function () {});
+  }, 20000);
 
   // the project list: who has which project open right now
   var open = {}, listAt = 0, wasHome = false;
