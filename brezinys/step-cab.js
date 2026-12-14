@@ -242,7 +242,7 @@
     const kinds = {}; panels.forEach(p => p.edges.forEach(e => { const k = e.d === 5 ? 'confirmat' : Math.abs(e.depth - 27) < 0.5 ? 'dowel' : 'cam'; kinds[k] = 1; }));
     /* LEDs: the grooves cut for them in the boards (step-quote groovesOf) → the part's grooves (drawn and routed as the Builder's
        LED_PROFILE_DRAG_ON_EDGE) and a glowing strip in the pictures; a model with no groove but LED parts: those parts */
-    const ledVis = [], ledM = {}, X1 = X0 + xshift;
+    const ledVis = [], ledDefs = [], ledM = {}, X1 = X0 + xshift;
     const toC = wb => { const q = T(wb); return [[q[0] - X1, q[3] - X1], [ZF - q[5], ZF - q[2]], [q[1] - Y0, q[4] - Y0]]; };
     const ledAt = p => /^DUGNAS/.test(p.role) ? 'bottom' : /^(VIRSUS|STOGAS|SURISIMAS)/.test(p.role) ? 'top' : /^KAIRE/.test(p.role) ? 'L' : /^DESINE/.test(p.role) ? 'R' : 'bottom';
     const ledName = w => w > 0 && w < 10 ? 'LED juosta neon flex (griovelis ' + Math.round(w) + ' mm)' : 'LED profilis 16 mm (įleidžiamas)';
@@ -256,7 +256,14 @@
         const nm = ledName(b1 - b0); ledM[nm] = (ledM[nm] || 0) + (a1 - a0);
         const tA = face === 'A' ? 0 : p.T, tB = face === 'A' ? Math.min(2, g.depth) : p.T - Math.min(2, g.depth), pts = [];
         [a0, a1].forEach(a => [b0 + 1, b1 - 1].forEach(b => [tA, tB].forEach(c => pts.push([0, 1, 2].map(k => P.o[k] + a * P.u[k] + b * P.v[k] - c * P.n[k])))));
-        ledVis.push({ at: ledAt(p), e: [0, 1, 2].map(k => [Math.min(...pts.map(v => v[k])), Math.max(...pts.map(v => v[k]))]) }); }); });
+        const ev = [0, 1, 2].map(k => [Math.min(...pts.map(v => v[k])), Math.max(...pts.map(v => v[k]))]), at = ledAt(p);
+        ledVis.push({ at, e: ev });
+        // the same LED as the Builder keeps it (c.leds): which part, into the cabinet or out, from the front edge, open or closed ends
+        const pc = [0, 1, 2].map(k => P.o[k] + p.L / 2 * P.u[k] + p.W / 2 * P.v[k] - p.T / 2 * P.n[k]), mid = [W / 2, D / 2, H / 2];
+        const openDir = face === 'A' ? P.n : P.n.map(v => -v), inward = [0, 1, 2].reduce((s2, k) => s2 + openDir[k] * (mid[k] - pc[k]), 0) > 0;
+        const closed = a0 > 1 || p.L - a1 > 1;
+        ledDefs.push({ at, side: inward ? 'in' : 'out', from: r1(Math.max(0, e[1][0] - Math.min(P.o[1], P.o[1] + p.L * P.u[1] + p.W * P.v[1]))), ends: closed ? 'closed' : 'open',
+          end: closed ? r1(Math.min(a0, p.L - a1)) : undefined, w: r1(b1 - b0), depth: g.depth, step: true }); }); });
     if (!ledVis.length) {
       const kept = [];
       B.filter(b => b.role === 'led').sort((a, b) => (b.dx() * b.dy() * b.dz()) - (a.dx() * a.dy() * a.dz())).forEach(b => {
@@ -277,7 +284,7 @@
     const def = { id: 'stp' + uid(), name: g.short || g.name, type, W: r1(W), H: r1(H), D: r1(D), thick: r1(t), cols: 1, colW: [], dishwasher: false, dishWidth: r1(W), legH: legH || 100,
       mat: { carc: firstMat('KAIRE') || firstMat('DESINE') || firstMat('DUGNAS'), facade: firstMat('DURYS') || firstMat('FASADAS'), back: firstMat('PLAUSAS') || firstMat('NUGARA') },
       edge: { carc: '', facade: '' }, cnc: { joinery: 'confirmat', joints: {}, legs: legsB.length > 0, feet: legs.length > 0 && legs.every(l => l.feet), runnerMarks: true, tbFront: 'mark', hinges: true, hingeFix: 'screw', pins: 'shelf', railW: 100, top: 'full', backs: ['none'] },
-      sections: [], extras: [], worktop: { on: false, mat: '', T: 38, over: 20, left: 0, right: 0, edge: '' }, vis: { L: false, R: false, B: false }, leds: [], hang };
+      sections: [], extras: [], worktop: { on: false, mat: '', T: 38, over: 20, left: 0, right: 0, edge: '' }, vis: { L: false, R: false, B: false }, leds: ledDefs, hang };
     const r = { panels, warnings: [], hardware, legs, joints: Object.keys(kinds).map(k => ({ type: k })), seams: [],
       visual: { doors, drawers, hb: 0, leds: ledVis }, shelfInfo: [], dims: { W: r1(W), H: r1(H), D: r1(D), t: r1(t) }, fgaps: {} };
     return { key: g.key, no: g.no, dish, def, r, n, bbw: union(body.map(it => it.bb)), bbAll: union(items.filter(it => it.kind === 'board').map(it => it.bb)), xshift, legH, tf: { T, X0: X0 + xshift, ZF, Y0 }, picks };

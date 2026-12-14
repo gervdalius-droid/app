@@ -10,7 +10,7 @@
     Install: <script src="render-module.js"></script> after import-module.js
     ===================================================================== */
  
-@@ -2879,16 +2882,17 @@
+@@ -2998,16 +3001,17 @@
  const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,s)=>a.map(v=>v*s), dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], unit=a=>mul(a,1/(Math.hypot(...a)||1));
  function mount(el,c,r,lang,hooks={}){
   if(observer)observer.disconnect();
@@ -30,7 +30,7 @@
   const d=r.dims||{W:+c.W||+c.dishWidth||600,H:+c.H||720,D:+c.D||560,t:18}, leg=(r.legs||[]).reduce((h,l)=>Math.max(h,l.h),0);
   function projection(q){let x=q[0]-d.W/2,y=q[1]-d.D*.32,z=q[2]-(d.H-leg)/2;let rx=x*Math.cos(V.yaw)+y*Math.sin(V.yaw),dp=-x*Math.sin(V.yaw)+y*Math.cos(V.yaw);return [width/2+panX+rx*scale,height*.46+panY-(z*Math.cos(V.pitch)+dp*Math.sin(V.pitch))*scale,dp*Math.cos(V.pitch)-z*Math.sin(V.pitch)];}
   // Connector editing overlays the same assembly camera and writes through the manufacturing engine.
-@@ -2925,7 +2929,7 @@
+@@ -3044,7 +3048,7 @@
   function renderEditor(){
   renderQuickbar();renderBoards();el.querySelector('.av-explode-tools').hidden=!V.edit;el.querySelector('[data-exploded]').setAttribute('aria-pressed',String(V.exploded));el.querySelector('[data-wire]').setAttribute('aria-pressed',String(V.wire));shell.classList.toggle('connector-mode',V.edit||!!V.boards);editor.hidden=!V.edit;overlay.toggleAttribute('hidden',!V.edit&&!V.boards);{const bb=el.querySelector('[data-boards]');if(bb)bb.setAttribute('aria-pressed',String(!!V.boards));}
   el.querySelector('[data-connectors]').setAttribute('aria-pressed',String(V.edit));
@@ -39,7 +39,7 @@
   if(V.boards)el.querySelector('.av-hint').textContent=L('Spustelėkite plokštę — pasirinkti · ＋ — pridėti plokštę · ⇄ — kuri dengia kurią · Tempkite — sukite','Click a board to select · ＋ adds a board · ⇄ swaps which board covers · Drag to orbit');
   if(!V.edit){el.querySelector('.av-photo-label').hidden=true;return;}
   const j=findJoint(),side=jointSide();
-@@ -3091,7 +3095,7 @@
+@@ -3210,7 +3214,7 @@
     out+=`<g class="av-bx-flip ${cv.forced?'forced':''} ${mine?'mine':''}" ${cv.forced?'':`data-bx-flip="${cv.key}" data-bx-by="${other}"`} tabindex="0" role="button"><circle cx="${q[0]}" cy="${q[1]}" r="${mine?12:9}"/><text x="${q[0]}" y="${q[1]+4}" text-anchor="middle">${cv.forced?'🔒':'⇄'}</text><title>${esc(tip)}</title></g>`;});
    r.box.ghosts.forEach(g=>{const c3=[0,1,2].map(k=>(g.ext[k][0]+g.ext[k][1])/2);if(g.id!=='top'&&g.id!=='bottom')c3[2]=g.ext[2][0]+(g.ext[2][1]-g.ext[2][0])*.2;const q=projection(c3);out+=chip(q[0],q[1],'＋ '+BXN[g.id],`data-bx-add="${g.id}"`,'add');});
    return out;}
@@ -48,7 +48,7 @@
   const numIn=v=>{const t=String(v==null?'':v).replace(/\s+/g,'').replace(/,/g,'.');if(!t)return null;if(/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t))return parseFloat(t);if(/^[\d.+\-*\/()]+$/.test(t)&&/\d/.test(t)){try{const r=Function('"use strict";return ('+t.replace(/\b0+(\d)/g,'$1')+')')();if(typeof r==='number'&&isFinite(r))return r;}catch(er){}}return null;};   // as in the step editor: 600-18 works; text → null
   const BX_LIM={inset:[0,3000],T:[3,60],x:[0,6000],z:[0,6000],setback:[0,2000]};
   function boxDo(fn,sel){if(!hooks.onBox)return;if(sel!==undefined)BX.sel=sel;hooks.onBox(fn);}
-@@ -3159,22 +3163,34 @@
+@@ -3278,22 +3282,34 @@
   if(V.edit)return;
   const fronts=(r.panels||[]).filter(p=>p.role==='FASADAS'||p.role==='DURYS'),meta=r.visual||{doors:[],drawers:[]};
   let fi=0,di=0;
@@ -88,7 +88,7 @@
   const rtA=window.DBEngine.R.runner[section.hw||m.hw]||{};
   const mvA=rtA.merivo&&(m.mv||(p.mv));
   if(mvA){const sH=mvA.code==='E'?91:mvA.sideH,yE=mvA.y0+mvA.len,stl='#aab0b3';[[mvA.bx0-13,mvA.bx0,mvA.x0],[mvA.bx1,mvA.bx1+13,mvA.x1]].forEach(([a,b,cx])=>{
-@@ -3222,9 +3238,9 @@
+@@ -3341,9 +3357,9 @@
   box([bx+board,8,bz+floorT],[bw-2*board,board,boxHeight],carcColor,tf,carcWood);
   }
   if(V.hardware){[bx+3,bx+bw-24].forEach(rx=>{
@@ -101,7 +101,7 @@
   if(!tandemBox)box([rx-3,12,bz-14],[27,32,10],'#d57531',tf);
   });}
   } else if(V.hardware && m.hinged!==false && window.DBFit&&window.DBFit.has('hinge')&&!m.inset){
-@@ -3247,6 +3263,11 @@
+@@ -3366,6 +3382,11 @@
   if(V.handles&&V.mode==='assembly'&&(section.hinge!=='BE FURNITŪROS'||section.fridge)){
   let a,b;if(door){let hx=m.hingeLeft?x+w-38:x+38,mid=z+Math.min(h-70,Math.max(90,h*.6));a=[hx,-t-24,mid-48];b=[hx,-t-24,mid+48];}else{let mid=x+w/2,zz=z+h-Math.min(38,h/2);a=[mid-64,-t-24,zz];b=[mid+64,-t-24,zz];}rod(tf(a),tf(b),5,'#535d60');[a,b].forEach(q=>rod(tf(q),tf([q[0],-t,q[2]]),4,'#747d80'));
   }
@@ -113,7 +113,7 @@
   });
   }
   function path(points){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();}
-@@ -3335,9 +3356,13 @@
+@@ -3454,9 +3475,13 @@
   el.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-connectors')){V.edit=!V.edit;if(V.edit)V.boards=false;renderEditor();}if(b.hasAttribute('data-boards')){V.boards=!V.boards;if(V.boards)V.edit=false;renderEditor();}if(b.hasAttribute('data-exploded')){V.exploded=!V.exploded;renderEditor();}if(b.hasAttribute('data-wire')){V.wire=!V.wire;renderEditor();}if(b.dataset.mode){V.mode=b.dataset.mode;V.edit=false;V.boards=false;renderEditor();}if(b.dataset.view){V.yaw=b.dataset.view==='front'?0:.52;V.pitch=b.dataset.view==='front'?0:b.dataset.view==='underside'?-.8:.32;V.zoom=1;V.px=V.py=0;}if(b.dataset.zoom){const z2=Math.max(.5,Math.min(8,V.zoom*+b.dataset.zoom)),kk=z2/V.zoom;V.px*=kk;V.py*=kk;V.zoom=z2;}if(b.hasAttribute('data-reset')){V.yaw=.52;V.pitch=.32;V.zoom=1;V.px=V.py=0;}if(b.hasAttribute('data-full')){V.full=!V.full;shell.classList.toggle('full',V.full);fullLabel();}schedule();});
   function fullLabel(){const fb=el.querySelector('[data-full]');if(fb){fb.textContent=V.full?L('Uždaryti ✕','Close ✕'):L('Išplėsti ⤢','Expand ⤢');fb.setAttribute('aria-pressed',String(V.full));}}
   // Handlers belong to the newly created nodes; mounts can safely replace the preview.
