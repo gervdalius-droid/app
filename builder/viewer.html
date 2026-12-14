@@ -14296,7 +14296,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="03c52c25b9"</script>
+<script>window.NV_BUILD="bedcd9366f"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -19327,10 +19327,16 @@ function nvfDirty() {
 function nvfFollow() {   // view only too (locks.js): the screen follows the editor's saves
   var cl = !!S.proj && NVF.cloudGot === S.proj.id && !S.ro; NVF.cloudGot = null;
   if (!S.proj) return;
-  var s = nvfSaved(); if (!s.rec) return;
+  var s = nvfSaved();
+  if (!s.rec) {   // gone from the list (deleted in another tab or on another computer): an untouched screen of it is not kept — the
+    var b0 = NVF.base;   // start-up's "last project" forgets it too, so a reload or a new tab does not bring it back as unsaved
+    if (b0 && b0.id === S.proj.id && b0.body != null) { nvfTouch(b0, nvfBody(S.proj)); if (!b0.t) nvfForgetCurrent(S.proj.id); }
+    return;
+  }
   var b = nvfBase(), body = nvfBody(S.proj); nvfTouch(b, body);
   if (body === s.body) { if (b.body !== s.body || b.upd !== s.rec.updated || b.t) NVF.base = { id: S.proj.id, body: s.body, upd: s.rec.updated, t: false }; return; }
   if (b.body == null || b.t || s.rec.updated === b.upd) return;   // changed here, or no newer save
+  if (b.upd && Date.parse(s.rec.updated) < Date.parse(b.upd)) { b.t = true; NVF.cur = null; return; }   // the list went back to an older save than the screen's: the screen's is never lost — it is a change (Save)
   if (cl) { try { VER.snap(S.proj, '', L('prieš atnaujinant iš debesies', 'before the update from the cloud')); } catch (e) {} }   // a save from another computer: what was shown stays a version
   S.proj = nvfNorm(s.rec.data); if (!S.ro) store('dbKurejas.current', S.proj);
   NVF.base = { id: S.proj.id, body: s.body, upd: s.rec.updated, t: false }; NVF.cur = null;
@@ -19338,8 +19344,9 @@ function nvfFollow() {   // view only too (locks.js): the screen follows the edi
   if (typeof roomSelSync === 'function') roomSelSync();
   NV.hist.id = null; nvHistBase();   // the other save is not a step to undo
   render();
-  if (cl) toast(L('Atnaujinta: rodomas naujausias išsaugojimas iš kito kompiuterio.', 'Updated: the latest save from another computer is shown.'));
+  if (cl && !S.home) toast(L('Atnaujinta: rodomas naujausias išsaugojimas iš kito kompiuterio.', 'Updated: the latest save from another computer is shown.'), false, null, null, { auto: true });   // on the start screen nothing is shown to update
 }
+function nvfForgetCurrent(id) { try { var c = JSON.parse(localStorage.getItem('dbKurejas.current') || 'null'); if (c && c.id === id) localStorage.removeItem('dbKurejas.current'); } catch (e) {} }
 window.nvfCloudGot = function (id) { NVF.cloudGot = id; };   // cloud.js: a newer save of the open project came from the cloud
 function nvfFollowSoon() { clearTimeout(NVF.ft); NVF.ft = setTimeout(function () { try { nvfFollow(); } catch (e) { if (window.console) console.error(e); } nvfPaint(); }, 0); }
 /* the dot, its words and the page's title follow — after every save (typing redraws only parts of the page) and render */
@@ -19360,6 +19367,39 @@ NVAFTER.push(nvfPaint);
 var NVF_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 function nvfK(k, shift) { return NVF_MAC ? (shift ? '⇧' : '') + '⌘' + k : 'Ctrl+' + (shift ? 'Shift+' : '') + k; }
 
+/* ----------------------------------------------------------------- messages
+   One at a time, as the live toast() shows them — but one about something the person must know that happened by itself (two saves
+   met, a project came back, the editing was handed over: o.hold) stays long enough to be read, and the automatic ones that come
+   right after it (the cloud has the save, the screen was updated: o.auto) wait their turn instead of replacing it within a moment.
+   A message about what the person just did shows at once; a held one it replaced before it could be read comes again after it. */
+var NVT = { q: [], until: 0, holdUntil: 0, t: null, cur: null };
+function toast(msg, err, actLabel, actFn, o) {
+  o = o && typeof o === 'object' ? o : {};
+  var now = Date.now();
+  if ((o.auto && now < NVT.until) || (o.hold && now < NVT.holdUntil)) {
+    if (!NVT.q.some(function (x) { return x[0] === msg; }) && !(NVT.cur && NVT.cur[0] === msg)) NVT.q.push([msg, err, actLabel, actFn, o]);
+    nvtNext(); return;
+  }
+  var c = NVT.cur;
+  if (c && c[4].hold && now < NVT.holdUntil && !o.hold && now - c.at < 3000) NVT.q.unshift(c);
+  nvtShow([msg, err, actLabel, actFn, o]);
+}
+function nvtShow(m) {
+  var d = document.getElementById('toast'); if (!d) { d = document.createElement('div'); d.id = 'toast'; d.setAttribute('role', 'status'); document.body.appendChild(d); }
+  d.className = 'toast' + (m[1] ? ' err' : ''); d.textContent = m[0];
+  if (m[2] && m[3]) { var bt = document.createElement('button'); bt.type = 'button'; bt.className = 'toast-act'; bt.textContent = '↶ ' + m[2];
+    bt.addEventListener('click', function () { d.hidden = true; clearTimeout(tTimer); NVT.cur = null; NVT.until = NVT.holdUntil = 0; m[3](); nvtNext(); }); d.appendChild(bt); }
+  var dur = m[4].hold ? Math.max(6000, Math.min(12000, 1500 + String(m[0]).length * 40)) : m[3] ? 6000 : 2600;   // about the time it takes to read it
+  m.at = Date.now(); NVT.cur = m; NVT.until = m.at + dur; NVT.holdUntil = m[4].hold ? NVT.until : 0;
+  d.hidden = false; clearTimeout(tTimer); tTimer = setTimeout(function () { d.hidden = true; NVT.cur = null; nvtNext(); }, dur);
+  nvtNext();
+}
+function nvtNext() {
+  clearTimeout(NVT.t); if (!NVT.q.length) return;
+  var w = NVT.until - Date.now(); if (w > 0) { NVT.t = setTimeout(nvtNext, w); return; }
+  nvtShow(NVT.q.shift());
+}
+
 /* ----------------------------------------------------------------- save, save as */
 function nvfSignedIn() { var W = window.WorkshopAuth; try { return !!(W && W.signedIn && W.signedIn()); } catch (e) { return false; } }
 function nvfCloudSt0() { var C = window.BuilderCloud; try { return C && C.state ? C.state() : ''; } catch (e) { return ''; } }
@@ -19367,7 +19407,7 @@ function nvfCloudIn() { return nvfSignedIn() && nvfCloudSt0() !== 'off'; }   // 
 function nvfCloudOn() { return nvfCloudIn() && navigator.onLine !== false && nvfCloudSt0() !== 'err'; }   // and reachable as far as is known
 function nvfCloudHas(id, upd) { var C = window.BuilderCloud; try { return !!(C && C.has && C.has(id, upd)); } catch (e) { return false; } }   // the cloud has this save
 function nvfCloudKnown(id) { var C = window.BuilderCloud; try { return C && C.known ? C.known(id) || 0 : 0; } catch (e) { return 0; } }
-function nvfCloudOk() { if (!nvfCloudOn() || NVF.cw || !S.proj) return false; var s = nvfSaved(); return !!(s && s.rec) && nvfCloudHas(s.rec.id, s.rec.updated); }   // and it has the saved project
+function nvfCloudOk() { if (!nvfCloudIn() || NVF.cw || !S.proj) return false; var s = nvfSaved(); return !!(s && s.rec) && nvfCloudHas(s.rec.id, s.rec.updated); }   // it has the saved project (another sync step failing does not change that)
 var NVF_CL_LATE = ['Į debesį dar nenusiųsta — projektas išsaugotas šiame kompiuteryje; bus bandoma vėl (☁ apačioje kairėje).', 'Not sent to the cloud yet — the project is saved on this computer; it will be tried again (☁ at the bottom left).'];
 /* a Save, signed in: the cloud follows the list a moment later (cloud.js). "In the cloud" is said only once the cloud has that save
    (BuilderCloud.has); a failure only of a sync that started after the Save (an earlier one did not carry it); a later save from
@@ -19376,15 +19416,16 @@ window.nvfCloudSt = function (st, t0) {
   var w = NVF.cw;
   if (w) {
     var rec = lib().filter(function (r) { return r.id === w.id; })[0], fin = null;
-    if (st === 'ok' && nvfCloudHas(w.id, w.upd)) fin = 'ok';
+    if ((st === 'ok' || st === 'err') && nvfCloudHas(w.id, w.upd)) fin = 'ok';   // it is there, even if a later step of that sync failed
     else if (st === 'ok' && (!rec || (rec.updated !== w.upd && !nvfCloudHas(w.id, w.upd)) && nvfCloudHas(w.id, rec.updated))) fin = 'gone';
     else if (st === 'err' && t0 >= w.at) fin = 'err';
     else if (st === 'off') fin = 'off';
     if (fin) {
       NVF.cw = null; clearTimeout(w.t);
-      if (fin === 'ok') toast(L('Išsaugota ir debesyje', 'Saved in the cloud too') + (w.nm ? ': ' + w.nm : ''));
-      else if (fin === 'err') toast(L('Į debesį nusiųsti nepavyko — projektas išsaugotas šiame kompiuteryje; bus bandoma vėl (☁ apačioje kairėje).', 'Could not send it to the cloud — the project is saved on this computer; it will be tried again (☁ at the bottom left).'), true);
-      else if (fin === 'off') toast(L('Į debesį nenusiųsta — reikia prisijungti iš naujo (☁ apačioje kairėje). Projektas išsaugotas šiame kompiuteryje.', 'Not sent to the cloud — sign in again (☁ at the bottom left). The project is saved on this computer.'), true);
+      var A = { auto: true };   // after a message about the two saves that met, not over it (toast)
+      if (fin === 'ok') toast(L('Išsaugota ir debesyje', 'Saved in the cloud too') + (w.nm ? ': ' + w.nm : ''), false, null, null, A);
+      else if (fin === 'err') toast(L('Į debesį nusiųsti nepavyko — projektas išsaugotas šiame kompiuteryje; bus bandoma vėl (☁ apačioje kairėje).', 'Could not send it to the cloud — the project is saved on this computer; it will be tried again (☁ at the bottom left).'), true, null, null, A);
+      else if (fin === 'off') toast(L('Į debesį nenusiųsta — reikia prisijungti iš naujo (☁ apačioje kairėje). Projektas išsaugotas šiame kompiuteryje.', 'Not sent to the cloud — sign in again (☁ at the bottom left). The project is saved on this computer.'), true, null, null, A);
     }
   }
   nvfPaintSoon();   // the dot's words follow the cloud's state
@@ -19425,7 +19466,7 @@ function nvfSaved1(nm, other, wrote) {   // wrote: the list was written now (els
   if (wait && rec) {
     if (NVF.cw) clearTimeout(NVF.cw.t);
     var w = NVF.cw = { id: rec.id, upd: rec.updated, at: NVF.wroteAt || Date.now(), nm: nm };
-    w.t = setTimeout(function () { if (NVF.cw !== w) return; NVF.cw = null; nvfPaint(); toast(L(NVF_CL_LATE[0], NVF_CL_LATE[1]), true); }, 70000);   // no answer yet (a request hanging): said
+    w.t = setTimeout(function () { if (NVF.cw !== w) return; NVF.cw = null; nvfPaint(); toast(L(NVF_CL_LATE[0], NVF_CL_LATE[1]), true, null, null, { auto: true }); }, 70000);   // no answer yet (a request hanging): said
   }
   var where = wait ? L(' — siunčiama į debesį…', ' — sending it to the cloud…')
     : nvfSignedIn() && nvfCloudSt0() === 'off' ? L(' (į debesį — prisijungus iš naujo, ☁ apačioje kairėje)', ' (to the cloud once signed in again, ☁ at the bottom left)')

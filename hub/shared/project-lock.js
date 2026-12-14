@@ -128,9 +128,18 @@
         var c = b.getAttribute("data-c");
         if (c === "copy") { hideBar(); stop(); var was = cur; cur = null; o.copy && o.copy(was); }
         else if (c === "take") {
-          if (!confirm(L ? (info && info.self ? "Dirbti čia? Kitame lange pakeitimai nebebus saugomi." : (info && info.name || "?") + " nebegalės išsaugoti savo pakeitimų. Perimti?")
-                         : (info && info.self ? "Work here? The other window will stop saving." : (info && info.name || "?") + " will no longer be able to save. Take over?"))) return;
-          take();
+          // who has it now — the bar may be older (handed on, or left): free → editing here, nobody to ask about; else the question
+          // names who will stop saving. No answer → the bar's
+          var id = cur, was = mode;
+          rpc("lock_open", args({ p_title: title || null, p_force: false })).then(null, function () { return null; }).then(function (r) {
+            if (id !== cur || mode !== was) return;
+            if (r && r.ok !== false) { mode = "edit"; hideBar(); start(); o.edit && o.edit(); return; }
+            var now = r || info;
+            if (r && (r.name !== (info && info.name) || !!r.self !== !!(info && info.self))) showBar(r, was === "lost");
+            if (!confirm(L ? (now && now.self ? "Dirbti čia? Kitame lange pakeitimai nebebus saugomi." : (now && now.name || "?") + " nebegalės išsaugoti savo pakeitimų. Perimti?")
+                           : (now && now.self ? "Work here? The other window will stop saving." : (now && now.name || "?") + " will no longer be able to save. Take over?"))) return;
+            if (id === cur) take();
+          });
         }
       });
       document.body.appendChild(bar);
@@ -184,7 +193,10 @@
         if (cur && mode === "edit") rpc("lock_close", args({})).catch(function () {});
         cur = null; mode = "none";
       },
-      list: function () { return rpc("lock_list", { p_app: o.app }).then(function (r) { return r || []; }, function () { return []; }); }
+      list: function () { return rpc("lock_list", { p_app: o.app }).then(function (r) { return r || []; }, function () { return []; }); },
+      // someone else edits it now than the bar says (it was handed on while this window only viewed): the bar — and its "take over"
+      // question — name who edits now
+      update: function (info) { if (cur && (mode === "view" || mode === "lost") && info) showBar(info, mode === "lost"); }
     };
 
     // back to the page (phone woke up): check at once whether it is still ours
