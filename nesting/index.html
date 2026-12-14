@@ -11150,6 +11150,7 @@ async function runShapeNestWasm(){
                     : (parseFloat((document.getElementById('kerf-cnc')||{}).value)||parseFloat((document.getElementById('kerf')||{}).value)||3);
   var _tc=parseInt((document.getElementById(_sawOnly?'trim':'trim-cnc')||{}).value);
   var trim=isNaN(_tc)?(parseInt((document.getElementById('trim')||{}).value)||0):_tc;
+  if(!_sawOnly) trim+=kerf;          // the router cut stays inside the trim as well
   var budgetMs=parseInt((document.getElementById('nestTime')||{}).value);
   if(isNaN(budgetMs)) budgetMs=5000;
   var tBudget0=Date.now();
@@ -11957,7 +11958,7 @@ function _usableFor(bd, partsForBoard, trimVal){
   var lockGrain=!!bd.grain, allow=trimVal;
   partsForBoard.forEach(function(p){
     var t1=Math.min((bd.w-p.l)/2,(bd.h-p.w)/2);
-    var t2=lockGrain?-Infinity:Math.min((bd.w-p.w)/2,(bd.h-p.l)/2);
+    var t2=_partMayRotate(p,lockGrain)?Math.min((bd.w-p.w)/2,(bd.h-p.l)/2):-Infinity;
     var best=Math.max(t1,t2);
     if(best<allow) allow=best;
   });
@@ -11973,6 +11974,54 @@ function _usableFor(bd, partsForBoard, trimVal){
 // turn. So the packer answers it, with the very same code that nests the job.
 // ═══════════════════════════════════════════════════════════════════════════
 
+// ═══ Edge trim ═══
+// The trim is the strip at the board edge that must stay untouched (chipped
+// factory edge, clamps). A saw trims the edge first and parts may touch the trim
+// line; a CNC router mills all round every part, so its cut (tool Ø = kerf) must
+// also stay inside — on CNC sheets the parts keep trim + kerf from the edge.
+// A part too big for that keeps a smaller trim, but ONLY on the sheets it is on;
+// every other sheet of the material keeps the full trim.
+function _edgeNeed(bd, p){
+  // a part marked 'may rotate' (e.g. a tall front across the grain) counts turned too
+  var t1=Math.min((bd.w-p.l)/2,(bd.h-p.w)/2), t2=_partMayRotate(p,!!bd.grain)?Math.min((bd.w-p.w)/2,(bd.h-p.l)/2):-Infinity;
+  return Math.floor(Math.max(0, Math.max(t1,t2)));
+}
+function _packTrimmed(bd, list, trimVal, kerf, machine, packer, warnings){
+  var edge=(machine==='cnc')?(+kerf||0):0, want=Math.max(0,trimVal)+edge, grain=!!bd.grain;
+  var big=list.filter(function(p){ return _edgeNeed(bd,p)<want; });
+  var out=[], ids={};
+  var finish=function(res, used){
+    res.layouts.forEach(function(l){
+      l.matName=bd.mat; l.matColor=bd.color; l.sw=bd.w; l.sh=bd.h;
+      l.machine=machine; l.kerf=kerf; l.trim=used; l.uw=bd.w-used*2; l.uh=bd.h-used*2;
+      l.trimSet=Math.max(0, used-edge); l.edgeTool=edge;
+      l.trimWarning=(used<want && trimVal>0);
+      out.push(l);
+    });
+  };
+  var rest=list;
+  if(big.length){
+    var allow=big.reduce(function(a,p){ return Math.min(a,_edgeNeed(bd,p)); }, want);
+    var rA=packer(list, bd.w-allow*2, bd.h-allow*2, kerf, bd.color, allow, grain);
+    var bigIds={}; big.forEach(function(p){ bigIds[p.id]=1; });
+    var keep=rA.layouts.filter(function(l){ return l.placements.some(function(pl){ return bigIds[pl.part.id]; }); });
+    var taken={};
+    keep.forEach(function(l){ l.placements.forEach(function(pl){ taken[pl.part.id]=1; ids[pl.part.id]=true; }); });
+    finish({layouts:keep}, allow);
+    rest=list.filter(function(p){ return !taken[p.id]; });
+    if(warnings){
+      var who=big.map(function(p){ return (p.origName||p.name||'?')+' '+p.l+'×'+p.w; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).slice(0,3).join(', ');
+      warnings.push('⚠ "'+bd.mat+'" — '+keep.length+' sheet'+(keep.length===1?'':'s')+' with trim '+Math.max(0,allow-edge)+' mm for '+who
+        +(allow===0?'\n   Operator: cut edge-to-edge, the factory edge is the part edge.':'\n   Other sheets keep the full '+trimVal+' mm trim.'));
+    }
+  }
+  if(rest.length){
+    var rB=packer(rest, bd.w-want*2, bd.h-want*2, kerf, bd.color, want, grain);
+    finish(rB, want);
+    Object.keys(rB.placedIds).forEach(function(id){ ids[id]=true; });
+  }
+  return {layouts:out, placedIds:ids};
+}
 // Which machine a part runs on decides its kerf and trim.
 function _partKerfTrim(p){
   var mode=getMachineMode();
@@ -11983,7 +12032,7 @@ function _partKerfTrim(p){
   var sawTrim=parseInt((document.getElementById('trim')||{}).value)||0;
   var cncTrim=parseInt((document.getElementById('trim-cnc')||{}).value);
   if(isNaN(cncTrim)) cncTrim=sawTrim;
-  return {machine:m, kerf:(m==='saw')?sawKerf:cncKerf, trim:(m==='saw')?sawTrim:cncTrim};
+  return {machine:m, kerf:(m==='saw')?sawKerf:cncKerf, trim:(m==='saw')?sawTrim:cncTrim+cncKerf};   // CNC: the tool stays inside the trim too
 }
 
 // May this part turn 90° on this board?
@@ -12887,7 +12936,7 @@ function _optimizeNow(){
       if(pool.length<2) return;                       // nothing to choose between
       var mp=byMatName[m];
       var kerfForMix=(mode==='saw')?sawKerf:cncKerf;
-      var trimForMix=(mode==='saw')?sawTrim:cncTrim;
+      var trimForMix=(mode==='saw')?sawTrim:cncTrim+cncKerf;
       var assign=chooseSheetMix(mp, pool, kerfForMix, trimForMix, mode);
       if(!Object.keys(assign).length) return;
       // Re-file the parts this material owns according to the chosen mix.
@@ -12944,46 +12993,22 @@ function _optimizeNow(){
       var sawParts=bp.filter(function(p){ return partMachine(p)==='saw'; });
       var cncParts=bp.filter(function(p){ return partMachine(p)==='cnc'; });
       if(sawParts.length){
-        var u=computeUsable(sawTrim, sawParts);
-        var sawRes=_sawTryAll(sawParts, u.uw, u.uh, sawKerf, bd.color, u.usedTrim, grainLocked);
-        sawRes.layouts.forEach(function(l){
-          l.idx=layouts.length;
-          l.matName=bd.mat; l.matColor=bd.color;
-          l.sw=bd.w; l.sh=bd.h;
-          l.trimWarning=(u.usedTrim===0 && sawTrim>0);
-          l.machine='saw'; l.kerf=sawKerf;
-          layouts.push(l);
-        });
+        var sawRes=_packTrimmed(bd, sawParts, sawTrim, sawKerf, 'saw', _sawTryAll, warnings);
+        sawRes.layouts.forEach(function(l){ l.idx=layouts.length; layouts.push(l); });
         Object.keys(sawRes.placedIds).forEach(function(id){ allPlacedIds[id]=true; });
       }
       var cncEligible=cncParts.concat(sawParts.filter(function(p){ return !allPlacedIds[p.id]; }));
       if(cncEligible.length){
-        var u2=computeUsable(cncTrim, cncEligible);
-        var cncRes=tryAllStrategies(cncEligible, u2.uw, u2.uh, cncKerf, bd.color, u2.usedTrim, grainLocked);
-        cncRes.layouts.forEach(function(l){
-          l.idx=layouts.length;
-          l.matName=bd.mat; l.matColor=bd.color;
-          l.sw=bd.w; l.sh=bd.h;
-          l.trimWarning=(u2.usedTrim===0 && cncTrim>0);
-          l.machine='cnc'; l.kerf=cncKerf;
-          layouts.push(l);
-        });
+        var cncRes=_packTrimmed(bd, cncEligible, cncTrim, cncKerf, 'cnc', tryAllStrategies, warnings);
+        cncRes.layouts.forEach(function(l){ l.idx=layouts.length; layouts.push(l); });
         Object.keys(cncRes.placedIds).forEach(function(id){ allPlacedIds[id]=true; });
       }
     } else {
       // ── Single-machine mode (cnc OR saw): one nesting pass per material ──
       var kerf = mode==='saw' ? sawKerf : cncKerf;
       var trimForMode = mode==='saw' ? sawTrim : cncTrim;
-      var u3=computeUsable(trimForMode, bp);
-      var res=(mode==='saw'?_sawTryAll:tryAllStrategies)(bp, u3.uw, u3.uh, kerf, bd.color, u3.usedTrim, grainLocked);
-      res.layouts.forEach(function(l){
-        l.idx=layouts.length;
-        l.matName=bd.mat; l.matColor=bd.color;
-        l.sw=bd.w; l.sh=bd.h;
-        l.trimWarning=(u3.usedTrim===0 && trimForMode>0);
-        l.machine=mode; l.kerf=kerf;
-        layouts.push(l);
-      });
+      var res=_packTrimmed(bd, bp, trimForMode, kerf, mode, mode==='saw'?_sawTryAll:tryAllStrategies, warnings);
+      res.layouts.forEach(function(l){ l.idx=layouts.length; layouts.push(l); });
       Object.keys(res.placedIds).forEach(function(id){ allPlacedIds[id]=true; });
     }
     // Which sheet size a part lands on is settled up front by chooseSheetMix,
@@ -13040,13 +13065,8 @@ function _optimizeNow(){
           if(!g.ps.length) return;
           var k=(g.m==='saw')?sawKerf:cncKerf;
           var tr=(g.m==='saw')?sawTrim:cncTrim;
-          var u=_usableFor(sib, g.ps, tr);
-          var res=(g.m==='saw'?_sawTryAll:tryAllStrategies)(g.ps, u.uw, u.uh, k, sib.color, u.usedTrim, !!sib.grain);
-          res.layouts.forEach(function(l){
-            l.matName=sib.mat; l.matColor=sib.color; l.sw=sib.w; l.sh=sib.h;
-            l.machine=g.m; l.kerf=k; l.trim=u.usedTrim; l.grainLocked=!!sib.grain;
-            layouts.push(l);
-          });
+          var res=_packTrimmed(sib, g.ps, tr, k, g.m, g.m==='saw'?_sawTryAll:tryAllStrategies, warnings);
+          res.layouts.forEach(function(l){ l.grainLocked=!!sib.grain; layouts.push(l); });
         });
         moved=true;
       });
@@ -15331,6 +15351,7 @@ function moveToNewSheet(){
   if(srcMachine==='cnc'){
     trim=parseInt((document.getElementById('trim-cnc')||{}).value);
     if(isNaN(trim))trim=parseInt((document.getElementById('trim')||{}).value||0)||0;
+    trim+=(+srcKerf||0);
   } else {
     trim=parseInt((document.getElementById('trim')||{}).value||0)||0;
   }
@@ -15941,42 +15962,21 @@ function consolidateSheets(){
       var cncParts=bp.filter(function(p){ return partMachine(p)==='cnc'; });
       var allPlacedIds={};
       if(sawParts.length){
-        var u=computeUsable(sawTrim, sawParts);
-        var sawRes=_sawTryAll(sawParts, u.uw, u.uh, sawKerf, bd.color, u.usedTrim, grainLocked);
-        sawRes.layouts.forEach(function(l){
-          l.idx=newLayouts.length;
-          l.matName=bd.mat; l.matColor=bd.color; l.sw=bd.w; l.sh=bd.h;
-          l.trimWarning=(u.usedTrim===0 && sawTrim>0);
-          l.machine='saw'; l.kerf=sawKerf;
-          newLayouts.push(l);
-        });
+        var sawRes=_packTrimmed(bd, sawParts, sawTrim, sawKerf, 'saw', _sawTryAll, null);
+        sawRes.layouts.forEach(function(l){ l.idx=newLayouts.length; newLayouts.push(l); });
         Object.keys(sawRes.placedIds).forEach(function(id){ allPlacedIds[id]=true; });
       }
       var cncEligible=cncParts.concat(sawParts.filter(function(p){ return !allPlacedIds[p.id]; }));
       if(cncEligible.length){
-        var u2=computeUsable(cncTrim, cncEligible);
-        var cncRes=tryAllStrategies(cncEligible, u2.uw, u2.uh, cncKerf, bd.color, u2.usedTrim, grainLocked);
-        cncRes.layouts.forEach(function(l){
-          l.idx=newLayouts.length;
-          l.matName=bd.mat; l.matColor=bd.color; l.sw=bd.w; l.sh=bd.h;
-          l.trimWarning=(u2.usedTrim===0 && cncTrim>0);
-          l.machine='cnc'; l.kerf=cncKerf;
-          newLayouts.push(l);
-        });
+        var cncRes=_packTrimmed(bd, cncEligible, cncTrim, cncKerf, 'cnc', tryAllStrategies, null);
+        cncRes.layouts.forEach(function(l){ l.idx=newLayouts.length; newLayouts.push(l); });
       }
     } else {
       // Single-machine consolidation
       var k = mode==='saw' ? sawKerf : cncKerf;
       var tForMode = mode==='saw' ? sawTrim : cncTrim;
-      var u3=computeUsable(tForMode, bp);
-      var res=(mode==='saw'?_sawTryAll:tryAllStrategies)(bp, u3.uw, u3.uh, k, bd.color, u3.usedTrim, grainLocked);
-      res.layouts.forEach(function(l){
-        l.idx=newLayouts.length;
-        l.matName=bd.mat; l.matColor=bd.color; l.sw=bd.w; l.sh=bd.h;
-        l.trimWarning=(u3.usedTrim===0 && tForMode>0);
-        l.machine=mode; l.kerf=k;
-        newLayouts.push(l);
-      });
+      var res=_packTrimmed(bd, bp, tForMode, k, mode, mode==='saw'?_sawTryAll:tryAllStrategies, null);
+      res.layouts.forEach(function(l){ l.idx=newLayouts.length; newLayouts.push(l); });
     }
   });
   var before=layouts.length,after=newLayouts.length;
@@ -16643,7 +16643,7 @@ function buildPrintView(){
           +'<span>'+machineLabel(lay)+(typeof lay.kerf==='number'?' · kerf '+lay.kerf+' mm':'')+'</span>'
           +'<span>'+placements.length+' '+t('ppPartsWord')+'</span>'
           +'<span>'+eff+'%</span>'
-          +(lay.trim?'<span>'+t('withTrim')+' '+lay.trim+' mm</span>':'')
+          +(lay.trim?'<span>'+t('withTrim')+' '+(lay.trimSet!=null?lay.trimSet:lay.trim)+' mm'+(lay.edgeTool?' + Ø'+lay.edgeTool+' freza':'')+'</span>':'')
           +(lay.grainLocked?'<span>'+t('grainLock')+' ↑</span>':'')
         +'</div>'
         +(r.same.length>1?'<div class="sid-same">'+t('ppSameSheets')+': '+r.same.join(', ')+'</div>':'')
