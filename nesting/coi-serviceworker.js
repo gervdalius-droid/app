@@ -19,6 +19,9 @@ if (typeof window === 'undefined') {
     self.addEventListener("fetch", function (event) {
         const r = event.request;
         if (r.cache === "only-if-cached" && r.mode !== "same-origin") return;
+        // a service on this computer (the Zebra label printer's Browser Print): left to the browser — it needs no isolation
+        // headers (a CORS answer), and when it is not running the browser's own failure is the answer
+        if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(new URL(r.url).hostname) && new URL(r.url).origin !== self.location.origin) return;
         const request = (coepCredentialless && r.mode === "no-cors")
             ? new Request(r, { credentials: "omit" })
             : r;
@@ -29,7 +32,7 @@ if (typeof window === 'undefined') {
             if (!coepCredentialless) newHeaders.set("Cross-Origin-Resource-Policy", "cross-origin");
             newHeaders.set("Cross-Origin-Opener-Policy", "same-origin");
             return new Response(response.body, { status: response.status, statusText: response.statusText, headers: newHeaders });
-        }).catch((e) => console.error(e)));
+        }).catch(() => Response.error()));   // unreachable (e.g. no label-printer service on this computer): a network error, as without this worker — not an empty answer
     });
 } else {
     (() => {
