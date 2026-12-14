@@ -117,6 +117,9 @@
     const b = hwBase(item);
     if (hw[b] != null && hw[b] !== '') return { key: b, p: num(hw[b]), ok: !fresh(b) };
     if (CONNECTOR.test(item)) return { key: b, p: 0, ok: true, incl: true };
+    // an LED groove's profile / strip (per metre) with no price of its own: the offer's LED rate (Priedai → LED juosta, €/m)
+    const ledR = num(((S.rates || {}).accUnit || {}).led);
+    if (/^LED\b/i.test(item) && ledR > 0) return { key: b, p: ledR, ok: true };
     return { key: b, p: 0, ok: false };
   }
   const hwCat = k => /TANDEM|MERIVO|GUOLIN|STALČ|STALC|CARGO|PASLĖPTO/i.test(k) ? 'drawer' : /LANKST|TIP-ON|VYR/i.test(k) ? 'door' : 'other';

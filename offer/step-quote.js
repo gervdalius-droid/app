@@ -44,11 +44,14 @@
     [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
   const isRoom = u => ROOM_HAS.some(k => u.includes(k)) || ROOM_START.some(k => u.startsWith(k));
 
+  /* "LED" as a word of its own (LED_PROFILIS, Led juosta, PROFILIS-LED…), or the Lithuanian words for lighting; not inside another word (NUGARA_LEDINE…) */
+  const isLedName = nm => /(^|[^A-Z])LED(?![A-Z])/i.test(String(nm || '')) || /APŠVIET|APSVIET|NEON.?FLEX/i.test(String(nm || ''));
   function roleOf(nm, rootName, topLevel) {
     const u = nm.toUpperCase();
     if (u.startsWith('KOM_') || u.startsWith('KOLIZIJ')) return 'skip';
     if (u.includes('NEPJAUT')) return 'appliance';     // "not cut": a stand-in for an appliance (an oven's face in its niche) — not a board to price or draw
     if (HW_PREFIX.some(p => nm.startsWith(p))) return 'hw';
+    if (isLedName(nm)) return 'led';     // an LED profile / strip modelled as a part: a fitting, not a board
     for (const [k, pref] of ROLES) if (pref.some(p => nm.startsWith(p) || u.startsWith(p.toUpperCase()))) return k;
     const bare = rootName ? u.split('_' + rootName.toUpperCase()).join('') : u;
     if (topLevel && APPLIANCE.some(k => bare.includes(k))) return 'appliance';
@@ -87,6 +90,36 @@
     return [b[0], -b[4], -b[5], b[3], -b[1], -b[2]];                             // -Y up: (x, -y, -z)
   }
 
+  /* ------------------------------------------------------------------ LED grooves */
+  /* a board's grooves from its faces (the STEP's own coordinates, it.raw / it.bb before turning): a plane face across the board's
+     thickness, strictly inside it, narrow (2–30 mm) and long (≥ 100 mm, ≥ 5× its width), not at the board's edge (that is a rebate),
+     and open to one face only (that face has no material over it). → [{ bb: the groove's room (floor → open face), w, len, depth }] */
+  function groovesOf(model, it) {
+    const B = it.raw || it.bb, d = dims(B), k = d.indexOf(Math.min(d[0], d[1], d[2])), lo = B[k], hi = B[k + 3], T = hi - lo; if (!(T > 3)) return [];
+    const ax = [0, 1, 2].filter(q => q !== k), F = model.faces(it.i), sides = { lo: [], hi: [] }, floors = [];
+    F.forEach(f => { if (!f.outer || f.outer.length < 3) return; const ts = f.outer.map(p => p[k]), t0 = Math.min(...ts), t1 = Math.max(...ts); if (t1 - t0 > 0.05) return;
+      const P = f.outer.map(p => [p[ax[0]], p[ax[1]]]), I = (f.inner || []).map(l => l.map(p => [p[ax[0]], p[ax[1]]]));
+      if (Math.abs(t0 - lo) < 0.05) sides.lo.push({ P, I }); else if (Math.abs(t0 - hi) < 0.05) sides.hi.push({ P, I });
+      else if (t0 > lo + 0.5 && t0 < hi - 0.5) floors.push({ t: t0, P }); });
+    const inPoly = (P, x, y) => { let c = false; for (let a = 0, b = P.length - 1; a < P.length; b = a++) { const A = P[a], C = P[b];
+      if ((A[1] > y) !== (C[1] > y) && x < (C[0] - A[0]) * (y - A[1]) / (C[1] - A[1]) + A[0]) c = !c; } return c; };
+    const covered = (L, x, y) => L.some(f => inPoly(f.P, x, y) && !f.I.some(h => inPoly(h, x, y)));
+    const out = [];
+    floors.forEach(fl => {
+      const xs = fl.P.map(p => p[0]), ys = fl.P.map(p => p[1]), b2 = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      const e2 = [b2[2] - b2[0], b2[3] - b2[1]], la = e2[0] >= e2[1] ? 0 : 1, w = Math.min(e2[0], e2[1]), len = Math.max(e2[0], e2[1]);
+      if (!(w >= 2 && w <= 30 && len >= 100 && len >= 5 * w)) return;
+      const nb = 1 - la, eLo = B[ax[nb]], eHi = B[ax[nb] + 3];
+      if (b2[nb] - eLo < 1 || eHi - b2[nb + 2] < 1) return;     // at the board's edge: a rebate
+      const cx = (b2[0] + b2[2]) / 2, cy = (b2[1] + b2[3]) / 2, cLo = covered(sides.lo, cx, cy), cHi = covered(sides.hi, cx, cy);
+      if (cLo === cHi) return;                                     // closed both sides (a hidden face) or open both (a slot)
+      const openHi = !cHi, depth = openHi ? hi - fl.t : fl.t - lo;
+      const bb = [0, 0, 0, 0, 0, 0]; bb[ax[0]] = b2[0]; bb[ax[0] + 3] = b2[2]; bb[ax[1]] = b2[1]; bb[ax[1] + 3] = b2[3]; bb[k] = openHi ? fl.t : lo; bb[k + 3] = openHi ? hi : fl.t;
+      out.push({ bb, w: r1(w), len: r1(len), depth: r1(depth) });
+    });
+    return out;
+  }
+
   /* ------------------------------------------------------------------ classify */
   function classify(model) {
     const rootName = model.root || '';
@@ -96,9 +129,9 @@
       if (isRoom(u)) { it.kind = 'room'; return it; }
       let role = roleOf(s.name, rootName, it.top);
       if (role === 'skip') { it.kind = 'skip'; return it; }
-      if (!['hw', 'legs', 'metal', 'appliance'].includes(role) && srt[0] < SMALL) role = 'hw';
+      if (!['hw', 'legs', 'metal', 'appliance', 'led'].includes(role) && srt[0] < SMALL) role = 'hw';
       it.role = role;
-      if (role === 'hw' || role === 'legs' || role === 'metal') { it.kind = 'hw'; return it; }
+      if (role === 'hw' || role === 'legs' || role === 'metal' || role === 'led') { it.kind = 'hw'; return it; }
       if (role === 'appliance' || srt[2] > 60) { it.kind = 'other'; return it; }     // a block, not a board (appliance, sink…)
       it.kind = 'board';
       it.T = r1(srt[2]); it.L = r1(srt[0]); it.W = r1(srt[1]);
@@ -111,6 +144,15 @@
     const up = upAxis(items);
     if (up) items.forEach(it => { if (!it.bb) return; it.raw = it.bb; it.bb = turn(it.bb, up);
       if (it.kind === 'board') { const d = dims(it.bb); it.thin = d.indexOf(Math.min(d[0], d[1], d[2])); } });
+    // LED grooves cut in the boards (an empty channel along a board — its floor a narrow strip inside the board)
+    if (model && typeof model.faces === 'function') {
+      items.forEach(it => { if (it.kind !== 'board' || !it.bb || it.role === 'drawer_wood' || it.role === 'worktop') return;
+        let gs; try { gs = groovesOf(model, it); } catch (e) { gs = []; }
+        gs = gs.map(q => Object.assign(q, { bb: up ? turn(q.bb, up) : q.bb }));
+        // a groove that holds another board (an HDF back, a drawer bottom) is not for a LED
+        gs = gs.filter(q => !items.some(o2 => o2 !== it && (o2.kind === 'board' || o2.kind === 'other') && o2.bb && o2.role !== 'led' && gap(o2.bb, q.bb) < -0.3));
+        if (gs.length) it.grooves = gs; });
+    }
     // first-level groups (one per instance under the root): a cabinet when it has ≥ 2 carcass boards
     const byInst = new Map();
     items.forEach(it => { if (it.kind === 'room' || it.kind === 'skip') return; const k = it.inst.length >= 2 || (it.inst.length === 1 && it.path.length >= 2) ? String(it.inst[0]) : null;
@@ -179,12 +221,25 @@
   }
 
   /* ------------------------------------------------------------------ fittings → the offer's / builder's names */
+  /* the LEDs of a group: its boards' LED grooves; when it has none, the LED parts modelled (a profile and the strip in it count once).
+     → [{ len (mm), w (mm), bb (world box), it (the board, for a groove) }] */
+  function ledsOf(g) {
+    const gr = []; g.items.forEach(it => (it.grooves || []).forEach(q => gr.push({ len: q.len, w: q.w, bb: q.bb, it, q })));
+    if (gr.length) return gr;
+    const bodies = g.items.filter(it => it.role === 'led' && it.bb).map(it => { const d = dims(it.bb); return { len: r1(Math.max(...d)), w: r1(d.slice().sort((a, b) => b - a)[1]), bb: it.bb, body: it }; })
+      .filter(q => q.len >= 60).sort((a, b) => b.len * b.w - a.len * a.w), kept = [];
+    bodies.forEach(q => { if (!kept.some(k2 => gap(k2.bb, q.bb) < -0.1 && Math.abs(k2.len - q.len) < 40)) kept.push(q); });
+    return kept;
+  }
+  const LED_ITEM = w => w > 0 && w < 10 ? 'LED juosta neon flex (griovelis ' + Math.round(w) + ' mm)' : 'LED profilis 16 mm (įleidžiamas)';
   function hwList(g) {
     const out = new Map(), add = (item, q, unit) => { const e = out.get(item) || { item, qty: 0, unit }; e.qty += q; out.set(item, e); };
+    ledsOf(g).forEach(q => add(LED_ITEM(q.w), q.len / 1000, 'm'));
     const sets = {};
     // a drawer set is counted on its runners (a pair at one height) when the model has them — not on every side / cap / element
     const runs = { TANDEMBOX: g.items.some(it => it.kind === 'hw' && /TANDEMBOX RUNNER/i.test(it.name)), MERIVOBOX: g.items.some(it => it.kind === 'hw' && /MERIVOBOX RUNNER/i.test(it.name)) };
     g.items.filter(it => it.kind === 'hw').forEach(it => {
+      if (it.role === 'led') return;     // counted in metres above
       const n = it.name, u = n.toUpperCase(), d = dims(it.bb), cy = (it.bb[1] + it.bb[4]) / 2;
       if (it.role === 'legs' || /^REG\. ?KOJ|KOJEL/.test(u)) { add('Kojelės', 1, 'vnt.'); return; }
       if (/TANDEMBOX|MERIVOBOX|LONGSIDE/.test(u) && /CONNECTOR|LOCKING|COVER|LONGSIDE/.test(u)) return;     // a piece of the drawer set
@@ -209,6 +264,7 @@
       if (/^DB_HINGES|^DB_BLUM/.test(u)) return;
       add(shortName(n, g.loose ? null : g.name, '').replace(/_D[ÉE]FAUT$/i, ''), 1, 'vnt.');
     });
+    out.forEach(e => { if (e.unit === 'm') e.qty = Math.round(e.qty * 100) / 100; });
     return [...out.values()];
   }
 
@@ -293,7 +349,7 @@
     return L.join('\r\n') + '\r\n';
   }
 
-  const API = { classify, feed, readPanels, matchPanels, panelsTxt, keyOf, hwList, LBL };
+  const API = { classify, feed, readPanels, matchPanels, panelsTxt, keyOf, hwList, ledsOf, LED_ITEM, isLedName, LBL };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.DBStepQ = API;
 })(typeof window !== 'undefined' ? window : this);

@@ -2266,7 +2266,7 @@ function buildBox(c, idx, projName) {
   nJ = 0;
   contacts.forEach(function (ct) {
     var P = ct.P, Q = ct.Q, key = 'b_' + boxPair(P.id, Q.id), label = cap(P.lt) + ' – ' + Q.lt;
-    if (P.kind === 'shelf' && (Q.id === 'back' || Q.id === 'front') && !(Q.id === 'back' && bx.round && (bx.round.side === 'L' || bx.round.side === 'R'))) return;   // shelves only rest against a back / front — but a rounded end's are held by it (round_patches.py)
+    if (P.kind === 'shelf' && (Q.id === 'back' || Q.id === 'front') && !(Q.id === 'back' && roundPlan({ kind:'box', W:W, D:D, box:{ round:bx.round } }))) return;   // shelves only rest against a back / front — but a rounded end's are held by it (round_patches.py)
     if (P.adj) return;                                                         // adjustable shelf: on pins
     if (P.thin || Q.thin) { var th = P.thin ? P : Q; if (!seenThin[th.id]) { seenThin[th.id] = 1; warnOnce(cap(th.lt) + ' ' + num(th.T) + ' mm: plona plokštė — jungčių negręžiama, tvirtinama vinimis / kabėmis'); } return; }
     var w = ct.hi - ct.lo, plane = ct.dir > 0 ? Q.ext[ct.a][0] : Q.ext[ct.a][1], mid = (P.ext[P.ax][0] + P.ext[P.ax][1]) / 2;
@@ -2576,58 +2576,85 @@ function buildBox(c, idx, projName) {
     var outP = function (q) { for (var k = 0; k < plan.length; k++) { var A = plan[k], Bq = plan[(k + 1) % plan.length], ex = Bq[0] - A[0], ey = Bq[1] - A[1], l = Math.hypot(ex, ey) || 1;
       if ((ex * (q[1] - A[1]) - ey * (q[0] - A[0])) / l < -2) return true; } return false; };   // a board the curve meets at a tangent is out by a hair at its inner corner
     boards.forEach(function (bd) { if (bd.ax === 2 || !bd.ext) return; var e = bd.ext;
-      if ([[e[0][0], e[1][0]], [e[0][1], e[1][0]], [e[0][1], e[1][1]], [e[0][0], e[1][1]]].some(outP)) warnOnce((bd.lt || bd.id) + ': kyšo už apvalinimo — ' + (bd.outer ? 'išjunkite šią plokštę (apvali pusė atvira)' : 'perkelkite ją arčiau sienos')); });
-    if (!B[Lft ? 'left' : 'right'] && boards.some(function (bd) { return bd.kind === 'shelf' && bd.adj; }))
+      if ([[e[0][0], e[1][0]], [e[0][1], e[1][0]], [e[0][1], e[1][1]], [e[0][0], e[1][1]]].some(outP)) warnOnce((bd.lt || bd.id) + ': kyšo už apvalinimo — ' +
+        (bd.id === 'back' ? 'sumažinkite spindulį arba nugaros atitraukimą' : bd.outer ? 'išjunkite šią plokštę (apvali pusė atvira)' : 'perkelkite ją arčiau sienos')); });
+    // an adjustable shelf that reaches the open end rests on pins on one side only (one between a side and a partition has both)
+    var upright = function (x, bd) { return boards.some(function (u) { return u !== bd && u.ax === 0 && u.ext && (Math.abs(u.ext[0][0] - x) < 3 || Math.abs(u.ext[0][1] - x) < 3) &&
+      u.ext[2][0] < bd.ext[2][1] && u.ext[2][1] > bd.ext[2][0] && u.ext[1][0] < bd.ext[1][1] && u.ext[1][1] > bd.ext[1][0]; }); };
+    if (boards.some(function (bd) { return bd.kind === 'shelf' && bd.adj && bd.ext && !upright(Lft ? bd.ext[0][0] : bd.ext[0][1], bd); }))
       warnOnce('apvalinimas: reguliuojamos lentynos remtųsi kaiščiais tik vienoje pusėje — padarykite jas fiksuotas (jos tvirtinamos prie šono ir nugaros)');
-    var nR = 0, curveLen = 0;
+    var nR = 0, curveLen = 0, ov0 = c.ebEdit || {};
+    var tolA = Rr * (1 - Math.cos(Math.PI / 4 / nSeg)) + 0.05;   // a point the clipping puts on a chord of the curve lies inside the circle by up to the chord's sagitta
     boards.forEach(function (bd) {
       if (bd.ax !== 2) return;   // lying boards only: bottom, top, shelves
       var e = bd.ext, rect = [[e[0][0], e[1][0]], [e[0][1], e[1][0]], [e[0][1], e[1][1]], [e[0][0], e[1][1]]], P = rect;
       for (var k = 0; k < plan.length && P.length; k++) P = clip(P, plan[k], plan[(k + 1) % plan.length]);
       if (P.length < 3) { warnOnce(bd.lt + ': visa už apvalinimo — patikrinkite matmenis'); return; }
       // the part of the curve this board has (a board set back or narrower has less of it)
-      var onArc = function (q) { return Math.abs(Math.hypot(q[0] - cx, q[1] - cy) - Rr) < 0.05 && (Lft ? q[0] <= cx + 1e-6 : q[0] >= cx - 1e-6) && q[1] <= cy + 1e-6; };
-      var angs = P.filter(onArc).map(function (q) { var a = Math.atan2(q[1] - cy, q[0] - cx); if (a < a0 - 1e-6) a += 2 * Math.PI; return a; });
+      var onArc = function (q) { return Math.abs(Math.hypot(q[0] - cx, q[1] - cy) - Rr) < tolA && (Lft ? q[0] <= cx + 1e-6 : q[0] >= cx - 1e-6) && q[1] <= cy + 1e-6; };
+      var flags = P.map(onArc), angs = P.filter(onArc).map(function (q) { var a = Math.atan2(q[1] - cy, q[0] - cx); if (a < a0 - 1e-6) a += 2 * Math.PI; return a; });
       if (angs.length < 2) return;   // the curve misses this board (it lies behind it)
       var b0 = Math.min.apply(null, angs), b1 = Math.max.apply(null, angs);
       if (b1 - b0 < 1e-4) return;
       var p = bd.p, q3 = p.place, loc = function (pt) { var d3 = [pt[0] - q3.o[0], pt[1] - q3.o[1], 0]; return [d3[0] * q3.u[0] + d3[1] * q3.u[1], d3[0] * q3.v[0] + d3[1] * q3.v[1]]; };
       var LP = P.map(loc), ar = 0; for (k = 0; k < LP.length; k++) { var n2 = LP[(k + 1) % LP.length]; ar += LP[k][0] * n2[1] - n2[0] * LP[k][1]; }
-      if (ar < 0) LP.reverse();
-      LP = LP.filter(function (q, k2) { var r2 = LP[(k2 + 1) % LP.length]; return Math.hypot(r2[0] - q[0], r2[1] - q[1]) > 0.01; });   // a corner the curve starts on comes out of the clipping twice
+      if (ar < 0) { LP.reverse(); flags.reverse(); }
+      var keepI = LP.map(function (q, k2) { var r2 = LP[(k2 + 1) % LP.length]; return Math.hypot(r2[0] - q[0], r2[1] - q[1]) > 0.01; });   // a corner the curve starts on comes out of the clipping twice
+      LP = LP.filter(function (q, k2) { return keepI[k2]; }); flags = flags.filter(function (f, k2) { return keepI[k2]; });
       p.outline = LP.map(function (q) { return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; });
+      // the curve's run along the outline: its first and last point (the drawings take it from here, not by measuring)
+      var i0 = -1, nL = flags.length; for (k = 0; k < nL; k++) if (flags[k] && !flags[(k + nL - 1) % nL]) { i0 = k; break; }
+      var i1 = i0; while (i0 >= 0 && flags[(i1 + 1) % nL] && (i1 + 1) % nL !== i0) i1 = (i1 + 1) % nL;
       var cL = loc([cx, cy]), len = Rr * (b1 - b0);
-      p.arc = { r:Rr, len:Math.round(len), cx:Math.round(cL[0] * 1000) / 1000, cy:Math.round(cL[1] * 1000) / 1000, side:rd.side };
+      p.arc = { r:Rr, len:Math.round(len), cx:Math.round(cL[0] * 1000) / 1000, cy:Math.round(cL[1] * 1000) / 1000, side:rd.side, run:i0 >= 0 ? [i0, i1] : null };
       // the router's path: outside the curve by the tool's radius; where the curve meets an edge at a tangent, out along that edge, else on
-      // along the circle until the tool is clear of the board
+      // along the circle until the tool is clear of the board. It runs with the part on its right, as every outside contour of the app
+      // (applySketch) — so on face A it goes clockwise round the curve's centre, whichever way the board lies
       var tp = [], m = Math.max(8, Math.ceil(nSeg * (b1 - b0) / (Math.PI / 2))), dA = (rt + C0.leadIn) / (Rr + rt);
       var tan0 = Math.abs(b0 - a0) < 1e-6, tan1 = Math.abs(b1 - a1) < 1e-6;
       var s0 = tan0 ? b0 : b0 - dA, s1 = tan1 ? b1 : b1 + dA;
       if (tan0) { var t0 = on(Rr + rt, b0), d0 = [Math.sin(b0), -Math.cos(b0)]; tp.push([t0[0] + d0[0] * C0.leadIn, t0[1] + d0[1] * C0.leadIn]); }
       for (k = 0; k <= m; k++) tp.push(on(Rr + rt, s0 + (s1 - s0) * k / m));
       if (tan1) { var t1 = on(Rr + rt, b1), d1 = [-Math.sin(b1), Math.cos(b1)]; tp.push([t1[0] + d1[0] * C0.leadIn, t1[1] + d1[1] * C0.leadIn]); }
+      var LT = tp.map(loc), sw = 0; for (k = 0; k + 1 < LT.length; k++) sw += (LT[k][0] - cL[0]) * (LT[k + 1][1] - cL[1]) - (LT[k][1] - cL[1]) * (LT[k + 1][0] - cL[0]);
+      if (sw > 0) LT.reverse();   // counter-clockwise round the centre would leave the part on the left
       p.paths = p.paths || [];
-      p.paths.push({ face:'A', name:'APVALINIMAS', pts:tp.map(loc).map(function (q) { return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; }), depth:p.T - C0.skin, round:true });
-      // the curved edge is seen, and so is the open end now: both banded, and the front, as the front edge is (or the end, when the front
-      // is not)
+      if (p.T - C0.skin > 0.1) p.paths.push({ face:'A', name:'APVALINIMAS', pts:LT.map(function (q) { return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; }), depth:p.T - C0.skin, round:true });
+      else warnOnce(bd.lt + ': ' + num(p.T) + ' mm per plona frezuoti lanką paliekant ' + C0.skin + ' mm — apvalinkite rankomis');
+      // banding: the curve is banded (by hand, after routing) as the front edge, or as the open end when the front is not; an edge the user set
+      // keeps what they set; an edge the curve took away entirely is not banded on the machine (the router would cut its banding off)
       var wmid = function (a, b) { return [q3.o[0] + a * q3.u[0] + b * q3.v[0], q3.o[1] + a * q3.u[1] + b * q3.v[1]]; };
       var mids = { x0:wmid(0, p.W / 2), x1:wmid(p.L, p.W / 2), y0:wmid(p.L / 2, 0), y1:wmid(p.L / 2, p.W) }, ks = Object.keys(mids);
       var kFront = ks.slice().sort(function (a, b) { return mids[a][1] - mids[b][1]; })[0];
       var kEnd = ks.slice().sort(function (a, b) { return Lft ? mids[a][0] - mids[b][0] : mids[b][0] - mids[a][0]; })[0];
-      var band = p.eb[kFront] || p.eb[kEnd] || '';
-      if (band) { p.eb[kFront] = band; p.eb[kEnd] = band; }
-      p.arc.eb = band; p.arc.edges = [kFront, kEnd];
-      // a hole in what the router takes away
+      var ov = ov0[p.key] || {}, set = function (k2) { return ov[k2] === true || ov[k2] === false || ov[k2] === 'fac'; };
+      var band = set(kFront) ? p.eb[kFront] || '' : p.eb[kFront] || p.eb[kEnd] || '', bandFac = !!(p.ebFac && p.ebFac[set(kFront) || p.eb[kFront] ? kFront : kEnd]);
+      var Lp = p.L, Wp = p.W, onE = function (k2, q) { return k2 === 'y0' ? Math.abs(q[1]) < 0.005 : k2 === 'y1' ? Math.abs(q[1] - Wp) < 0.005 : k2 === 'x0' ? Math.abs(q[0]) < 0.005 : Math.abs(q[0] - Lp) < 0.005; };
+      var left = function (k2) { for (var a2 = 0; a2 < LP.length; a2++) { var u2 = LP[a2], w2 = LP[(a2 + 1) % LP.length]; if (onE(k2, u2) && onE(k2, w2) && Math.hypot(w2[0] - u2[0], w2[1] - u2[1]) > 0.5) return true; } return false; };
+      [kFront, kEnd].forEach(function (k2) {
+        if (!left(k2)) { p.eb[k2] = ''; if (p.ebFac) delete p.ebFac[k2]; return; }
+        if (set(k2) || !band) return;
+        p.eb[k2] = band; if (bandFac) { p.ebFac = p.ebFac || {}; p.ebFac[k2] = true; } });
+      p.arc.eb = band; p.arc.ebFac = bandFac; p.arc.edges = [kFront, kEnd];
+      // a hole in what the router takes away, or so near the curve that the router cuts into it
       var inOut = function (x, y) { var c2 = false; for (var a2 = 0, b2 = LP.length - 1; a2 < LP.length; b2 = a2++) if ((LP[a2][1] > y) !== (LP[b2][1] > y) && x < (LP[b2][0] - LP[a2][0]) * (y - LP[a2][1]) / (LP[b2][1] - LP[a2][1]) + LP[a2][0]) c2 = !c2; return c2; };
-      (p.holes || []).forEach(function (h) { if (h.x != null && h.y != null && h.face !== 'E' && !inOut(h.x, h.y)) warnOnce(bd.lt + ': skylė ' + num(h.x) + ' × ' + num(h.y) + ' apvalinimo vietoje — patikrinkite'); });
       var dOut = function (q) { var m2 = Infinity; for (var a3 = 0; a3 < LP.length; a3++) { var u3 = LP[a3], w3 = LP[(a3 + 1) % LP.length], dx = w3[0] - u3[0], dy = w3[1] - u3[1], l2 = dx * dx + dy * dy, tt = l2 ? Math.max(0, Math.min(1, ((q[0] - u3[0]) * dx + (q[1] - u3[1]) * dy) / l2)) : 0;
         m2 = Math.min(m2, Math.hypot(q[0] - u3[0] - tt * dx, q[1] - u3[1] - tt * dy)); } return m2; };
+      var AP = []; if (i0 >= 0) for (var k3 = i0, g3 = 0; g3 <= LP.length; g3++, k3 = (k3 + 1) % LP.length) { AP.push(LP[k3]); if (k3 === i1) break; }   // the curve itself, not its whole circle
+      var nearArc = function (q) { var m2 = Infinity; for (var a3 = 0; a3 + 1 < AP.length; a3++) { var u3 = AP[a3], w3 = AP[a3 + 1], dx = w3[0] - u3[0], dy = w3[1] - u3[1], l2 = dx * dx + dy * dy, tt = l2 ? Math.max(0, Math.min(1, ((q[0] - u3[0]) * dx + (q[1] - u3[1]) * dy) / l2)) : 0;
+        m2 = Math.min(m2, Math.hypot(q[0] - u3[0] - tt * dx, q[1] - u3[1] - tt * dy)); } return m2; };
+      (p.holes || []).forEach(function (h) { if (h.x == null || h.y == null || h.face === 'E') return;
+        if (!inOut(h.x, h.y) || nearArc([h.x, h.y]) < (+h.d || 0) / 2 + 0.5) warnOnce(bd.lt + ': skylė ' + num(h.x) + ' × ' + num(h.y) + ' apvalinimo vietoje — patikrinkite'); });
       (p.edges || []).forEach(function (e2) { var q = e2.edge === 'y0' ? [e2.pos, 0] : e2.edge === 'y1' ? [e2.pos, p.W] : e2.edge === 'x0' ? [0, e2.pos] : [p.L, e2.pos];   // an edge bore where the curve took the edge away
         if (!inOut(q[0], q[1]) && dOut(q) > 0.5) warnOnce(bd.lt + ': krašto skylė ' + num(e2.pos) + ' apvalinimo vietoje — patikrinkite jungtis'); });
-      p.note += '; apvalinimas R' + num(Rr) + ' (' + (Lft ? 'kairėje' : 'dešinėje') + '), lenktas kraštas ' + num(Math.round(len)) + ' mm — frezuojamas CNC';
+      p.note += '; apvalinimas R' + num(Rr) + ' (' + (Lft ? 'kairėje' : 'dešinėje') + '), lenktas kraštas ' + num(Math.round(len)) + ' mm — ' + (p.T - C0.skin > 0.1 ? 'frezuojamas CNC' : 'apvalinamas rankomis');
       nR++; curveLen += len;
     });
     if (nR) warnOnce('apvalinimas R' + num(Rr) + ': ' + nR + ' det. frezuojamos kiaurai paliekant ' + C0.skin + ' mm — išlaužkite rankomis, nušlifuokite ir laminuokite lenktą kraštą (' + num(Math.round(curveLen)) + ' mm)');
+    // a fixed shelf the open end leaves with one joint (no back, or one too thin to drill) hangs on one side
+    boards.forEach(function (bd) { if (bd.kind !== 'shelf' || bd.adj) return;
+      var nj = jointsInfo.filter(function (j) { return j.box && (j.box.P === bd.id || j.box.Q === bd.id); }).length;
+      if (nj < 2) warnOnce(bd.lt + ': laikosi tik prie vienos plokštės — įjunkite nugarą (bent 12 mm) arba pridėkite pertvarą'); });
   })();
   if (nJ) warnOnce('3D konstrukcija: jungtys gręžiamos pagal spintelių taisykles, bet šis surinkimas naujas — patikrinkite pirmą gaminį');
   hardwareFromHoles(out, o, hw);
@@ -3344,7 +3371,7 @@ function gapAround(proj, c) {   // the free stretch c stands in (for "fill the g
 }
 function roundPts(c, it, G) {   // a rounded end's footprint on the plan (round_patches.py), or null
   var E2 = window.DBEngine, rp = E2 && E2.roundPlan ? E2.roundPlan(c) : null; if (!rp) return null;
-  var g = G[it.wall], D0 = cabD(c); return rp.pts.map(function (q) { var a = it.x + q[0], b = D0 - q[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; });
+  var g = G[it.wall], D0 = cabD(c) + (typeof gapOf === 'function' ? gapOf(it) : 0); return rp.pts.map(function (q) { var a = it.x + q[0], b = D0 - q[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; });
 }
 function planRect(c, it, G) {
   var g = G[it.wall], w = cabW(c), d = cabDF(c), p = function (a, b) { return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; };
@@ -6300,11 +6327,8 @@ function sheetPart(K, c, r, cabNr, g, members, vIdx, vOf, meta) {
   s += head(K, AX0 - 4, 24, up1 === 'A' ? T.faceA : T.faceA1B, scLabel);
   /* ---- the part */
   var OL = p.outline && p.outline.length > 2 ? p.outline : null, AR = OL && p.arc;   // a shaped part (round_patches.py)
-  var onArc = function (q) { return AR && Math.abs(Math.hypot(q[0] - AR.cx, q[1] - AR.cy) - AR.r) < 0.05; };
-  var arcPts = OL ? OL.filter(onArc) : [];
-  if (arcPts.length > 1) { var iA = OL.indexOf(arcPts[0]), seq = []; for (var kA = 0; kA < OL.length; kA++) { var qA = OL[(iA + kA) % OL.length]; if (onArc(qA)) seq.push(qA); else if (seq.length) break; }
-    if (seq.length < arcPts.length) { seq = []; var jA = OL.length - 1; while (jA >= 0 && onArc(OL[jA])) jA--; for (kA = jA + 1; kA < OL.length; kA++) seq.push(OL[kA]); for (kA = 0; kA < OL.length && onArc(OL[kA]); kA++) seq.push(OL[kA]); }
-    arcPts = seq; }   // in order along the curve
+  var arcPts = [];   // the curve, in order along it: its run as the engine found it (a corner that happens to lie at radius r is not on it)
+  if (AR && AR.run && OL) for (var kA = AR.run[0], gA = 0; gA <= OL.length; gA++, kA = (kA + 1) % OL.length) { arcPts.push(OL[kA]); if (kA === AR.run[1]) break; }
   if (OL) s += '<rect x="' + f2(X(0)) + '" y="' + f2(Y(Wp)) + '" width="' + f2(Lp * s0) + '" height="' + f2(Wp * s0) + '" fill="none" stroke="#a7aeaa" stroke-width="0.25" stroke-dasharray="2 1"/>' +
     '<polygon points="' + OL.map(function (q) { return f2(X(q[0])) + ',' + f2(Y(q[1])); }).join(' ') + '" fill="' + EC.fill + '" stroke="' + EC.line + '" stroke-width="0.5"/>';
   else
@@ -6442,7 +6466,8 @@ function sheetPart(K, c, r, cabNr, g, members, vIdx, vOf, meta) {
   if (GR.length) { var gRows = GR.map(function (gv, i) { return [String(i + 1), n1(gv.x0) + '–' + n1(gv.x1), n1(gv.y0) + '–' + n1(gv.y1), n1(gv.depth), gv.face]; });
     var gt = K.table(RX, y, [{ w:12, label:'#' }, { w:40, label:'X' }, { w:40, label:'Y' }, { w:22, label:T.depth }, { w:18, label:T.face }], gRows, { rh:6.4, fs:FS }); s += txt(RX, y - 1.2, T.groove, FS, { bold:true }); s += gt.svg; y += gt.h + 6; }
   var notes = [T.datum];
-  if (AR) { var skA = (PA.filter(function (pa) { return pa.round; })[0] || {}).depth, lefA = n1(Tp - (skA || Tp));
+  if (AR && !PA.some(function (pa) { return pa.round; })) notes.push(K.lang === 'en' ? 'Curved edge R' + n1(AR.r) + ': too thin to route — cut the curve by hand to the solid line.' : 'Lenktas kraštas R' + n1(AR.r) + ': per plona frezuoti — lanką išpjaukite rankomis pagal ištisinę liniją.');
+  else if (AR) { var skA = (PA.filter(function (pa) { return pa.round; })[0] || {}).depth, lefA = n1(Tp - (skA || Tp));
     notes.push(K.lang === 'en' ? 'Curved edge R' + n1(AR.r) + ': the finished outline is the solid line, the blank ' + n1(Lp) + ' × ' + n1(Wp) + ' dashed. Routed on the CNC (APVALINIMAS) leaving ' + lefA + ' mm — break out, sand' + (AR.eb ? ' and band' : '') + ' by hand.'
       : 'Lenktas kraštas R' + n1(AR.r) + ': galutinis kontūras — ištisinė linija, ruošinys ' + n1(Lp) + ' × ' + n1(Wp) + ' — brūkšninė. Frezuojama CNC (APVALINIMAS) paliekant ' + lefA + ' mm — išlaužti, nušlifuoti' + (AR.eb ? ' ir laminuoti' : '') + ' rankomis.'); } if (eb.length) notes.push(T.unfoldN + (enl ? ' ' + T.thickN : '')); if (holes.some(function (h) { return h.face === 'B' && !h.through; })) notes.push(T.hidden); if (eb.length) notes.push(T.edgeB);
   s += txt(RX, y + 2, T.notes, FS, { bold:true }); y += 7.5;

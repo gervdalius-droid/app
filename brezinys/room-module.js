@@ -231,7 +231,7 @@ function gapAround(proj, c) {   // the free stretch c stands in (for "fill the g
 }
 function roundPts(c, it, G) {   // a rounded end's footprint on the plan (round_patches.py), or null
   var E2 = window.DBEngine, rp = E2 && E2.roundPlan ? E2.roundPlan(c) : null; if (!rp) return null;
-  var g = G[it.wall], D0 = cabD(c); return rp.pts.map(function (q) { var a = it.x + q[0], b = D0 - q[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; });
+  var g = G[it.wall], D0 = cabD(c) + (typeof gapOf === 'function' ? gapOf(it) : 0); return rp.pts.map(function (q) { var a = it.x + q[0], b = D0 - q[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; });
 }
 function planRect(c, it, G) {
   var g = G[it.wall], w = cabW(c), d = cabDF(c), p = function (a, b) { return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; };
