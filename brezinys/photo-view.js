@@ -55,6 +55,13 @@ function scene(proj, infos) {
       DP.faces(S.fr, S.pts, S.T).slice(2).forEach(function (f) { face(f.pts.map(q.tr), nOf(f.n), q.color, o, null, q.o.cab); });
       return;
     }
+    if (q.prism && root.DBPoly) {   // a shaped part as the Builder draws it (round_patches.py): its two faces and the sides between them
+      var pr = q.prism, A = pr.a.map(q.tr), B = pr.b.map(q.tr), n0 = A.length, cw0 = avg(A.map(W3).concat(B.map(W3)));
+      var nrm = function (pts) { var w = pts.map(W3), nn = unit(cross(sub(w[1], w[0]), sub(w[2], w[0]))); return dot(nn, sub(avg(w), cw0)) < 0 ? nn.map(function (v) { return -v; }) : nn; };
+      root.DBPoly.tris(pr.l).forEach(function (t) { [A, B].forEach(function (S2) { var pts = t.map(function (i) { return S2[i]; }); face(pts, nrm(pts), q.color, o, null, q.o.cab); }); });
+      for (var i = 0; i < n0; i++) { var j = (i + 1) % n0, pts = [A[i], A[j], B[j], B[i]]; face(pts, nrm(pts), q.color, o, null, q.o.cab); }
+      return;
+    }
     boxF(q.tr, q.e[0], q.e[1], q.e[2], q.e[3], q.e[4], q.e[5], q.color, o, q.o.cab, tex);
   });
   var fb = [Infinity, Infinity, -Infinity, -Infinity];

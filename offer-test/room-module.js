@@ -229,6 +229,10 @@ function gapAround(proj, c) {   // the free stretch c stands in (for "fill the g
     if (x1 <= mid + 0.5) a = Math.max(a, x1); else if (x0 >= mid - 0.5) b = Math.min(b, x0); });
   return { x0:r1(a), x1:r1(b), w:r1(b - a), cx:r1(a + sw.L), cw:r1(b - a - sw.L - sw.R) };   // cx, cw: the carcass that fills it, its side panels included
 }
+function roundPts(c, it, G) {   // a rounded end's footprint on the plan (round_patches.py), or null
+  var E2 = window.DBEngine, rp = E2 && E2.roundPlan ? E2.roundPlan(c) : null; if (!rp) return null;
+  var g = G[it.wall], D0 = cabD(c); return rp.pts.map(function (q) { var a = it.x + q[0], b = D0 - q[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; });
+}
 function planRect(c, it, G) {
   var g = G[it.wall], w = cabW(c), d = cabDF(c), p = function (a, b) { return [g.P[0] + g.d[0] * a + g.n[0] * b, g.P[1] + g.d[1] * a + g.n[1] * b]; };
   var gp = gapOf(it), pts = [p(it.x, gp), p(it.x + w, gp), p(it.x + w, gp + d), p(it.x, gp + d)];
@@ -585,7 +589,7 @@ function drawPlan() {
   ps.forEach(function (o) {
     var it = drag && drag.id === o.c.id ? drag.it : o.it, r = planRect(o.c, it, G), sel = C.o.sel === o.i;
     var cls = 'rm-pcab lv-' + level(o.c) + (sel ? ' sel' : '') + ((prob.bad[o.c.id] || (drag && drag.id === o.c.id && drag.bad)) ? ' bad' : '') + (drag && drag.id === o.c.id ? ' act' : '');
-    s += '<g class="' + cls + '" data-cab="' + o.i + '"><polygon points="' + r.pts.map(function (q) { return pX(q[0]).toFixed(1) + ',' + pY(q[1]).toFixed(1); }).join(' ') + '"/>';
+    s += '<g class="' + cls + '" data-cab="' + o.i + '"><polygon points="' + (roundPts(o.c, it, G) || r.pts).map(function (q) { return pX(q[0]).toFixed(1) + ',' + pY(q[1]).toFixed(1); }).join(' ') + '"/>';
     sideRects(o.c, it, G, L).forEach(function (q) { var sp = q.q && q.q.outline && q.q.fr && Math.abs(q.q.fr.n[2]) > 0.9 && window.DBPoly ? shapePlan(q.q, o.c, it, G) : null;   // a shaped shelf: its outline from above
       s += '<polygon class="rm-pside" points="' + (sp || q.pts).map(function (v) { return pX(v[0]).toFixed(1) + ',' + pY(v[1]).toFixed(1); }).join(' ') + '"/>'; });
     var g = G[it.wall], fa = [g.P[0] + g.d[0] * it.x + g.n[0] * (cabD(o.c) + gapOf(it)), g.P[1] + g.d[1] * it.x + g.n[1] * (cabD(o.c) + gapOf(it))], fb = [fa[0] + g.d[0] * cabW(o.c), fa[1] + g.d[1] * cabW(o.c)];
@@ -626,12 +630,51 @@ function P3(px, py, z) {   // plan (x right, y down) + height → screen; world 
   var rx = x * Q.ct + y * Q.st, dp = -x * Q.st + y * Q.ct;
   return [C.w / 2 + (V.px3 || 0) + rx * Q.k, C.h / 2 + (V.py3 || 0) - (zz * Q.cp + dp * Q.sp) * Q.k, dp * Q.cp - zz * Q.sp];
 }
+/* a part routed to a shape (p.outline — a rounded end, round_patches.py): its two faces as polygons in the cabinet's coordinates
+   (a: face A, b: face B), and its outline in its own frame (l) */
+function partPrism(p) {
+  if (!p || !p.place || !p.outline || p.outline.length < 3) return null;
+  var q = p.place, at = function (a, b, t) { return [0, 1, 2].map(function (k) { return q.o[k] + a * q.u[k] + b * q.v[k] - t * q.n[k]; }); };
+  var l = p.outline, n = l.length, best = 0, bi = 0;   // start where the outline turns (three points in a line give a face no direction)
+  for (var i = 0; i < n; i++) { var A = l[(i + n - 1) % n], B = l[i], C = l[(i + 1) % n], cr = Math.abs((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0])); if (cr > best) { best = cr; bi = i; } }
+  var L2 = l.slice(bi).concat(l.slice(0, bi));
+  return { a:L2.map(function (pt) { return at(pt[0], pt[1], 0); }), b:L2.map(function (pt) { return at(pt[0], pt[1], p.T); }), l:L2, L:p.L, W:p.W };
+}
+/* a shaped part's faces seen from where dep looks (dep(point): its distance from the viewer, larger is farther): the two faces and
+   the sides turned towards the viewer, a run of sides that turns smoothly (a curve) as one band — no seams on a curve. A, B: its two
+   outlines, point for point; each face { p:[points], n:outward normal } */
+function shapeFaces(A, B, dep) {
+  var n = A.length, avg = function (P) { return [0, 1, 2].map(function (k) { return P.reduce(function (s0, v) { return s0 + v[k]; }, 0) / P.length; }); }, ctr = avg(A.concat(B));
+  var outward = function (P) { var nx = 0, ny = 0, nz = 0; for (var a = 0; a < P.length; a++) { var c = P[a], e = P[(a + 1) % P.length]; nx += (c[1] - e[1]) * (c[2] + e[2]); ny += (c[2] - e[2]) * (c[0] + e[0]); nz += (c[0] - e[0]) * (c[1] + e[1]); }
+    var l = Math.hypot(nx, ny, nz) || 1, nn = [nx / l, ny / l, nz / l], c2 = avg(P); return (nn[0] * (c2[0] - ctr[0]) + nn[1] * (c2[1] - ctr[1]) + nn[2] * (c2[2] - ctr[2])) < 0 ? [-nn[0], -nn[1], -nn[2]] : nn; };
+  var sees = function (P, nn) { var c = avg(P); return dep([c[0] + nn[0], c[1] + nn[1], c[2] + nn[2]]) < dep(c) - 1e-7; };
+  var out = [], i, k;
+  [A, B].forEach(function (P) { var nn = outward(P); if (sees(P, nn)) out.push({ p:P, n:nn }); });
+  var sq = [], sn = []; for (i = 0; i < n; i++) { sq.push([A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]]); sn.push(outward(sq[i])); }
+  var vis = sn.map(function (nn, j) { return sees(sq[j], nn); }), smooth = function (i1, i2) { return sn[i1][0] * sn[i2][0] + sn[i1][1] * sn[i2][1] + sn[i1][2] * sn[i2][2] > 0.906; };   // under 25°: one surface
+  var s0 = 0; for (i = 0; i < n; i++) { var pv = (i + n - 1) % n; if (vis[i] && !(vis[pv] && smooth(pv, i))) { s0 = i; break; } }
+  var run = null, flush = function () { if (!run) return; var top = [], bot = [], nn = [0, 0, 0];
+    for (k = 0; k <= run.length; k++) { var j = (run.i0 + k) % n; top.push(A[j]); bot.unshift(B[j]); }
+    for (k = 0; k < run.length; k++) { var m = sn[(run.i0 + k) % n]; nn = [nn[0] + m[0], nn[1] + m[1], nn[2] + m[2]]; }
+    var l = Math.hypot(nn[0], nn[1], nn[2]) || 1; out.push({ p:top.concat(bot), n:[nn[0] / l, nn[1] / l, nn[2] / l] }); run = null; };
+  for (k = 0; k < n; k++) { i = (s0 + k) % n;
+    if (!vis[i]) { flush(); continue; }
+    if (run && smooth((i + n - 1) % n, i)) run.length++; else { flush(); run = { i0:i, length:1 }; } }
+  flush();
+  return out;
+}
 function draw3d() {
   var proj = C.o.proj, L = proj.layout, G = geo(L), faces = [], H = +L.roomH || 2600;
   var quad = function (pts, cls, cab) { var q = pts.map(function (p) { return P3(p[0], p[1], p[2]); }); faces.push({ q:q, cls:cls, cab:cab, z:(q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4 }); };
   var box = function (tr, x0, x1, y0, y1, z0, z1, cls, cab) {   // box in cabinet coords through tr()
     var c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]].map(tr);
     [[0, 1, 2, 3, 'b'], [4, 5, 6, 7, 't'], [0, 1, 5, 4, 'f'], [3, 2, 6, 7, 'k'], [0, 3, 7, 4, 's'], [1, 2, 6, 5, 's']].forEach(function (f) { quad([c[f[0]], c[f[1]], c[f[2]], c[f[3]]], cls + ' f' + f[4], cab); });
+  };
+  var prism = function (tr, pr, cls, cab) {   // a shaped part: the faces that look this way, a curve's sides as one band (round_patches.py)
+    var at = function (p) { var t = tr(p); return P3(t[0], t[1], t[2]); };
+    shapeFaces(pr.a, pr.b, function (p) { return at(p)[2]; }).forEach(function (f) {
+      var k = Math.abs(f.n[2]) > 0.7 ? (f.n[2] > 0 ? 't' : 'b') : f.n[1] < -0.7 ? 'f' : f.n[1] > 0.7 ? 'k' : 's', q = f.p.map(at);
+      faces.push({ q:q, cls:cls + ' f' + k, cab:cab, z:q.reduce(function (s0, v) { return s0 + v[2]; }, 0) / q.length }); });
   };
   // floor and walls of the room
   var fl = []; G.forEach(function (g) { fl.push([g.P[0], g.P[1], 0]); });
@@ -647,7 +690,7 @@ function draw3d() {
       var mn = [0, 1, 2].map(function (k) { return Math.min.apply(null, pts.map(function (v) { return v[k]; })); }), mx = [0, 1, 2].map(function (k) { return Math.max.apply(null, pts.map(function (v) { return v[k]; })); });
       var cls = (p.role === 'FASADAS' || p.role === 'DURYS') ? 'rm3-front' : 'rm3-carc';
       if (cls === 'rm3-front' && V.nofr) return;
-      box(tr, mn[0], mx[0], mn[1], mx[1], mn[2], mx[2], cls + (sel ? ' sel' : ''), o.i);
+      var prR = partPrism(p); if (prR) prism(tr, prR, cls + (sel ? ' sel' : ''), o.i); else box(tr, mn[0], mx[0], mn[1], mx[1], mn[2], mx[2], cls + (sel ? ' sel' : ''), o.i);
     });
     else box(tr, 0, cabW(c), 0, D0, 0, cabH(c), 'rm3-carc' + (sel ? ' sel' : ''), o.i);
     if (inf && inf.r && inf.r.legs) inf.r.legs.forEach(function (lg) { box(tr, lg.x - 15, lg.x + 15, lg.y - 15, lg.y + 15, -legH(c), 0, 'rm3-leg', o.i); });
@@ -691,7 +734,7 @@ function items3d(proj, infos) {
       var pm = p.mat || (front ? mat.facade : p.role === 'NUGARA' ? (mat.back || mat.carc) : mat.carc), ga = Math.abs(q.u[0]) > 0.5 ? 0 : Math.abs(q.u[1]) > 0.5 ? 1 : 2;   // the grain: the part's length
       if (p.mat && !hdf) col = r3mat(p.mat, col);
       add(tr, mn[0], mx[0], mn[1], mx[1], mn[2], mx[2], col, { cab:o.i, front:front, wood:wd && !hdf, tex:hdf ? null : { name:pm, g:ga } }, front ? 'front' : hdf ? 'hdf' : 'part');
-      if (p.outline && out.length) { var lst = out[out.length - 1]; lst.shape = { fr:p.place, pts:p.outline, T:p.T }; }   // a shaped board (a STEP model's): drawn by its outline
+      var prI = partPrism(p); if (prI && out.length) out[out.length - 1].prism = prI;   // a shaped part: drawn as its outline (round_patches.py)
     });
     else add(tr, 0, cabW(c), 0, D0, 0, cabH(c), c.dishwasher ? fac : carc, { cab:o.i, front:true, wood:R3WOOD.test(mat.facade || '') });
     if (inf && inf.r && inf.r.legs) inf.r.legs.forEach(function (lg) { var rr = Math.min(25, (lg.d || 32) / 2); add(tr, lg.x - rr, lg.x + rr, lg.y - rr, lg.y + rr, -legH(c), 0, '#343b3a', { cab:o.i, metal:true }, 'leg'); });
@@ -727,7 +770,7 @@ function faces3d() {
     });
   };
   /* a shaped board: its outline's two faces in triangles and a side face for every edge, each turned outwards */
-  var prism = function (q) {
+  var prismS = function (q) {   // (offer) a STEP model's shaped side / loose board (q.shape)
     var S = q.shape, DP = window.DBPoly, o0 = W3(q.tr([0, 0, 0]));
     var nOf = function (n) { var w = W3(q.tr(n)); return [w[0] - o0[0], w[1] - o0[1], w[2] - o0[2]]; };
     var put = function (cabPts, nCab) { var pts = cabPts.map(q.tr), w = pts.map(W3), nn = r3cross(r3sub(w[1], w[0]), r3sub(w[2], w[0]));
@@ -749,7 +792,26 @@ function faces3d() {
     ptsOf(L).forEach(function (pt, k) { if (pt.wall !== wi) return; ptParts(pt).forEach(function (q) { var e = q.e; box(tr, e[0], e[1], e[2], e[3], e[4], e[5], q.color, { pt:k, metal:q.kind === 'pipe' }); }); });
   });
   if (RMM()) RMM().obst3d(L, G, box);
-  items3d(proj, C.o.infos).forEach(function (q) { if (q.shape && window.DBPoly) prism(q); else box(q.tr, q.e[0], q.e[1], q.e[2], q.e[3], q.e[4], q.e[5], q.color, q.o); });
+  var prism = function (tr, pr, e, color, o) {   // a shaped part (round_patches.py): faces turned outwards, the material's photo laid as on its box
+    var A = pr.a.map(tr), B = pr.b.map(tr), n = A.length, all = A.concat(B), aw = all.map(W3), ctr = [0, 1, 2].map(function (k) { return aw.reduce(function (s, v) { return s + v[k]; }, 0) / aw.length; });
+    var c = [[e[0], e[2], e[4]], [e[1], e[2], e[4]], [e[1], e[3], e[4]], [e[0], e[3], e[4]], [e[0], e[2], e[5]]].map(tr);
+    var tex = o.tex && o.tex.name && LK && LK.has(o.tex.name) ? o.tex : null, axes = tex ? [r3unit(r3sub(c[1], c[0])), r3unit(r3sub(c[3], c[0])), r3unit(r3sub(c[4], c[0]))] : null;
+    var put = function (pts) {
+      var w = pts.map(W3), nn = [0, 0, 0];
+      for (var k = 0; k < w.length; k++) { var p1 = w[k], p2 = w[(k + 1) % w.length]; nn[0] += (p1[1] - p2[1]) * (p1[2] + p2[2]); nn[1] += (p1[2] - p2[2]) * (p1[0] + p2[0]); nn[2] += (p1[0] - p2[0]) * (p1[1] + p2[1]); }   // Newell
+      var fc = [0, 1, 2].map(function (k) { return w.reduce(function (s, v) { return s + v[k]; }, 0) / w.length; });
+      if (r3dot(nn, r3sub(fc, ctr)) < 0) { pts = pts.slice().reverse(); w = w.slice().reverse(); }
+      // face() and the photo's frame take the normal from the first three points: start where they turn most (on a curve, or with
+      // three points in a line, the first three would give a weak or no normal)
+      var best = -1, bk = 0; for (var k2 = 0; k2 < w.length; k2++) { var q0 = w[k2], q1 = w[(k2 + 1) % w.length], q2 = w[(k2 + 2) % w.length], cr = Math.hypot.apply(null, r3cross(r3sub(q1, q0), r3sub(q2, q0)));
+        if (cr > best) { best = cr; bk = k2; } }
+      if (bk) pts = pts.slice(bk).concat(pts.slice(0, bk));
+      face(pts, color, o, tex ? LK.frame(tex.name, c[0], axes, tex.g || 0, r3unit(r3cross(r3sub(pts[1], pts[0]), r3sub(pts[2], pts[0]))), [e[1] - e[0], e[3] - e[2], e[5] - e[4]]) : null);
+    };
+    put(A); put(B);
+    for (var i = 0; i < n; i++) { var j = (i + 1) % n; put([A[i], A[j], B[j], B[i]]); }
+  };
+  items3d(proj, C.o.infos).forEach(function (q) { if (q.prism) prism(q.tr, q.prism, q.e, q.color, q.o); else if (q.shape && window.DBPoly) prismS(q); else box(q.tr, q.e[0], q.e[1], q.e[2], q.e[3], q.e[4], q.e[5], q.color, q.o); });
   return { faces:F, depthDir:depthDir, H:H, G:G };
 }
 function render3d(st) {
@@ -1693,6 +1755,6 @@ function attach(el, o) {
 var api = { gapOf:gapOf, attach:attach, ensure:ensure, problems:problems, geo:geo, items3d:items3d, snap:snap, gapAround:gapAround, autoSpot:autoSpot, cabW:cabW, cabD:cabD, cabH:cabH, legH:legH, z0Of:z0Of, wtOf:wtOf, placed:placed, level:level, view:V,
             sideP:sideP, sideW:sideW, sideRects:sideRects, addSide:addSide, sideFit:sideFit, refit:refit, makeRoom:makeRoom, _state:function () { return { C:C, D:D }; },
             opsOf:opsOf, opRange:opRange, wallPieces:wallPieces, opParts:opParts, opCasTop:opCasTop, isDoor:isDoor, normOps:normOps, OP_CAS:OP_CAS, OP_JAMB:OP_JAMB,
-            ptsOf:ptsOf, ptParts:ptParts, ptBox:ptBox, normPts:normPts, PT_DEF:PT_DEF };
+            ptsOf:ptsOf, ptParts:ptParts, ptBox:ptBox, normPts:normPts, PT_DEF:PT_DEF, _scene3d:function () { return scene3d; } };   // the last 3-D picture's faces, for the tests (round_patches.py)
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DBRoom = api;
 })(typeof window !== 'undefined' ? window : this);

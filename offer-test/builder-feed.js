@@ -40,11 +40,16 @@ var R = {
            backFix:{d:8, fromEdge:50} },                       // confirmats back→side: 8 through in back
   confirmat: { d:8, pilot:{d:5, depth:32}, fromFront:50, railFromEdge:[30,70], railAlong:50 },
   rail: 100,
+  /* Blum TANDEMBOX inner drawers (catalogue: inner drawer M / inner pull-out C, D): the space each takes (NL + 3 table), the
+     aluminium front piece's cut width LW − fp; setback = how far the runner and box sit back from the carcass front */
+  inner: { setback:0, top:21, types:{ M:{ space:115.5, fp:132 }, C:{ space:157, fp:122 }, D:{ space:189, fp:122 } } },
   feet: { d:15, h:10, fromFront:50, fromBack:50, holeD:8, holeDepth:10 },   // pėdutės: Ø15 buttons under the sides (and partitions), one Ø8 × 10 hole each, 50 from the front and the back
   legs: { fromSide:55, fromFront:95, fromBack:55, markD:5, markDepth:2, markOff:14.85, drawD:40 },
   runner: {
-    "BLUM TANDEM":    { marks:[37,165,229],          up:37, facade:null },
-    "BLUM TANDEMBOX": { marks:[19,28,37,261,293,453], up:33, fa:18,
+    "BLUM TANDEM":    { marks:[37,165,229],          up:37, facade:null, under:true,   /* the shop's board box like DTC (Blum: LW − 42, recess 13, clearance 14); the runner marks Blum's own */ perLen:'250: 19,37,69,133; 260: 19,37,69,133; 270: 19,37,69,133; 285: 19,37,69,165,261; 300: 19,37,69,165,261; 310: 19,37,69,165,261; 320: 19,37,69,165,261; 335: 19,37,69,165,261; 350: 19,37,69,165,261; 360: 19,37,69,165,261; 380: 19,37,69,165,261; 400: 19,37,69,165,229; 410: 19,37,69,165,229; 420: 19,37,69,165,229; 435: 19,37,69,165,261; 450: 19,37,69,165,261; 460: 19,37,69,165,261; 480: 19,37,69,165,261; 500: 19,37,69,243,261,284; 510: 19,37,69,243,261,284; 520: 19,37,69,243,261,284; 535: 19,37,69,243,261,284; 550: 19,37,69,243,261,284; 560: 19,37,69,243,261,284; 600: 19,37,69,243,261,325' },
+    /* Blum MOVENTO 760H (40 kg): screw positions per NL (catalogue); drawer as TANDEM: LW − 42 (16 mm sides), NL − 10 */
+    "BLUM MOVENTO":   { marks:[19,37,69,243,261,293], up:37, facade:null, under:true, perLen:'250: 19,37,69,197; 270: 19,37,69,197; 300: 19,37,69,261; 320: 19,37,69,261; 350: 19,37,69,261; 380: 19,37,69,243,261,293; 400: 19,37,69,243,261,293; 420: 19,37,69,243,261,293; 450: 19,37,69,243,261,293; 480: 19,37,69,243,261,293; 500: 19,37,69,243,261,293; 520: 19,37,69,243,261,293; 550: 19,37,69,243,261,293; 600: 19,37,69,243,261,293' },
+    "BLUM TANDEMBOX": { marks:[19,28,37,261,293,453], up:33, fa:18, perLen:'270: 19,37,115,133; 300: 19,37,133,165; 350: 19,37,133,165; 400: 19,37,165,229; 450: 19,37,165,261',
                         facade:{d:10, depth:12, fromSide:32, ys:[65.5,97.5], yGallery:225.5} },
     /* side-mount 45 mm ball-bearing runners for simple jobs: the marks depend on the runner length (runnerMarks) and
        the drawer is a board box (drawerBox) between them, 12.7 mm clear of each side */
@@ -54,7 +59,11 @@ var R = {
        (marks from R.under), the drawer is a board box standing on the runners (drawerBox, R.under) */
     "DTC PASLĖPTI": { under:true, facade:null },
     /* Blum MERIVOBOX: steel sides on BLUMOTION cabinet profiles; the shop cuts the 16 mm base and back (R.merivo) */
-    "BLUM MERIVOBOX": { merivo:true, facade:null },
+    "BLUM MERIVOBOX": { merivo:true, facade:{ d:10, depth:12 } },
+    /* Blum LEGRABOX: cabinet profile 750 (40 kg) screw positions per nominal length (Blum "Cabinet profile fixing
+       positions"), the row 38 above the box's reference line R; the shop cuts base and back (lgxParts) */
+    "BLUM LEGRABOX": { lgx:true, marks:[19,37,69,243,261,293], up:38, fa:18, facade:{ d:10, depth:12 },
+                       perLen:'270: 19,37,69,197; 300: 19,37,69,229,261; 350: 19,37,69,229,261; 400: 19,37,69,243,261,293; 450: 19,37,69,243,261,293; 500: 19,37,69,243,261,293; 550: 19,37,69,243,261,293,357; 600: 19,37,69,243,261,293,357; 650: 19,28,37,69,243,261,293,357,453' },
     /* the offer app's generic names: drilled as the GTV / DTC ball runners and the DTC undermount ones */
     "GUOLINIAI": { ball:true, facade:null },
     "KT. PASLĖPTO MONTAVIMO": { under:true, facade:null }
@@ -74,10 +83,21 @@ var R = {
      (E = the M side with a gallery railing or a BOXCAP high side), backs 60.5 / 83 / 121 / 184; inner cabinet depth ≥ NL + 3;
      one drilling position for the whole range; the front clips onto screw-on front fixing brackets (no drilling).
      The cabinet profile holes and their height (marks, up, below) are NOT verified on a MERIVOBOX — editable in the settings. */
-  merivo: { up:54, fa:18, marks:'37, 261, 293', perLen:'270: 37,197,229; 300: 37,197,229; 350: 37,197,229', ded:51, shorter:26, boxShorter:10, t:16, below:34, topGap:10, depthPlus:3,
+  merivo: { up:54, fa:18, marks:'19, 37, 69, 261, 293', perLen:'270: 19,37,69,197,229; 300: 19,37,69,197,229; 350: 19,37,69,197,229', ded:51, shorter:26, boxShorter:10, t:16, below:34, topGap:10, depthPlus:3,
             sideH:{ N:68.5, M:91, K:129, E:192 }, backH:{ N:60.5, M:83, K:121, E:184 }, lengths:[270, 300, 350, 400, 450, 500, 550, 600] },
-  tbox: { backH:{ M:84, C:167, D:199 }, rails:{ C:1, D:2 }, ded:75, backDed:87, shorter:24, baseUp:9, t:16, topGap:10 },   // TANDEMBOX antaro, M sides (above)
+  tbox: { backH:{ M:84, C:167, D:199 }, backHoles:{ D:[8, 40, 104, 136, 168] }, rails:{ C:1, D:2 }, ded:75, backDed:87, shorter:24, baseUp:9, t:16, topGap:10 },   // TANDEMBOX antaro, M sides (above)
   facade: { sideGap:3, gap:3, zoneGapRails:2, insetGap:2, dishGap:4 },   // dishGap: a dishwasher's front is this much narrower than its niche (600 → 596, 450 → 446)   // insetGap: round an inset front (3D construction)   // facade clearances (zone = H - t under a covering top, H - 2 with rails)
+  /* front fixing (Blum planning sheets): Ø10 × 12 holes at dx + FA from the front's side edge (FA = overlay over the
+     cabinet side), ys above the box's reference line R; TANDEMBOX C / D: + the gallery holder's hole */
+  ffix: { 'BLUM TANDEMBOX':{ dx:15.5, ys:[47.5, 79.5], gal:[207.5], galFor:['C', 'D'] },
+          'BLUM MERIVOBOX':{ dx:20.5, ys:[33.5, 65.5] },
+          'BLUM LEGRABOX':{ dx:14, by:{ N:[45.5, 61.5], M:[51, 83], K:[51, 83], C:[51, 83, 179], F:[51, 83, 179, 211, 243] } } },
+  /* LEGRABOX (Blum configurator, 16 mm chipboard base / back): base LW − 35 × NL − 10, back LW − 38 × back height standing
+     on the base; space from R (screw row R + 38): N 80, M 106, K 144, C 193, F 257; back screw holes 9 from its ends,
+     above the base (backHoles); drawer side heights N 66.5, M 90.5, K 128.5, C 177, F 241 */
+  lgx: { backH:{ N:39, M:63, K:101, C:148, F:212 }, space:{ N:80, M:106, K:144, C:193, F:257 }, sideH:{ N:66.5, M:90.5, K:128.5, C:177, F:241 },
+         backHoles:{ N:[19, 35], M:[19, 51], K:[19, 51, 83], C:[19, 51, 115, 131], F:[19, 51, 147, 179] }, holeEnd:9,
+         ded:35, backDed:38, shorter:10, baseUp:7.4, t:16, topGap:10 },
   shelf:  { clearW:2, setback:20 },               // drawn shelves: 1 mm each side, 20 mm back from the front edge
   fridgeVent:50,                                  // an integrated fridge's niche shelves stop this far from the back: the fridge's warm air goes up there
   /* ---- operations added for the cabinet creator (Oct 2026). Blum catalogue values, NOT yet
@@ -104,7 +124,7 @@ var R = {
   joint3From: 550,   // a carcass joint gets its third connector (in the middle) only when longer than this   // LED profile groove: 16 wide, 8 deep, 30 from the front edge; closed ends 20 from the part's ends
   hdf: { t:3, inset:2, mat:'HDF 3 mm' }          // plaušo nugara: nailed on the back, 2 mm in from the carcass edges
 };
-var DRAWER_HW = ["BLUM TANDEM", "BLUM TANDEMBOX", "BLUM MERIVOBOX", "GTV KULKINIAI H45", "DTC KULKINIAI H45", "DTC PASLĖPTI"];
+var DRAWER_HW = ["BLUM TANDEM", "BLUM MOVENTO", "BLUM TANDEMBOX", "BLUM LEGRABOX", "BLUM MERIVOBOX", "GTV KULKINIAI H45", "DTC KULKINIAI H45", "DTC PASLĖPTI"];
 /* where a runner of length rail is screwed to the side: positions from the front edge */
 function lenList(txt, L) {   // "450: 35,195,420; 500: …" → the positions given for runner length L, or null
   var own = null; String(txt || '').split(/[;\n]+/).forEach(function (x) { var m = x.split(':'); if (m.length === 2 && Math.abs(+m[0] - L) < 0.5) own = m[1].split(/[ ,]+/).map(Number).filter(function (v) { return v > 0 && v < L; }); });
@@ -114,9 +134,9 @@ function runnerMarks(rt, rail) {
   if (!rt) return [];
   if (rt.merivo) { var Lm = +rail || 500, om = lenList(R.merivo.perLen, Lm);
     return (om || String(R.merivo.marks || '').split(/[ ,;]+/).map(Number).filter(function (v) { return v > 0 && v < Lm - 10; })).sort(function (a, c) { return a - c; }); }
-  if (rt.under) { var Lu = +rail || 500, ou = lenList(R.under.perLen, Lu);
+  if (rt.under && !rt.marks) { var Lu = +rail || 500, ou = lenList(R.under.perLen, Lu);   // Blum TANDEM / MOVENTO (board box too) keep their own marks
     return (ou || String(R.under.marks || '').split(/[ ,;]+/).map(Number).filter(function (v) { return v > 0 && v < Lu - 10; })).sort(function (a, c) { return a - c; }); }
-  if (!rt.ball) return rt.marks.slice();
+  if (!rt.ball) { var oL = rt.perLen ? lenList(rt.perLen, +rail || 500) : null; return (oL || rt.marks).slice().sort(function (a, c) { return a - c; }); }
   var b = R.ball, L = +rail || 500, own = String(b.perLen || '').split(/[;\n]+/).map(function (x) { var m = x.split(':'); return m.length === 2 && Math.abs(+m[0] - L) < 0.5 ? m[1].split(/[ ,]+/).map(Number).filter(function (v) { return v > 0 && v < L; }) : null; }).filter(function (x) { return x && x.length; })[0];
   if (own) return own.sort(function (a, c) { return a - c; });
   var a0 = +b.front, a1 = L - (+b.rear), pos = [a0, a1];
@@ -130,8 +150,12 @@ function runnerUp(rt) { return rt && rt.ball ? +R.ball.up : rt && rt.under ? +R.
    A chosen height that does not fit falls back to the auto one (with a note). */
 /* TANDEMBOX (M sides always): which back the drawer gets — M: Blum's steel back; C / D: a chipboard back and gallery rails.
    room: from the box's reference line R up to where the box must stop; a height fits when back + base offset ≤ room. */
-function tbPick(want, room) {
-  var T = R.tbox, fits = function (k) { return +T.backH[k] + +T.baseUp <= room + 0.01; }, auto = ['D', 'C', 'M'].filter(fits)[0] || null;
+/* galMax: how high above the reference line the front's fixing holes may go (its top edge − 8); a box chosen by itself is never one
+   whose gallery hole would miss the front (C on a 230 front: the hole at 225.5 was skipped, the gallery not fixed) */
+function tbPick(want, room, galMax) {
+  var F = R.ffix && R.ffix['BLUM TANDEMBOX'], galOk = function (k) { return galMax == null || !F || !F.gal || (F.galFor || []).indexOf(k) < 0 || F.gal.every(function (y) { return y <= galMax + 0.01; }); };
+  /* C / D: the chipboard back stands on the 16 mm base, so the box reaches baseUp + base + back above R (D: 9 + 16 + 199 = 224, Blum's D height) */
+  var T = R.tbox, fits = function (k) { return +T.backH[k] + +T.baseUp + (k === 'M' ? 0 : +T.t || 16) <= room + 0.01; }, auto = ['D', 'C', 'M'].filter(function (k) { return fits(k) && galOk(k); })[0] || null;
   var code = want && want !== 'auto' && T.backH[want] ? want : auto, note = '';
   if (code && !fits(code)) { note = 'TANDEMBOX ' + code + ' (galas ' + T.backH[code] + ' mm) netelpa — ' + (auto ? 'imamas ' + auto : 'per žemas fasadas'); code = auto; }
   if (!code) return null;
@@ -140,11 +164,14 @@ function tbPick(want, room) {
 /* TANDEMBOX parts for one drawer: the 16 mm base, and for C / D the chipboard back; ctx as merivoParts (axis = the cabinet profile row) */
 function tbParts(ctx, warnOnce) {
   var T = R.tbox, LW = ctx.x1 - ctx.x0, rail = +ctx.rail || 500, Rz = ctx.axis - +R.runner['BLUM TANDEMBOX'].up, bt = +T.t || 16;
-  var pk = tbPick(ctx.want, ctx.top - Rz);
+  var pk = tbPick(ctx.want, ctx.top - Rz, ctx.frontTop != null ? ctx.frontTop - 8 - Rz : null);
   if (!pk) { warnOnce(ctx.lbl + ': fasadas per žemas TANDEMBOX dėžei (M ' + T.backH.M + ' mm) — dugnas nepridėtas'); return null; }
   if (pk.note) warnOnce(ctx.lbl + ': ' + pk.note);
   var BW = LW - +T.ded, BD = rail - +T.shorter, bx0 = ctx.x0 + +T.ded / 2, zs = Rz + +T.baseUp;
   if (BW < 100) { warnOnce(ctx.lbl + ': anga per siaura TANDEMBOX dėžei — dugnas nepridėtas'); return null; }
+  /* a runner longer than the inside depth: no box (its base and back would run into the back); a cabinet says so here, a
+     construction's drawer code already has */
+  if (ctx.room != null && rail > ctx.room + 0.01) { if (ctx.sayRoom) warnOnce(ctx.lbl + ': bėgelis ' + rail + ' mm ilgesnis nei telpa (' + num(ctx.room) + ' mm) — rinkitės trumpesnį'); return null; }
   if (!ctx.matOwn && ctx.carcT && Math.abs(ctx.carcT - bt) > 0.3) warnOnce('TANDEMBOX ' + (pk.steel ? 'dugnas pjaunamas' : 'dugnas ir galas pjaunami') + ' iš ' + num(bt) + ' mm plokštės, korpusas ' + num(ctx.carcT) + ' mm — nurodykite stalčių dugno / galo medžiagą (' + num(bt) + ' mm)');
   var pb = panel(ctx.name('DUGNAS'), 'STALC_DUGNAS', BW, BD, bt, ctx.lbl + ', TANDEMBOX ' + pk.code + ' dugnas (LW − ' + num(+T.ded) + ', NL − ' + num(+T.shorter) + '), priekis Y=0');
   place(pb, [bx0, ctx.y0, zs + bt], X, Y, Z); pb.mat = ctx.mat; pb.drawerOf = ctx.pname;
@@ -154,9 +181,57 @@ function tbParts(ctx, warnOnce) {
     var GW = LW - +T.backDed, gx0 = ctx.x0 + +T.backDed / 2;
     var pg = panel(ctx.name('GALAS'), 'STALC_GALAS', GW, pk.backH, bt, ctx.lbl + ', TANDEMBOX ' + pk.code + ' galas (LW − ' + num(+T.backDed) + '), ant dugno, apačia Y=0');
     place(pg, [gx0, ctx.y0 + BD, zs + bt], X, Z, neg(Y)); pg.mat = ctx.mat; pg.eb.y1 = ctx.eb; pg.drawerOf = ctx.pname; parts.push(pg);
+    if (T.backHoles && T.backHoles[pk.code]) [9, GW - 9].forEach(function (x) { T.backHoles[pk.code].forEach(function (d) { if (pk.backH - d > 5) hole(pg, 'A', x, pk.backH - d, R.legs.markD, R.legs.markDepth, { mark:true }); }); });   // back fixing screws, from the top (Blum D)
     hw.push({ item:'BLUM TANDEMBOX galerija L=' + rail, qty:2 * pk.rails, unit:'vnt.' });
   }
   return { parts:parts, pick:pk, hw:hw, box:{ code:pk.code, backH:pk.backH, rails:pk.rails, steel:pk.steel, zs:zs, bx0:bx0, bx1:bx0 + BW, y0:ctx.y0, len:BD } };
+}
+/* LEGRABOX height for a box: the highest of F, C, K, M, N whose space (R.lgx.space, from R) fits under `room`; a chosen
+   one that does not fit falls back to the auto one (with a note) */
+function lgxPick(want, room) {
+  var G = R.lgx, fits = function (k) { return +G.space[k] <= room + 0.01; }, auto = ['F', 'C', 'K', 'M', 'N'].filter(fits)[0] || null;
+  var code = want && want !== 'auto' && G.space[want] ? want : auto, note = '';
+  if (code && !fits(code)) { note = 'LEGRABOX ' + code + ' (' + G.space[code] + ' mm) netelpa — ' + (auto ? 'imamas ' + auto : 'per žemas fasadas'); code = auto; }
+  return code ? { code:code, backH:+G.backH[code], space:+G.space[code], note:note } : null;
+}
+/* LEGRABOX parts for one drawer: the 16 mm base and chipboard back (on the base, at its rear), the back's screw marks,
+   Blum's part numbers; ctx as tbParts (axis = the cabinet profile row) */
+function lgxParts(ctx, warnOnce) {
+  var G = R.lgx, LW = ctx.x1 - ctx.x0, rail = +ctx.rail || 500, Rz = ctx.axis - +R.runner['BLUM LEGRABOX'].up, bt = +G.t || 16;
+  var pk = lgxPick(ctx.want, ctx.top - Rz);
+  if (!pk) { warnOnce(ctx.lbl + ': fasadas per žemas LEGRABOX dėžei (N ' + G.space.N + ' mm) — dėžė nepridėta'); return null; }
+  if (pk.note) warnOnce(ctx.lbl + ': ' + pk.note);
+  if (rail + 3 > ctx.room + 0.01) { warnOnce(ctx.lbl + ': LEGRABOX ' + rail + ' mm reikia ' + num(rail + 3) + ' mm vidinio gylio, yra ' + num(ctx.room)); return null; }   /* no box: it would run into the back */
+  var BW = LW - +G.ded, BD = rail - +G.shorter, bx0 = ctx.x0 + +G.ded / 2, zs = Rz + +G.baseUp;
+  if (BW < 100) { warnOnce(ctx.lbl + ': anga per siaura LEGRABOX dėžei — dėžė nepridėta'); return null; }
+  if (!ctx.matOwn && ctx.carcT && Math.abs(ctx.carcT - bt) > 0.3) warnOnce('LEGRABOX dugnas ir galas pjaunami iš ' + num(bt) + ' mm plokštės, korpusas ' + num(ctx.carcT) + ' mm — nurodykite stalčių dugno / galo medžiagą (' + num(bt) + ' mm)');
+  var pb = panel(ctx.name('DUGNAS'), 'STALC_DUGNAS', BW, BD, bt, ctx.lbl + ', LEGRABOX ' + pk.code + ' dugnas (LW − ' + num(+G.ded) + ', NL − ' + num(+G.shorter) + '), priekis Y=0');
+  place(pb, [bx0, ctx.y0, zs + bt], X, Y, Z); pb.mat = ctx.mat; pb.drawerOf = ctx.pname;
+  var GW = LW - +G.backDed, gx0 = ctx.x0 + +G.backDed / 2;
+  var pg = panel(ctx.name('GALAS'), 'STALC_GALAS', GW, pk.backH, bt, ctx.lbl + ', LEGRABOX ' + pk.code + ' galas (LW − ' + num(+G.backDed) + '), stovi ant dugno gale, apačia Y=0');
+  place(pg, [gx0, ctx.y0 + BD - bt, zs + bt], X, Z, neg(Y)); pg.mat = ctx.mat; pg.eb.y1 = ctx.eb; pg.drawerOf = ctx.pname;
+  [+G.holeEnd, GW - +G.holeEnd].forEach(function (x) { (G.backHoles[pk.code] || []).forEach(function (y) { if (y < pk.backH - 4) hole(pg, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); }); });   // back fixing screws (Blum)
+  var h = pk.code, nl = Math.round(rail), hw = [{ item:'BLUM LEGRABOX šonai ' + h + ' (770' + h + nl + '2S)', qty:1, unit:'kompl.' },
+    { item:'BLUM LEGRABOX fasado tvirtinimas ' + (h === 'F' ? 'ZF7C70E2 + ZF7M70E2' : 'ZF7' + h + '70E2'), qty:h === 'F' ? 2 : 1, unit:'kompl.' },
+    { item:'BLUM LEGRABOX MDP galo tvirtinimas ZB7' + h + '000S', qty:1, unit:'kompl.' }];
+  return { parts:[pb, pg], pick:pk, hw:hw, box:{ code:pk.code, backH:pk.backH, zs:zs, bx0:bx0, bx1:bx0 + BW, y0:ctx.y0, len:BD } };
+}
+/* which box a front gets (TANDEMBOX M / C / D, LEGRABOX N … F), from the same rule the box uses */
+function boxCode(hwN, s, fTop, innerTop, R0) {
+  if (hwN === 'BLUM TANDEMBOX' && R.tbox) { var a = tbPick(s.tbH, Math.min(fTop - +R.tbox.topGap, innerTop) - R0, fTop - 8 - R0); return a ? a.code : 'M'; }
+  if (hwN === 'BLUM LEGRABOX') { var b = lgxPick(s.lgxH, Math.min(fTop - +R.lgx.topGap, innerTop) - R0); return b ? b.code : 'M'; }
+  return '';
+}
+/* the front fixing holes (or Ø5 marks) of a TANDEMBOX / MERIVOBOX / LEGRABOX front: w × h front, its bottom edge at fb,
+   the box's reference line at R0 (same z), faL / faR = how far the front's edges stand out past the cabinet sides' inner
+   faces (Blum's FA); face A = the front's inner side */
+function frontFix(p, w, h, fb, hwN, R0, faL, faR, mk, warnOnce, code) {
+  var F = R.ffix[hwN]; if (!F) return; if (hwN !== 'BLUM TANDEMBOX') mk = true;   // the shop marks fronts (Ø5 × 2); only TANDEMBOX keeps its own setting
+  var fc = (R.runner[hwN] || {}).facade || {}, tb = (R.runner['BLUM TANDEMBOX'] || {}).facade || {}, d = +fc.d || +tb.d || 10, dep = +fc.depth || +tb.depth || 12;
+  var ys = F.by ? (F.by[code] || F.by.M) : F.ys.concat(F.gal && F.galFor.indexOf(code) >= 0 ? F.gal : []);
+  ys.forEach(function (yy) { var y = R0 + yy - fb;
+    if (y > h - 8 || y < 8) { warnOnce('fasadas ' + num(w) + '×' + num(h) + ': per žemas ' + hwN.replace('BLUM ', '') + ' tvirtinimo skylei ' + num(y) + ' mm — praleista'); return; }
+    [faL + F.dx, w - faR - F.dx].forEach(function (x) { if (mk) hole(p, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); else hole(p, 'A', x, y, d, dep); }); });
 }
 function merivoPick(want, ext, room) {
   var m = R.merivo, fits = function (k) { return +m.sideH[k] <= room + 0.01; }, auto = ['E', 'M', 'N'].filter(fits)[0] || null;
@@ -181,11 +256,34 @@ function merivoParts(ctx, warnOnce) {
   place(pb, [bx0, ctx.y0, zs + bt], X, Y, Z); pb.mat = ctx.mat; pb.drawerOf = ctx.pname;
   var pg = panel(ctx.name('GALAS'), 'STALC_GALAS', BW, pk.backH, bt, ctx.lbl + ', MERIVOBOX ' + pk.code + ' galas, už dugno, apačia Y=0');
   place(pg, [bx0, ctx.y0 + BD, zs], X, Z, neg(Y)); pg.mat = ctx.mat; pg.eb.y1 = ctx.eb; pg.drawerOf = ctx.pname;
+  [11, BW - 11].forEach(function (x) { [10, 42].forEach(function (d) { if (pk.backH - d > 5) hole(pg, 'A', x, pk.backH - d, R.legs.markD, R.legs.markDepth, { mark:true }); }); });   // back fixing screws (Blum)
   return { parts:[pb, pg], pick:pk, box:{ code:pk.code, ext:pk.ext, sideH:pk.sideH, backH:pk.backH, zs:zs, x0:ctx.x0, x1:ctx.x1, bx0:bx0, bx1:bx0 + BW, y0:ctx.y0, len:rail - +m.boxShorter, rail:rail },
            hw:[{ item:'BLUM MERIVOBOX ' + pk.code + ' L=' + rail, qty:1, unit:'kompl.' }].concat(pk.ext ? [{ item:pk.ext === 'rail' ? 'BLUM MERIVOBOX galerija L=' + rail : 'BLUM MERIVOBOX BOXCAP L=' + rail, qty:1, unit:'kompl.' }] : []) };
 }
 function underDeduct(bt) { var d = R.under.ded; return d !== '' && d != null && +d > 0 ? +d : Math.round((42 + Math.max(0, bt - 16) * 7 / 3) * 2) / 2; }   // 16 → 42, 19 → 49
-var DOOR_HW   = ["BLUM LANKSTAI", "BLUM TIP-ON", "KT. LANKSTAI", "BE FURNITŪROS"];
+var DOOR_HW   = ["BLUM LANKSTAI", "BLUM TIP-ON", "BLUM AVENTOS HK top", "BLUM AVENTOS HL top", "BLUM AVENTOS HF top", "KT. LANKSTAI", "BE FURNITŪROS"];
+/* AVENTOS (Blum configurator, Dec 2026): side marks below the top panel's underside (rows: [down, [from the front edge …]]),
+   front bracket marks: first `ff` below the cabinet top's underside (= ff + front overlay over the top from the front's top
+   edge), then every 32 mm `fn` times, `fx` + side overlay in from each side edge; LF ranges → part numbers */
+var LIFT = R.lift = {
+  'BLUM AVENTOS HK top': { kh:[205, 600], side:[[36, [37, 69, 133, 165]]], ff:62, fn:4, fx:12.5, n:2,
+    lf:[[420, 1610, '22K2300'], [930, 2800, '22K2500'], [1730, 5200, '22K2700'], [3200, 9000, '22K2900']], extra:['AVENTOS HK top dangteliai 22K8001 K+D', 'AVENTOS fasado laikiklis EXPANDO 20S42E1 ×2'] },
+  'BLUM AVENTOS HL top': { kh:[300, 580], side:[[37.5, [91.5, 102.5]], [100.5, [215.5, 226.5]]], ff:203, fn:4, fx:12.5, n:1, check:true, byKH:[[390, 580, '22L2500']],
+    lf:null, extra:['AVENTOS HL top svertas 22L3800 (SA 390–540)', 'AVENTOS HF/HS/HL top dangteliai 22.8000', 'AVENTOS fasado laikiklis EXPANDO 20S42E1 ×2', 'AVENTOS HL top stabilizatorius 22Q1076U (pjaunamas KB)'] },
+  'BLUM AVENTOS HF top': { kh:[480, 1200], side:null, n:2, nodrill:true,
+    lf:[[2700, 13500, '22F2500'], [10000, 19300, '22F2800']], extra:['AVENTOS HF top svertai ir dangteliai (pagal KH)', 'CLIP top 120° vidurinis lankstas 70T5590BTL / 72T5590BTL'] } };
+function liftOf(s) { return s && LIFT[s.hinge] ? s.hinge : ''; }
+/* the lift set for a front w × h (mm) on a cabinet of height KH, front thickness fT: Blum's LF, the mechanism, the hardware lines */
+function liftPick(type, KH, w, h, fT, warnOnce, lbl) {
+  var L = LIFT[type], FG = Math.round((w * h / 1e6 * (fT / 1000) * 700 + 0.4) * 10) / 10, LF = Math.round(KH * FG), hw = [], code = '';
+  if (KH < L.kh[0] || KH > L.kh[1]) warnOnce(lbl + ': ' + type.replace('BLUM ', '') + ' tinka spintelės aukščiui ' + L.kh[0] + '–' + L.kh[1] + ' mm, yra ' + num(KH));
+  if (L.lf) { var m = L.lf.filter(function (q) { return LF >= q[0] && LF <= q[1]; }); code = m.length ? m[0][2] : '';
+    if (!code) warnOnce(lbl + ': ' + type.replace('BLUM ', '') + ' — galios koeficientas LF ' + LF + ' (KH ' + num(KH) + ' × ' + FG + ' kg) už Blum ribų — tikslinkite'); }
+  if (L.byKH) { var mk = L.byKH.filter(function (q) { return KH >= q[0] && KH <= q[1]; }); code = mk.length ? mk[0][2] : ''; if (!code) warnOnce(lbl + ': ' + type.replace('BLUM ', '') + ' mechanizmas šiam aukščiui (' + num(KH) + ') — tikslinkite Blum konfigūratoriuje'); }
+  hw.push({ item:type.replace('BLUM ', 'BLUM ') + (code ? ' ' + code : '') + ' (LF ' + LF + ', fasadas ~' + FG + ' kg)', qty:L.n === 2 ? 1 : 1, unit:'kompl.' });
+  L.extra.forEach(function (x) { hw.push({ item:'BLUM ' + x, qty:1, unit:'kompl.' }); });
+  return { LF:LF, FG:FG, code:code, hw:hw };
+}
 var CARGO_HW  = ["CARGO DTC PURE PRO"];   // a cargo section's fitting (its own section kind, like doors and drawers)
 /* a cargo pull-out (section / front kind 'cargo'; a door section with a CARGO fitting from before reads the same): one front on the cargo frame (no hinge holes, no shelves — the cargo has its own
    baskets); the frame is screwed on with its own template, so nothing is drilled. Fitting = the cargo for the cabinet width. */
@@ -302,6 +400,16 @@ function applySketch(p, list, warn) {
 }
 function isCargo(h) { return /^CARGO\b/i.test(String(h || '')); }
 function cargoOf(s) { return !s ? null : s.kind === 'cargo' ? (s.cargoHw || CARGO_HW[0]) : s.kind === 'doors' && !s.fridge && isCargo(s.hinge) ? s.hinge : null; }
+/* which Blum hinge a door with overlay fa needs, its boring distance tb and mounting plate md (R.hinge.autoTB) */
+var INLINE_HA = { app:'inline', tb:5, md:3, ok:true, cup:23, code:'79B9550', plate:'173H7130', name:'vienos plokštumos (ant fiksuoto fasado)' };   /* Blum 95° in-line (as the customer's SolidWorks corner): cup 23 from the door edge, plate 173H7130 +3 mm on the fixed front, screws 23 from its edge */
+function hingeApp(fa) {
+  var app = fa >= 10 ? 'full' : fa > 0.5 ? 'half' : 'inset', k = app === 'full' ? 11 : app === 'half' ? 1.5 : -7, mds = app === 'inset' ? [0] : [0, 3, 6, 9], md = 0, tb = null;
+  for (var i = 0; i < mds.length; i++) { var v = fa - k + mds[i]; if (v >= 3 - 1e-6 && v <= 7 + 1e-6) { md = mds[i]; tb = v; break; } }
+  var ok = tb != null; if (!ok) tb = Math.max(3, Math.min(7, fa - k));
+  tb = Math.round(tb * 10) / 10;
+  return { app:app, tb:tb, md:md, ok:ok, cup:tb + 17.5, code:app === 'full' ? '71B3550' : app === 'half' ? '71B3650' : '71B3750', plate:'173L61' + md + '0',
+           name:(app === 'full' ? 'pilna užlaida' : app === 'half' ? 'pusė užlaidos' : 'įleistos') };
+}
 var hingesPerDoor = function (h) { return h <= 900 ? 2 : h <= 1500 ? 3 : h <= 2000 ? 4 : 5; };   // same rule as the offer app
 /* hinge positions along a door of height h, from its bottom edge: outer ones R.hinge.fromEnd from the ends, rest evenly between */
 function hingeYs(h, nSet) { var n = +nSet >= 2 ? Math.round(+nSet) : hingesPerDoor(h), e = Math.min(R.hinge.fromEnd, h*0.25), ys = []; for (var q = 0; q < n; q++) ys.push(e + (h - 2*e)*q/(n - 1)); return ys; }
@@ -369,6 +477,13 @@ function rightHanded(p) {
   p.mirrored = true;
   return p;
 }
+/* joint_patches.py — the type for a joint nobody chose whose edge holes land in its part's long edge (long: that edge is the part's
+   longer side) of more than the machine's 900 mm: Ø5 pilot holes cannot be drilled there, the front/back spindles take only Ø8 —
+   cam locks on a board that takes their 15 mm bolt hole (+2), else dowels. undefined: the usual default stays. */
+function drillDflt(o, T, eLen, long) {
+  if (o.joinery === 'cam' || o.joinery === 'dowel' || !long || !(eLen > R.machine.maxY)) return undefined;
+  return T >= R.cam.bolt.depthFace + 2 ? 'cam' : 'dowel';
+}
 function orient(p) {
   if (p.L >= p.W) return p;
   var L = p.L;
@@ -388,6 +503,9 @@ function orient(p) {
 }
 
 /* ----------------------------------------------------------------- cabinet defaults */
+/* shelf-pin row: the holes at a shelf's pin height — c.cnc.pinsN in all (one under the shelf, the rest every pitch below / above), else the rule's ±extra */
+function pinRowXs(xc, o) { var pr = R.pins, n = Math.round(+(o && o.pinsN)) > 0 ? Math.min(25, Math.round(+o.pinsN)) : 2 * pr.extra + 1, up = Math.floor((n - 1) / 2), dn = n - 1 - up, r = [], k;
+  for (k = 1; k <= dn; k++) r.push(xc - k * pr.pitch); for (k = 1; k <= up; k++) r.push(xc + k * pr.pitch); return r; }
 function cncDefaults(c) {
   c.cnc = Object.assign({ joinery:'confirmat', back:'none', backFix:'confirmat', joints:{}, top:'rails', rails:null, railW:0, legs:true, topOverFacade:false, facadeT:18,
                           runnerMarks:true, tbFront:'mark', hinges:false, hingeFix:'screw', pins:'off' }, c.cnc || {});
@@ -564,7 +682,7 @@ function buildCabinet(c, idx, projName) {
      (sideIn) — its end joined to the side's face like a bottom between the sides */
   var extS = { L:0, R:0 }, sideIn = { L:false, R:false };
   ['L', 'R'].forEach(function (k) { if (vis[k] && !o.legs && !c.dishwasher) { var e = Math.max(0, -hb - zBotF); if (e > 0.5) { extS[k] = e; sideIn[k] = !bin; } } });
-  var runners = [], facades = [], doors = [], shelves = [], shelfInfo = [];
+  var runners = [], facades = [], doors = [], shelves = [], shelfInfo = [], innerDr = [];
   for (var colN = 0; colN < cols; colN++) (function (col) {
     var secs = (c.sections || []).filter(function (s) { return Math.min(cols - 1, Math.max(0, Math.floor(+s.col || 0))) === col; });
     var lbl = function (si) { return 'sekcija ' + (cols > 1 ? (col + 1) + '.' : '') + (si + 1); };
@@ -595,40 +713,93 @@ function buildCabinet(c, idx, projName) {
           if (rt) runners.push({ fb:fb, type:s.hw, col:col, rail:+s.rail || 500 });
           if (!(rt && rt.merivo)) hw.push({ item:(s.hw || 'Stalčiaus bėgeliai') + ' L=' + (+s.rail || 500), qty:1, unit:'kompl.' });
         }
-        if (+s.innerDrawers > 0) warn.push(lbl(si) + ': vidiniai stalčiai dar nepalaikomi');
+        /* an inner drawer behind the upper drawer front (cutlery over a pot drawer): Blum TANDEMBOX inner drawer under the carcass top,
+           on its own runners on the sides; the upper drawer's box is kept below it */
+        var nInD = Math.max(0, Math.min(2, Math.round(+s.innerDrawers || 0)));
+        if (nInD && s.hw !== 'BLUM TANDEMBOX') warn.push(lbl(si) + ': vidinis stalčius už stalčiaus fasado — tik su BLUM TANDEMBOX');
+        else if (nInD) {
+          var topF = facades.filter(function (f) { return f.sec === si && f.col === col; }).sort(function (a, b) { return b.bottom - a.bottom; })[0];
+          var iTyD = R.inner.types[s.innerType] ? s.innerType : 'M', iSpD = +R.inner.types[iTyD].space, iZ1D = Math.min(yCur + secH, t + Lside - (topFull ? 0 : t)), iRailD = +s.innerRail || +s.rail || 500, iSetD = +R.inner.setback || 0, lowD = null;
+          for (var jd = 0; jd < nInD && topF; jd++) {
+            var iZbD = iZ1D - (+R.inner.top || 0) - (jd + 1) * iSpD;
+            if (iZbD < topF.bottom + 100) { warn.push(lbl(si) + ': vidinis stalčius netelpa už viršutinio fasado (' + num(topF.h) + ' mm) — padidinkite jį'); break; }
+            innerDr.push({ inner:true, w:FW, h:iSpD, bottom:iZbD, x:F0, hw:s.hw, sec:si, idx:jd, col:col, tbH:iTyD, rail:iRailD, set:iSetD });
+            runners.push({ fb:iZbD - runnerFa(R.runner[s.hw]), type:s.hw, col:col, rail:iRailD, set:iSetD });
+            hw.push({ item:s.hw + ' L=' + iRailD + ' (vidinis stalčius)', qty:1, unit:'kompl.' }); lowD = iZbD;
+          }
+          if (lowD != null) topF.boxTop = lowD - 8;   // the upper drawer's box stays under the inner drawer
+        }
       } else if (s.kind === 'doors' || s.kind === 'cargo') {
         /* an integrated fridge: its fronts (one, or two over each other for a fridge-freezer) are screwed to the fridge's own doors —
            no hinges, no hinge holes; the niche gets fixed shelves (below) instead of adjustable ones */
         var fridge = s.kind === 'doors' && !!s.fridge;
-        if (+s.innerDrawers > 0 && !fridge) warn.push(lbl(si) + ': vidiniai stalčiai už durų dar nepalaikomi — nebraižomi ir negręžiami');
-        var cargoHw = cargoOf(s), cargo = !!cargoHw, hingedSec = !fridge && !cargo && s.hinge !== 'BE FURNITŪROS';
+        var cargoHw = cargoOf(s), cargo = !!cargoHw, liftT = !fridge && !cargo && s.kind === 'doors' ? liftOf(s) : '', hingedSec = !fridge && !cargo && !liftT && s.hinge !== 'BE FURNITŪROS';
         if (hingedSec && !o.hinges) warn.push(lbl(si) + ': durys — lankstų skylės išjungtos (gręžiama rankomis)');
         /* cargo: one front, no shelves — the section's door count and shelves stay saved for when it goes back to doors */
         var nd = fridge ? Math.max(1, Math.min(3, Math.round(+s.nDoors || 2))) : cargo ? 1 : Math.max(1, Math.round(+s.nDoors || 1)), horiz = fridge || (!cargo && s.doorSplit === 'h'), hs = s.hingeSide || 'auto';
-        var dsp = horiz ? splitFronts(secH, nd, s.frontH, gap) : null, dzs = [0];
+        /* inner drawers behind the doors (Blum TANDEMBOX inner drawer, M sides): stacked from the section's bottom (or under its top),
+           each takes Blum's stacking pitch for its type (configurator, axis to axis: M 115.5, C 157, D 189) and the top one 21 more; the front is Blum's aluminium front piece cut to
+           LW − 132 (C / D: the cross gallery, LW − 122) — no wooden part; base and back as a TANDEMBOX drawer (tbParts). The door
+           hinges keep clear of them (their plates are not beside a runner). */
+        var nIn = s.kind === 'doors' && !fridge && !cargo ? Math.max(0, Math.min(6, Math.round(+s.innerDrawers || 0))) : 0;
+        if (nIn) {
+          var iHw = s.innerHw || 'BLUM TANDEMBOX';
+          if (iHw !== 'BLUM TANDEMBOX') warn.push(lbl(si) + ': vidiniai stalčiai už durų dar nepalaikomi su „' + iHw + '“ — tik BLUM TANDEMBOX');
+          else {
+            var iTy = R.inner.types[s.innerType] ? s.innerType : 'M', iSp = +R.inner.types[iTy].space, iZ0 = Math.max(yCur, t), iZ1 = Math.min(yCur + secH, t + Lside - (topFull ? 0 : t));
+            var nFit = Math.max(0, Math.floor((iZ1 - iZ0 - (+R.inner.top || 0) + 0.01) / iSp)), iRail = +s.innerRail || 500, iSet = +R.inner.setback || 0;
+            if (nFit < nIn) warn.push(lbl(si) + ': telpa tik ' + nFit + ' vidiniai stalčiai ' + iTy + ' (' + num(iSp) + ' mm kiekvienam) — kiti nepridėti');
+            for (var ii = 0; ii < Math.min(nIn, nFit); ii++) {
+              var iZb = s.innerPos === 'top' ? iZ1 - (+R.inner.top || 0) - (ii + 1) * iSp : iZ0 + ii * iSp;
+              innerDr.push({ inner:true, w:FW, h:iSp, bottom:iZb, x:F0, hw:iHw, sec:si, idx:ii, col:col, tbH:iTy, rail:iRail, set:iSet });
+              runners.push({ fb:iZb - runnerFa(R.runner[iHw]), type:iHw, col:col, rail:iRail, set:iSet });   // no front below it: the runner row is up above the space's bottom
+              hw.push({ item:iHw + ' L=' + iRail, qty:1, unit:'kompl.' });
+            }
+          }
+        }
+         var dsp = horiz ? splitFronts(secH, nd, s.frontH, gap) : null, dzs = [0];
+        /* a blind zone (a blind corner cabinet, as the customer's SolidWorks corner): next to the door a fixed front (blindFix, 200) the door hangs on
+           with in-line hinges; behind the rest of the zone a board of carcass material in the carcass plane (made with the carcass, PRIEKIS_KARKASO),
+           over it at the top an optional strip of front material (blindTop, IMITACIJA) */
+        var blW = !horiz && !fridge && !cargo && (s.blindSide === 'L' || s.blindSide === 'R') && +s.blindW > 0 ? Math.min(+s.blindW, FW - 150) : 0, blL = !!blW && s.blindSide === 'L';
+        var FWd = FW - (blW ? blW + gap : 0), F0d = blL ? F0 + blW + gap : F0, blF = blW ? Math.max(80, Math.min(blW, +s.blindFix > 0 ? +s.blindFix : 200)) : 0, blC = blW - blF;
+        if (blW && +s.blindW > blW + 0.5) warn.push(lbl(si) + ': aklos zonos plotis ' + num(+s.blindW) + ' mm per didelis šiam pločiui — sumažinta iki ' + num(blW) + ' mm');
+        if (blW) {
+          var bz0 = blL ? F0 : F0 + FWd + gap, blT = Math.max(0, Math.min(secH - gap - 50, +s.blindTop || 0));
+          doors.push({ w:blF, h:secH - gap, x:blL ? bz0 + blC : bz0, z:yCur, sec:si, hingeLeft:undefined, hinged:false, ys:[], col:col, fridge:false, cargo:false, blind:true, jointRight:blL });
+          if (blC >= 20 && blT >= 20) doors.push({ w:blC, h:blT, x:blL ? bz0 : bz0 + blF, z:yCur + secH - gap - blT, sec:si, hingeLeft:undefined, hinged:false, ys:[], col:col, fridge:false, cargo:false, cover:true });
+        } 
         if (dsp) { dsp.mods.forEach(function (m) { dzs.push(dzs[dzs.length - 1] + m); }); if (dsp.note) warn.push(lbl(si) + ': ' + dsp.note); }
         for (var k = 0; k < nd; k++) {
-          var dw = horiz ? FW : (FW - (nd - 1)*gap) / nd;
+          var dw = horiz ? FW : (FWd - (nd - 1)*gap) / nd;
           var dh = horiz ? dsp.mods[k] - gap : secH - gap;
-          var dx = horiz ? F0 : F0 + k*(dw + gap);
+          var dx = horiz ? F0 : F0d + k*(dw + gap);
           var dz = horiz ? yCur + dzs[k] : yCur;
           /* doors reaching down over the open niche under them (section's frontDrop, mm): the lowest doors are that much longer */
           var below = secs[si - 1], drop = !fridge && below && below.kind === 'open' && (!horiz || k === 0) ? Math.max(0, Math.min(+s.frontDrop || 0, (below.fill ? fillH : +below.height || 0) - 20)) : 0;
           if (drop > 0) { dz -= drop; dh += drop; }
           if (dw < 40 || dh < 40) { warnOnce(lbl(si) + ': durys per mažos (' + num(dw) + ' × ' + num(dh) + ' mm) — sumažinkite durų skaičių'); continue; }
-          var hl = horiz ? hs !== 'right' : (hs === 'left' ? true : hs === 'right' ? false : k < nd - 1);   // same rule as the offer app's sketch
+          var hl = horiz ? hs !== 'right' : (blW && ((blL && k === 0) || (!blL && k === nd - 1)) ? blL : hs === 'left' ? true : hs === 'right' ? false : k < nd - 1);   /* the door next to a fixed front hangs on it */   // same rule as the offer app's sketch
           /* hinge heights on the door: catalogue spacing, kept clear of the bottom panel and the top / top rail so the
              mounting plate screws (±plateSpacing/2) land in the free part of the side; cups and plates share these */
           var hr0 = R.hinge, clr = hr0.plateSpacing/2 + hr0.plateD/2 + 3;
           var lo = t + clr - dz, hi = t + Lside - (topFull ? 0 : t) - clr - dz;
+          innerDr.forEach(function (q) { if (q.sec !== si || q.col !== col || q.bottom + q.h < dz || q.bottom > dz + dh) return; if (q.bottom - dz < dh/2) lo = Math.max(lo, q.bottom + q.h + clr - dz); else hi = Math.min(hi, q.bottom - clr - dz); });   // hinges above / below the inner drawers
+          if (hingedSec && lo > hi) warnOnce(lbl(si) + ': vidiniai stalčiai užima vietą lankstams — sumažinkite jų skaičių');
           divs.forEach(function (d) { if (d.z + t/2 > dz && d.z + t/2 < dz + dh) { if (d.z - dz < dh/2) lo = Math.max(lo, d.z + t + clr - dz); else hi = Math.min(hi, d.z - clr - dz); } });   // plates clear of a dividing shelf behind the door
           var nH = +s.hingeN >= 2 ? Math.min(6, Math.round(+s.hingeN)) : 0;   // hinges per door chosen in the section, or by the door height
-          var ys = hingeYs(dh, nH).map(function (y) { return Math.max(lo, Math.min(hi, y)); });
-          var fits = !hingedSec || (hingesFit(dh, o.hingeFix === 'press', nH) && ys.every(function (y, q) { return q === 0 || ys[q] - ys[q-1] >= hr0.cupD + 3; }));
+          var hpS = (Array.isArray(s.hingePos) ? s.hingePos : String(s.hingePos == null ? '' : s.hingePos).split(/[ ,;]+/)).map(Number).filter(function (v) { return v > 0 && v < dh; }).sort(function (a, b) { return a - b; });
+          if (hpS.length >= 2) nH = hpS.length;   // hinges where the section says
+          var ys = hpS.length >= 2 ? hpS : hingeYs(dh, nH).map(function (y) { return Math.max(lo, Math.min(hi, y)); });
+          if (hpS.length >= 2 && hpS.some(function (y) { return y < lo - 0.5 || y > hi + 0.5; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': įrašytas lankstas per arti dugno / viršaus — plokštelė patenka po plokšte, patikrinkite');
+          var fits = !hingedSec || ((hpS.length >= 2 || hingesFit(dh, o.hingeFix === 'press', nH)) && ys.every(function (y, q) { return q === 0 || ys[q] - ys[q-1] >= hr0.cupD + 3; }));
           if (hingedSec && o.hinges && !fits) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': per žemos lankstams — lankstų skylės nepridėtos');
-          if (hingedSec && o.hinges && fits && hingeYs(dh, nH).some(function (y, q) { return Math.abs(y - ys[q]) > 0.01; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': lankstas perkeltas, kad plokštelė nepatektų po viršumi/juosta');
-          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo });
+          if (hingedSec && o.hinges && fits && hpS.length < 2 && hingeYs(dh, nH).some(function (y, q) { return Math.abs(y - ys[q]) > 0.01; })) warnOnce('durys ' + num(dw) + '×' + num(dh) + ': lankstas perkeltas, kad plokštelė nepatektų po viršumi/juosta');
+          var inl = !!blW && !liftT && ((blL && k === 0) || (!blL && k === nd - 1));   // hung on the fixed front: in-line hinges
+          doors.push({ w:dw, h:dh, x:dx, z:dz, sec:si, hingeLeft:cargo || liftT ? undefined : hl, hinged:hingedSec && fits, ys:ys, col:col, fridge:fridge, cargo:cargo, lift:liftT, inline:inl, man:hpS.length >= 2 });
+          if (liftT) { var lp = liftPick(liftT, H, dw, dh, fT, warnOnce, lbl(si)); lp.hw.forEach(function (q) { hw.push(q); }); doors[doors.length - 1].liftInfo = lp; }
           if (cargo) hw.push({ item:String(cargoHw).toUpperCase() + ' W=' + Math.round(cols > 1 ? FW + 2 * gap : W), qty:1, unit:'kompl.' });
+          else if (hingedSec && s.hinge && inl) hw.push({ item:'BLUM 79B9550 CLIP top BLUMOTION 95° vienos plokštumos + plokštelė 173H7130 (kryžminė +3 mm)', qty:nH || hingesPerDoor(dh), unit:'vnt.' });
           else if (hingedSec && s.hinge) hw.push({ item:s.hinge, qty:nH || hingesPerDoor(dh), unit:'vnt.' });
         }
       }
@@ -642,14 +813,16 @@ function buildCabinet(c, idx, projName) {
         if (yCur + secH <= t + Lside - t) shelves.push({ z:yCur + secH - t, sec:si, fixed:true, oven:true, fridge:true, col:col });
       } else if ((s.kind === 'doors' || s.kind === 'open') && +s.shelves > 0 && !cargoOf(s)) {
         var ns = Math.round(+s.shelves), z0 = Math.max(yCur, t), z1 = Math.min(yCur + secH, topFull ? H - t : H - t);
-        var manual = Array.isArray(s.shelfPos) && (s.shelfMode === 'manual' || s.shelfPos.some(function (v) { return +v > 0; })), shInf = { col:col, sec:si, base:yCur, zc:[] };
+        innerDr.forEach(function (q) { if (q.sec !== si || q.col !== col) return; if (s.innerPos === 'top') z1 = Math.min(z1, q.bottom - t); else z0 = Math.max(z0, q.bottom + q.h); });   // shelves above (or under) the inner drawers
+        var nAdjS = 0, manual = Array.isArray(s.shelfPos) && (s.shelfMode === 'manual' || s.shelfPos.some(function (v) { return +v > 0; })), shInf = { col:col, sec:si, base:yCur, zc:[] };
         for (var m = 0; m < ns; m++) {
           var zc = z0 + (m + 1)*(z1 - z0)/(ns + 1);                        // shelf centre
           if (manual && +s.shelfPos[m] > 0) zc = Math.max(z0 + t/2, Math.min(z1 - t/2, yCur + (+s.shelfPos[m])));   // offer app: height of the shelf (its middle) from the section bottom
-          shelves.push({ z:zc - t/2, sec:si, fixed:s.shelfAdj === false, col:col }); shInf.zc.push(zc);
+          var sfx = s.shelfFix && s.shelfFix[m], fxd = sfx === 'fix' ? true : sfx === 'adj' ? false : s.shelfAdj === false;   // this shelf fixed / adjustable, or as the section says
+          shelves.push({ z:zc - t/2, sec:si, fixed:fxd, col:col }); shInf.zc.push(zc); if (!fxd) nAdjS++;
         }
         shelfInfo.push(shInf);   // for the editor: each shelf's height from the section bottom
-        if (s.shelfAdj !== false) hw.push({ item:'Lentynų laikikliai', qty:4*ns, unit:'vnt.' });
+        if (nAdjS) hw.push({ item:'Lentynų laikikliai', qty:4*nAdjS, unit:'vnt.' });
       }
       yCur += secH;
     });
@@ -667,23 +840,35 @@ function buildCabinet(c, idx, projName) {
       var nAdj = keep.filter(function (s) { return !s.fixed; }).length; if (nAdj) hw.push({ item:'Lentynų laikikliai', qty:4 * nAdj, unit:'vnt.' }); }
     shelves = shelves.filter(function (s) { return keep.indexOf(s) >= 0; });
   })();
-  /* a hinge's mounting plate (±22 mm on the side face, from 18 to 62 mm behind the front edge) must not sit where a shelf
-     of the same column is: the hinge moves just above or below the shelf, or a note asks to move the shelf */
+  /* a hinge's mounting plate (±23 mm on the side face, from 18 to 62 mm behind the front edge) must not sit where a shelf of the
+     same column is, nor on an adjustable shelf's support holes (the front pin row is in the same strip, 37 mm from the front):
+     an automatic hinge moves to the nearest free place; a hinge whose place was typed is not moved — a note names it */
   doors.forEach(function (d) {
     if (!d.hinged || !d.ys) return;
     var hr = R.hinge, half = 23, clr = hr.plateSpacing/2 + hr.plateD/2 + 3, sh = shelves.filter(function (s) { return (s.col || 0) === d.col; });
     var lo = Math.max(hr.cupD/2 + 3, t + clr - d.z), hi = Math.min(d.h - hr.cupD/2 - 3, t + Lside - (topFull ? 0 : t) - clr - d.z);
-    var hits = function (y) { var z = d.z + y; return sh.some(function (s) { return z + half > s.z && z - half < s.z + t; }); };
-    var moved = false, stuck = false;
+    var pr = R.pins, pinOn = o.pins && o.pins !== 'off' && pinF - pr.d/2 < 62 + 1, pinGap = half + pr.d/2 + 1.5;
+    var nCol = d.hingeLeft === true ? d.col - 1 : d.hingeLeft === false ? d.col + 1 : -9;   // hinged on a partition: the next column's shelf pins come in from its other face (12 mm pin + plate screw > the board)
+    var pinSh = sh.concat(shelves.filter(function (s) { return (s.col || 0) === nCol; }));
+    var rows = pinOn ? pinSh.filter(function (s) { return !s.fixed; }).map(function (s) { var zc = s.z - pr.below; return [zc].concat(o.pins === 'row' ? pinRowXs(zc, o) : []); }) : [];
+    var why = function (y) { var z = d.z + y;
+      if (sh.some(function (s) { return z + half > s.z && z - half < s.z + t; })) return 'lentyna';
+      if (rows.some(function (r) { return r.some(function (zp) { return Math.abs(zp - z) < pinGap; }); })) return 'lentynos laikiklių skylės';
+      return ''; };
+    var moved = false, stuck = [], typed = [];
     d.ys = d.ys.map(function (y, qi, all) {
-      if (!hits(y)) return y;
+      var w0 = why(y); if (!w0) return y;
+      if (d.man) { typed.push(num(Math.round(y)) + ' mm (' + w0 + ')'); return y; }
       var cands = []; sh.forEach(function (s) { cands.push(s.z - half - 0.5 - d.z, s.z + t + half + 0.5 - d.z); });
-      cands = cands.filter(function (yy) { return yy >= lo && yy <= hi && !hits(yy) && all.every(function (o, k) { return k === qi || Math.abs(o - yy) >= hr.cupD + 3; }); })
+      rows.forEach(function (r) { cands.push(Math.min.apply(null, r) - pinGap - 0.5 - d.z, Math.max.apply(null, r) + pinGap + 0.5 - d.z); });
+      cands = cands.filter(function (yy) { return yy >= lo && yy <= hi && !why(yy) && all.every(function (o2, k) { return k === qi || Math.abs(o2 - yy) >= hr.cupD + 3; }); })
         .sort(function (a, b) { return Math.abs(a - y) - Math.abs(b - y); });
-      if (cands.length && Math.abs(cands[0] - y) <= 120) { moved = true; return Math.round(cands[0] * 10) / 10; }
-      stuck = true; return y; });
-    if (moved) warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lankstas perkeltas, kad plokštelė nesikirstų su lentyna — patikrinkite');
-    if (stuck) warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lanksto plokštelė kertasi su lentyna — patikrinkite lentynų aukščius');
+      if (cands.length && Math.abs(cands[0] - y) <= 200) { moved = true; all[qi] = Math.round(cands[0] * 10) / 10; return all[qi]; }
+      stuck.push(num(Math.round(y)) + ' mm (' + w0 + ')'); return y; });
+    var dn = 'durys ' + num(d.w) + '×' + num(d.h);
+    if (moved) warnOnce(dn + ': lankstas perkeltas, kad plokštelė nesikirstų su lentyna ar jos laikiklių skylėmis — patikrinkite');
+    if (stuck.length) warnOnce(dn + ': lanksto plokštelė kertasi — ' + stuck.join(', ') + '; perkelkite lentyną arba įrašykite lankstų vietas');
+    if (typed.length) warnOnce(dn + ': įrašytas lankstas kertasi — ' + typed.join(', ') + '; pakeiskite lankstų vietas');
   });
 
 
@@ -728,7 +913,7 @@ function buildCabinet(c, idx, projName) {
   var VERIFIED = { bottom:['confirmat', 'cam'], top:['confirmat', 'cam'], railF:['confirmat'], railB:['confirmat'], railV:['confirmat'], railBottom:['confirmat'], back:['confirmat'] };
   /* o.joints[key] = { type, n, e, pos } for both sides, or { L:{…}, R:{…} } when the left and right side differ */
   function joint(key, w, kind, label, dflt) {
-    var J0 = J[key] || {}, split = !!(J0.L || J0.R), res = {};
+    var J0 = J[key] || (/^shelf\d+$/.test(key) && J.shelf) || {}, split = !!(J0.L || J0.R), res = {};
     dflt = dflt || o.joinery;
     ['L', 'R'].forEach(function (sd) { res[sd] = resolve(split ? (J0[sd] || {}) : J0, w, kind, split ? label + ' (' + (sd === 'L' ? 'kairė' : 'dešinė') + ')' : label, dflt); });
     var same = res.L.type === res.R.type && res.L.pos.join() === res.R.pos.join() && res.L.dowels.join() === res.R.dowels.join();
@@ -882,13 +1067,83 @@ function buildCabinet(c, idx, projName) {
     [pF, pBH, pBV, pA].forEach(function (p) { if (p) { p.mat = mCarc; railPanels.push(p); } });
   }
 
+  /* ---- a blind corner (as the customer's SolidWorks corner cabinet): the blind zone closed in the carcass plane by a board of carcass material,
+     from the blind side to 100 mm behind the fixed front (the fixed front is screwed to it from inside; the hinge plates stay clear of it) */
+  var blindBH = [], blindTH = [];
+  doors.forEach(function (d) { if (!d.blind) return;
+    var left = d.jointRight, ov = Math.max(0, Math.min(100, d.w - 60)), xa = left ? t : d.x + d.w - ov, xb = left ? d.x + ov : W - t, wP = Math.round((xb - xa) * 10) / 10;
+    var zT = !topFull && rl.front === 'v' ? H - rw : H - t, hP = zT - t;
+    if (wP < 50 || hP < 100) return;
+    var pk = panel(nm('PRIEKIS_KARKASO'), 'PERTVARA', wP, hP, t, 'aklo kampo karkaso priekis iš korpuso plokštės: nuo ' + (left ? 'kairio' : 'dešinio') + ' šono iki ' + ov + ' mm už fiksuoto fasado; fiksuotas fasadas prisukamas prie jo iš vidaus; vidinė pusė viršuje, apatinis kraštas Y=0');
+    var jS = joint('blindS', hP, 'carc', 'aklo priekis ↔ šonas', drillDflt(o, t, hP, hP > wP)); endShift = { L:0, R:0 };
+    seam1('blindS', left ? 'L' : 'R', [left ? t : W - t, t / 2, t], Z, hP);
+    endSide(pk, wP, left ? jS.L : jS.R, left ? 'L' : 'R', 'A', function (a) { return { x:a, yf:t / 2 }; });
+    var edgeJ = function (ed, camY, s2, put) {   // its bottom / top edge on the bottom / the top: as a rail's long edge
+      if (s2.type === 'cam') { s2.pos.forEach(function (x) { hole(pk, 'A', x, camY, cm.cam.d, cm.cam.depth); edge(pk, ed, x, cm.bolt.d, cm.bolt.depthEdge); put(x, cm.bolt.d, cm.bolt.depthFace, false); });
+        s2.dowels.forEach(function (x) { edge(pk, ed, x, cm.dowel.d, cm.dowel.depthEdge); put(x, cm.dowel.d, cm.dowel.depthFace, false); }); }
+      else if (s2.type === 'dowel') s2.pos.forEach(function (x) { edge(pk, ed, x, cm.dowel.d, cm.dowel.depthEdge); put(x, cm.dowel.d, cm.dowel.depthFace, false); });
+      else s2.pos.forEach(function (x) { edge(pk, ed, x, cf.pilot.d, cf.pilot.depth); put(x, cf.d, 0, true); });
+    };
+    var jB = joint('blindB', wP, 'carc', 'aklo priekis ↔ dugnas', drillDflt(o, t, wP, wP >= hP)); seam1('blindB', 'L', [xa, t / 2, t], X, wP);
+    edgeJ('y0', cm.cam.fromEdge, jB.L, function (x, dd, dp, th) { blindBH.push({ x:xa + x, d:dd, depth:dp, through:th }); });
+    if (topFull || rl.front === 'h') { var jT = joint('blindT', wP, 'carc', 'aklo priekis ↔ viršus', drillDflt(o, t, wP, wP >= hP)); seam1('blindT', 'L', [xa, t / 2, zT], X, wP);
+      edgeJ('y1', hP - cm.cam.fromEdge, jT.L, function (x, dd, dp, th) { if (!topFull && pF) hole(pF, 'B', xa + x - t, t / 2, dd, dp, th ? { through:true } : null); else blindTH.push({ x:xa + x, d:dd, depth:dp, through:th }); }); }
+    else pk.note += '; viršuje — prie stačios priekinės juostos (be jungties)';
+    place(pk, [xa, t, t], X, Z, Y); pk.mat = mCarc; pk.eb.y0 = ''; out.push(pk);
+  });
+
+  /* ---- inner drawers behind a door: a spacer board of carcass material on the door's hinge side (section innerSpacer: 'zone' — the drawers'
+     height (default), 'full' — the door's height, left open around the hinge plates and the fixed shelves, 'none'). The drawers' runners (and in
+     'full' the shelves' pins) go on it and the drawers and shelves are narrower by its thickness, so the drawers clear the opened door */
+  var spGroups = {};
+  innerDr.forEach(function (q) { var key = q.col + '.' + q.sec; (spGroups[key] = spGroups[key] || []).push(q); });
+  Object.keys(spGroups).forEach(function (key) {
+    var qs = spGroups[key], k = qs[0].col || 0, si2 = qs[0].sec, s2 = (c.sections || []).filter(function (q) { return Math.min(cols - 1, Math.max(0, Math.floor(+q.col || 0))) === k; })[si2] || {};
+    if (s2.kind !== 'doors') return;   // an inner drawer behind a drawer front: no door to clear
+    var mode = s2.innerSpacer === 'none' || s2.innerSpacer === 'full' ? s2.innerSpacer : 'zone'; if (mode === 'none') return;
+    var dd = doors.filter(function (d) { return d.sec === si2 && (d.col || 0) === k && d.hinged !== false && d.hingeLeft != null && !d.inline && !d.blind && !d.cover; });
+    var Dsp = Dside - clearBackK(k), zTop = topFull ? H - t : (rl.front === 'v' ? H - rw : H - t), mn = function (a) { return Math.min.apply(null, a); }, mx = function (a) { return Math.max.apply(null, a); };
+    ['L', 'R'].forEach(function (sd) {
+      var hd = dd.filter(function (d) { return sd === 'L' ? d.hingeLeft && Math.abs(d.x - fx0(k)) <= 0.5 : !d.hingeLeft && Math.abs(d.x + d.w - fx1(k)) <= 0.5; });
+      if (!hd.length) return;
+      var zA = mode === 'full' ? Math.max(t, mn(hd.map(function (d) { return d.z; }))) : Math.max(t, mn(qs.map(function (q) { return q.bottom; })));
+      var zB = mode === 'full' ? Math.min(zTop, mx(hd.map(function (d) { return d.z + d.h; }))) : Math.min(zTop, mx(qs.map(function (q) { return q.bottom + q.h; })) + (+R.inner.top || 0));
+      /* left open: the hinge plates on this wall (±30 around each hinge) and the fixed shelves / dividers of this column */
+      var cuts = [];
+      hd.forEach(function (d) { (d.ys || []).forEach(function (yy) { cuts.push([d.z + yy - 30, d.z + yy + 30]); }); });
+      shelves.forEach(function (sh) { if ((sh.col || 0) === k && sh.fixed) cuts.push([sh.z, sh.z + t]); });
+      cuts.sort(function (a, b) { return a[0] - b[0]; });
+      var pieces = [], cur = zA;
+      cuts.forEach(function (cz) { if (cz[1] <= cur || cz[0] >= zB) return; if (cz[0] - cur >= 60) pieces.push([cur, cz[0]]); cur = Math.max(cur, cz[1]); });
+      if (zB - cur >= 60) pieces.push([cur, zB]);
+      if (!pieces.length) { warnOnce('sekcija ' + (cols > 1 ? (k + 1) + '.' : '') + (si2 + 1) + ': tarpinei vidiniams stalčiams nėra vietos tarp lankstų — nepridėta'); return; }
+      var wallNm = sd === 'L' ? (k === 0 ? 'kairio šono' : 'pertvaros') : (k === cols - 1 ? 'dešinio šono' : 'pertvaros'), xw = sd === 'L' ? ix0(k) : ix1(k);
+      var myRun = runners.filter(function (r) { return r.col === k && qs.some(function (q) { return r.type === q.hw && Math.abs(r.fb - (q.bottom - runnerFa(R.runner[q.hw]))) < 0.01; }); });
+      myRun.forEach(function (r) { r['off' + sd] = true; }); qs.forEach(function (q) { q['sp' + sd] = t; });
+      var myShel = mode === 'full' ? shelves.filter(function (sh) { return (sh.col || 0) === k && !sh.fixed && sh.z >= zA && sh.z + t <= zB; }) : [];
+      myShel.forEach(function (sh) { sh['off' + sd] = true; sh['sp' + sd] = t; });
+      pieces.forEach(function (pc) {
+        var hP = Math.round((pc[1] - pc[0]) * 10) / 10, z0 = pc[0], Yf2 = function (y) { return sd === 'L' ? y : Dsp - y; };
+        var sp = panel(nm('TARPINE'), 'PERTVARA', hP, Dsp, t, 'tarpinė vidiniams stalčiams už durų, lankstų pusėje (' + (sd === 'L' ? 'kairėje' : 'dešinėje') + '): prie jos — stalčių bėgeliai' + (myShel.length ? ' ir lentynų laikikliai' : '') + '; prisukama prie ' + wallNm + ' iš vidaus; vidinė pusė viršuje, apatinis kraštas X=0, priekis ' + (sd === 'R' ? 'Y=DY' : 'Y=0'));
+        if (o.runnerMarks !== false) myRun.forEach(function (r) { var rt = R.runner[r.type], up = runnerUp(rt), x = r.fb + runnerFa(rt) + up - z0; if (x < 5 || x > hP - 5) return;
+          runnerMarks(rt, r.rail).map(function (m0) { return m0 + (+r.set || 0); }).forEach(function (mm) { if (mm > Dsp - 5) return; hole(sp, 'A', x, Yf2(mm), R.legs.markD, R.legs.markDepth, { mark:true }); }); });
+        if (o.pins && o.pins !== 'off') myShel.forEach(function (sh) { var pr = R.pins, xc = sh.z - pr.below - z0, xs = [xc], yB = shSb + (Dside - clearBackK(k) - shSb) - pr.fromBack;
+          if (o.pins === 'row') pinRowXs(xc, o).forEach(function (v) { xs.push(v); });
+          xs.forEach(function (x) { if (x < 10 || x > hP - 10) return; [pinF, yB].forEach(function (y) { if (!sp.holes.some(function (g) { return Math.hypot(g.x - x, g.y - Yf2(y)) < (g.d + pr.d)/2 + 1.5; })) hole(sp, 'A', x, Yf2(y), pr.d, pr.depth, { op:'pin' }); }); }); });
+        if (sd === 'L') place(sp, [xw + t, 0, z0], Z, Y, X); else place(sp, [xw - t, Dsp, z0], Z, neg(Y), neg(X));
+        sp.mat = mCarc; sp.eb[sd === 'L' ? 'y0' : 'y1'] = eCarc; out.push(sp);
+      });
+    });
+  });
+
   /* ---- back */
   var backPanels = [], backType = null;
   var y0p = rl.front === 'v' ? t : 0, y1p = Dside - ((backV || rl.bottom) ? t : 0), Dp = y1p - y0p, Lp = H - 2*t;   // partitions: depth range, height
   if (backTop) {
     var Hb = topFull && !tin ? H - t : H;
     var pk = panel(nm('NUGARA'), 'NUGARA', W, Hb, t, 'išorė viršuje, apatinis kraštas Y=0');
-    var jb = joint('back', Lside, 'back', 'nugara', o.backFix === 'cam' ? 'cam' : 'confirmat'); backType = jb.has('confirmat') ? 'confirmat' : jb.type; seam('back', [t/2, Dside, t], Z, Lside);
+    var camOK = t >= cm.bolt.depthFace + 2, backDflt = function (len) { var k = o.backFix === 'cam' && camOK ? 'cam' : 'confirmat'; return k === 'confirmat' && len > R.machine.maxY ? (camOK ? 'cam' : 'dowel') : k; };   /* joint_patches.py */
+    var jb = joint('back', Lside, 'back', 'nugara', backDflt(Lside)); backType = jb.has('confirmat') ? 'confirmat' : jb.type; seam('back', [t/2, Dside, t], Z, Lside);
     var backSide = function (s, bxs, sd) {   // bxs: x of this side's holes in the back; sd undefined = both sides alike
       if (s.type === 'cam') {
         s.pos.forEach(function (x) { sideHole(x, Dside - cm.cam.fromEdge, cm.cam.d, cm.cam.depth, false, sd); SB.push({ pos:x, d:cm.bolt.d, depth:cm.cam.fromEdge, side:sd });
@@ -904,14 +1159,14 @@ function buildCabinet(c, idx, projName) {
     };
     if (jb.same) backSide(jb.L, [t/2, W - t/2]); else { backSide(jb.L, [t/2], 'L'); backSide(jb.R, [W - t/2], 'R'); }
     for (var kb = 0; kb < cols - 1; kb++) {   // the back is fixed to the partitions' back edges too
-      if (y1p === Dside) { var jbp = joint('backP' + (kb + 1), Lp, 'back', 'nugara ↔ pertvara ' + (kb + 1), o.backFix === 'cam' ? 'cam' : 'confirmat'); seam1('backP' + (kb + 1), 'L', [bnd[kb + 1], Dside, t], Z, Lp);
+      if (y1p === Dside) { var jbp = joint('backP' + (kb + 1), Lp, 'back', 'nugara ↔ pertvara ' + (kb + 1), backDflt(Lside)); seam1('backP' + (kb + 1), 'L', [bnd[kb + 1], Dside, t], Z, Lp);
         backSide(jbp.L, [bnd[kb + 1]], { p:kb, f:'R' }); }
       else warnOnce('nugara ant galo: pertvara nesiekia nugaros (stati galinė juosta) — prie pertvaros nepritvirtinta');
     }
     place(pk, [0, D, 0], X, Z, Y); pk.mat = mBack; backPanels.push(pk);
   } else if (anyInside) {
     var Hi = (topFull ? H - 2*t : (backH ? H - 2*t : H - t)) + (covB ? t : 0) + (covT ? t : 0), zB0 = covB ? 0 : t;   // zB0: where the back starts
-    var jbi = joint('back', Hi, 'back', 'nugara viduje'); backType = jbi.has('confirmat') ? 'confirmat' : jbi.type;
+    var jbi = joint('back', Hi, 'back', 'nugara viduje', o.joinery !== 'cam' && o.joinery !== 'dowel' && Hi > R.machine.maxY ? 'dowel' : undefined);   /* joint_patches.py */ backType = jbi.has('confirmat') ? 'confirmat' : jbi.type;
     if (cols === 1) {
       var Li = W - 2*t, pi = panel(nm('NUGARA'), 'NUGARA', Li, Hi, t, 'tarp šonų, vidinė pusė viršuje, apatinis kraštas Y=0');
       seam('back', [t, yBk - t/2, zB0], Z, Hi);
@@ -938,7 +1193,7 @@ function buildCabinet(c, idx, projName) {
   }
 
   /* ---- shelves: adjustable ones are drawn and get pins; fixed ones (and oven supports) are joined like a rail */
-  var shelfPanels = [];
+  var shelfPanels = [], nFixSh = 0;
   shelves.forEach(function (s, i) {
     var p, k = s.col || 0, Lc = ix1(k) - ix0(k), cb = clearBackK(k);
     s.depth = Dside - cb - shSb;   // adjustable shelf depth (the pins follow it)
@@ -947,13 +1202,14 @@ function buildCabinet(c, idx, projName) {
       var sb = s.oven ? 0 : shSb, dF = Dside - cb - sb - (s.fridge ? R.fridgeVent : 0);   // a fridge niche's shelf stops short of the back: the air goes up there
       p = panel(nm('LENTYNA' + (i + 1)), 'LENTYNA', Lc, dF, t, (s.fridge ? 'šaldytuvo nišos lentyna, gale ' + R.fridgeVent + ' mm tarpas orui' : s.oven ? 'orkaitės atrama' : 'fiksuota lentyna') + (cols > 1 ? ', kolona ' + (k + 1) : '') + ', viršus viršuje, priekis Y=0');
       var zc = s.z + t/2 - t;   // side x of the shelf's mid-thickness
-      endJoint(p, Lc, s.oven ? joint('oven', dF, 'shelf', s.fridge ? 'šaldytuvo nišos lentynos' : 'orkaitės atramos') : joint('shelf', dF, 'shelf', 'fiksuotos lentynos'), 'B', function (a) { return { x:zc, yf:sb + a }; }, cols > 1 ? tgL(k) : null, cols > 1 ? tgR(k) : null);
-      if (cols === 1) seam(s.oven ? 'oven' : 'shelf', [t, sb, s.z + t/2], Y, dF);
-      else { seamS(s.oven ? 'oven' : 'shelf', 'L', [ix0(k), sb, s.z + t/2], Y, dF); seamS(s.oven ? 'oven' : 'shelf', 'R', [ix1(k), sb, s.z + t/2], Y, dF); }
+      var kSh = s.oven ? 'oven' : 'shelf' + (++nFixSh);   // every fixed shelf its own joint
+      endJoint(p, Lc, s.oven ? joint('oven', dF, 'shelf', s.fridge ? 'šaldytuvo nišos lentynos' : 'orkaitės atramos') : joint(kSh, dF, 'shelf', 'fiksuota lentyna ' + nFixSh), 'B', function (a) { return { x:zc, yf:sb + a }; }, cols > 1 ? tgL(k) : null, cols > 1 ? tgR(k) : null);
+      if (cols === 1) seam(kSh, [t, sb, s.z + t/2], Y, dF);
+      else { seamS(kSh, 'L', [ix0(k), sb, s.z + t/2], Y, dF); seamS(kSh, 'R', [ix1(k), sb, s.z + t/2], Y, dF); }
       place(p, [ix0(k), sb, s.z + t], X, Y, Z);
     } else {
-      p = panel(nm('LENTYNA' + (i + 1)), 'LENTYNA', Lc - R.shelf.clearW, s.depth, t, 'lentyna' + (cols > 1 ? ', kolona ' + (k + 1) : ''));
-      place(p, [ix0(k) + R.shelf.clearW/2, shSb, s.z + t], X, Y, Z);
+      p = panel(nm('LENTYNA' + (i + 1)), 'LENTYNA', Lc - R.shelf.clearW - (s.spL || 0) - (s.spR || 0), s.depth, t, 'lentyna' + (cols > 1 ? ', kolona ' + (k + 1) : ''));
+      place(p, [ix0(k) + R.shelf.clearW/2 + (s.spL || 0), shSb, s.z + t], X, Y, Z);
     }
     p.mat = mCarc; p.eb.y0 = eCarc; shelfPanels.push(p);
   });
@@ -994,7 +1250,7 @@ function buildCabinet(c, idx, projName) {
     var mine = function (j) { return !j.side || j.side === (right ? 'R' : 'L'); }, myCol = right ? cols - 1 : 0;
     SJ.forEach(function (j) { if (mine(j)) hole(p, 'A', j.x, Yf(j.yf), j.d, j.depth, j.through ? { through:true } : null); });
     SB.forEach(function (b) { if (mine(b)) edge(p, right ? 'y0' : 'y1', b.pos, b.d, b.depth); });   // back edge: y = Dside on the left side, y = 0 on the right
-    if (o.runnerMarks !== false) runners.forEach(function (r) { if (r.col !== myCol) return; var rt = R.runner[r.type], up = runnerUp(rt); var x = Math.max(up, r.fb + runnerFa(rt) + up - t); runnerMarks(rt, r.rail).forEach(function (m) {
+    if (o.runnerMarks !== false) runners.forEach(function (r) { if (r.col !== myCol || (right ? r.offR : r.offL)) return; var rt = R.runner[r.type], up = runnerUp(rt); var x = Math.max(up, r.fb + runnerFa(rt) + up - t); runnerMarks(rt, r.rail).map(function (m0) { return m0 + (+r.set || 0); }).forEach(function (m) {
       if (m > Dside - 5) { warnOnce('bėgelio ' + r.type + ' L=' + r.rail + ' žymė ' + num(m) + ' mm netelpa šone (' + num(Dside) + ' mm) — praleista, rinkitės trumpesnį bėgelį'); return; }
       var hit = p.holes.some(function (g) { return !g.mark && (g.face === 'A' || g.through) && Math.hypot(g.x - x, g.y - Yf(m)) < g.d/2; });   // mark centre inside a joint hole (touching the rim is fine: the verified SWOOD Tandem cabinet does that)
       if (hit) warnOnce('bėgelio ' + r.type + ' žymė (' + num(x + t) + ' mm aukštyje, ' + num(m) + ' nuo priekio) patenka į ekscentriko skylę — bėgelio varžtas kliūs už jungties; patikrinkite (pvz. rinkitės konfirmatus)');
@@ -1003,7 +1259,7 @@ function buildCabinet(c, idx, projName) {
     if (o.hinges) {
       var hr = R.hinge, nPl = 0;
       doors.forEach(function (d) {
-        if (!d.hinged || d.hingeLeft === right || d.col !== myCol) return;
+        if (!d.hinged || d.hingeLeft === right || d.col !== myCol || d.inline) return;   /* in-line: its plates are on the fixed front */
         var atSide = right ? Math.abs(d.x + d.w - fx1(myCol)) < 0.5 : Math.abs(d.x - fx0(myCol)) < 0.5;
         if (!atSide) { warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lankstų pusė ne prie šono (reikia pertvaros) — plokštelių skylės nepridėtos'); return; }
         d.ys.forEach(function (yh) {
@@ -1017,15 +1273,19 @@ function buildCabinet(c, idx, projName) {
         });
       });
       if (nPl) p.warnings.push('lankstų plokštelių skylės pagal Blum katalogą — NEPATIKRINTA su SWOOD modeliu');
+      doors.forEach(function (d) { var L = LIFT[d.lift]; if (!L || !L.side || d.col !== myCol) return;
+        var atSide = right ? Math.abs(d.x + d.w - fx1(myCol)) < 40 : Math.abs(d.x - fx0(myCol)) < 40; if (!atSide) return;
+        L.side.forEach(function (row) { var x = (H - t) - row[0] - t; row[1].forEach(function (yy) { if (x > 5 && x < Lside - 5) hole(p, 'A', x, Yf(yy), R.post.markD, R.post.markDepth, { op:'lift', mark:true }); }); });
+        p.warnings.push(d.lift.replace('BLUM ', '') + ' mechanizmo žymės pagal Blum konfigūratorių' + (L.check ? ' — patikrinkite su šablonu' : '')); });
     }
     /* shelf supports */
     if (o.pins && o.pins !== 'off') {
       var pr = R.pins, nPin = 0;
       shelves.forEach(function (s) {
-        if (s.fixed || s.skip || s.col !== myCol) return;
+        if (s.fixed || s.skip || s.col !== myCol || (right ? s.offR : s.offL)) return;   // on a spacer board instead
         var yB = shSb + s.depth - pr.fromBack;
         var xc = s.z - pr.below - t, xs = [xc];
-        if (o.pins === 'row') for (var k = 1; k <= pr.extra; k++) { xs.push(xc - k*pr.pitch); xs.push(xc + k*pr.pitch); }
+        if (o.pins === 'row') pinRowXs(xc, o).forEach(function (v) { xs.push(v); });
         xs.forEach(function (x) {
           if (x < 10 || x > Lside - 10) return;
           [pinF, yB].forEach(function (y) {
@@ -1091,12 +1351,12 @@ function buildCabinet(c, idx, projName) {
       var face = fc[0], colk = fc[1], isA = fc[2];
       var meets = function (x, y, d, depth) { return p.holes.some(function (g) { return g.face !== face && !g.through && !g.mark && Math.hypot(g.x - x, g.y - y) < (g.d + d)/2 + 0.5 && g.depth + depth > t - 2; }); };   // a blind hole from the other face
       var free = function (x, y, d, depth) { return !p.holes.some(function (g) { return (g.face === face || g.through) && Math.hypot(g.x - x, g.y - y) < (g.d + d)/2 + 1.5; }) && !meets(x, y, d, depth || 0); };
-      if (o.runnerMarks !== false) runners.forEach(function (r) { if (r.col !== colk) return; var rt = R.runner[r.type], up = runnerUp(rt), x = Math.max(up, r.fb + runnerFa(rt) + up - t);
-        runnerMarks(rt, r.rail).forEach(function (m) { if (!(m - y0p > 0 && m - y0p < Dp)) return;
+      if (o.runnerMarks !== false) runners.forEach(function (r) { if (r.col !== colk || (isA ? r.offL : r.offR)) return; var rt = R.runner[r.type], up = runnerUp(rt), x = Math.max(up, r.fb + runnerFa(rt) + up - t);
+        runnerMarks(rt, r.rail).map(function (m0) { return m0 + (+r.set || 0); }).forEach(function (m) { if (!(m - y0p > 0 && m - y0p < Dp)) return;
           if (p.holes.some(function (g) { return !g.mark && (g.face === face || g.through) && Math.hypot(g.x - x, g.y - (m - y0p)) < g.d/2; })) warnOnce('bėgelio ' + r.type + ' žymė pertvaroje (' + num(x + t) + ' mm aukštyje, ' + num(m) + ' nuo priekio) patenka į ekscentriko skylę — bėgelio varžtas kliūs už jungties; patikrinkite (pvz. rinkitės konfirmatus)');
           hole(p, face, x, m - y0p, R.legs.markD, R.legs.markDepth, { mark:true }); }); });
       if (o.hinges) doors.forEach(function (d) {
-        if (!d.hinged || d.col !== colk || d.hingeLeft !== isA) return;   // face B: doors of column k hinged on the right; face A: column k+1 hinged on the left
+        if (!d.hinged || d.col !== colk || d.hingeLeft !== isA || d.inline) return;   // face B: doors of column k hinged on the right; face A: column k+1 hinged on the left
         if (isA ? Math.abs(d.x - fx0(colk)) > 0.5 : Math.abs(d.x + d.w - fx1(colk)) > 0.5) { warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': lankstų pusė ne prie pertvaros — plokštelių skylės nepridėtos'); return; }
         var hr = R.hinge, y = hr.plateFromFront - y0p;
         /* doors hinged on both faces of a partition at the same heights: move this door's hinges (cups and plates together) */
@@ -1109,9 +1369,9 @@ function buildCabinet(c, idx, projName) {
           if (x > 5 && x < Lp - 5) hole(p, face, x, y, R.post.markD, R.post.markDepth, { op:'hinge', mark:true }); }); });
       });
       if (o.pins && o.pins !== 'off') shelves.forEach(function (s) {
-        if (s.fixed || s.skip || s.col !== colk) return;
+        if (s.fixed || s.skip || s.col !== colk || (isA ? s.offL : s.offR)) return;   // on a spacer board instead
         var pr = R.pins, xc3 = s.z - pr.below - t, xs = [xc3], sh = isA ? 10 : 0;
-        if (o.pins === 'row') for (var q = 1; q <= pr.extra; q++) { xs.push(xc3 - q*pr.pitch); xs.push(xc3 + q*pr.pitch); }
+        if (o.pins === 'row') pinRowXs(xc3, o).forEach(function (v) { xs.push(v); });
         xs.forEach(function (x) { if (x < 10 || x > Lp - 10) return;
           [pinF + sh, shSb + s.depth - pr.fromBack - sh].forEach(function (yf) { var y = yf - y0p;
             if (!free(x, y, pr.d, pr.depth)) { warnOnce('lentyna ' + num(s.z + t) + ' mm aukštyje: laikiklio skylė pertvaroje kliūna už kitos skylės — praleista, perkelkite lentyną'); return; }
@@ -1170,6 +1430,7 @@ function buildCabinet(c, idx, projName) {
     var p = pBot;   // panel x = cabinet x − dxB
     if (!bin) { var fx = [], fj = {}; if (!sideIn.L) { fx.push(t/2); fj[fx.length === 1 ? 'L' : 'R'] = jBot.L; } if (!sideIn.R) { fx.push(W - t/2 - dxB); fj[fx.length === 1 ? 'L' : 'R'] = jBot.R; } if (fx.length) faceJoint(p, fj, 'A', fx, 0); }
     for (var kq = 0; kq < cols - 1; kq++) faceJoint(p, { L:jPB[kq].L, R:jPB[kq].L }, 'A', [bnd[kq + 1] - dxB], y0p);
+    blindBH.forEach(function (h) { hole(p, 'A', h.x - dxB, t/2, h.d, h.depth, h.through ? { through:true } : null); });   // a blind corner's carcass-plane board
     bottomRailHoles.forEach(function (h) { hole(p, 'A', h.x - dxB, Dbot - t/2, h.d, h.depth, h.through ? { through:true } : null); });   // the standing bottom back rail
     if (o.legs && !o.feet) legSpots(p, dxB).forEach(function (l) { legMarks(p, 'B', l.x - dxB, l.y); });
     if (o.legs && o.feet) bottomFeet(p);
@@ -1186,6 +1447,7 @@ function buildCabinet(c, idx, projName) {
     var pt = pTopIn || panel(nm('VIRSUS'), 'VIRSUS', W + 2 * ovS, Dtop, t, 'apačia viršuje (gręžiama iš apačios), priekis Y=0');   // panel x = cabinet x − dxT
     if (!tin) faceJoint(pt, jTop, 'B', [t/2 + ovS, W - t/2 + ovS], off);
     for (var kt = 0; kt < cols - 1; kt++) faceJoint(pt, { L:jPT[kt].L, R:jPT[kt].L }, 'B', [bnd[kt + 1] - dxT], off + y0p);
+    blindTH.forEach(function (h) { hole(pt, 'B', h.x - dxT, off + t/2, h.d, h.depth, h.through ? { through:true } : null); });   // a blind corner's carcass-plane board
     place(pt, [dxT, -off, H], X, Y, Z); pt.mat = mTop; pt.eb.y0 = eCarc;
     if ((hungC || tallC) && !tin) { if (vis.L) pt.eb.x0 = eVis; if (vis.R) pt.eb.x1 = eVis; }   // over the sides: its ends show at a visible side of a tall or hung cabinet
     out.push(pt);
@@ -1200,10 +1462,13 @@ function buildCabinet(c, idx, projName) {
     var rt = R.runner[f.hw];
     if (rt && rt.facade && o.tbFront !== 'off') {
       var fc = rt.facade, mk = o.tbFront === 'mark', dyF = Math.max(0, -f.bottom, t - (+rt.fa || 0) - f.bottom);   // a front reaching below the carcass bottom: the box stays above it, so do its fixing holes
-      fc = Object.assign({}, fc, { ys:fc.ys.map(function (y) { return y + dyF; }), yGallery:fc.yGallery + dyF });
+      var k0 = f.col || 0, s0 = (c.sections || []).filter(function (q) { return Math.min(cols - 1, Math.max(0, Math.floor(+q.col || 0))) === k0; })[f.sec] || {};
+      var R0 = Math.max(t, f.bottom + runnerFa(rt)), iTop0 = (topFull ? H - t : (rl.front === 'v' ? H - rw : H - t)) - 3;
+      frontFix(p, f.w, f.h, f.bottom, f.hw, R0, ix0(k0) - f.x, f.x + f.w - ix1(k0), mk, warnOnce, boxCode(f.hw, s0, f.bottom + f.h, iTop0, R0));
+      if (false) {
       var fh = function (x, y) { if (y > f.h - 1) { warnOnce('fasadas ' + num(f.w) + '×' + num(f.h) + ': per žemas TANDEMBOX tvirtinimo skylei ' + num(y) + ' mm — praleista'); return; } if (mk) hole(p, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); else hole(p, 'A', x, y, fc.d, fc.depth); };
       [fc.fromSide, f.w - fc.fromSide].forEach(function (x) { fc.ys.forEach(function (y) { fh(x, y); }); if (f.h >= 250) fh(x, fc.yGallery); });
-      if (f.h >= 250) p.warnings.push('TANDEMBOX viršutinė tvirtinimo skylė 225.5 — patikrinti pagal Blum lentelę šiam stalčiaus aukščiui');
+      }
     }
     place(p, [f.x, 0, f.bottom], X, Z, Y); p.mat = mFac; p.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
     out.push(p); f.pname = p.name;
@@ -1223,7 +1488,7 @@ function buildCabinet(c, idx, projName) {
     if (zB - R.hdf.t < t + 1) warnOnce(lbl2 + ': dėžės dugnas per arti korpuso dugno — padidinkite bėgelio ašies aukštį nustatymuose');
     if (HB < 60 || BW - 2 * bt < 80) { warnOnce(lbl2 + ': fasadas per žemas arba skyrius per siauras stalčiaus dėžei (' + num(HB) + ' × ' + num(BW) + ' mm) — dėžė nepridėta'); return; }
     nBox++; var base2 = 'STALC' + nBox + '_', note = function (w) { return lbl2 + ', ' + w; };
-    var conf = HB >= 200 ? [32, HB / 2, HB - 32] : HB >= 100 ? [32, HB - 32] : [HB / 2], marks = runnerMarks(rt, rail), mz = axis - zB;
+    var conf = HB > 550 ? [32, HB / 2, HB - 32] : HB >= 90 ? [32, HB - 32] : [HB / 2]   /* shop rule: two confirmats a joint, a third only over 550 mm */, marks = runnerMarks(rt, rail), mz = axis - zB;
     /* sides: x along the box depth from its front, y up from its bottom edge; face A inside */
     [false, true].forEach(function (right) {
       var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, note('vidinė pusė viršuje, priekis X=0, apačia Y=0'));
@@ -1254,36 +1519,37 @@ function buildCabinet(c, idx, projName) {
     var room = Dside - clearBackK(k); if (rail + +ub.depthPlus > room + 0.01) { warnOnce(lbl2 + ': bėgeliui ' + rail + ' mm reikia ' + num(rail + +ub.depthPlus) + ' mm vidinio gylio, yra ' + num(room) + ' — rinkitės trumpesnį'); return; }
     if (bt > 19) warnOnce(lbl2 + ': stalčiaus šonai ' + num(bt) + ' mm — paslėptiems bėgeliams tinka 16–19 mm');
     var innerTop = (topFull ? H - t : (rl.front === 'v' ? H - rw : H - t)) - 3;
-    var top = Math.min(f.bottom + f.h - +ub.topGap, innerTop), HB = Math.floor(top - zB), backH = HB - rc - bt;
+    var top = Math.min(f.bottom + f.h - +ub.topGap, innerTop), HB = Math.floor(top - zB), backH = HB - rc;   /* the sub-front, back and bottom level at the bottom's underside, the sides 13 mm lower (the runner under the bottom) */
     if (backH < 50 || SKW < 100) { warnOnce(lbl2 + ': fasadas per žemas arba skyrius per siauras stalčiaus dėžei (' + num(HB) + ' × ' + num(OW) + ' mm) — dėžė nepridėta'); return; }
     nBox++; var base2 = 'STALC' + nBox + '_', note = function (w) { return lbl2 + ', ' + w; };
-    var rows = function (h0) { return h0 >= 200 ? [32, h0 / 2, h0 - 32] : h0 >= 100 ? [32, h0 - 32] : [h0 / 2]; };
-    var confF = rows(HB).map(function (v) { return Math.max(v, rc + bt + 16); }).filter(function (v, i, a) { return a.indexOf(v) === i && v <= HB - 16; });   // above the bottom joint
-    var confB = rows(backH).map(function (v) { return rc + bt + v; }), bz = rc + bt / 2, BDb = BD - bt;   // back rows (from the box bottom edge); bottom: centre height, depth
-    var alongB = (BDb >= 350 ? [50, BDb / 2, BDb - 50] : [Math.min(50, BDb / 4), BDb - Math.min(50, BDb / 4)]);   // bottom ↔ sides, from the bottom's front edge
-    var acrossB = (SKW >= 350 ? [50, SKW / 2, SKW - 50] : [Math.min(50, SKW / 4), SKW - Math.min(50, SKW / 4)]);   // bottom ↔ sub-front and back
+    var jt = rc + bt, jz = function (a, b) { var n0 = b - a; return n0 > 550 ? [a + 32, (a + b) / 2, b - 32] : n0 >= 90 ? [a + 32, b - 32] : [(a + b) / 2]; };   // shop rule: two confirmats a joint, a third only over 550 mm
+    var confF = jz(rc, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - 2 * bt;   // front and back: from the bottom's underside up, joints at the same heights; the bottom between them
+    var two = function (n0) { var e = Math.min(50, n0 / 4); return n0 > 550 ? [50, n0 / 2, n0 - 50] : [e, n0 - e]; };
+    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BDb / 2, BDb - eB] : [eB, BDb - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
     /* sides: x along the box depth from its front, y up from its bottom edge; face A inside */
     [false, true].forEach(function (right) {
-      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, note('vidinė pusė viršuje, priekis X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios'));
+      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, note('vidinė pusė viršuje, ' + (right ? 'galas' : 'priekis') + ' X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios; abu šonai gręžiami vienodai'));
       confF.forEach(function (v) { hole(p, 'A', bt / 2, v, cf.d, 0, { through:true }); });
       confB.forEach(function (v) { hole(p, 'A', BD - bt / 2, v, cf.d, 0, { through:true }); });
       alongB.forEach(function (u) { hole(p, 'A', bt + u, bz, cf.d, 0, { through:true }); });
-      place(p, right ? [bx0 + OW - bt, 0, zB] : [bx0 + bt, 0, zB], Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = f.pname; out.push(p);
+      place(p, right ? [bx0 + OW - bt, BD, zB] : [bx0 + bt, 0, zB], right ? neg(Y) : Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = f.pname; out.push(p);   // the right side not mirrored: measured from its bottom edge like the left (X=0 at its back end; the holes are symmetric)
     });
     /* sub-front: full height, pilots for the sides, through holes for the bottom (the drawer front covers them) */
-    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, HB, bt, note('vidinė pusė viršuje, apačia Y=0'));
-    confF.forEach(function (v) { edge(pf, 'x0', v, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { hole(pf, 'A', x, bz, cf.d, 0, { through:true }); });
-    place(pf, [bx0 + bt, bt, zB], X, Z, Y); pf.mat = mCarc; pf.eb.y1 = eCarc; pf.drawerOf = f.pname; out.push(pf);
+    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, backH, bt, note('apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), vidinė pusė viršuje, apačia Y=0'));
+    confF.forEach(function (v) { edge(pf, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pf, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    place(pf, [bx0 + bt + SKW, bt, zB + rc], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored: its bores from its bottom edge, like the sides and the back */ pf.eb.y1 = eCarc; pf.drawerOf = f.pname; out.push(pf);
     /* back: stands on the bottom */
-    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, note('stovi ant dugno, apačia Y=0'));
-    confB.forEach(function (v) { edge(pg, 'x0', v - rc - bt, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc - bt, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pg, 'y0', x, cf.pilot.d, cf.pilot.depth); });
-    place(pg, [bx0 + bt, BD - bt, zB + rc + bt], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = f.pname; out.push(pg);
+    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, note('apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), apačia Y=0'));
+    confB.forEach(function (v) { edge(pg, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pg, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    [11, SKW - 11].forEach(function (x) { hole(pg, 'B', x, 7, R.legs.markD, R.legs.markDepth, { mark:true }); });   // the runners' rear hooks: Ø6 × 10 bores in the back's rear face, 7 up, 11 in from the sides' inner faces (Blum template T65)
+    pg.note += '; galinėje pusėje — bėgelių kabliukų žymės (Ø6 × 10, 7 nuo apačios, 11 nuo šono vidaus)';
+    place(pg, [bx0 + bt, BD - bt, zB + rc], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = f.pname; out.push(pg);
     /* bottom: between the sides, from the sub-front to the box's back end; face A up */
     var pb = panel(nm(base2 + 'DUGNAS'), 'STALC_DUGNAS', SKW, BDb, bt, note('įleistas ' + num(rc) + ' mm, vidinė pusė viršuje, priekis Y=0'));
     alongB.forEach(function (u) { edge(pb, 'x0', u, cf.pilot.d, cf.pilot.depth); edge(pb, 'x1', u, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); hole(pb, 'A', x, BDb - bt / 2, cf.d, 0, { through:true }); });
+    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); edge(pb, 'y1', x, cf.pilot.d, cf.pilot.depth); });   // between the sub-front, the back and the sides
     place(pb, [bx0 + bt, bt, zB + rc + bt], X, Y, Z); pb.mat = mCarc; pb.drawerOf = f.pname; out.push(pb);
     U((f.hw || '') + ' (dėžė ir skylės)');
   });
@@ -1301,24 +1567,43 @@ function buildCabinet(c, idx, projName) {
     f.mv = res.box; U('BLUM MERIVOBOX (dugnas, galas ir bėgelių skylės)');
   });
   /* ---- Blum TANDEMBOX (M sides): the shop cuts the base, and for a high drawer the chipboard back (tbParts) */
-  facades.forEach(function (f) {
+  facades.concat(innerDr).forEach(function (f) {
     var rt = R.runner[f.hw]; if (f.hw !== 'BLUM TANDEMBOX' || !rt || o.tbParts === false) return;
+    var k = f.col || 0, s2 = (c.sections || []).filter(function (q) { return Math.min(cols - 1, Math.max(0, Math.floor(+q.col || 0))) === k; })[f.sec] || {}, rail = +(f.inner ? f.rail : s2.rail) || 500;
+    var lbl2 = (f.inner ? 'vidinis stalčius ' : 'stalčius ') + (cols > 1 ? (k + 1) + '.' : '') + (f.sec + 1) + '.' + (f.idx + 1), up = +rt.up;
+    var innerTop = (topFull ? H - t : (rl.front === 'v' ? H - rw : H - t)) - 3, nb = nBox + 1;
+    var res = tbParts({ x0:ix0(k) + (f.spL || 0), x1:ix1(k) - (f.spR || 0), y0:+f.set || 0, axis:Math.max(t + up, f.bottom + (f.inner ? 0 : +rt.fa || 0) + up), top:Math.min(f.bottom + f.h - +R.tbox.topGap, innerTop, f.boxTop != null ? f.boxTop : 1e9), frontTop:f.inner ? null : f.bottom + f.h, rail:rail, room:Dside - clearBackK(k) - 2, sayRoom:true,
+      want:f.inner ? f.tbH : s2.tbH, name:function (q) { return nm('STALC' + nb + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc, pname:f.pname, lbl:lbl2 }, warnOnce);
+    if (!res) return;
+    nBox++; res.parts.forEach(function (q) { out.push(q); }); res.hw.forEach(function (h) { hw.push(h); });
+    if (f.inner) { var fpT = R.inner.types[f.tbH] || R.inner.types.M, fpW = ix1(k) - ix0(k) - (f.spL || 0) - (f.spR || 0) - +fpT.fp; hw.push({ item:'BLUM TANDEMBOX vidinio stalčiaus ' + (f.tbH === 'M' ? 'priekis Z31L1036A' : 'skersinė galerija ZRG.1046Z') + ', L=' + num(fpW), qty:1, unit:'vnt.' }); hw.push({ item:'BLUM TANDEMBOX vidinio stalčiaus priekio tvirtinimas', qty:1, unit:'kompl.' }); }
+    var fp = out.filter(function (q) { return q.name === f.pname; })[0]; if (fp) fp.tb = res.box; f.tb = res.box;
+  });
+  /* ---- Blum LEGRABOX: the shop cuts the base and the chipboard back (lgxParts) */
+  facades.forEach(function (f) {
+    var rt = R.runner[f.hw]; if (!rt || !rt.lgx) return;
     var k = f.col || 0, s2 = (c.sections || []).filter(function (q) { return Math.min(cols - 1, Math.max(0, Math.floor(+q.col || 0))) === k; })[f.sec] || {}, rail = +s2.rail || 500;
     var lbl2 = 'stalčius ' + (cols > 1 ? (k + 1) + '.' : '') + (f.sec + 1) + '.' + (f.idx + 1), up = +rt.up;
     var innerTop = (topFull ? H - t : (rl.front === 'v' ? H - rw : H - t)) - 3, nb = nBox + 1;
-    var res = tbParts({ x0:ix0(k), x1:ix1(k), y0:0, axis:Math.max(t + up, f.bottom + (+rt.fa || 0) + up), top:Math.min(f.bottom + f.h - +R.tbox.topGap, innerTop), rail:rail,
-      want:s2.tbH, name:function (q) { return nm('STALC' + nb + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc, pname:f.pname, lbl:lbl2 }, warnOnce);
+    var res = lgxParts({ x0:ix0(k), x1:ix1(k), y0:0, axis:Math.max(t + up, f.bottom + runnerFa(rt) + up), top:Math.min(f.bottom + f.h - +R.lgx.topGap, innerTop), room:Dside - clearBackK(k), rail:rail,
+      want:s2.lgxH, name:function (q) { return nm('STALC' + nb + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc, pname:f.pname, lbl:lbl2 }, warnOnce);
     if (!res) return;
     nBox++; res.parts.forEach(function (q) { out.push(q); }); res.hw.forEach(function (h) { hw.push(h); });
-    var fp = out.filter(function (q) { return q.name === f.pname; })[0]; if (fp) fp.tb = res.box; f.tb = res.box;
+    var fp = out.filter(function (q) { return q.name === f.pname; })[0]; if (fp) fp.lg = res.box; f.lg = res.box; f.tbH = res.pick.code;
   });
 
   /* ---- doors */
   doors.forEach(function (d, i) {
-    var drill = o.hinges && d.hinged;
-    var p = panel(nm('DURYS' + (i + 1)), 'DURYS', d.w, d.h, fT, d.cargo ? 'vidinė pusė viršuje, apatinis kraštas Y=0; cargo fasadas — tvirtinamas prie cargo rėmo (be gręžimo)' : drill ? 'vidinė pusė viršuje, apatinis kraštas Y=0, lankstai ' + (d.hingeLeft ? 'X=0' : 'X=DX') + ' pusėje' : d.fridge ? 'šaldytuvo fasadas — tvirtinamas prie šaldytuvo durų (be lankstų)' : 'durys be lankstų skylių');
+    var drill = o.hinges && d.hinged, LFT = LIFT[d.lift];
+    var liftFront = function (p) { if (!LFT || LFT.nodrill || !o.hinges) return; var k = d.col || 0, faT = d.z + d.h - (H - t), faL = ix0(k) - d.x, faR = d.x + d.w - ix1(k);
+      for (var q = 0; q < LFT.fn; q++) { var y = d.h - (LFT.ff + faT + 32 * q); if (y < 10) continue; [faL + LFT.fx, d.w - faR - LFT.fx].forEach(function (x) { hole(p, 'A', x, y, R.post.markD, R.post.markDepth, { op:'lift', mark:true }); }); }
+      p.note += '; ' + d.lift.replace('BLUM ', '') + ' ' + (d.liftInfo && d.liftInfo.code || '') + ' (LF ' + (d.liftInfo ? d.liftInfo.LF : '?') + '), laikiklių žymės ' + num(LFT.ff + faT) + ' mm nuo viršaus' + (LFT.check ? ' — PATIKRINTI' : ''); };
+    var p = panel(nm(d.cover ? 'IMITACIJA' : d.blind ? 'FIKSUOTAS_FASADAS' : 'DURYS' + (i + 1)), 'DURYS', d.w, d.h, fT, d.cover ? 'aklos zonos viršutinė juosta iš fasado medžiagos (imitacija), prie fiksuoto fasado' : d.blind ? 'fiksuotas kampinės spintelės fasadas (imitacija) — prisukamas iš vidaus prie karkaso priekio (PRIEKIS_KARKASO, užeina 100 mm); ant jo kabinamos durys (vienos plokštumos lankstai)' : d.cargo ? 'vidinė pusė viršuje, apatinis kraštas Y=0; cargo fasadas — tvirtinamas prie cargo rėmo (be gręžimo)' : drill ? 'vidinė pusė viršuje, apatinis kraštas Y=0, lankstai ' + (d.hingeLeft ? 'X=0' : 'X=DX') + ' pusėje' : d.fridge ? 'šaldytuvo fasadas — tvirtinamas prie šaldytuvo durų (be lankstų)' : 'durys be lankstų skylių');
     if (drill) {
-      var hr = R.hinge, xc = d.hingeLeft ? hr.cupFromEdge : d.w - hr.cupFromEdge, dir = d.hingeLeft ? 1 : -1;
+      var hr = R.hinge, kH = d.col || 0, faH = d.hingeLeft ? ix0(kH) - d.x : d.x + d.w - ix1(kH), hA = d.inline ? INLINE_HA : hingeApp(faH), cupE = d.inline || hr.autoTB !== false ? hA.cup : hr.cupFromEdge;
+      var xc = d.hingeLeft ? cupE : d.w - cupE, dir = d.hingeLeft ? 1 : -1;
+      d.hA = hA; p.note += '; Blum ' + hA.code + ' (' + hA.name + ', užlaida ' + num(Math.round(faH * 10) / 10) + '), TB ' + num(hA.tb) + ', plokštelė ' + hA.md + ' mm ' + hA.plate;
+      if (!hA.ok) warnOnce('durys ' + num(d.w) + '×' + num(d.h) + ': užlaida ' + num(faH) + ' mm netinka Blum ' + hA.code + ' lankstui (TB 3–7) — patikrinkite');
       d.ys.forEach(function (y) {
         hole(p, 'A', xc, y, hr.cupD, hr.cupDepth, { op:'hinge' });
         if (o.hingeFix === 'press') [-1, 1].forEach(function (sg) { hole(p, 'A', xc + dir*hr.dowelOffset, y + sg*hr.dowelSpacing/2, hr.dowelD, hr.dowelDepth, { op:'hinge' }); });
@@ -1326,8 +1611,15 @@ function buildCabinet(c, idx, projName) {
       });
       p.warnings.push('lankstų puodelių skylės pagal Blum katalogą — NEPATIKRINTA su SWOOD modeliu');
     }
-    place(p, [d.x, 0, d.z], X, Z, Y); p.mat = mFac; p.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
-    p.hingeLeft = d.cargo ? undefined : d.hingeLeft; p.sec = d.sec; if (d.cargo) { p.cargo = true; p.drawer = true; }   // for drawings (room view): which side the door opens from, and its section (to flip it there)
+    liftFront(p);
+    if (d.blind && o.hinges) {   /* the door hung on this fixed front: its in-line hinges' plate screws, marked on the back (Ø5 × 2) */
+      var dIn = doors.filter(function (q) { return q.inline && q.hinged && q.sec === d.sec && q.col === d.col; })[0];
+      if (dIn) { var xj = d.jointRight ? d.w - 23 : 23;
+        dIn.ys.forEach(function (yh) { var yy = dIn.z + yh - d.z; [-16, 16].forEach(function (sg) { hole(p, 'A', xj, yy + sg, R.post.markD, R.post.markDepth, { op:'hinge', mark:true }); }); });
+        p.note += '; lanksto plokštelės (173H7130) žymės 23 mm nuo krašto prie durų, ±16 nuo lanksto aukščio (kaip SolidWorks)'; }
+    }
+    place(p, [d.x, 0, d.z], X, Z, Y); p.mat = mFac; p.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac }; 
+    p.hingeLeft = d.cargo ? undefined : d.hingeLeft; if (d.lift) p.lift = d.lift; p.sec = d.sec; if (d.cargo) { p.cargo = true; p.drawer = true; }   // for drawings (room view): which side the door opens from, and its section (to flip it there)
     out.push(p);
   });
   shelfPanels.forEach(function (p) { out.push(p); });
@@ -1338,7 +1630,7 @@ function buildCabinet(c, idx, projName) {
   else if (o.legs) legSpots(null).forEach(function (l) { legs.push({ x:l.x, y:l.y, d:R.legs.drawD, h:+c.legH || 100 }); });
   if (legs.length) hw.push({ item:o.feet ? 'Pėdutės Ø15' : 'Kojelės', qty:legs.length, unit:'vnt.' });
   /* a plinth (cokolis) among the extra parts is drawn at the front, under the carcass (between the sides when they reach the floor) */
-  var plx = (c.extras || []).filter(function (x) { return x && (x.kind === 'plinth' || /cokol|plint/i.test(x.name || '')) && +x.L > 0 && +x.W > 0 && !(x.qty !== '' && x.qty != null && !(+x.qty > 0)); })[0], legEff = o.legs ? (o.feet ? R.feet.h : (+c.legH || 100)) : 0;   // only a plinth that is made
+  var plx = (c.extras || []).filter(function (x) { return x && x.kind !== 'board' && (x.kind === 'plinth' || /cokol|plint/i.test(x.name || '')) && +x.L > 0 && +x.W > 0 && !(x.qty !== '' && x.qty != null && !(+x.qty > 0)); })[0], legEff = o.legs ? (o.feet ? R.feet.h : (+c.legH || 100)) : 0;   // only a plinth that is made
   var inS = hb > 0 && (plx && plx.between != null && plx.between !== '' ? plx.between === true || plx.between === 'true' : !legEff);   // between the sides (they reach below the raised bottom): asked, or when they stand on the floor
   var plX0 = inS ? t : 0, plX1 = inS ? W - t : W; if (plx && +plx.L < plX1 - plX0) { var plM = (plX0 + plX1) / 2; plX0 = plM - +plx.L / 2; plX1 = plM + +plx.L / 2; }   // a shorter plinth: as long as its row says, in the middle
   var plZ0 = inS ? 0 : -legEff;   // between the sides: from their lower end (on legs too), under the carcass: from the floor
@@ -1389,10 +1681,112 @@ function buildCabinet(c, idx, projName) {
   });
   if (leds.length) hw.push({ item:'LED profilis 16 mm (įleidžiamas)', qty:Math.round(leds.reduce(function (a, q) { return a + (q.g.x1 - q.g.x0); }, 0)) / 1000, unit:'m' });
 
+  /* ---- extra boards with joints (c.extras kind 'board'): a board in the cabinet's frame (x from the carcass' left face, y from its front,
+     z from its bottom — before legs / plinth), lying (H), upright as a side (V) or as a back (F); where its edge meets another board's face
+     (a cabinet part or another extra board) the joint is drilled with the board's connection: confirmats, dowels, cams or none */
+  (function () {
+    var xs = (c.extras || []).map(function (x, i) { return { x:x, i:i }; }).filter(function (q) { return q.x && q.x.kind === 'board'; });
+    if (!xs.length) return;
+    var AXK = { V:0, F:1, H:2 }, OR_LT = { V:'stati kaip šonas', F:'stati kaip nugara', H:'gulsčia' }, JT_LT = { confirmat:'konfirmatai', dowel:'kaiščiai', cam:'ekscentrikai', none:'be jungčių' };
+    var dot = function (a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; };
+    /* where it stands (x.at): 'L' / 'R' flush against the outside of the left / right side, 'T' on the top, 'in' inside column x.col
+       (from its left face; a flat board without a length fills the column), '' — x / y / z as typed. x.n boards alike, x.step mm apart
+       (up for a flat board, sideways for an upright one): each is a board of its own with its own joints */
+    xs = [].concat.apply([], xs.map(function (q) {
+      var x = q.x, ax = AXK[x.or] != null ? AXK[x.or] : 2, T = +x.T > 0 ? +x.T : t, L = +x.L, at = x.at;
+      var col = Math.max(0, Math.min(cols - 1, Math.round(+x.col || 0)));
+      if (at === 'in' && ax !== 0 && !(L > 0)) L = ix1(col) - ix0(col);
+      var sx = ax === 0 ? T : L, x0 = at === 'L' ? -sx : at === 'R' ? W : at === 'in' ? ix0(col) : +x.x || 0, y0 = +x.y || 0, z0 = at === 'T' ? H : +x.z || 0;
+      var n = Math.max(1, Math.min(30, Math.round(+x.n) || 1)), st = +x.step > 0 ? +x.step : 300, out1 = [];
+      for (var k = 0; k < n; k++) out1.push({ x:Object.assign({}, x, { L:L, x:x0 + (ax === 2 ? 0 : k * st), y:y0, z:z0 + (ax === 2 ? k * st : 0) }), i:q.i, rep:k, base:[x0, y0, z0] });
+      return out1; }));
+    var extOf = function (p) { var pl = p.place, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+      [0, p.L].forEach(function (a) { [0, p.W].forEach(function (b) { [0, -p.T].forEach(function (e) { for (var i = 0; i < 3; i++) { var q3 = pl.o[i] + pl.u[i]*a + pl.v[i]*b + pl.n[i]*e; mn[i] = Math.min(mn[i], q3); mx[i] = Math.max(mx[i], q3); } }); }); });
+      return [[mn[0], mx[0]], [mn[1], mx[1]], [mn[2], mx[2]]]; };
+    var axOf = function (p) { var n = p.place.n; return Math.abs(n[0]) > 0.5 ? 0 : Math.abs(n[1]) > 0.5 ? 1 : 2; };
+    var locOf = function (p, pt) { var o3 = p.place.o, d3 = [pt[0] - o3[0], pt[1] - o3[1], pt[2] - o3[2]]; return { x:dot(d3, p.place.u), y:dot(d3, p.place.v), n:dot(d3, p.place.n) }; };
+    var made = [], usedNm = {};
+    xs.forEach(function (q, k) {
+      var x = q.x, T = +x.T > 0 ? +x.T : t, L = +x.L, Wd = +x.W, ax = AXK[x.or] != null ? AXK[x.or] : 2, lbl = 'papildoma plokštė „' + (x.name || 'PLOKSTE') + '“';
+      if (!(L > 0 && Wd > 0)) { warnOnce(lbl + ': be ilgio ar pločio — nepridėta'); return; }
+      var x0 = +x.x || 0, y0 = +x.y || 0, z0 = +x.z || 0;
+      var ext = ax === 2 ? [[x0, x0 + L], [y0, y0 + Wd], [z0, z0 + T]] : ax === 0 ? [[x0, x0 + T], [y0, y0 + Wd], [z0, z0 + L]] : [[x0, x0 + L], [y0, y0 + T], [z0, z0 + Wd]];
+      var fr = boxFrame(ax, 1), oo = [0, 0, 0]; oo[fr.u] = ext[fr.u][0]; oo[fr.v] = ext[fr.v][0]; oo[ax] = ext[ax][1];
+      var base3 = 'PAPILD_' + safeName(x.name || 'PLOKSTE').toUpperCase(), nm3 = base3; usedNm[base3] = (usedNm[base3] || 0) + 1; if (usedNm[base3] > 1) nm3 = base3 + usedNm[base3];
+      var type = JT_LT[x.join] ? x.join : (o.joinery === 'cam' ? 'cam' : 'confirmat');
+      var p = panel(nm(nm3), ax === 2 ? 'LENTYNA' : 'PERTVARA', ext[fr.u][1] - ext[fr.u][0], ext[fr.v][1] - ext[fr.v][0], T,
+        'papildoma plokštė (' + OR_LT[x.or in AXK ? x.or : 'H'] + '), jungtys: ' + JT_LT[type] + '; vidinė pusė viršuje');
+      place(p, oo, fr.U, fr.V, fr.n);
+      var fac = x.mat && x.mat === mFac, em = x.edgeMat || (fac ? eFac : eCarc);
+      p.mat = x.mat || mCarc;
+            /* edges by where they face: H e1 front, e2 back, e3 left, e4 right; V e1 front, e2 back, e3 bottom, e4 top; F e1 left, e2 right, e3 bottom, e4 top */
+      var ebK = ax === 0 ? ['x0', 'x1', 'y0', 'y1'] : ['y0', 'y1', 'x0', 'x1'];
+      p.eb = p.eb || {}; ['e1', 'e2', 'e3', 'e4'].forEach(function (e, j) { p.eb[ebK[j]] = x[e] ? em : ''; });
+      p.xi = q.i; p.xbase = q.base; p.xrep = q.rep;   // the 3D drags it by this index (all its copies together, from the first one's place)
+      out.push(p); made.push({ p:p, x:x, ax:ax, ext:ext, fr:fr, type:type, lbl:lbl, T:T });
+    });
+    var others = out.filter(function (p) { return p.place && !p.drawerOf && p.frontOf == null && !/^(FASADAS|DURYS)$/.test(p.role); });
+    made.forEach(function (M) {
+      var P = M.p, Pe = M.ext, Pax = M.ax, fr = M.fr, nJ = 0, tol = 0.5;
+      others.forEach(function (Q) {
+        if (Q === P) return;
+        var a = axOf(Q); if (a === Pax) return;
+        var Qe = extOf(Q);
+        /* boards running through each other */
+        if ([0, 1, 2].every(function (i) { return Math.min(Pe[i][1], Qe[i][1]) - Math.max(Pe[i][0], Qe[i][0]) > tol; })) { warnOnce(M.lbl + ': kertasi su ' + Q.name.split('_').pop() + ' — patikrinkite padėtį'); return; }
+        var dir = Math.abs(Pe[a][1] - Qe[a][0]) < tol ? 1 : Math.abs(Pe[a][0] - Qe[a][1]) < tol ? -1 : 0; if (!dir) return;
+        var mT = (Pe[Pax][0] + Pe[Pax][1]) / 2; if (mT < Qe[Pax][0] + 5 - tol || mT > Qe[Pax][1] - 5 + tol) return;   // the middle of its edge must lie on the other board's face (it may stand a little past it, e.g. flush with a fibreboard back)
+        var b = 3 - a - Pax, lo = Math.max(Pe[b][0], Qe[b][0]), hi = Math.min(Pe[b][1], Qe[b][1]); if (hi - lo < 30) return;
+        if (M.type === 'none') return;
+        if (Q.T < 12) { warnOnce(M.lbl + ': prie plonos plokštės (' + num(Q.T) + ' mm) jungčių negręžiama'); return; }
+        var w = hi - lo, plane = dir > 0 ? Qe[a][0] : Qe[a][1], mid = (Pe[Pax][0] + Pe[Pax][1]) / 2, edgeK = a === fr.u ? (dir > 0 ? 'x1' : 'x0') : (dir > 0 ? 'y1' : 'y0');
+        /* each contact is a joint of its own (key xb_<board>__<part>): the 3D Jungtys view drags its connectors and can change its type;
+           c.cnc.joints[key] = { type, pos } (pos in mm from the contact's start), else the board's connection at the default places */
+        var jkey = 'xb_' + P.name.slice(P.name.indexOf('PAPILD_') + 7) + '__' + (Q.name.indexOf(base + '_') === 0 ? Q.name.slice(base.length + 1) : Q.name);
+        var Jx = J[jkey] || {}, typ = JT_LT[Jx.type] && Jx.type !== 'none' ? Jx.type : M.type, man = Array.isArray(Jx.pos);
+        var bsD = boxSpots(w, M.type), bs = boxSpots(w, typ);
+        if (man) { bs.pos = Jx.pos.map(Number).filter(function (v) { return isFinite(v); }).map(function (v) { return Math.round(Math.max(9, Math.min(w - 9, v)) * 10) / 10; }).sort(function (u1, u2) { return u1 - u2; });
+          bs.dowels = typ === 'cam' ? pairedDowels(bs.pos, w, cm.dowel.offset) : []; }
+        var got = [], gotD = [], ptAt = function (s) { var pt = [0, 0, 0]; pt[a] = plane; pt[Pax] = mid; pt[b] = lo + s; return pt; };
+        var qFace = Math.abs(locOf(Q, ptAt(0)).n) < tol ? 'A' : 'B';
+        var free = function (s, d) { var l = locOf(Q, ptAt(s)); return !Q.holes.some(function (h) { return (h.through || h.face === qFace || typ === 'confirmat') && Math.hypot(h.x - l.x, h.y - l.y) < (h.d + d) / 2 + 2; }); };
+        var shiftOf = function (s, ds) { var tries = [0, 16, -16, 32, -32, 48, -48]; for (var i = 0; i < tries.length; i++) { var s2 = s + tries[i]; if (s2 < 9 || s2 > w - 9) continue; if (ds.every(function (dd) { return free(s2 + dd[0], dd[1]); })) return tries[i]; } return null; };
+        var put = function (s, kind, d, depth, th) { var pt = ptAt(s), lp = locOf(P, pt), lq = locOf(Q, pt);
+          if (kind === 'edge') edge(P, edgeK, edgeK[0] === 'x' ? lp.y : lp.x, d, depth);
+          else if (kind === 'cam') { var ce = cm.cam.fromEdge, hx = edgeK === 'x0' ? ce : edgeK === 'x1' ? P.L - ce : lp.x, hy = edgeK === 'y0' ? ce : edgeK === 'y1' ? P.W - ce : lp.y; hole(P, M.x.camFace === 'B' ? 'B' : 'A', hx, hy, d, depth); }
+          else { hole(Q, qFace, lq.x, lq.y, d, depth, th ? { through:true } : null);
+            var wall = Math.min(lq.x, Q.L - lq.x, lq.y, Q.W - lq.y) - d / 2;   // board left beside the hole
+            if (wall < 4) warnOnce(M.lbl + ' – ' + Q.name.split('_').pop() + ': skylė tik ' + num(Math.round(wall * 10) / 10) + ' mm nuo krašto — gali išlūžti, patikrinkite'); } };
+        bs.pos.forEach(function (s, i) {
+          var dws = typ === 'cam' && bs.dowels[i] != null ? [[bs.dowels[i] - s, cm.dowel.d]] : [];
+          var sh = man ? (function () { var ok = [[0, typ === 'cam' ? cm.bolt.d : typ === 'dowel' ? cm.dowel.d : cf.d]].concat(dws).every(function (dd) { return free(s + dd[0], dd[1]); }); return ok ? 0 : null; })()   // a place set by hand is not moved
+            : shiftOf(s, [[0, typ === 'cam' ? cm.bolt.d : typ === 'dowel' ? cm.dowel.d : cf.d]].concat(dws));
+          if (sh == null) { warnOnce(M.lbl + ' – ' + Q.name.split('_').pop() + ': jungtis ' + num(s) + ' mm kliūna kitas skyles — praleista'); return; }
+          var s2 = s + sh; nJ++; got.push(Math.round(s2 * 10) / 10); dws.forEach(function (dd) { gotD.push(Math.round((s2 + dd[0]) * 10) / 10); });
+          if (typ === 'confirmat') { put(s2, 'edge', cf.pilot.d, cf.pilot.depth); put(s2, 'face', cf.d, 0, true); }
+          else if (typ === 'dowel') { put(s2, 'edge', cm.dowel.d, cm.dowel.depthEdge); put(s2, 'face', cm.dowel.d, cm.dowel.depthFace); }
+          else { put(s2, 'cam', cm.cam.d, cm.cam.depth); put(s2, 'edge', cm.bolt.d, cm.bolt.depthEdge); put(s2, 'face', cm.bolt.d, cm.bolt.depthFace);
+            dws.forEach(function (dd) { put(s2 + dd[0], 'edge', cm.dowel.d, cm.dowel.depthEdge); put(s2 + dd[0], 'face', cm.dowel.d, cm.dowel.depthFace); }); }
+        });
+        if (!seenJ[jkey]) { seenJ[jkey] = 1;
+          var qlab = Q.name.indexOf('PAPILD_') >= 0 ? Q.name.slice(Q.name.indexOf('PAPILD_') + 7) : Q.name.split('_').pop();
+          var sd1 = { type:typ, pos:got, dowels:gotD, n:got.length, e:got.length ? got[0] : 0, manual:man, custom:man || typ !== M.type, defPos:bsD.pos.slice(), defN:bsD.n, defE:bsD.e, minGap:16, minEdge:9 };
+          jointsInfo.push(Object.assign({ key:jkey, label:M.lbl + ' – ' + qlab, dflt:M.type, w:w, xboard:true }, sd1, { split:false, single:true, sides:{ L:sd1, R:sd1 } }));
+          var dv = [0, 0, 0]; dv[b] = 1; seams.push({ key:jkey, side:'L', o:ptAt(0), d:dv, w:w }); }
+        var qn = Q.name.indexOf('PAPILD_') >= 0 ? Q.name.slice(Q.name.indexOf('PAPILD_') + 7) : Q.name.split('_').pop(); P.note += '; jungtis su ' + qn; Q._xHit = true;
+        if (Q.note.indexOf(P.name) < 0) Q.note += '; prie jos ' + P.name.slice(P.name.indexOf('PAPILD_') + 7) + ' (' + JT_LT[M.type] + ')';
+      });
+      M.nJ = nJ;
+    });
+    made.forEach(function (M) { if (!M.nJ && !M.p._xHit && M.type !== 'none') warnOnce(M.lbl + ': nesiremia į jokią plokštę — jungčių nėra; patikrinkite X / Y / Z'); delete M.p._xHit; });
+    others.forEach(function (Q) { delete Q._xHit; });
+    if (made.length) warnOnce('papildomos plokštės su jungtimis — naujos jungtys, patikrinkite pirmą gaminį');
+  })();
+
   if (hb) {   // lift the carcass: the sides' bottom edges stand at z = 0
     out.forEach(function (p) { if (p.place) p.place.o[2] += hb; });
     seams.forEach(function (sm) { sm.o[2] += hb; });
-    doors.forEach(function (d) { d.z += hb; }); facades.forEach(function (f) { f.bottom += hb; });
+    doors.forEach(function (d) { d.z += hb; }); facades.forEach(function (f) { f.bottom += hb; }); innerDr.forEach(function (f) { f.bottom += hb; });
   }
 
   out.forEach(orient);
@@ -1428,7 +1822,7 @@ function buildCabinet(c, idx, projName) {
     [g.x0, g.x1].forEach(function (a2) { [g.y0 + 1, g.y1 - 1].forEach(function (b2) { [tA, tB].forEach(function (t2) { pts.push([0, 1, 2].map(function (k) { return pq.o[k] + a2 * pq.u[k] + b2 * pq.v[k] - t2 * pq.n[k]; })); }); }); });
     return { at:q.at, e:[0, 1, 2].map(function (k) { return [Math.min.apply(null, pts.map(function (v) { return v[k]; })), Math.max.apply(null, pts.map(function (v) { return v[k]; }))]; }) };
   }).filter(Boolean);
-  return { panels:out, warnings:warn, hardware:mergeHw(hw), legs:legs, joints:jointsInfo, seams:seams, visual:{ doors:doors, drawers:facades, plinth:plinth, hb:hb, leds:ledVis }, shelfInfo:shelfInfo, dims:{ W:W, H:Htot, D:D, t:t },
+  return { panels:out, warnings:warn, hardware:mergeHw(hw), legs:legs, joints:jointsInfo, seams:seams, visual:{ doors:doors, drawers:facades, inner:innerDr, plinth:plinth, hb:hb, leds:ledVis }, shelfInfo:shelfInfo, dims:{ W:W, H:Htot, D:D, t:t },
     fgaps:{ l:sideGapL, r:sideGapR, mid:gap, top:topRef - zTopF + gap, bot:zBotF, hb:hb, botMin:-hb, botLow:botLow } };
 }
 
@@ -1472,6 +1866,112 @@ function boxFrame(ax, sg) {
 }
 var DIR_LT = { '0-':'kairys', '0+':'dešinys', '1-':'priekinis', '1+':'galinis', '2-':'apatinis', '2+':'viršutinis' };
 
+/* ---- spaces (builder2, docs/SPACES.md): the inside of a 3-D construction as a tree. A space is split side by side (dir 'v',
+   a partition between) or into levels from the bottom (dir 'h': a fixed or an adjustable shelf between); each part
+   is '*' (shares what is left), mm, n% or a formula of W, H, D, t and the construction's own variables (c.box.vars [[name, formula]]).
+   A space that is not split has doors or drawers or nothing in front, and shelves or a rail inside. Turned into partitions,
+   shelves, fronts and rails on every build. */
+function spaceExpr(s, V) {
+  s = String(s == null ? '' : s).replace(/,/g, '.').replace(/\s+/g, ''); var i = 0;
+  var expr = function () { var v = term(); while (s[i] === '+' || s[i] === '-') { var o = s[i++], w = term(); v = o === '+' ? v + w : v - w; } return v; };
+  var term = function () { var v = unary(); while (s[i] === '*' || s[i] === '/') { var o = s[i++], w = unary(); v = o === '*' ? v * w : v / w; } return v; };
+  var unary = function () { if (s[i] === '-') { i++; return -unary(); } if (s[i] === '+') { i++; return unary(); } return atom(); };
+  var atom = function () {
+    if (s[i] === '(') { i++; var v = expr(); if (s[i] !== ')') throw 0; i++; return v; }
+    var m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i)); if (m) { i += m[0].length; return +m[0]; }
+    m = /^[A-Za-z_]\w*/.exec(s.slice(i)); if (m && Object.prototype.hasOwnProperty.call(V, m[0])) { i += m[0].length; return V[m[0]]; }
+    throw 0; };
+  if (!s) return null;
+  try { var v = expr(); return i === s.length && isFinite(v) ? v : null; } catch (e) { return null; }
+}
+function spaceVars(c, t) {
+  var V = { W:+c.W || 0, H:+c.H || 0, D:+c.D || 0, t:t }, bad = [];
+  ((c.box && Array.isArray(c.box.vars)) ? c.box.vars : []).forEach(function (v) {
+    if (!v || !/^[A-Za-z_]\w*$/.test(String(v[0] || '')) || Object.prototype.hasOwnProperty.call(V, v[0])) return;
+    var x = spaceExpr(v[1], V); if (x == null) bad.push(v[0]); V[v[0]] = x == null ? 0 : x; });
+  return { V:V, bad:bad };
+}
+function spaceCompile(c, bx, cav, t) {
+  var VV = spaceVars(c, t), V = VV.V, warn = [], inner = [], fronts = [], nodes = [], rails = [], nLeaf = 0, r1 = function (v) { return Math.round(v * 10) / 10; };
+  VV.bad.forEach(function (n) { warn.push('kintamasis „' + n + '“: neaiški formulė — laikoma 0'); });
+  var room = cav[1][1] - cav[1][0];
+  /* a space that is not split: fill { front:'' | 'doors' | 'drawers', nf (how many doors / drawers; doors 0 = by width), hw, rail,
+     inset, hinge, hingeSide; in:'' | 'shelves' | 'rail' (behind doors or open; not with drawers), n, adj (shelves), down (rail, from the top) } */
+  var leaf = function (n, r, rec) {
+    var f = n.fill || {}, w = r.x1 - r.x0, h = r.z1 - r.z0, lbl = 'erdvė ' + rec.nr, fr = f.front === 'doors' || f.front === 'drawers' ? f.front : '', k = fr === 'drawers' ? '' : f.in;
+    if (k === 'shelves') {
+      var ns = Math.max(1, Math.min(20, Math.round(+f.n || 1))), adj = f.adj !== false, gap = (h - ns * t) / (ns + 1);
+      if (gap < 60) warn.push(lbl + ': ' + ns + ' lentynos netelpa į ' + Math.round(h) + ' mm — sumažinkite skaičių');
+      else for (var j = 1; j <= ns; j++) inner.push({ id:'ss' + rec.id + '_' + j, kind:'shelf', z:r1(r.z0 + j * gap + (j - 1) * t), x0:r.x0, x1:r.x1, adj:adj,
+        setback:fr === 'doors' && f.inset ? (+(c.cnc && c.cnc.facadeT) || 18) + 2 : 0 });   // behind an inset door: clear of it
+    } else if (k === 'rail') { var zr = r1(r.z1 - Math.min(h - 30, +f.down > 0 ? +f.down : 60)); rails.push({ x0:rec.x0, x1:rec.x1, z:zr, clear:r1(zr - r.z0), sp:rec.id }); }
+    if (fr) {
+      var hwN = f.hw || 'BLUM TANDEMBOX', rt = R.runner[hwN], ls = (rt && rt.lengths) || [270, 300, 350, 400, 450, 500, 550, 600, 650];
+      var fit = ls.filter(function (L) { return L <= room - (f.inset ? 18 : 0) - 5; }), rail = +f.rail > 0 ? +f.rail : fit.length ? fit[fit.length - 1] : ls[0];
+      fronts.push({ rect:{ x0:r.x0, x1:r.x1, z0:r.z0, z1:r.z1 }, kind:fr, lbl:lbl + (fr === 'doors' ? ' (durys)' : ' (stalčiai)'), inset:!!f.inset,
+        nDoors:Math.max(1, Math.min(2, Math.round(+f.nf || (w > 600 ? 2 : 1)))), nDrawers:Math.max(1, Math.min(8, Math.round(+f.nf || 3))),
+        hw:hwN, rail:rail, hinge:f.hinge, hingeSide:f.hingeSide, sp:rec.id });
+    }
+  };
+  var walk = function (n, r, lvl, path) {
+    if (!n || typeof n !== 'object') return;
+    var kids = Array.isArray(n.kids) && n.kids.length > 1 && (n.dir === 'v' || n.dir === 'h') ? n.kids : null, id = String(n.id || path.replace(/\./g, '_'));
+    var rec = { id:id, path:path, x0:r1(r.x0), x1:r1(r.x1), z0:r1(r.z0), z1:r1(r.z1), dir:kids ? n.dir : null, leaf:!kids, lvl:lvl, fill:kids ? null : (n.fill || {}) };
+    nodes.push(rec);
+    var tiny = r.x1 - r.x0 < 60 - 0.01 || r.z1 - r.z0 < 60 - 0.01;   // too small to hold anything: left empty (warned where its size was set)
+    if (tiny && kids) { rec.dir = null; rec.leaf = true; rec.fill = {}; kids = null; }
+    if (!kids) { rec.nr = ++nLeaf; if (!tiny) leaf(n, r, rec); return; }
+    var v = n.dir === 'v', div = v ? 'part' : n.div === 'adj' ? 'adj' : 'fix', T = +n.T > 0 ? +n.T : t;
+    var a0 = v ? r.x0 : r.z0, a1 = v ? r.x1 : r.z1, k = kids.length, len = a1 - a0 - T * (k - 1);
+    var wt = kids.map(function () { return 1; }), sz = kids.map(function (q, i) {   // '*' shares what is left, '2*' twice as much
+      var s = String((n.sizes || [])[i] == null ? '*' : n.sizes[i]).trim().replace(',', '.'), ms = /^(\d*\.?\d*)\*$/.exec(s);
+      if (s === '' || ms) { wt[i] = ms && ms[1] && +ms[1] > 0 ? +ms[1] : 1; return null; }
+      var pc = /%$/.test(s), x = spaceExpr(pc ? s.slice(0, -1) : s, V);
+      if (x == null) { warn.push('dydis „' + s + '“: neaiški formulė — ta dalis dalijasi likusia vieta'); return null; }
+      return pc ? len * x / 100 : x; });
+    var fixed = 0, nf = 0, wmin = 1e9; sz.forEach(function (x, i) { if (x == null) { nf += wt[i]; wmin = Math.min(wmin, wt[i]); } else fixed += x; });
+    if (!nf && Math.abs(len - fixed) > 0.5) { warn.push('dalys ' + Math.round(fixed) + ' mm, o vietos ' + Math.round(len) + ' mm — paskutinė dalis pritaikyta'); sz[k - 1] += len - fixed; }
+    else if (nf && (len - fixed) * wmin / nf < 60) { var sc = Math.max(0, len - nf / wmin * 60) / Math.max(fixed, 1); warn.push('dalys netelpa (' + Math.round(fixed) + ' mm iš ' + Math.round(len) + ' mm) — sumažintos'); sz = sz.map(function (x) { return x == null ? null : x * sc; }); fixed *= sc; }
+    var each = nf ? (len - fixed) / nf : 0, p = a0, last = nf ? sz.lastIndexOf(null) : k - 1, sum = 0;
+    sz = sz.map(function (x, i) { var v2 = r1(x == null ? each * wt[i] : x); sum += v2; return v2; }); sz[last] = r1(sz[last] + len - sum);   // 0.1 mm sizes, the rest to the last '*': every edge meets exactly
+    kids.forEach(function (q, i) {
+      var s = sz[i], cr = v ? { x0:p, x1:p + s, z0:r.z0, z1:r.z1 } : { x0:r.x0, x1:r.x1, z0:p, z1:p + s };
+      if (s < 60 - 0.01) warn.push('erdvė ' + Math.round(s) + ' mm ' + (v ? 'pločio' : 'aukščio') + ' — per siaura, patikrinkite dydžius');
+      walk(q, cr, lvl + 1, path + '.' + i); p += s;
+      if (i < k - 1) {
+        rec.divs = rec.divs || []; rec.divs.push({ i:i, at:r1(p), T:T, adj:false, id:'' });
+        var did = String((n.dids && n.dids[i]) || id + '_' + i), dv = v ? 'part' : (n.divs && n.divs[i]) === 'adj' || (!(n.divs && n.divs[i]) && div === 'adj') ? 'adj' : 'fix';   // a divider's own id (its joints keep their settings when another is added) and type
+        rec.divs[i].id = (v ? 'isp' : 'isd') + did; rec.divs[i].adj = !v && dv === 'adj';
+        if (v) inner.push({ id:'sp' + did, kind:'part', x:p + T / 2, z0:r.z0, z1:r.z1, T:T === t ? '' : T });
+        else inner.push({ id:'sd' + did, kind:'shelf', z:p, x0:r.x0, x1:r.x1, adj:dv === 'adj', T:T === t ? '' : T });
+        p += T;
+      }
+    });
+  };
+  walk(bx.space, { x0:cav[0][0], x1:cav[0][1], z0:cav[2][0], z1:cav[2][1] }, 0, 'r');
+  return { inner:inner, fronts:fronts, nodes:nodes, rails:rails, warn:warn, vars:V };
+}
+function boxThinMat(mat, T, back) {
+  var thk = function (n) { var m = /(\d+(?:[.,]\d+)?)\s*mm/i.exec(n || ''); return m ? parseFloat(m[1].replace(',', '.')) : 0; };
+  if (mat.hdf) return mat.hdf;
+  if (back && mat.back && (thk(mat.back) ? Math.abs(thk(mat.back) - T) <= 0.3 : /HDF|plau|MDF/i.test(mat.back))) return mat.back;
+  return (R.hdf && R.hdf.mat) || 'HDF 3 mm';
+}
+/* a rounded end (c.box.round = { side:'L' | 'R', r }, round_patches.py): the cabinet seen from above — x to the right, y from the
+   front to the back, counter-clockwise — a rectangle with its front corner on that side a quarter circle of radius r (empty or too
+   big: the smaller of W and D); null when it is square. Its centre, angles and number of pieces come with it (the boards and the
+   router's path are cut from it; the room's plan draws it) */
+function roundPlan(c) {
+  var rd = c && c.kind === 'box' && c.box && c.box.round, W = +(c && c.W), D = +(c && c.D);
+  if (!rd || (rd.side !== 'L' && rd.side !== 'R') || !(W > 0 && D > 0)) return null;
+  var mx = Math.min(W, D), Rr = +rd.r > 0 ? Math.min(+rd.r, mx) : mx; if (Rr < 20) return null;
+  var Lft = rd.side === 'L', cx = Lft ? Rr : W - Rr, cy = Rr, a0 = Lft ? Math.PI : 1.5 * Math.PI, a1 = a0 + Math.PI / 2;
+  var nSeg = Math.max(16, Math.min(96, Math.ceil(Rr * Math.PI / 2 / 5))), arc = [];
+  for (var i = 0; i <= nSeg; i++) { var a = a0 + (a1 - a0) * i / nSeg; arc.push([cx + Rr * Math.cos(a), cy + Rr * Math.sin(a)]); }
+  var plan = Lft ? [[W, 0], [W, D], [0, D]].concat(arc) : [[0, 0]].concat(arc, [[W, D], [0, D]]);
+  plan = plan.filter(function (q, k) { var r2 = plan[(k + 1) % plan.length]; return Math.hypot(r2[0] - q[0], r2[1] - q[1]) > 1e-6; });   // the curve ends on a corner when r is the width or the depth
+  return { pts:plan, r:Rr, cx:cx, cy:cy, a0:a0, a1:a1, nSeg:nSeg, left:Lft };
+}
 function buildBox(c, idx, projName) {
   var shSet = shelfSetSb(c), shSb = shSet == null ? R.shelf.setback : shSet;
   var o = cncDefaults(c), bx = boxDefaults(c);
@@ -1534,21 +2034,25 @@ function buildBox(c, idx, projName) {
   var cav = [0, 1, 2].map(function (a) { var lo = 0, hi = S3[a];
     boards.forEach(function (bd) { if (bd.ax !== a) return; if (bd.hi) hi = Math.min(hi, innerFace(bd)); else lo = Math.max(lo, innerFace(bd)); });
     return [lo, hi]; });
-  var parts = bx.inner.filter(function (q) { return q && q.kind === 'part'; }).slice().sort(function (a, b) { return (+a.x || 0) - (+b.x || 0); });
+  var spc = bx.space && typeof bx.space === 'object' ? spaceCompile(c, bx, cav, t) : null, innerL = spc ? spc.inner : bx.inner;   // spaces (docs/SPACES.md)
+  if (spc) { spc.warn.forEach(warnOnce); spc.rails.forEach(function (rl) { rl.y = (cav[1][0] + cav[1][1]) / 2; hw.push({ item:'Pakabos vamzdis L=' + Math.round(rl.x1 - rl.x0 - 4), qty:1, unit:'vnt.' }, { item:'Pakabos vamzdžio laikikliai', qty:2, unit:'vnt.' }); }); }
+  var parts = innerL.filter(function (q) { return q && q.kind === 'part'; }).slice().sort(function (a, b) { return (+a.x || 0) - (+b.x || 0); });
   var partB = [];
   parts.forEach(function (q, k) {
     var T = +q.T > 0 ? +q.T : t, x = +q.x || 0, x0 = x - T/2;
-    var lo = partB.length ? partB[partB.length - 1].ext[0][1] : cav[0][0];
-    if (x0 < lo + 50 || x0 + T > cav[0][1] - 50) { warnOnce('pertvara ' + (k + 1) + ' (' + num(x) + ' mm): ne vidinėje erdvėje arba per arti kitos plokštės — praleista'); return; }
-    var bd = { id:'i' + q.id, inner:q, ax:0, T:T, role:'PERTVARA', kind:'part', lt:'pertvara ' + (partB.length + 1), nr:partB.length + 1, ext:[[x0, x0 + T], cav[1].slice(), cav[2].slice()] };
+    var pz = +q.z1 > +q.z0 ? [Math.max(cav[2][0], +q.z0), Math.min(cav[2][1], +q.z1)] : cav[2].slice();   // between two shelves (spaces), else bottom to top
+    var near = partB.some(function (p) { return p.ext[2][0] < pz[1] - 0.5 && p.ext[2][1] > pz[0] + 0.5 && x0 < p.ext[0][1] + 50 && x0 + T > p.ext[0][0] - 50; });
+    if (near || x0 < cav[0][0] + 50 || x0 + T > cav[0][1] - 50) { warnOnce('pertvara ' + (k + 1) + ' (' + num(x) + ' mm): ne vidinėje erdvėje arba per arti kitos plokštės — praleista'); return; }
+    var bd = { id:'i' + q.id, inner:q, ax:0, T:T, role:'PERTVARA', kind:'part', lt:'pertvara ' + (partB.length + 1), nr:partB.length + 1, ext:[[x0, x0 + T], cav[1].slice(), pz] };
     partB.push(bd); boards.push(bd);
   });
-  var comp = []; (function () { var lo = cav[0][0]; partB.forEach(function (p) { comp.push([lo, p.ext[0][0]]); lo = p.ext[0][1]; }); comp.push([lo, cav[0][1]]); })();
+  var comp = []; (function () { var lo = cav[0][0]; partB.forEach(function (p) { if (p.ext[2][0] > cav[2][0] + 0.5 || p.ext[2][1] < cav[2][1] - 0.5) return; comp.push([lo, p.ext[0][0]]); lo = p.ext[0][1]; }); comp.push([lo, cav[0][1]]); })();
   var nSh = 0, pinsN = 0;
-  bx.inner.filter(function (q) { return q && q.kind === 'shelf'; }).slice().sort(function (a, b) { return ((+a.col || 0) - (+b.col || 0)) || ((+a.z || 0) - (+b.z || 0)); }).forEach(function (q) {
+  innerL.filter(function (q) { return q && q.kind === 'shelf'; }).slice().sort(function (a, b) { return ((+a.col || 0) - (+b.col || 0)) || ((+a.z || 0) - (+b.z || 0)); }).forEach(function (q) {
     var T = +q.T > 0 ? +q.T : t, col = Math.min(comp.length - 1, Math.max(0, Math.floor(+q.col || 0))), z = +q.z || 0, adj = !!q.adj, cx = comp[col];
+    if (+q.x1 > +q.x0) { cx = [+q.x0, +q.x1]; col = -1; }   // spaces: from board to board
     if (z < cav[2][0] + 30 || z + T > cav[2][1] - 30) { warnOnce('lentyna ' + num(z) + ' mm aukštyje: ne vidinėje erdvėje — praleista'); return; }
-    if (boards.some(function (o2) { return o2.kind === 'shelf' && o2.col === col && z < o2.ext[2][1] + 30 && z + T > o2.ext[2][0] - 30; })) { warnOnce('lentyna ' + num(z) + ' mm aukštyje: per arti kitos lentynos — praleista'); return; }
+    if (boards.some(function (o2) { return o2.kind === 'shelf' && o2.ext[0][0] < cx[1] - 1 && o2.ext[0][1] > cx[0] + 1 && z < o2.ext[2][1] + 30 && z + T > o2.ext[2][0] - 30; })) { warnOnce('lentyna ' + num(z) + ' mm aukštyje: per arti kitos lentynos — praleista'); return; }
     var cl = adj ? R.shelf.clearW / 2 : 0, y0 = cav[1][0] + (adj ? shSb : shSet != null ? shSet : Math.max(0, +q.setback || 0));   // the cabinet's setting, when it is set, for all of them
     nSh++;
     boards.push({ id:'i' + q.id, inner:q, ax:2, T:T, role:'LENTYNA', kind:'shelf', adj:adj, col:col, lt:'lentyna ' + nSh, nr:nSh, ext:[[cx[0] + cl, cx[1] - cl], [y0, cav[1][1]], [z, z + T]] });
@@ -1562,7 +2066,7 @@ function buildBox(c, idx, projName) {
     var oo = [0, 0, 0]; oo[fr.u] = e[fr.u][0]; oo[fr.v] = e[fr.v][0]; oo[bd.ax] = sg > 0 ? e[bd.ax][1] : e[bd.ax][0];
     var name = bd.kind ? bd.role + bd.nr : bd.role;
     var p = panel(nm(name), bd.role, L, Wd, bd.T, '');
-    place(p, oo, fr.U, fr.V, fr.n); p.mat = bd.id === 'back' ? mBack : mCarc;
+    place(p, oo, fr.U, fr.V, fr.n); p.mat = bd.thin ? boxThinMat(mat, bd.T, bd.id === 'back') : bd.id === 'back' ? mBack : mCarc;
     bd.p = p; bd.fr = fr; bd.o = oo; bd.camFace = bd.kind === 'shelf' ? 'B' : 'A';
     bd.occ = [];
     if (L < 30 || Wd < 30) warnOnce(bd.lt + ': ' + num(L) + ' × ' + num(Wd) + ' mm — per maža detalė, patikrinkite matmenis');
@@ -1592,10 +2096,14 @@ function buildBox(c, idx, projName) {
     if (Math.min(q.z[1], fp.z[1]) - Math.max(q.z[0], fp.z[0]) <= 0.2) return false;
     return shapeDist(q, fp) < q.r + fp.r + 1; }); };
 
-  /* ---- joints: the board whose end meets another's face carries the edge bores */
+  /* ---- joints: the board whose end meets another's face carries the edge bores. Drilled after the fronts (runJoints() below):
+     the runner and hinge-plate marks sit where the fittings need them, the connectors move round them */
+  var nJ = 0, runJoints = function () {
   var TYPE_LT = { confirmat:'konfirmatai', cam:'ekscentrikai', dowel:'kaiščiai' }, J = o.joints || {}, seenThin = {};
-  var resolveBox = function (jj, w, label) {
-    var type = TYPE_LT[jj.type] ? jj.type : o.joinery === 'cam' ? 'cam' : 'confirmat';
+  var resolveBox = function (jj, w, label, longE, tMin) {   /* joint_patches.py — longE: the edge holes are in the long edge of a part over the machine's 900 mm */
+    var dfl = o.joinery === 'cam' ? 'cam' : o.joinery === 'dowel' ? 'dowel' : 'confirmat';
+    if (dfl === 'confirmat' && longE) dfl = tMin >= cm.bolt.depthFace + 2 ? 'cam' : 'dowel';
+    var type = TYPE_LT[jj.type] ? jj.type : dfl;
     var bs = boxSpots(w, type), pos = bs.pos, dws = bs.dowels, n = +jj.n > 0 ? Math.round(+jj.n) : 0, e = +jj.e > 0 ? +jj.e : 0;
     var minGap = type === 'cam' ? 24 : 16, minEdge = type === 'cam' ? 12 : 9;
     var cust = Array.isArray(jj.pos) ? jj.pos.map(Number).filter(function (a) { return isFinite(a); }) : null;
@@ -1615,7 +2123,7 @@ function buildBox(c, idx, projName) {
     dws = type === 'cam' ? pairedDowels(pos, w, cm.dowel.offset) : [];
     if (type === 'cam' && dws.length !== pos.length) { warnOnce(label + ': ekscentrikui ir kaiščiui nepakanka vietos — pakeiskite jungčių vietas'); dws = []; }
     dws = dws.filter(function (a) { return pos.every(function (q) { return Math.abs(q - a) >= 12; }); });
-    return { type:type, pos:pos, dowels:dws, n:n, e:e, cust:!!cust, base:bs, minGap:minGap, minEdge:minEdge };
+    return { type:type, pos:pos, dowels:dws, n:n, e:e, cust:!!cust, base:bs, minGap:minGap, minEdge:minEdge, dfl:dfl };
   };
   var contacts = [];
   boards.forEach(function (P) { boards.forEach(function (Q) {
@@ -1629,18 +2137,19 @@ function buildBox(c, idx, projName) {
   /* order: outer corners first, then partitions, then shelves (later joints move round earlier ones) */
   var rk = function (bd) { return bd.outer ? 0 : bd.kind === 'part' ? 1 : 2; };
   contacts.sort(function (x, y) { return (Math.max(rk(x.P), rk(x.Q)) - Math.max(rk(y.P), rk(y.Q))) || (x.P.nr || 0) - (y.P.nr || 0); });
-  var nJ = 0;
+  nJ = 0;
   contacts.forEach(function (ct) {
     var P = ct.P, Q = ct.Q, key = 'b_' + boxPair(P.id, Q.id), label = cap(P.lt) + ' – ' + Q.lt;
-    if (P.kind === 'shelf' && (Q.id === 'back' || Q.id === 'front')) return;   // shelves only rest against a back / front
+    if (P.kind === 'shelf' && (Q.id === 'back' || Q.id === 'front') && !(Q.id === 'back' && bx.round && (bx.round.side === 'L' || bx.round.side === 'R'))) return;   // shelves only rest against a back / front — but a rounded end's are held by it (round_patches.py)
     if (P.adj) return;                                                         // adjustable shelf: on pins
     if (P.thin || Q.thin) { var th = P.thin ? P : Q; if (!seenThin[th.id]) { seenThin[th.id] = 1; warnOnce(cap(th.lt) + ' ' + num(th.T) + ' mm: plona plokštė — jungčių negręžiama, tvirtinama vinimis / kabėmis'); } return; }
     var w = ct.hi - ct.lo, plane = ct.dir > 0 ? Q.ext[ct.a][0] : Q.ext[ct.a][1], mid = (P.ext[P.ax][0] + P.ext[P.ax][1]) / 2;
     var o3 = [0, 0, 0]; o3[ct.a] = plane; o3[P.ax] = mid; o3[ct.b] = ct.lo;
     var d3 = [0, 0, 0]; d3[ct.b] = 1;
-    var res = resolveBox(J[key] || {}, w, label);
-    var qFace = faceAt(Q, plane), Pfr = P.fr;
-    var edgeK = ct.a === Pfr.u ? (ct.dir > 0 ? 'x1' : 'x0') : (ct.dir > 0 ? 'y1' : 'y0');
+    var Pfr = P.fr, edgeK = ct.a === Pfr.u ? (ct.dir > 0 ? 'x1' : 'x0') : (ct.dir > 0 ? 'y1' : 'y0');
+    var eY = edgeK[0] === 'y', eLong = eY ? P.p.L >= P.p.W : P.p.W > P.p.L, eLen = eY ? P.p.L : P.p.W;   /* orient() turns the part longer side first afterwards: this edge is then its long edge */
+    var res = resolveBox(J[key] || {}, w, label, eLong && eLen > R.machine.maxY, Math.min(P.T, Q.T));
+    var qFace = faceAt(Q, plane);
     var along = function (s) { var pt = o3.slice(); pt[ct.b] += s; return pt; };
     var plan = function (dl) {   // holes of this joint, set moved dl along the joint
       var hs = [], add = function (bd, kind, a, d, depth, extra) { hs.push(Object.assign({ bd:bd, kind:kind, a:a + dl, d:d, depth:depth }, extra || {})); };
@@ -1672,18 +2181,20 @@ function buildBox(c, idx, projName) {
     nJ++;
     var sd = { type:res.type, pos:res.pos.slice(), dowels:res.dowels.slice(), n:res.n, e:res.e, manual:res.cust, custom:!!(J[key] && (J[key].type || J[key].n || J[key].e || J[key].pos)),
                defPos:res.base.pos.slice(), defN:res.base.n, defE:Math.round(res.base.e*10)/10, minGap:res.minGap, minEdge:res.minEdge };
-    jointsInfo.push(Object.assign({ key:key, label:label, dflt:o.joinery, w:w, single:true, split:false, box:{ P:P.id, Q:Q.id } }, sd, { sides:{ L:sd, R:sd } }));
+    jointsInfo.push(Object.assign({ key:key, label:label, dflt:res.dfl, w:w, single:true, split:false, box:{ P:P.id, Q:Q.id } }, sd, { sides:{ L:sd, R:sd } }));
     var so = o3.slice(); so[ct.b] += dl;
     seams.push({ key:key, side:'L', o:so, d:d3, w:w });
   });
+  };
 
-  /* ---- adjustable shelves: Ø5 pin holes in the boards at their ends */
+  /* ---- adjustable shelves: Ø5 pin holes in the boards at their ends. Drilled last (runPins() below): a pin moves round a connector */
+  var runPins = function () {
   boards.forEach(function (S1) {
     if (S1.kind !== 'shelf' || !S1.adj) return;
     var pr = R.pins, zc = S1.ext[2][0] - pr.below, ys = [S1.ext[1][0] - shSb + shelfPinF(shSb), S1.ext[1][1] - pr.fromBack];
-    var zs = [zc]; if (bx.pinRow) for (var k = 1; k <= pr.extra; k++) zs.push(zc - k*pr.pitch, zc + k*pr.pitch);
+    var zs = [zc]; if (bx.pinRow) pinRowXs(zc, o).forEach(function (v) { zs.push(v); });
     [[S1.ext[0][0], -1], [S1.ext[0][1], 1]].forEach(function (end) {
-      var Q = boards.filter(function (q) { return q.ax === 0 && Math.abs((end[1] < 0 ? q.ext[0][1] : q.ext[0][0]) - end[0]) < R.shelf.clearW && !q.thin; })[0];
+      var Q = boards.filter(function (q) { return q.ax === 0 && Math.abs((end[1] < 0 ? q.ext[0][1] : q.ext[0][0]) - end[0]) < R.shelf.clearW && !q.thin && q.ext[2][0] <= S1.ext[2][0] + 0.5 && q.ext[2][1] >= S1.ext[2][1] - 0.5; })[0];
       if (!Q) { warnOnce(cap(S1.lt) + ': šone nėra plokštės laikikliams'); return; }
       var plane = end[1] < 0 ? Q.ext[0][1] : Q.ext[0][0], face = faceAt(Q, plane);
       zs.forEach(function (z) { if (z < Q.ext[2][0] + 10 || z > Q.ext[2][1] - 10) return;
@@ -1696,6 +2207,7 @@ function buildBox(c, idx, projName) {
     hw.push({ item:'Lentynų laikikliai', qty:4, unit:'vnt.' });
   });
   if (pinsN) warnOnce('lentynų laikiklių skylės pagal standartą — NEPATIKRINTA su SWOOD modeliu');
+  };
 
   /* ---- edge banding: free edges seen from the front, the top and the ends (not the back, not the floor) */
   boards.forEach(function (bd) {
@@ -1736,14 +2248,17 @@ function buildBox(c, idx, projName) {
     var fp = fpFace(bd, face, l.x, l.y, R.post.markD, R.post.markDepth, false, null);
     if (clashes(bd, fp)) { warnOnce(cap(bd.lt) + ': ' + what + ' žymė kliūna už kitos skylės (' + num(z) + ' mm aukštyje) — praleista, patikrinkite'); return false; }
     hole(bd.p, face, l.x, l.y, R.post.markD, R.post.markDepth, { mark:true, op:what === 'lanksto' ? 'hinge' : undefined }); bd.occ.push(fp); return true; };
-  (bx.fronts || []).forEach(function (fr0, fi) {
-    var lbl = 'fasadai ' + (fi + 1), col = Math.min(comp.length - 1, Math.max(0, Math.floor(+fr0.col || 0))), lv = levelsOf(col);
+  (spc ? spc.fronts : bx.fronts || []).forEach(function (fr0, fi) {
+    var rq = fr0.rect; if (rq) { if (B.front) { warnOnce(fr0.lbl + ': priekio plokštė uždaro konstrukciją — išjunkite „priekis“, kad būtų angos durims / stalčiams'); return; }
+      var hAt = function (z, top) { return boards.filter(function (bd) { return bd.ax === 2 && !bd.adj && Math.abs(bd.ext[2][top ? 1 : 0] - z) < 0.5 && bd.ext[0][0] <= rq.x0 + 0.5 && bd.ext[0][1] >= rq.x1 - 0.5; })[0] || null; };
+      fr0 = Object.assign({ col:0, cell:0, span:1 }, fr0); }
+    var lbl = fr0.lbl || 'fasadai ' + (fi + 1), col = rq ? -1 - fi : Math.min(comp.length - 1, Math.max(0, Math.floor(+fr0.col || 0))), lv = rq ? [{ z1:rq.z0, bd:hAt(rq.z0, true) }, { z0:rq.z1, bd:hAt(rq.z1, false) }] : levelsOf(col);
     var cell = Math.max(0, Math.floor(+fr0.cell || 0)), span = Math.max(1, Math.floor(+fr0.span || 1));
     if (B.front) { warnOnce(lbl + ': priekio plokštė uždaro konstrukciją — išjunkite „priekis“, kad būtų angos durims / stalčiams'); return; }
     if (cell + span >= lv.length) { warnOnce(lbl + ': tokios angos nėra (' + (comp.length > 1 ? (col + 1) + ' skyriuje ' : '') + (lv.length - 1) + ' ang.) — praleista'); return; }
     for (var cq = cell; cq < cell + span; cq++) if (takenF[col + ':' + cq]) { warnOnce(lbl + ': anga ' + (cq + 1) + (comp.length > 1 ? ' (' + (col + 1) + ' skyriuje)' : '') + ' jau užimta kitų durų / stalčių — praleista, pasirinkite kitą angą'); return; }
     for (cq = cell; cq < cell + span; cq++) takenF[col + ':' + cq] = fi + 1;
-    var lo = lv[cell], hiL = lv[cell + span], zlo = lo.z1, zhi = hiL.z0, cx = comp[col], inset = !!fr0.inset;
+    var lo = lv[cell], hiL = lv[cell + span], zlo = lo.z1, zhi = hiL.z0, cx = rq ? [rq.x0, rq.x1] : comp[col], inset = !!fr0.inset;
     var Lb = vertAt(cx[0], false, zlo, zhi), Rb = vertAt(cx[1], true, zlo, zhi);
     var x0, x1, z0, z1;
     if (inset) { x0 = cx[0] + inGap; x1 = cx[1] - inGap; z0 = zlo + inGap; z1 = zhi - inGap; }
@@ -1758,15 +2273,15 @@ function buildBox(c, idx, projName) {
     var mkFront = function (role, w, h, x, z, name) { var p = panel(nm(name), role, w, h, fT, 'galinė (vidinė) pusė viršuje, apatinis kraštas Y=0');
       place(p, [x, yFace, z], X, Z, Y); p.mat = mFac; p.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac }; p.frontOf = fi; return p; };
     if (fr0.kind === 'drawers') {
-      boards.forEach(function (sh) { if (sh.kind === 'shelf' && sh.adj && sh.col === col && sh.ext[2][0] < zhi && sh.ext[2][1] > zlo) warnOnce(lbl + ': reguliuojama ' + sh.lt + ' kertasi su stalčiais — pašalinkite ją arba padarykite nekilnojamą'); });
+      boards.forEach(function (sh) { if (sh.kind === 'shelf' && sh.adj && (rq ? sh.ext[0][0] < cx[1] && sh.ext[0][1] > cx[0] : sh.col === col) && sh.ext[2][0] < zhi && sh.ext[2][1] > zlo) warnOnce(lbl + ': reguliuojama ' + sh.lt + ' kertasi su stalčiais — pašalinkite ją arba padarykite nekilnojamą'); });
       var n = Math.max(1, Math.min(8, Math.round(+fr0.nDrawers || 1))), hwN = fr0.hw || 'BLUM TANDEMBOX', rail = +fr0.rail || 500, rt = R.runner[hwN];
       var hD = (FH - (n - 1) * gapF) / n; if (hD < 60) { warnOnce(lbl + ': ' + n + ' stalčiai netelpa į ' + num(FH) + ' mm — praleista'); return; }
       if (!rt) warnOnce(lbl + ': bėgeliams „' + hwN + '“ skylių šablono nėra — žymės nepridėtos');
       var roomD = (B.back ? innerFace(B.back) : cav[1][1]) - yF - back;
       for (var j = 0; j < n; j++) {
         var fb = z0 + j * (hD + gapF), p = mkFront('FASADAS', FW, hD, x0, fb, 'FASADAS' + (++nFas)); p.drawer = true;
-        if (rt && rt.facade && o.tbFront !== 'off') { var fc = rt.facade, mk = o.tbFront === 'mark';
-          [fc.fromSide, FW - fc.fromSide].forEach(function (x) { fc.ys.concat(hD >= 250 ? [fc.yGallery] : []).forEach(function (y) { if (y > hD - 1) return; if (mk) hole(p, 'A', x, y, R.legs.markD, R.legs.markDepth, { mark:true }); else hole(p, 'A', x, y, fc.d, fc.depth); }); }); }
+        if (rt && rt.facade && o.tbFront !== 'off') { var mk = o.tbFront === 'mark', R0f = Math.max(zlo, fb + runnerFa(rt));
+          frontFix(p, FW, hD, fb, hwN, R0f, cx[0] - x0, x0 + FW - cx[1], mk, warnOnce, boxCode(hwN, fr0, fb + hD, zhi - 3, R0f)); }
         out.push(p);
         var f = { w:FW, h:hD, bottom:fb, x:x0, hw:hwN, rail:rail, col:col, sec:fi, idx:j, pname:p.name, box:true, ox0:cx[0], ox1:cx[1], inset:inset };
         vDrawers.push(f); if (!(rt && rt.merivo)) hw.push({ item:hwN + ' L=' + rail, qty:1, unit:'kompl.' });
@@ -1783,8 +2298,11 @@ function buildBox(c, idx, projName) {
           if (mres) { nBoxF++; mres.parts.forEach(function (q) { out.push(q); }); mres.hw.forEach(function (h) { hw.push(h); }); p.mv = f.mv = mres.box; if (unverF.indexOf(hwN) < 0) unverF.push(hwN); }
           else hw.push({ item:'BLUM MERIVOBOX L=' + rail, qty:1, unit:'kompl.' }); }
         if (hwN === 'BLUM TANDEMBOX' && o.tbParts !== false) { var nbT = nBoxF + 1;
-          var tres = tbParts(Object.assign({}, ctx, { top:Math.min(fb + hD - +R.tbox.topGap, zhi - 3), rail:rail, want:fr0.tbH, name:function (q) { return nm('STALC' + nbT + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc }), warnOnce);
+          var tres = tbParts(Object.assign({}, ctx, { top:Math.min(fb + hD - +R.tbox.topGap, zhi - 3), frontTop:fb + hD, rail:rail, want:fr0.tbH, name:function (q) { return nm('STALC' + nbT + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc }), warnOnce);
           if (tres) { nBoxF++; tres.parts.forEach(function (q) { out.push(q); }); tres.hw.forEach(function (h) { hw.push(h); }); p.tb = f.tb = tres.box; } }
+        if (rt.lgx) { var nbL = nBoxF + 1;
+          var lres = lgxParts(Object.assign({}, ctx, { top:Math.min(fb + hD - +R.lgx.topGap, zhi - 3), rail:rail, want:fr0.lgxH, name:function (q) { return nm('STALC' + nbL + '_' + q); }, mat:mDrw, matOwn:!!mat.drawer, carcT:t, eb:eCarc }), warnOnce);
+          if (lres) { nBoxF++; lres.parts.forEach(function (q) { out.push(q); }); lres.hw.forEach(function (h) { hw.push(h); }); p.lg = f.lg = lres.box; } }
       }
     } else {
       var cargoHwF = cargoOf(fr0), hinge = cargoHwF || fr0.hinge || 'BLUM LANKSTAI', cargoF = !!cargoHwF, nd = cargoF ? 1 : Math.max(1, Math.min(2, Math.round(+fr0.nDoors || 1))), hs = fr0.hingeSide || 'auto', hinged = hinge !== 'BE FURNITŪROS' && !cargoF;
@@ -1796,8 +2314,30 @@ function buildBox(c, idx, projName) {
         var hb = hl ? Lb : Rb, hx = hl ? cx[0] : cx[1];
         if (hinged && o.hinges && !fits) warnOnce(lbl + ': durys ' + num(dw) + '×' + num(FH) + ' per žemos lankstams — skylės nepridėtos');
         if (hinged && o.hinges && fits && !hb) warnOnce(lbl + ': lankstų pusėje nėra plokštės — plokštelių žymės nepridėtos');
+        if (hinged && o.hinges && fits && hb) (function () {
+          var half = 23, sp2 = hr.plateSpacing / 2, yM = yF + back + hr.plateFromFront, face = faceAt(hb, hx);
+          var adjS = boards.filter(function (q) { return q.ax === 2 && q.adj && Math.min(Math.abs(q.ext[0][0] - hx), Math.abs(q.ext[0][1] - hx)) < R.shelf.clearW + 0.5; });
+          var shs = adjS.filter(function (q) { return q.ext[1][0] < yM + 25; }), pr = R.pins, pins = [];   /* the support holes come later (runPins): where they will be */
+          adjS.forEach(function (q) { var zc = q.ext[2][0] - pr.below, zs = [zc]; if (bx.pinRow) pinRowXs(zc, o).forEach(function (v) { zs.push(v); });
+            [q.ext[1][0] - shSb + shelfPinF(shSb), q.ext[1][1] - pr.fromBack].forEach(function (y) { zs.forEach(function (z) { pins.push({ z:z, dy:y - yM, r:pr.d / 2 }); }); }); });
+          var markOk = function (Z) { var l = loc(hb, [hx, yM, Z]); return !clashes(hb, fpFace(hb, face, l.x, l.y, R.post.markD, R.post.markDepth, false, null)); };
+          var ok = function (y) { var Z = z0 + y;
+            if (shs.some(function (q) { return Z + half > q.ext[2][0] - 1 && Z - half < q.ext[2][1] + 1; })) return false;
+            if (pins.some(function (g) { return g.dy > -19 - g.r - 1.5 && g.dy < 25 + g.r + 1.5 && Math.abs(g.z - Z) < half + g.r + 1.5; })) return false;
+            return markOk(Z - sp2) && markOk(Z + sp2); };
+          var lo = Math.max(hr.cupD / 2 + 3, zlo + clr - z0), hi = Math.min(FH - hr.cupD / 2 - 3, zhi - clr - z0), moved = false;
+          ys.forEach(function (y, q) {
+            if (ok(y)) return;
+            var fine = function (v) { return v >= lo - 0.01 && v <= hi + 0.01 && ys.every(function (w, r) { return r === q || Math.abs(w - v) >= hr.cupD + 3; }) && ok(v); };
+            for (var s = 0.5; s <= 200; s += 0.5) { if (fine(y - s)) { ys[q] = y - s; moved = true; return; } if (fine(y + s)) { ys[q] = y + s; moved = true; return; } }
+          });
+          if (moved) warnOnce(lbl + ': lankstas perkeltas, kad plokštelė nesikirstų su lentyna ar jos laikiklių skylėmis — patikrinkite');   /* as on the cabinets */
+        })();
         if (hinged && o.hinges && fits) {
-          var xc = hl ? hr.cupFromEdge : dw - hr.cupFromEdge, dir = hl ? 1 : -1;
+          var faD = hl ? cx[0] - dx : dx + dw - cx[1], hA = hingeApp(faD), cupE = hr.autoTB !== false ? hA.cup : hr.cupFromEdge;
+          var xc = hl ? cupE : dw - cupE, dir = hl ? 1 : -1;
+          pd.note += '; Blum ' + hA.code + ' (' + hA.name + ', užlaida ' + num(Math.round(faD * 10) / 10) + '), TB ' + num(hA.tb) + ', plokštelė ' + hA.md + ' mm ' + hA.plate;
+          if (!hA.ok) warnOnce(lbl + ': užlaida ' + num(faD) + ' mm netinka Blum ' + hA.code + ' lankstui (TB 3–7) — patikrinkite');
           ys.forEach(function (y) { hole(pd, 'A', xc, y, hr.cupD, hr.cupDepth, { op:'hinge' });
             if (o.hingeFix === 'press') [-1, 1].forEach(function (sg) { hole(pd, 'A', xc + dir * hr.dowelOffset, y + sg * hr.dowelSpacing / 2, hr.dowelD, hr.dowelDepth, { op:'hinge' }); });
             else [-1, 1].forEach(function (sg) { hole(pd, 'A', xc + dir * hr.dowelOffset, y + sg * hr.dowelSpacing / 2, R.post.markD, R.post.markDepth, { op:'hinge', mark:true }); });
@@ -1837,36 +2377,39 @@ function buildBox(c, idx, projName) {
   /* DTC undermount box: as on the cabinets (inside width = opening − deduction, length = runner − 10, bottom set in 13 mm) */
   function underBoxParts(ctx, rail, nb) {
     var ub = R.under, bt = +ub.boxT > 0 ? +ub.boxT : t, LW = ctx.x1 - ctx.x0, SKW = LW - underDeduct(bt), OW = SKW + 2 * bt, bx0 = ctx.x0 + (LW - OW) / 2, BD = rail - +ub.shorter;
-    var zB = ctx.axis - +ub.up + +ub.clearBelow, rc = +ub.recess, HB = Math.floor(ctx.top - zB), backH = HB - rc - bt;
+    var zB = ctx.axis - +ub.up + +ub.clearBelow, rc = +ub.recess, HB = Math.floor(ctx.top - zB), backH = HB - rc;   /* as on the cabinets: sub-front, back and bottom level, the sides lower */
     if (rail + +ub.depthPlus > ctx.room + 0.01) { warnOnce(ctx.lbl + ': bėgeliui ' + rail + ' mm reikia ' + num(rail + +ub.depthPlus) + ' mm gylio, yra ' + num(ctx.room) + ' — rinkitės trumpesnį'); return null; }
     if (backH < 50 || SKW < 100) { warnOnce(ctx.lbl + ': fasadas per žemas arba anga per siaura stalčiaus dėžei — dėžė nepridėta'); return null; }
     var res = [], base2 = 'STALC' + nb + '_', y0 = ctx.y0;
-    var rows = function (h0) { return h0 >= 200 ? [32, h0 / 2, h0 - 32] : h0 >= 100 ? [32, h0 - 32] : [h0 / 2]; };
-    var confF = rows(HB).map(function (v) { return Math.max(v, rc + bt + 16); }).filter(function (v, i, a) { return a.indexOf(v) === i && v <= HB - 16; });
-    var confB = rows(backH).map(function (v) { return rc + bt + v; }), bz = rc + bt / 2, BDb = BD - bt;
-    var alongB = BDb >= 350 ? [50, BDb / 2, BDb - 50] : [Math.min(50, BDb / 4), BDb - Math.min(50, BDb / 4)], acrossB = SKW >= 350 ? [50, SKW / 2, SKW - 50] : [Math.min(50, SKW / 4), SKW - Math.min(50, SKW / 4)];
+    var jt = rc + bt, jz = function (a, b) { var n0 = b - a; return n0 > 550 ? [a + 32, (a + b) / 2, b - 32] : n0 >= 90 ? [a + 32, b - 32] : [(a + b) / 2]; };   // shop rule: two confirmats a joint, a third only over 550 mm
+    var confF = jz(rc, HB), confB = confF.slice(), bz = rc + bt / 2, BDb = BD - 2 * bt;   // front and back: from the bottom's underside up, joints at the same heights; the bottom between them
+    var two = function (n0) { var e = Math.min(50, n0 / 4); return n0 > 550 ? [50, n0 / 2, n0 - 50] : [e, n0 - e]; };
+    var eB = Math.min(50, BDb / 4), alongB = BDb > 550 ? [eB, BDb / 2, BDb - eB] : [eB, BDb - eB], acrossB = two(SKW);   // bottom ↔ sides (from the bottom's front edge; on the side symmetric about its middle, so both sides drill the same), bottom ↔ sub-front and back
     [false, true].forEach(function (right) {
-      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, ctx.lbl + ', vidinė pusė viršuje, priekis X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios');
+      var p = panel(nm(base2 + (right ? 'SONAS_D' : 'SONAS_K')), 'STALC_SONAS', BD, HB, bt, ctx.lbl + ', vidinė pusė viršuje, ' + (right ? 'galas' : 'priekis') + ' X=0, apačia Y=0; dugnas ' + num(rc) + ' mm nuo apačios; abu šonai gręžiami vienodai');
       confF.forEach(function (v) { hole(p, 'A', bt / 2, v, cf.d, 0, { through:true }); });
       confB.forEach(function (v) { hole(p, 'A', BD - bt / 2, v, cf.d, 0, { through:true }); });
       alongB.forEach(function (u) { hole(p, 'A', bt + u, bz, cf.d, 0, { through:true }); });
-      place(p, right ? [bx0 + OW - bt, y0, zB] : [bx0 + bt, y0, zB], Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = ctx.pname; res.push(p);
+      place(p, right ? [bx0 + OW - bt, y0 + BD, zB] : [bx0 + bt, y0, zB], right ? neg(Y) : Y, Z, right ? neg(X) : X); p.mat = mCarc; p.eb.y1 = eCarc; p.drawerOf = ctx.pname; res.push(p);   // the right side not mirrored (see above)
     });
-    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, HB, bt, ctx.lbl + ', vidinė pusė viršuje, apačia Y=0');
-    confF.forEach(function (v) { edge(pf, 'x0', v, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { hole(pf, 'A', x, bz, cf.d, 0, { through:true }); });
-    place(pf, [bx0 + bt, y0 + bt, zB], X, Z, Y); pf.mat = mCarc; pf.eb.y1 = eCarc; pf.drawerOf = ctx.pname; res.push(pf);
-    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, ctx.lbl + ', stovi ant dugno, apačia Y=0');
-    confB.forEach(function (v) { edge(pg, 'x0', v - rc - bt, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc - bt, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pg, 'y0', x, cf.pilot.d, cf.pilot.depth); });
-    place(pg, [bx0 + bt, y0 + BD - bt, zB + rc + bt], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = ctx.pname; res.push(pg);
+    var pf = panel(nm(base2 + 'PRIEKIS'), 'STALC_PRIEKIS', SKW, backH, bt, ctx.lbl + ', apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), vidinė pusė viršuje, apačia Y=0');
+    confF.forEach(function (v) { edge(pf, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pf, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pf, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    place(pf, [bx0 + bt + SKW, y0 + bt, zB + rc], neg(X), Z, Y); pf.mat = mCarc;   /* not mirrored (see above) */ pf.eb.y1 = eCarc; pf.drawerOf = ctx.pname; res.push(pf);
+    var pg = panel(nm(base2 + 'GALAS'), 'STALC_GALAS', SKW, backH, bt, ctx.lbl + ', apačia lygi su dugno apačia (šonai ' + num(rc) + ' mm žemiau), apačia Y=0');
+    confB.forEach(function (v) { edge(pg, 'x0', v - rc, cf.pilot.d, cf.pilot.depth); edge(pg, 'x1', v - rc, cf.pilot.d, cf.pilot.depth); });
+    acrossB.forEach(function (x) { hole(pg, 'A', x, bt / 2, cf.d, 0, { through:true }); });
+    [11, SKW - 11].forEach(function (x) { hole(pg, 'B', x, 7, R.legs.markD, R.legs.markDepth, { mark:true }); });   // the runners' rear hooks: Ø6 × 10 bores in the back's rear face, 7 up, 11 in from the sides' inner faces (Blum template T65)
+    pg.note += '; galinėje pusėje — bėgelių kabliukų žymės (Ø6 × 10, 7 nuo apačios, 11 nuo šono vidaus)';
+    place(pg, [bx0 + bt, y0 + BD - bt, zB + rc], X, Z, neg(Y)); pg.mat = mCarc; pg.eb.y1 = eCarc; pg.drawerOf = ctx.pname; res.push(pg);
     var pb = panel(nm(base2 + 'DUGNAS'), 'STALC_DUGNAS', SKW, BDb, bt, ctx.lbl + ', įleistas ' + num(rc) + ' mm, vidinė pusė viršuje, priekis Y=0');
     alongB.forEach(function (u) { edge(pb, 'x0', u, cf.pilot.d, cf.pilot.depth); edge(pb, 'x1', u, cf.pilot.d, cf.pilot.depth); });
-    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); hole(pb, 'A', x, BDb - bt / 2, cf.d, 0, { through:true }); });
+    acrossB.forEach(function (x) { edge(pb, 'y0', x, cf.pilot.d, cf.pilot.depth); edge(pb, 'y1', x, cf.pilot.d, cf.pilot.depth); });   // between the sub-front, the back and the sides
     place(pb, [bx0 + bt, y0 + bt, zB + rc + bt], X, Y, Z); pb.mat = mCarc; pb.drawerOf = ctx.pname; res.push(pb);
     return res;
   }
 
+  runJoints(); runPins();
   var frontParts = out.splice(0, out.length);
   boards.forEach(function (bd) { out.push(bd.p); });
   frontParts.forEach(function (p) { out.push(p); });
@@ -1885,12 +2428,87 @@ function buildBox(c, idx, projName) {
   });
   out.forEach(function (p) { p.cab = idx + 1; p.short = (idx + 1) + '-' + (p.drawerOf ? p.name.slice(base.length + 1).replace(/_/g, '-') : p.role.replace(/_/g, '-') + (/\d$/.test(p.name) ? p.name.match(/\d+$/)[0] : '')); });
   var skx = c.sketch || {}; out.forEach(function (p) { applySketch(p, skx[p.key], warn); });
+  /* ---- a rounded end (c.box.round = { side:'L' | 'R', r }, round_patches.py): every lying board takes the cabinet's outline seen from
+     above — a rectangle with its front corner on that side a quarter circle of radius r (empty: the smaller of W and D) */
+  (function () {
+    var rd = bx.round; if (!rd || (rd.side !== 'L' && rd.side !== 'R')) return;
+    var mx = Math.min(W, D);
+    if (+rd.r > mx + 0.01) warnOnce('apvalinimas R' + num(+rd.r) + ' didesnis už plotį ar gylį — sumažintas iki R' + num(mx));
+    if (+rd.r > 0 && +rd.r < 20) { warnOnce('apvalinimas R' + num(+rd.r) + ' per mažas — neapvalinta'); return; }
+    var RP = roundPlan({ kind:'box', W:W, D:D, box:{ round:rd } }); if (!RP) return;
+    var C0 = R.rout, rt = C0.dia / 2, Rr = RP.r, cx = RP.cx, cy = RP.cy, a0 = RP.a0, a1 = RP.a1, nSeg = RP.nSeg, Lft = RP.left, plan = RP.pts;
+    var on = function (rr, a) { return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; };
+    var clip = function (P, A, Bq) {   // Sutherland–Hodgman: keep the side of the edge A→B on the left (the inside of a counter-clockwise outline)
+      var inside = function (q) { return (Bq[0] - A[0]) * (q[1] - A[1]) - (Bq[1] - A[1]) * (q[0] - A[0]) >= -1e-9; }, out2 = [];
+      var cut = function (p1, p2) { var dx = p2[0] - p1[0], dy = p2[1] - p1[1], ex = Bq[0] - A[0], ey = Bq[1] - A[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) return p2;
+        var s = ((A[0] - p1[0]) * ey - (A[1] - p1[1]) * ex) / den; return [p1[0] + dx * s, p1[1] + dy * s]; };
+      for (var k = 0; k < P.length; k++) { var cP = P[k], pP = P[(k + P.length - 1) % P.length], ci = inside(cP), pi = inside(pP);
+        if (ci) { if (!pi) out2.push(cut(pP, cP)); out2.push(cP); } else if (pi) out2.push(cut(pP, cP)); }
+      return out2;
+    };
+    // an upright board the curve would cut (the side or the front at that end, a partition): it stays square, so it sticks out
+    var outP = function (q) { for (var k = 0; k < plan.length; k++) { var A = plan[k], Bq = plan[(k + 1) % plan.length], ex = Bq[0] - A[0], ey = Bq[1] - A[1], l = Math.hypot(ex, ey) || 1;
+      if ((ex * (q[1] - A[1]) - ey * (q[0] - A[0])) / l < -2) return true; } return false; };   // a board the curve meets at a tangent is out by a hair at its inner corner
+    boards.forEach(function (bd) { if (bd.ax === 2 || !bd.ext) return; var e = bd.ext;
+      if ([[e[0][0], e[1][0]], [e[0][1], e[1][0]], [e[0][1], e[1][1]], [e[0][0], e[1][1]]].some(outP)) warnOnce((bd.lt || bd.id) + ': kyšo už apvalinimo — ' + (bd.outer ? 'išjunkite šią plokštę (apvali pusė atvira)' : 'perkelkite ją arčiau sienos')); });
+    if (!B[Lft ? 'left' : 'right'] && boards.some(function (bd) { return bd.kind === 'shelf' && bd.adj; }))
+      warnOnce('apvalinimas: reguliuojamos lentynos remtųsi kaiščiais tik vienoje pusėje — padarykite jas fiksuotas (jos tvirtinamos prie šono ir nugaros)');
+    var nR = 0, curveLen = 0;
+    boards.forEach(function (bd) {
+      if (bd.ax !== 2) return;   // lying boards only: bottom, top, shelves
+      var e = bd.ext, rect = [[e[0][0], e[1][0]], [e[0][1], e[1][0]], [e[0][1], e[1][1]], [e[0][0], e[1][1]]], P = rect;
+      for (var k = 0; k < plan.length && P.length; k++) P = clip(P, plan[k], plan[(k + 1) % plan.length]);
+      if (P.length < 3) { warnOnce(bd.lt + ': visa už apvalinimo — patikrinkite matmenis'); return; }
+      // the part of the curve this board has (a board set back or narrower has less of it)
+      var onArc = function (q) { return Math.abs(Math.hypot(q[0] - cx, q[1] - cy) - Rr) < 0.05 && (Lft ? q[0] <= cx + 1e-6 : q[0] >= cx - 1e-6) && q[1] <= cy + 1e-6; };
+      var angs = P.filter(onArc).map(function (q) { var a = Math.atan2(q[1] - cy, q[0] - cx); if (a < a0 - 1e-6) a += 2 * Math.PI; return a; });
+      if (angs.length < 2) return;   // the curve misses this board (it lies behind it)
+      var b0 = Math.min.apply(null, angs), b1 = Math.max.apply(null, angs);
+      if (b1 - b0 < 1e-4) return;
+      var p = bd.p, q3 = p.place, loc = function (pt) { var d3 = [pt[0] - q3.o[0], pt[1] - q3.o[1], 0]; return [d3[0] * q3.u[0] + d3[1] * q3.u[1], d3[0] * q3.v[0] + d3[1] * q3.v[1]]; };
+      var LP = P.map(loc), ar = 0; for (k = 0; k < LP.length; k++) { var n2 = LP[(k + 1) % LP.length]; ar += LP[k][0] * n2[1] - n2[0] * LP[k][1]; }
+      if (ar < 0) LP.reverse();
+      LP = LP.filter(function (q, k2) { var r2 = LP[(k2 + 1) % LP.length]; return Math.hypot(r2[0] - q[0], r2[1] - q[1]) > 0.01; });   // a corner the curve starts on comes out of the clipping twice
+      p.outline = LP.map(function (q) { return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; });
+      var cL = loc([cx, cy]), len = Rr * (b1 - b0);
+      p.arc = { r:Rr, len:Math.round(len), cx:Math.round(cL[0] * 1000) / 1000, cy:Math.round(cL[1] * 1000) / 1000, side:rd.side };
+      // the router's path: outside the curve by the tool's radius; where the curve meets an edge at a tangent, out along that edge, else on
+      // along the circle until the tool is clear of the board
+      var tp = [], m = Math.max(8, Math.ceil(nSeg * (b1 - b0) / (Math.PI / 2))), dA = (rt + C0.leadIn) / (Rr + rt);
+      var tan0 = Math.abs(b0 - a0) < 1e-6, tan1 = Math.abs(b1 - a1) < 1e-6;
+      var s0 = tan0 ? b0 : b0 - dA, s1 = tan1 ? b1 : b1 + dA;
+      if (tan0) { var t0 = on(Rr + rt, b0), d0 = [Math.sin(b0), -Math.cos(b0)]; tp.push([t0[0] + d0[0] * C0.leadIn, t0[1] + d0[1] * C0.leadIn]); }
+      for (k = 0; k <= m; k++) tp.push(on(Rr + rt, s0 + (s1 - s0) * k / m));
+      if (tan1) { var t1 = on(Rr + rt, b1), d1 = [-Math.sin(b1), Math.cos(b1)]; tp.push([t1[0] + d1[0] * C0.leadIn, t1[1] + d1[1] * C0.leadIn]); }
+      p.paths = p.paths || [];
+      p.paths.push({ face:'A', name:'APVALINIMAS', pts:tp.map(loc).map(function (q) { return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; }), depth:p.T - C0.skin, round:true });
+      // the curved edge is seen, and so is the open end now: both banded, and the front, as the front edge is (or the end, when the front
+      // is not)
+      var wmid = function (a, b) { return [q3.o[0] + a * q3.u[0] + b * q3.v[0], q3.o[1] + a * q3.u[1] + b * q3.v[1]]; };
+      var mids = { x0:wmid(0, p.W / 2), x1:wmid(p.L, p.W / 2), y0:wmid(p.L / 2, 0), y1:wmid(p.L / 2, p.W) }, ks = Object.keys(mids);
+      var kFront = ks.slice().sort(function (a, b) { return mids[a][1] - mids[b][1]; })[0];
+      var kEnd = ks.slice().sort(function (a, b) { return Lft ? mids[a][0] - mids[b][0] : mids[b][0] - mids[a][0]; })[0];
+      var band = p.eb[kFront] || p.eb[kEnd] || '';
+      if (band) { p.eb[kFront] = band; p.eb[kEnd] = band; }
+      p.arc.eb = band; p.arc.edges = [kFront, kEnd];
+      // a hole in what the router takes away
+      var inOut = function (x, y) { var c2 = false; for (var a2 = 0, b2 = LP.length - 1; a2 < LP.length; b2 = a2++) if ((LP[a2][1] > y) !== (LP[b2][1] > y) && x < (LP[b2][0] - LP[a2][0]) * (y - LP[a2][1]) / (LP[b2][1] - LP[a2][1]) + LP[a2][0]) c2 = !c2; return c2; };
+      (p.holes || []).forEach(function (h) { if (h.x != null && h.y != null && h.face !== 'E' && !inOut(h.x, h.y)) warnOnce(bd.lt + ': skylė ' + num(h.x) + ' × ' + num(h.y) + ' apvalinimo vietoje — patikrinkite'); });
+      var dOut = function (q) { var m2 = Infinity; for (var a3 = 0; a3 < LP.length; a3++) { var u3 = LP[a3], w3 = LP[(a3 + 1) % LP.length], dx = w3[0] - u3[0], dy = w3[1] - u3[1], l2 = dx * dx + dy * dy, tt = l2 ? Math.max(0, Math.min(1, ((q[0] - u3[0]) * dx + (q[1] - u3[1]) * dy) / l2)) : 0;
+        m2 = Math.min(m2, Math.hypot(q[0] - u3[0] - tt * dx, q[1] - u3[1] - tt * dy)); } return m2; };
+      (p.edges || []).forEach(function (e2) { var q = e2.edge === 'y0' ? [e2.pos, 0] : e2.edge === 'y1' ? [e2.pos, p.W] : e2.edge === 'x0' ? [0, e2.pos] : [p.L, e2.pos];   // an edge bore where the curve took the edge away
+        if (!inOut(q[0], q[1]) && dOut(q) > 0.5) warnOnce(bd.lt + ': krašto skylė ' + num(e2.pos) + ' apvalinimo vietoje — patikrinkite jungtis'); });
+      p.note += '; apvalinimas R' + num(Rr) + ' (' + (Lft ? 'kairėje' : 'dešinėje') + '), lenktas kraštas ' + num(Math.round(len)) + ' mm — frezuojamas CNC';
+      nR++; curveLen += len;
+    });
+    if (nR) warnOnce('apvalinimas R' + num(Rr) + ': ' + nR + ' det. frezuojamos kiaurai paliekant ' + C0.skin + ' mm — išlaužkite rankomis, nušlifuokite ir laminuokite lenktą kraštą (' + num(Math.round(curveLen)) + ' mm)');
+  })();
   if (nJ) warnOnce('3D konstrukcija: jungtys gręžiamos pagal spintelių taisykles, bet šis surinkimas naujas — patikrinkite pirmą gaminį');
   hardwareFromHoles(out, o, hw);
   /* for the 3-D editor: every board's box, the absent outer boards as ghosts, the corners */
   var ghosts = BOX_IDS.filter(function (id) { return !B[id]; }).map(function (id) { var df = BOX_DEF[id], ext = [[0, W], [0, D], [0, H]]; ext[df.ax] = df.hi ? [S3[df.ax] - t, S3[df.ax]] : [0, t]; return { id:id, ext:ext, lt:df.lt }; });
-  return { panels:out, warnings:warn, hardware:mergeHw(hw), legs:[], joints:jointsInfo, seams:seams, visual:{ doors:vDoors, drawers:vDrawers, plinth:null, hb:0 }, dims:{ W:W, H:H, D:D, t:t },
-           box:{ openings:openings, boards:boards.map(function (bd) { return { id:bd.id, name:bd.p.name, short:bd.p.short, role:bd.role, kind:bd.kind || 'outer', ext:bd.ext, T:bd.T, ins:bd.ins || 0, lt:bd.lt, adj:!!bd.adj, col:bd.col, inner:bd.inner ? bd.inner.id : null }; }),
+  return { panels:out, warnings:warn, hardware:mergeHw(hw), legs:[], joints:jointsInfo, seams:seams, visual:{ doors:vDoors, drawers:vDrawers, plinth:null, hb:0, rails:spc ? spc.rails : [] }, dims:{ W:W, H:H, D:D, t:t },
+           box:{ space:spc ? { nodes:spc.nodes, rails:spc.rails, vars:spc.vars } : null, openings:openings, boards:boards.map(function (bd) { return { id:bd.id, name:bd.p.name, short:bd.p.short, role:bd.role, kind:bd.kind || 'outer', ext:bd.ext, T:bd.T, ins:bd.ins || 0, lt:bd.lt, adj:!!bd.adj, col:bd.col, inner:bd.inner ? bd.inner.id : null }; }),
                  ghosts:ghosts, covers:covers, cavity:cav, comps:comp } };
 }
 function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -2079,13 +2697,13 @@ function sidePanels(c) {
   return out;
 }
 function sideWidths(c) { var o = { L:0, R:0 }; sidePanels(c).forEach(function (p) { o[p.side] += p.T; }); return o; }
-var api = { R:R, shelfSetSb:shelfSetSb, DRAWER_HW:DRAWER_HW, DOOR_HW:DOOR_HW, CARGO_HW:CARGO_HW, cargoOf:cargoOf, newCabinet:newCabinet, newSection:newSection, cncDefaults:cncDefaults,
+var api = { roundPlan:roundPlan, R:R, shelfSetSb:shelfSetSb, DRAWER_HW:DRAWER_HW, DOOR_HW:DOOR_HW, CARGO_HW:CARGO_HW, cargoOf:cargoOf, newCabinet:newCabinet, newSection:newSection, cncDefaults:cncDefaults,
             buildCabinet:function (c, idx, pn) { var r = buildCabinet(c, idx, pn); r.worktop = worktopOf(c);
               var bad = r.panels.filter(function (p) { return !(p.L >= 1 && p.W >= 1 && p.T > 0 && isFinite(p.L + p.W + p.T)); });   // a part with no size (dimensions too small for the layout) is left out
               if (bad.length) { r.panels = r.panels.filter(function (p) { return bad.indexOf(p) < 0; }); r.warnings.push(bad.map(function (p) { return p.short || p.role; }).join(', ') + ': per maži matmenys (' + bad.map(function (p) { return num(Math.round(p.L)) + '×' + num(Math.round(p.W)); }).join(', ') + ') — detalės nepridėtos, padidinkite spintelę'); }
               return r; }, worktopOf:worktopOf, sidePanels:sidePanels, sideWidths:sideWidths, WT_DEF:WT_DEF, programs:programs, skOutline:skOutline, offsetPoly:offsetPoly, triangulate:triangulate, num:num, ascii:ascii, safeName:safeName, hingesPerDoor:hingesPerDoor,
             hingeYs:hingeYs, hingesFit:hingesFit, setRules:setRules, splitFronts:splitFronts, pairedDowels:pairedDowels, legHeight:legHeight,
-            buildBox:buildBox, underDeduct:underDeduct, boxDefaults:boxDefaults, BOX_IDS:BOX_IDS, BOX_DEF:BOX_DEF, boxPair:boxPair, boxCoverDefault:boxCoverDefault };
+            buildBox:buildBox, spaceExpr:spaceExpr, spaceVars:spaceVars, underDeduct:underDeduct, boxDefaults:boxDefaults, BOX_IDS:BOX_IDS, BOX_DEF:BOX_DEF, boxPair:boxPair, boxCoverDefault:boxCoverDefault };
 root.DBEngine = api;
 })(ROOT);
 /* Front view of one cabinet, drawn from the engine's real parts (buildCabinet().panels): every part projected

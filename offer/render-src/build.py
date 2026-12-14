@@ -21,13 +21,13 @@ def block(marker):
 engine = block('engine.js — Dėdės Baldai cabinet engine')
 front = block('Front view of one cabinet')
 asm = block('Assembly-only geometry')
-anchor = 'window.DBAssembly={mount:'
+anchor = 'window.DBAssembly={'
 assert asm.count(anchor) == 1
 i = asm.index(anchor); j = asm.index('};', i) + 2
 asm = asm[:j] + '\nwindow.DBAssembly.state=V;   // offer app: thumbnails are drawn from the default camera\n' + asm[j:]
 
 # the viewer's CSS: every rule whose selector mentions .av (also inside @media)
-css = re.sub(r'/\*.*?\*/', '', ''.join(re.findall(r'<style[^>]*>(.*?)</style>', src.split('<script')[0], re.S)), flags=re.S)
+css = re.sub(r'/\*.*?\*/', '', ''.join(re.findall(r'<style[^>]*>(.*?)</style>', re.sub(r'<script.*?</script>', '', src, flags=re.S), re.S)), flags=re.S)
 def match(k):
     d = 0
     for e in range(k, len(css)):
