@@ -276,7 +276,9 @@
   function theirs(r, c) {
     var d = cloudData(c), cur = lib(), here = cur.filter(function (x) { return x.id === r.id; })[0];
     if (!here) return;   // builder2: deleted here meanwhile — the delete goes up next, over what this browser had (a later save elsewhere brings it back, said)
-    if (!same(d, r.data)) {
+    loadMeta();
+    var had = meta.pushed[r.id] === r.updated;   // builder2: this save reached the cloud (another tab of this browser sent it): the newer one there came after it — nothing unseen, nothing to keep
+    if (!had && !same(d, r.data)) {
       keepVer(r.data, lt() ? "Išsaugota šiame kompiuteryje" : "Saved on this computer", lt() ? "išsaugota šiame kompiuteryje — kitame kompiuteryje išsaugota vėliau" : "saved on this computer — saved later on another one");
       tell(q(r.name) + " kitame kompiuteryje išsaugotas vėliau, nei čia. Šiame kompiuteryje išsaugota būsena laikoma: Failas → Atkurti ankstesnę būseną.",
            q(r.name) + " was saved later on another computer. The state saved on this one is kept: File → Restore an earlier state.");
