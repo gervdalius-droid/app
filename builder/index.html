@@ -4165,9 +4165,9 @@ function buildCabinet(c, idx, projName) {
   if (bin) H = H - hb;
   var feetPos = [];   // pėdutės, as they are drilled (sides or bottom)
   /* ---- columns (pertvaros): outer widths as in the offer app; partition k stands centred on bnd[k+1] */
-  var cols = Math.max(1, Math.min(4, Math.floor(+c.cols || 1)));
+  var cols = Math.max(1, Math.min(6, Math.floor(+c.cols || 1)));
   var colW = Array.isArray(c.colW) && c.colW.length === cols && c.colW.every(function (w) { return +w > 0; }) ? c.colW.map(Number) : null;
-  if (!colW) { colW = []; for (var q0 = 0; q0 < cols; q0++) colW.push(W / cols); }
+  if (!colW) { colW = []; var inC0 = (W - (cols + 1) * t) / cols; for (var q0 = 0; q0 < cols; q0++) colW.push(inC0 + t * (q0 === 0 || q0 === cols - 1 ? (cols === 1 ? 2 : 1.5) : 1)); }   // equal inside widths
   var sumCW = colW.reduce(function (a, b) { return a + b; }, 0); colW = colW.map(function (w) { return w * W / sumCW; });
   var bnd = [0]; colW.forEach(function (w, k) { bnd.push(bnd[k] + w); }); bnd[cols] = W;
   var ix0 = function (k) { return k === 0 ? t : bnd[k] + t/2; }, ix1 = function (k) { return k === cols - 1 ? W - t : bnd[k + 1] - t/2; };   // inside, between side / partition faces
@@ -15253,7 +15253,7 @@ lt:{
  rmHit:'Kliūna už kitos spintelės', rmHitDrop:'Pastatyta, bet kliūna — patraukite arba pakeiskite plotį', rmDropAdd:'Paleiskite — pridėti čia', rmFitTo:'Tarpe telpa {w} mm — plotis bus {w} mm',
  rmMiss:'Paleiskite ant sienos', rmNo3dDrop:'Įtempti galima vaizduose „Iš priekio“ arba „Planas“', rmPlanLeg:'Planas iš viršaus · stora linija — spintelės priekis · punktyras — pakabinamos',
  rm3Leg:'3D · tempkite — sukasi · ratukas — mastelis ties pele · dukart spustelėkite — visas vaizdas · spustelėkite baldą — pažymite', rmUnplaced1:'Nuimta nuo sienos', rmAdded:'Pridėta spintelė {n}', rmDeleted:'Spintelė ištrinta',
- parts2:'Pertvaros', part0:'Nėra', part1:'1 pertvara', part2:'2 pertvaros', colWl:'plotis', colWnote:'Plotis — iki pertvaros vidurio. Paskutinė kolona gauna, kas lieka iki spintelės pločio.',
+ parts2:'Pertvaros', part0:'Nėra', part1:'1 pertvara', part2:'2 pertvaros', part3:'3 pertvaros', part4:'4 pertvaros', part5:'5 pertvaros', colWl:'plotis', colWnote:'Plotis — iki pertvaros vidurio. Paskutinė kolona gauna, kas lieka iki spintelės pločio.',
  colOne:'Spintelė', colL:'Kairė', colM:'Vidurinė', colR:'Dešinė', backOf:'Nugara', bHdf:'Plaušas', bSolid:'Kieta 18 mm', backMountL:'Kieta nugara', bFixL:'Tvirtinimas', bFix_top_confirmat:'Konfirmatų galvutės matysis nugaros išorėje. Kad iš galo nieko nesimatytų — ekscentrikai (jie šonų vidinėje pusėje) arba kaiščiai (klijuojama).', bFix_top_cam:'Ekscentrikai šonų vidinėje pusėje, varžtai nugaroje — iš galo nieko nesimato.', bFix_dowel:'Tik kaiščiai — nugara klijuojama, iš išorės nieko nesimato.', bFix_inside_confirmat:'Konfirmatų galvutės matysis šonų išorėje, prie galo.', bFix_inside_cam:'Ekscentrikai nugaros vidinėje pusėje — iš išorės nieko nesimato. Paspauskite paveikslėlį, kad perkeltumėte į išorinę (sienos) pusę.', bFix_inside_cam_out:'Ekscentrikai nugaros išorinėje (sienos) pusėje — iš vidaus nesimato, bet matysis iš galo. Paspauskite paveikslėlį, kad perkeltumėte į vidų.', bHdfNote:'Plaušas visada kalamas iš išorės, ant galo.', mainL:'Nugara ir stalviršis',
  cmHint:'Paspauskite koloną, kad ją redaguotumėte.', cmEmpty:'tuščia', cmNoBack:'be nugaros', secRemoved:'Sekcija pašalinta', xRemoved:'Detalė pašalinta', cabRemoved:'Spintelė „{n}“ pašalinta', undoBtn:'Atšaukti', colEdit:'Redaguojama kolona', bTopOnlyAll:'„Išorėje“ galima tik kai visose kolonose kieta nugara — dabar kieta nugara eina kolonos viduje.', bPerCol:'Nugara pasirenkama kiekvienai kolonai (2 žingsnis „Sekcijos“).', jk_part:'Pertvara ↔ dugnas/viršus',
  n1:'Matmenys', n2:'Sekcijos', n3:'Konstrukcija', n4:'Operacijos', n5:'Medžiagos', n6:'Papildomos',
@@ -15401,7 +15401,7 @@ en:{
  rmHit:'Hits another cabinet', rmHitDrop:'Placed, but it hits — move it or change the width', rmDropAdd:'Release to add here', rmFitTo:'The gap is {w} mm — width will be {w} mm',
  rmMiss:'Release on a wall', rmNo3dDrop:'Drop in the Front or Plan view', rmPlanLeg:'Plan from above · thick line — cabinet front · dashed — wall cabinets',
  rm3Leg:'3D · drag to turn · wheel to zoom at the pointer · double-click for the whole room · click a piece to select it', rmUnplaced1:'Taken off the wall', rmAdded:'Cabinet {n} added', rmDeleted:'Cabinet deleted',
- parts2:'Partitions', part0:'None', part1:'1 partition', part2:'2 partitions', colWl:'width', colWnote:'Width — to the middle of the partition. The last column takes what is left of the cabinet width.',
+ parts2:'Partitions', part0:'None', part1:'1 partition', part2:'2 partitions', part3:'3 partitions', part4:'4 partitions', part5:'5 partitions', colWl:'width', colWnote:'Width — to the middle of the partition. The last column takes what is left of the cabinet width.',
  colOne:'Cabinet', colL:'Left', colM:'Middle', colR:'Right', backOf:'Back', bHdf:'Fibreboard', bSolid:'Solid 18 mm', backMountL:'Solid back', bFixL:'Fixing', bFix_top_confirmat:'Confirmat heads will show on the outside of the back. For nothing to show from behind, choose cams (they sit on the inner faces of the sides) or dowels (glued).', bFix_top_cam:'Cams on the inner faces of the sides, bolts in the back — nothing shows from behind.', bFix_dowel:'Dowels only — the back is glued; nothing shows from outside.', bFix_inside_confirmat:'Confirmat heads will show on the outside of the sides, near the back.', bFix_inside_cam:'Cams on the inner face of the back — nothing shows from outside. Click the picture to move them to the outer (wall) face.', bFix_inside_cam_out:'Cams on the outer (wall) face of the back — not seen inside, but they show from behind. Click the picture to move them inside.', bHdfNote:'Fibreboard is always nailed on from the outside.', mainL:'Back and worktop',
  cmHint:'Click a column to edit it.', cmEmpty:'empty', cmNoBack:'no back', secRemoved:'Section removed', xRemoved:'Part removed', cabRemoved:'Cabinet “{n}” removed', undoBtn:'Undo', colEdit:'Editing column', bTopOnlyAll:'“Outside” only works when every column has a solid back — now a solid back goes inside its column.', bPerCol:'The back is chosen per column (step 2 “Sections”).', jk_part:'Partition ↔ bottom/top',
  n1:'Size', n2:'Sections', n3:'Construction', n4:'Operations', n5:'Materials', n6:'Extras',
@@ -15471,19 +15471,19 @@ function newSection(kind) {
            shelves:kind === 'oven' ? 2 : kind === 'open' ? 2 : 1, shelfAdj:true, shelfMode:'even', shelfPos:[], divider:kind === 'open' };
 }
 /* ---- columns (pertvaros) and a back per column */
-function colsOf(c) { return c.dishwasher ? 1 : Math.max(1, Math.min(3, Math.floor(num(c.cols) || 1))); }
+function colsOf(c) { return c.dishwasher ? 1 : Math.max(1, Math.min(6, Math.floor(num(c.cols) || 1))); }
 function colOf(c, s) { return Math.min(colsOf(c) - 1, Math.max(0, Math.floor(num(s.col) || 0))); }
 function colWidths(c) {   // outer widths (to partition centres), last one takes the rest
   var n = colsOf(c), W = num(c.W), w = Array.isArray(c.colW) && c.colW.length === n ? c.colW.map(num) : null;
   var rest = w ? W - w.slice(0, n - 1).reduce(function (a, b) { return a + b; }, 0) : 0;
-  if (!w || w.slice(0, n - 1).some(function (v) { return !(v >= 50); }) || rest < 50) { w = []; for (var k = 0; k < n; k++) w.push(Math.round(W / n)); rest = W - w.slice(0, n - 1).reduce(function (a, b) { return a + b; }, 0); }   // widths that do not fit: equal columns (as the parts are cut)
+  if (!w || w.slice(0, n - 1).some(function (v) { return !(v >= 50); }) || rest < 50) { w = []; var tq = num(c.thick) || 18, inC = (W - (n + 1) * tq) / n; for (var k = 0; k < n; k++) w.push(Math.round((inC + tq * (k === 0 || k === n - 1 ? (n === 1 ? 2 : 1.5) : 1)) * 10) / 10); rest = W - w.slice(0, n - 1).reduce(function (a, b) { return a + b; }, 0); }   // widths that do not fit: equal columns (as the parts are cut)
   w[n - 1] = rest;
   return w;
 }
 function legacyBack(cnc) { return cnc.back === 'hdf' ? 'hdf' : !cnc.back || cnc.back === 'none' ? 'none' : 'solid'; }   // a type default may be 'hdf': fibreboard nailed on the back
 function fixCols(c) {   // keep colW / backs / section columns consistent with the column count
   var n = colsOf(c); c.cols = n; c.colW = n > 1 ? colWidths(c) : [];
-  var b = Array.isArray(c.cnc.backs) ? c.cnc.backs.slice(0, 3) : [];   // backs of columns taken away are kept: a partition put back gets its back again
+  var b = Array.isArray(c.cnc.backs) ? c.cnc.backs.slice(0, 6) : [];   // backs of columns taken away are kept: a partition put back gets its back again
   while (b.length < n) b.push(b.length ? b[b.length - 1] : legacyBack(c.cnc));
   c.cnc.backs = b; if (!c.cnc.backMount) c.cnc.backMount = c.cnc.back === 'inside' ? 'inside' : 'top';
   c.sections.forEach(function (s) {   // sections of a column taken away go to the last column, and back to their own when it returns
@@ -16284,7 +16284,7 @@ function viewEditor(c) {
   h += step(2, t('sB'), t('sBl'), build, 'build');
   /* 2 — sections, by column (pertvaros), each column with its own back */
   var nC = colsOf(c), cw = colWidths(c);
-  var secs = '<div class="colbar"><div class="f"><span>' + t('parts2') + '</span>' + seg(b + 'cols', nC, [[1, t('part0')], [2, t('part1')], [3, t('part2')]]) + '</div>' +
+  var secs = '<div class="colbar"><div class="f"><span>' + t('parts2') + '</span>' + seg(b + 'cols', nC, [[1, t('part0')], [2, t('part1')], [3, t('part2')], [4, t('part3')], [5, t('part4')], [6, t('part5')]]) + '</div>' +
     (nC > 1 ? '<div class="colw">' + cw.slice(0, nC - 1).map(function (w, k) { return fN(colName(nC, k) + ' ' + t('colWl'), b + 'colW.' + k, fmt(w), 's'); }).join('') +
       '<div class="f s"><span>' + colName(nC, nC - 1) + ' ' + t('colWl') + '</span><b class="colrest" id="colw-last">' + fmt(cw[nC - 1]) + ' mm</b></div></div><p class="note" style="margin:0">' + t('colWnote') + '</p>' : '') + '</div>' +
     '<div class="colmap" id="colmap"' + (nC > 1 ? ' role="tablist" aria-label="' + esc(t('colEdit')) + '"' : '') + '>' + colMapInner(c) + '</div>' + (nC > 1 ? '<p class="note cmhint">' + t('cmHint') + '</p>' : '') + fgBlock(c) + '<div style="height:12px"></div>' +
@@ -19171,7 +19171,7 @@ engineDef = function (c) {
       if (!s || typeof s !== 'object') return;
       [['shelves', 12], ['nDrawers', 12], ['nDoors', 6], ['hang', 2]].forEach(function (q) { var v = +s[q[0]]; if (v > q[1]) s[q[0]] = q[1]; });   // Infinity too; NaN is left to the engine's own "|| default"
     });
-    if (d && +d.cols > 4) d.cols = 4;
+    if (d && +d.cols > 6) d.cols = 6;
   } catch (e) { if (window.console) console.error(e); }
   return d;
 };
@@ -21590,7 +21590,7 @@ function nveInside(c, inf) {
   if (s) return nveSecEditor(c, s, si, zoneInfo(c, colOf(c, s)), zone(colOf(c, s)));   // the zone bar right under the height it answers to
   if (typeof nvwPanel === 'function') h += nvwPanel(c);
   h += '<section class="nv-grp"><h4>' + t('parts2') + ' <small>' + L('vertikalios — dalija spintelę į kolonas', 'vertical — they split the cabinet into columns') + '</small></h4>' +
-    seg(b + 'cols', nC, [[1, t('part0')], [2, t('part1')], [3, t('part2')]]) +
+    seg(b + 'cols', nC, [[1, t('part0')], [2, t('part1')], [3, t('part2')], [4, t('part3')], [5, t('part4')], [6, t('part5')]]) +
     (nC > 1 ? '<div class="nv-fields nve-colw">' + cw.slice(0, nC - 1).map(function (w, k) { return fN(colName(nC, k) + ', mm', b + 'colW.' + k, fmt(w), 's'); }).join('') +
       '<div class="f s"><span>' + colName(nC, nC - 1) + '</span><b class="colrest" id="colw-last">' + fmt(cw[nC - 1]) + ' mm</b></div></div><p class="nv-hint">' + t('colWnote') + '</p>' : '') + '</section>';
   h += '<section class="nv-grp"><h4>' + L('Sekcijos', 'Sections') + ' <small>' + L('nuo viršaus žemyn', 'from the top down') + '</small></h4>' +
@@ -21990,7 +21990,7 @@ function nvtExtra(c, x, i) {
 function nvtBoardPlace(c, x, b) {
   var r0 = S._info && S._info[S.sel] && S._info[S.sel].r, xi = +b.split('.')[2], p0 = r0 && (r0.panels || []).filter(function (q) { return q.xi === xi && !q.xrep; })[0];
   if (p0 && p0.xbase && x.at) { x.x = p0.xbase[0]; x.z = p0.xbase[2]; }   // a side / top / column place: the X / Z it stands at, ready when it is set free
-  var at = ['L', 'R', 'T', 'in'].indexOf(x.at) >= 0 ? x.at : '', cols = Math.max(1, Math.min(4, Math.floor(+c.cols || 1))), n = Math.max(1, Math.round(+x.n) || 1);
+  var at = ['L', 'R', 'T', 'in'].indexOf(x.at) >= 0 ? x.at : '', cols = Math.max(1, Math.min(6, Math.floor(+c.cols || 1))), n = Math.max(1, Math.round(+x.n) || 1);
   var nf = function (label, k, dflt) { return fN(label, b + k, x[k] == null || x[k] === '' ? dflt : x[k], 's'); };
   var hZ = L('Aukštis nuo apačios', 'Height from the bottom'), hY = L('Nuo priekio', 'From the front'), hX = L('Nuo kairės', 'From the left');
   var f = at === 'T' ? nf(hX, 'x', 0) + nf(hY, 'y', 0) : at ? nf(hZ, 'z', 0) + nf(hY, 'y', 0) : nf('X · ' + L('nuo kairės', 'from the left'), 'x', 0) + nf('Y · ' + L('nuo priekio', 'from the front'), 'y', 0) + nf('Z · ' + L('nuo apačios', 'from the bottom'), 'z', 0);
@@ -22294,7 +22294,7 @@ E.buildCabinet = function (def) {
 };
 function nvwRails(def, r) {
   var secs = (def && def.sections) || []; if (!r || !secs.some(function (s) { return +s.hang > 0; })) return;
-  var W = +def.W, H = +def.H, t0 = +def.thick || 18, cols = Math.max(1, Math.min(4, Math.floor(+def.cols || 1))), cw = Array.isArray(def.colW) && def.colW.length === cols ? def.colW.map(Number) : null, bnd = [0];
+  var W = +def.W, H = +def.H, t0 = +def.thick || 18, cols = Math.max(1, Math.min(6, Math.floor(+def.cols || 1))), cw = Array.isArray(def.colW) && def.colW.length === cols ? def.colW.map(Number) : null, bnd = [0];
   if (!cw) { cw = []; for (var q = 0; q < cols; q++) cw.push(W / cols); }
   cw.forEach(function (w, k) { bnd.push(bnd[k] + w); }); bnd[cols] = W;
   var rails = [], nAll = 0;
