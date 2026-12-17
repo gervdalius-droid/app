@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131715">
+<title>AI.NGINEER · Dėdės Baldai</title>
+<link rel="icon" type="image/png" href="https://app.dedesbaldai.lt/hub/shared/favicon-64.png">
+<link rel="apple-touch-icon" href="https://app.dedesbaldai.lt/hub/shared/touch-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+<style>
+/* AI.NGINEER in the HUB: the prompt window is here, the work runs on the office PC (furniture-ai/relay.js).
+   Rows: workspaces "dedes-ainginieer" (this page writes: projects + requests) and "dedes-ainginieer-pc"
+   (the PC writes: online, jobs, per-project design/chat/preview/finals). Files: storage bucket "ainginieer". */
+:root{
+  --bg:#e6e8e3;--surface:#f8f9f6;--surface-2:#eef0ec;--ink:#131715;--muted:#59615b;--line:#d2d7cf;--line-2:#b4bbb1;
+  --accent:#ff4a1c;--on-accent:#160700;--focus:#ff4a1c;--ok:#127c52;--warn:#b86e00;--bad:#c4321c;
+  --shadow:0 1px 0 rgba(19,23,21,.05),0 12px 26px -18px rgba(19,23,21,.42);
+  --f-ui:'Schibsted Grotesk','Helvetica Neue',sans-serif;--f-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1211;--surface:#191d1b;--surface-2:#141816;--ink:#e9ede8;--muted:#8e9890;--line:#2a302c;--line-2:#3d4540;
+  --accent:#ff6b3d;--focus:#ff6b3d;--ok:#4cc993;--warn:#f0b23a;--bad:#ff7a63;
+  --shadow:0 1px 0 rgba(0,0,0,.4),0 14px 30px -18px rgba(0,0,0,.85);color-scheme:dark;
+}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-ui);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.mono{font-family:var(--f-mono)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.shell{display:grid;grid-template-columns:260px minmax(0,1fr) var(--rw,380px);grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh}
+header{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line-2);background:var(--surface)}
+.mark{width:36px;height:36px;flex:none;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-family:var(--f-mono);font-weight:600;font-size:13px}
+header h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.03em}
+header .sub{color:var(--muted);font-size:13px}
+.grow{flex:1}
+.pc{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid var(--line-2);border-radius:3px;font-size:13px;font-weight:600;white-space:nowrap}
+.pc i{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.pc[data-s="on"] i{background:var(--ok)}
+.pc[data-s="busy"] i{background:var(--warn);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.who{font-size:13px;color:var(--muted)}
+.link{border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px;padding:4px}
+
+/* projects */
+.side{border-right:1px solid var(--line);overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px}
+.side h2,.right h2{margin:6px 6px 2px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.newp{display:flex;gap:6px}
+.newp input{flex:1;min-width:0;min-height:40px;padding:0 10px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--ink);border-radius:3px;background:var(--ink);color:var(--bg);font-weight:600;font-size:14px;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line-2)}
+.btn.warn{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.plist button{width:100%;text-align:left;border:0;background:transparent;border-radius:3px;padding:9px 10px;cursor:pointer;display:flex;flex-direction:column;gap:1px}
+.plist button:hover{background:var(--surface-2)}
+.plist button[aria-current="true"]{background:var(--surface);box-shadow:inset 3px 0 0 var(--accent)}
+.plist b{font-weight:600;font-size:14.5px}
+.plist small{color:var(--muted);font-size:12px;font-family:var(--f-mono)}
+
+/* chat */
+.main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
+.seg{display:inline-flex;padding:3px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface)}
+.seg button{font-size:13px;font-weight:600;padding:6px 12px;border:0;border-radius:2px;background:transparent;color:var(--muted);cursor:pointer;min-height:32px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.rtop{display:flex;align-items:center;gap:8px}
+.pane{position:absolute;inset:0}
+.view:not([data-v="3d"]) #v3d,.view:not([data-v="sc"]) #vsc,.view:not([data-v="live"]) #vlive{visibility:hidden;pointer-events:none}
+.view[data-v="live"]{aspect-ratio:auto;height:max(360px,calc(100dvh - 330px))}
+#vlive{background:#e9ecef;display:flex;flex-direction:column}
+#vlive .shot{flex:1;min-height:0;position:relative}
+#vlive img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#vlive .badge{position:absolute;left:10px;top:10px;display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:3px;background:rgba(19,23,21,.82);color:#fff;font-family:var(--f-mono);font-size:11px;letter-spacing:.04em}
+#vlive .badge i{width:7px;height:7px;border-radius:50%;background:#ff4a1c;animation:pulse 1s infinite}
+#vlive .badge.idle i{background:#8e9890;animation:none}
+#vlive .feed{list-style:none;margin:0;padding:8px 10px;max-height:34%;overflow:auto;background:rgba(19,23,21,.9);color:#d8ddd8;font-family:var(--f-mono);font-size:11.5px;display:flex;flex-direction:column;gap:2px}
+#vlive .feed:empty{display:none}
+#vlive .feed li:last-child{color:#fff}
+#vlive .feed b{color:#ff8a5c;font-weight:500;margin-right:6px}
+#vlive .ph{color:#59615b}
+#vlive .rp{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--surface);border-top:1px solid var(--line);font-size:12.5px}
+#vlive .rp[hidden]{display:none}
+#vlive .rp button{width:34px;height:34px;flex:none;border:1px solid var(--ink);border-radius:3px;background:var(--ink);color:var(--bg);cursor:pointer;display:grid;place-items:center}
+#vlive .rp button svg{width:14px;height:14px}
+#vlive .rp input{flex:1;min-width:60px;accent-color:var(--accent)}
+#vlive .rp span{font-family:var(--f-mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+.view[data-v="sc"]{aspect-ratio:auto;height:max(420px,calc(100dvh - 300px))}
+#vsc iframe{width:100%;height:100%;border:0;background:#1e2128;display:block}
+.scbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.scbar[hidden]{display:none}
+.mchip{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid var(--ink);border-radius:3px;background:var(--ink);color:var(--bg);font-weight:600;font-size:13px;cursor:pointer}
+.mchip:disabled{opacity:.45;cursor:default}
+.mchip svg{width:14px;height:14px;flex:none}
+.scbar .link{margin-left:auto}
+.rtop .btn{margin-left:auto;min-height:34px;padding:0 12px;font-size:13px}
+.right.fullmode{position:fixed;inset:12px;z-index:50;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden}
+.right.fullmode>h2,.right.fullmode .finals,.right.fullmode .pieces,.right.fullmode .split{display:none}
+.right.fullmode .view{flex:1;min-height:0;height:auto;aspect-ratio:auto}
+.split{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:5}
+.split:hover,.split.on{background:linear-gradient(90deg,transparent 3px,var(--accent) 3px,var(--accent) 5px,transparent 5px)}
+body.resizing{cursor:col-resize;user-select:none}body.resizing iframe{pointer-events:none}
+.live{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:11px;color:var(--warn)}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--warn);animation:pulse 1s infinite}
+.log{overflow:auto;padding:20px clamp(14px,3vw,36px);display:flex;flex-direction:column;gap:14px}
+.empty{margin:auto;max-width:440px;text-align:center;color:var(--muted)}
+.empty h2{color:var(--ink);font-size:22px;letter-spacing:-.02em;margin:0 0 8px}
+.msg{max-width:760px;padding:12px 16px;border-radius:4px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);white-space:normal;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:none}
+.msg.me .meta{color:color-mix(in srgb,var(--bg) 65%,transparent)}
+.msg .meta{font-family:var(--f-mono);font-size:11px;color:var(--muted);margin-bottom:4px;display:flex;gap:10px;flex-wrap:wrap}
+.msg p{margin:0 0 8px}.msg p:last-child{margin:0}
+.msg ul{margin:4px 0 8px;padding-left:20px}
+.msg.err{border-color:var(--bad)}
+.msg .etext{color:var(--bad);font-weight:600}
+.work{border-style:dashed}
+.phase{display:flex;align-items:center;gap:10px;font-weight:600}
+.spin{width:14px;height:14px;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.notes{margin:8px 0 0;padding:0;list-style:none;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:4px}
+.notes li{border-left:2px solid var(--line-2);padding-left:8px}
+.composer{border-top:1px solid var(--line-2);background:var(--surface);padding:12px clamp(14px,3vw,36px) 14px}
+.composer textarea{width:100%;min-height:64px;max-height:40vh;resize:vertical;padding:10px 12px;border:1px solid var(--line-2);border-radius:3px;background:var(--bg)}
+.crow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line-2);border-radius:3px;font-size:12.5px;font-family:var(--f-mono)}
+.chip button{border:0;background:none;cursor:pointer;color:var(--muted);padding:0 2px;font-size:14px}
+.drop{outline:3px dashed var(--accent);outline-offset:-6px}
+
+/* right */
+.right{position:relative;border-left:1px solid var(--line);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.view{position:relative;aspect-ratio:4/3;background:var(--surface-2);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.view canvas{display:block;width:100%;height:100%}
+.view .ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center;padding:16px}
+.pieces{list-style:none;margin:0;padding:0;font-size:13.5px}
+.pieces li button{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:7px 4px;cursor:pointer}
+.pieces li button:hover{background:var(--surface-2)}
+.pieces .id{font-family:var(--f-mono);font-weight:600}
+.pieces .dim{font-family:var(--f-mono);color:var(--muted);font-size:12px}
+.finals{display:flex;flex-direction:column;gap:10px}
+.fin{border:1px solid var(--line);border-radius:3px;padding:10px;background:var(--surface)}
+.fin b{font-family:var(--f-mono)}
+.fin ul{list-style:none;margin:6px 0 0;padding:0}
+.fin li button{border:0;background:none;padding:4px 0;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:2px;text-align:left;font-size:13.5px;overflow-wrap:anywhere}
+.fin small{color:var(--muted);font-family:var(--f-mono);font-size:11px;margin-left:6px}
+.muted{color:var(--muted);font-size:13px;margin:0 6px}
+
+@media (max-width:1100px){.split{display:none}.shell{grid-template-columns:220px minmax(0,1fr)}.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.shell{height:auto;min-height:100vh}.main{min-height:70vh}}
+@media (max-width:720px){.shell{grid-template-columns:1fr}.side{border-right:0;border-bottom:1px solid var(--line);max-height:34vh}header .sub{display:none}}
+</style>
+</head>
+<body>
+<div id="app" class="shell" hidden></div>
+<script>window.WORKSHOP_CLOUD = { slot: 'office' };</script>
+<script src="../workers/workshop-auth.js"></script>
+<script type="module">
+const W = window.WorkshopAuth;
+const AREA = 'ainginieer', HUB = 'dedes-ainginieer', PC = 'dedes-ainginieer-pc', BUCKET = 'ainginieer';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = p => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+const when = ts => ts ? new Date(ts).toLocaleString('lt-LT', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const PHASE = { start: 'Pradedama', think: 'Galvoja', read: 'Skaito failus', model: 'Modeliuoja', check: 'Tikrina modelį', save: 'Išsaugo', drawings: 'Brėžiniai ir CNC programos', prepare: 'Ruošia Builder', work: 'Dirba', update: 'Atnaujina projektą', sync: 'Siunčia rezultatus', replay: 'Ruošia kūrimo eigą' };
+const ERR = { auth: 'Biuro kompiuteryje Claude neprisijungęs.', limit: 'Pasiektas Claude naudojimo limitas — bandykite vėliau.', too_long: 'Per daug žingsnių — parašykite „tęsk“.', no_claude: 'Biuro kompiuteryje nerastas Claude Code.', no_engine: 'Nenustatyta CAD programa (config.json).', busy: 'Projektas užimtas.', not_saved: 'Galutinė versija neišsaugota.', generic: 'Nepavyko.' };
+
+let me = null, hub = { projects: {}, requests: [] }, pc = { jobs: {}, projects: {} };
+let cur = null, pending = [], sending = false, lastDraw = '';
+try { cur = localStorage.getItem('ain.cur'); } catch {}
+
+// ---------- cloud ----------
+async function load() {
+  const rows = await W.rest(`workspaces?id=in.(${HUB},${PC})&select=id,data`);
+  for (const r of rows || []) { if (r.id === HUB) hub = Object.assign({ projects: {}, requests: [] }, r.data); else pc = Object.assign({ jobs: {}, projects: {} }, r.data); }
+}
+// read → change → write, so two browsers don't drop each other's requests
+async function mutateHub(fn) {
+  const rows = await W.rest(`workspaces?id=eq.${HUB}&select=data`);
+  const d = Object.assign({ projects: {}, requests: [] }, rows && rows[0] && rows[0].data);
+  fn(d);
+  d.requests = d.requests.slice(-60);
+  await W.rest('workspaces?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ id: HUB, data: d }) });
+  hub = d;
+}
+const objUrl = p => `${W.cfg.url}/storage/v1/object/${BUCKET}/${p.split('/').map(encodeURIComponent).join('/')}`;
+async function upload(p, file) {
+  const r = await fetch(objUrl(p), { method: 'POST', headers: { apikey: W.cfg.key, Authorization: 'Bearer ' + await W.token(), 'x-upsert': 'true', 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+  if (!r.ok) throw new Error('įkėlimas nepavyko (' + r.status + ')');
+}
+async function fetchObj(p) {
+  const r = await fetch(objUrl(p), { headers: { apikey: W.cfg.key, Authorization: 'Bearer ' + await W.token() } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.blob();
+}
+
+// ---------- state helpers ----------
+const online = () => pc.online && Date.now() - pc.online < 75000;
+const projects = () => Object.entries(hub.projects || {}).filter(([, p]) => !p.deleted)
+  .map(([id, p]) => ({ id, ...p, updated: Math.max(p.created || 0, (pc.projects[id] || {}).updated || 0) }))
+  .sort((a, b) => b.updated - a.updated);
+const reqsOf = pid => (hub.requests || []).filter(q => q.pid === pid && q.kind !== 'stop');
+const runningReq = pid => reqsOf(pid).find(q => { const j = pc.jobs[q.id]; return !j || j.status !== 'done'; });
+
+function md(t) {
+  const lines = esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').split('\n');
+  let h = '', list = false, para = [];
+  const flush = () => { if (para.length) h += '<p>' + para.join('<br>') + '</p>'; para = []; };
+  for (const l of lines) {
+    const m = /^\s*[-*•]\s+(.*)$/.exec(l);
+    if (m) { flush(); if (!list) { h += '<ul>'; list = true; } h += '<li>' + m[1] + '</li>'; continue; }
+    if (list) { h += '</ul>'; list = false; }
+    if (!l.trim()) flush(); else para.push(l.replace(/^#+\s*/, ''));
+  }
+  flush(); if (list) h += '</ul>';
+  return h;
+}
+
+// ---------- render ----------
+function render() {
+  const app = $('#app'); app.hidden = false;
+  if (!app.firstChild) {
+    app.innerHTML = `
+<header><span class="mark" aria-hidden="true">AI</span><div><h1>AI.NGINEER</h1><div class="sub">Rašote čia — darbas vyksta biuro kompiuteryje</div></div>
+<span class="grow"></span><span class="pc" id="pc" role="status"><i></i><span></span></span>
+<span class="who">${esc(me.display_name)}</span><button class="link" id="out">Atsijungti</button></header>
+<nav class="side" aria-label="Projektai"><h2>Naujas projektas</h2>
+<form class="newp" id="newp"><input name="n" placeholder="Pavadinimas" aria-label="Naujo projekto pavadinimas" maxlength="60"><button class="btn">+</button></form>
+<h2>Projektai</h2><ul class="plist" id="plist"></ul></nav>
+<main class="main"><div class="log" id="log" aria-live="polite"></div>
+<form class="composer" id="comp"><label class="sr" for="msg">Žinutė</label>
+<textarea id="msg" placeholder="Aprašykite baldą: matmenys, fasadai, furnitūra… Galite pridėti eskizą ar nuotrauką (vilkite arba Cmd+V)."></textarea>
+<div class="chips" id="chips"></div>
+<div class="crow"><button type="submit" class="btn" id="send">Siųsti</button>
+<label class="btn ghost" tabindex="0">Pridėti failą<input type="file" id="file" multiple hidden accept="image/*,.pdf,.dxf,.step,.stp"></label>
+<span class="grow"></span>
+<button type="button" class="btn ghost" id="reset" title="Pradėti naują Claude pokalbį šiam projektui">Naujas pokalbis</button>
+<button type="button" class="btn ghost" id="stop" hidden>Stabdyti</button>
+<button type="button" class="btn warn" id="fin">Patvirtinti projektą</button></div></form></main>
+<aside class="right" aria-label="Rezultatai"><div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Keisti skydelio plotį" tabindex="0"></div>
+<div class="rtop"><div class="seg" role="group" aria-label="Rodinys" id="rtabs"><button type="button" data-v="live" aria-pressed="false">Gyvai</button><button type="button" data-v="3d" aria-pressed="true">3D vaizdas</button><button type="button" data-v="sc" aria-pressed="false">SolidCraft</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">Padidinti</button></div>
+<div class="scbar" id="scbar" hidden><button type="button" class="mchip" id="mchip" disabled title="Atsisiųskite biuro kompiuterio modelį, tada nutempkite failą iš naršyklės atsisiuntimų ar Finder į SolidCraft langą"><span id="mname">Modelio dar nėra</span></button><span id="schint"></span> <span id="scinfo"></span><a href="https://app.solidcraft.io" target="_blank" rel="noopener" class="link">Naujame lange ↗</a></div>
+<div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div></div><div class="pane" id="vsc"></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
+<h2>Galutinės versijos</h2><div class="finals" id="finals"></div>
+<h2>Detalės</h2><ul class="pieces" id="pieces"></ul></aside>`;
+    bind();
+  }
+  // PC status
+  const run = Object.values(pc.jobs || {}).some(j => j.status === 'running');
+  const pcEl = $('#pc');
+  pcEl.dataset.s = !online() ? 'off' : run ? 'busy' : 'on';
+  pcEl.lastChild.textContent = !online() ? 'Biuro kompiuteris neprisijungęs' : (run ? 'Dirba' : 'Prisijungęs') + (pc.mode === 'live' ? ' · CAD ekrane' : '') + (pc.host ? ' · ' + pc.host : '');
+  // projects
+  const list = projects();
+  if (cur && !hub.projects[cur]) cur = null;
+  if (!cur && list.length) cur = list[0].id;
+  $('#plist').innerHTML = list.map(p => `<li><button type="button" data-p="${esc(p.id)}" aria-current="${p.id === cur}"><b>${esc(p.name)}</b><small>${runningReq(p.id) ? 'dirba…' : when(p.updated)}${((pc.projects[p.id] || {}).finals || []).length ? ' · v' + pc.projects[p.id].finals.length : ''}</small></button></li>`).join('') || '<li class="muted">Dar nėra projektų</li>';
+  drawProject();
+}
+
+function drawProject() {
+  const log = $('#log'), P = cur && pc.projects[cur], H = cur && hub.projects[cur];
+  const busy = cur && runningReq(cur);
+  $('#comp').querySelectorAll('textarea,button,input').forEach(el => { el.disabled = !cur || sending; });
+  $('#fin').disabled = !cur || sending || !!busy; $('#reset').disabled = !cur || sending || !!busy;
+  $('#stop').hidden = !busy || !pc.jobs[busy.id];
+  if (!cur) { log.innerHTML = '<div class="empty"><h2>Pradėkite projektą</h2><p>Kairėje įrašykite pavadinimą. Žinutes ir eskizus apdoros biuro kompiuteris: Claude + CAD programa, Builder brėžiniai ir CNC programos.</p></div>'; drawRight(null); return; }
+  // history from the PC + this page's requests it hasn't answered yet
+  const chat = (P && P.chat) || [];
+  let h = '';
+  for (const m of chat) {
+    if (m.role === 'user') h += `<div class="msg me"><div class="meta">${m.finalize ? 'PATVIRTINTA · ' : ''}${when(m.ts)}${m.files ? ' · ' + m.files + ' failai' : ''}</div>${m.text ? md(m.text) : (m.finalize ? '<p>Paruošti galutinę versiją</p>' : '')}</div>`;
+    else h += `<div class="msg${m.errorCode ? ' err' : ''}"><div class="meta">AI.NGINEER · ${when(m.ts)}</div>${m.text ? md(m.text) : ''}${m.errorCode ? `<p class="etext">${esc(ERR[m.errorCode] || ERR.generic)}</p>` : ''}</div>`;
+  }
+  for (const q of reqsOf(cur)) {
+    const j = pc.jobs[q.id], done = j && j.status === 'done';
+    if (q.kind === 'reset') { if (!done) h += '<div class="msg work"><p class="muted">Pradedamas naujas pokalbis…</p></div>'; continue; }
+    if (done && !j.errorCode) continue;                                   // answered: it's in the history now
+    if (done && chat.some(m => m.role === 'assistant' && m.errorCode && m.ts >= q.ts - 60000)) continue;   // the failure is in the history too
+    h += `<div class="msg me"><div class="meta">${q.kind === 'finalize' ? 'PATVIRTINTA · ' : ''}${when(q.ts)}${(q.files || []).length ? ' · ' + q.files.length + ' failai' : ''}</div>${q.text ? md(q.text) : '<p>Paruošti galutinę versiją</p>'}</div>`;
+    if (!j) h += `<div class="msg work"><div class="phase">${online() ? '<span class="spin"></span>Laukia eilėje biuro kompiuteryje' : 'Biuro kompiuteris neprisijungęs — užklausa bus atlikta, kai jis prisijungs'}</div></div>`;
+    else if (j.status !== 'done') h += `<div class="msg work"><div class="phase"><span class="spin"></span>${esc(PHASE[j.phase] || 'Dirba')}${j.steps ? ` <span class="mono muted">${j.steps} žingsn.</span>` : ''}</div>${(j.notes || []).length ? '<ul class="notes">' + j.notes.slice(-4).map(n => `<li>${esc(n.length > 280 ? n.slice(0, 277) + '…' : n)}</li>`).join('') + '</ul>' : ''}</div>`;
+    else h += `<div class="msg err"><p class="etext">${esc(ERR[j.errorCode] || ERR.generic)}</p>${j.error ? `<p class="mono muted" style="font-size:12px">${esc(j.error.slice(0, 300))}</p>` : ''}</div>`;
+  }
+  if (!h) h = `<div class="empty"><h2>${esc(H ? H.name : '')}</h2><p>Aprašykite, ką projektuoti. Pvz.: „Spinta 2000×600×2400, 3 durys, viduje lentynos ir pakaba“.</p></div>`;
+  if (h !== lastDraw) { const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80; log.innerHTML = h; lastDraw = h; if (atEnd || sending) log.scrollTop = log.scrollHeight; }
+  drawRight(P);
+}
+
+function drawRight(P) {
+  const m = P && P.model, busy = cur && runningReq(cur);
+  scModel(m);
+  $('#scinfo').innerHTML = m ? `${busy ? '<span class="live"><i></i>keičiamas</span> ' : ''}${when(m.mtime)} · ${size(m.size || 0)}` : '';
+  const d = P && P.design, pieces = (d && d.pieces) || [];
+  $('#pieces').innerHTML = pieces.map(p => `<li><button type="button" data-piece="${esc(p.id)}"><span class="id">${esc(p.id)}</span><span>${esc(p.name || p.type || '')}</span><span class="dim">${[p.width, p.height, p.depth].filter(v => v != null).join('×')}</span></button></li>`).join('') || '<li class="muted">—</li>';
+  const fins = (P && P.finals) || [];
+  $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><b>v${f.version}</b> <small>${when(f.ts)}</small><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>';
+  preview(P && P.preview);
+  drawLive();
+}
+function label(n) {
+  if (/_brezinai\.pdf$/i.test(n)) return 'Brėžiniai (PDF)';
+  if (/_gamyba\.zip$/i.test(n)) return 'Gamybos paketas: CNC, reportlist (ZIP)';
+  if (/\.step$/i.test(n)) return 'STEP (kitoms CAD programoms)';
+  if (/\.glb$/i.test(n)) return '3D modelis (GLB)';
+  if (/\.sc$/i.test(n)) return 'CAD failas (.sc)';
+  if (/\.md$/i.test(n)) return 'Santrauka';
+  return n;
+}
+
+// ---------- 3D preview ----------
+let three = null, shownPrev = null;
+async function preview(p) {
+  const key = p ? p.path + '@' + p.mtime : null;
+  if (key === shownPrev) return; shownPrev = key;
+  const view = $('#v3d');
+  if (!p) { if (three) three.clear(); view.querySelectorAll('.ph').forEach(x => x.remove()); view.insertAdjacentHTML('beforeend', '<div class="ph">Dar nėra modelio</div>'); return; }
+  try {
+    const [blob, T] = await Promise.all([fetchObj(p.path), initThree()]);
+    if (shownPrev !== key) return;
+    T.show(await blob.arrayBuffer());
+  } catch (e) { view.querySelectorAll('.ph').forEach(x => x.remove()); view.insertAdjacentHTML('beforeend', '<div class="ph">Nepavyko atidaryti 3D vaizdo</div>'); }
+}
+let threeP = null;
+const initThree = () => threeP || (threeP = makeThree());   // once, even when two previews arrive together
+async function makeThree() {
+  const THREE = await import('three');
+  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js');
+  const view = $('#v3d');
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio));
+  view.prepend(r.domElement);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 1, 100000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f88, 2.2)); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, 2, 1.5); scene.add(sun);
+  const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true;
+  let obj = null;
+  const size = () => { const w = view.clientWidth, h = view.clientHeight; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  new ResizeObserver(size).observe(view); size();
+  (function loop() { requestAnimationFrame(loop); ctl.update(); r.render(scene, cam); })();
+  three = {
+    clear() { if (obj) scene.remove(obj); obj = null; },
+    show(buf) {
+      new GLTFLoader().parse(buf, '', g => {
+        this.clear(); obj = g.scene; scene.add(obj);
+        const box = new THREE.Box3().setFromObject(obj), s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+        const R = Math.max(s.x, s.y, s.z) || 1;
+        cam.near = R / 100; cam.far = R * 100; cam.position.copy(c).add(new THREE.Vector3(1.2, 0.8, 1.6).multiplyScalar(R)); cam.updateProjectionMatrix();
+        ctl.target.copy(c); ctl.update();
+        const ph = view.querySelector('.ph'); if (ph) ph.remove();
+      }, () => { view.insertAdjacentHTML('beforeend', '<div class="ph">Nepavyko atidaryti 3D vaizdo</div>'); });
+    }
+  };
+  return three;
+}
+
+// ---------- actions ----------
+async function send(kind, text) {
+  if (!cur || sending) return;
+  sending = true; drawProject();
+  try {
+    const id = uid('q');
+    const files = [];
+    for (const f of (kind === 'chat' ? pending : [])) {
+      const p = `${cur}/in/${id}-${f.name.replace(/[^\w.\-]+/g, '_').slice(-80)}`;
+      await upload(p, f); files.push({ name: f.name, path: p, size: f.size });
+    }
+    await mutateHub(d => d.requests.push({ id, pid: cur, kind, text: text || '', files, ts: Date.now(), by: me.display_name }));
+    if (kind === 'chat') { pending = []; $('#msg').value = ''; chips(); }
+  } catch (e) { alert('Nepavyko išsiųsti: ' + e.message); }
+  sending = false; render();
+}
+function chips() { $('#chips').innerHTML = pending.map((f, i) => `<span class="chip">${esc(f.name)} <button type="button" data-rm="${i}" aria-label="Pašalinti ${esc(f.name)}">×</button></span>`).join(''); }
+function addFiles(list) {
+  for (const f of list) { if (f.size > 25 * 1048576) { alert(f.name + ': per didelis (iki 25 MB)'); continue; } pending.push(f); }
+  chips();
+}
+async function download(p, name) {
+  try { const b = await fetchObj(p); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  catch (e) { alert('Nepavyko atsisiųsti: ' + e.message); }
+}
+
+function bind() {
+  $('#out').onclick = () => { W.logout(); location.reload(); };
+  $('#newp').onsubmit = async e => {
+    e.preventDefault(); const n = e.target.n.value.trim(); if (!n) return e.target.n.focus();
+    const id = uid('p');
+    try { await mutateHub(d => { d.projects[id] = { name: n, created: Date.now(), by: me.display_name }; }); cur = id; try { localStorage.setItem('ain.cur', cur); } catch {} e.target.n.value = ''; lastDraw = ''; render(); $('#msg').focus(); }
+    catch (err) { alert('Nepavyko: ' + err.message); }
+  };
+  $('#rtabs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
+  $('#big').onclick = () => { const on = $('.right').classList.toggle('fullmode'); $('#big').textContent = on ? 'Sumažinti' : 'Padidinti'; $('#big').setAttribute('aria-pressed', on); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.right').classList.contains('fullmode')) $('#big').click(); });
+  // a framed SolidCraft may not open a file picker, and Chrome won't hand it a file dragged from this page:
+  // download the model, then drag the real file (downloads bubble / Finder) onto the editor
+  $('#mchip').onclick = () => { if (scFile) { const a = document.createElement('a'); a.href = URL.createObjectURL(scFile); a.download = scFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } };
+  splitter();
+  $('#rpplay').innerHTML = PLAY;
+  $('#rpplay').onclick = playReplay;
+  $('#rpr').oninput = e => { stopReplay(); frame(+e.target.value); };
+  $('#plist').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; try { localStorage.setItem('ain.cur', cur); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; render(); };
+  $('#comp').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t && !pending.length) return $('#msg').focus(); send('chat', t); };
+  $('#msg').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#comp').requestSubmit(); } };
+  $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+  $('#comp').querySelector('label.btn').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } };
+  $('#chips').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { pending.splice(+b.dataset.rm, 1); chips(); } };
+  $('#msg').onpaste = e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
+  const main = $('.main');
+  main.ondragover = e => { e.preventDefault(); main.classList.add('drop'); };
+  main.ondragleave = () => main.classList.remove('drop');
+  main.ondrop = e => { e.preventDefault(); main.classList.remove('drop'); if (cur) addFiles(e.dataTransfer.files); };
+  $('#fin').onclick = () => { const t = $('#msg').value.trim(); if (confirm('Paruošti galutinę versiją: CAD failą, STEP, 3D, santrauką' + ' (virtuvėms — brėžinius ir CNC programas)?')) { $('#msg').value = ''; send('finalize', t); } };
+  $('#reset').onclick = () => { if (confirm('Pradėti naują pokalbį? Projektas ir modelis lieka, Claude tik pamirš ankstesnį pokalbį.')) send('reset', ''); };
+  $('#stop').onclick = async () => { const q = runningReq(cur); if (!q) return; try { await mutateHub(d => d.requests.push({ id: uid('s'), pid: cur, kind: 'stop', target: q.id, ts: Date.now() })); } catch (e) { alert(e.message); } };
+  $('#pieces').onclick = e => { const b = e.target.closest('[data-piece]'); if (!b) return; const t = $('#msg'); t.value = (t.value ? t.value.replace(/\s*$/, ' ') : '') + b.dataset.piece + ' '; t.focus(); };
+  $('#finals').onclick = e => { const b = e.target.closest('[data-dl]'); if (b) download(b.dataset.dl, b.dataset.name); };
+}
+
+// ---------- live view: SolidCraft render from the office PC's engine, refreshed on every design change ----------
+let liveKey = null, liveUrl = null, autoJob = null;
+function liveJob() {
+  // the running request of this project, else its latest one that has a picture
+  const qs = reqsOf(cur).filter(q => pc.jobs[q.id]);
+  return (qs.find(q => pc.jobs[q.id].status !== 'done') || qs.slice().reverse().find(q => pc.jobs[q.id].live)) || null;
+}
+async function drawLive() {
+  const q = cur && liveJob(), j = q && pc.jobs[q.id], running = j && j.status !== 'done';
+  // a new request started on the open project: show it working
+  if (running && autoJob !== q.id) { autoJob = q.id; if ($('#view').dataset.v !== 'sc') setView('live'); }
+  if (running && rp.key) { stopReplay(); rp.key = null; rp.d = null; liveKey = null; }
+  $('#feed').innerHTML = (j && j.feed || []).map(f => `<li><b>${new Date(f.t).toLocaleTimeString('lt-LT')}</b>${esc(f.a)}</li>`).join('');
+  const feed = $('#feed'); feed.scrollTop = feed.scrollHeight;
+  const shot = $('#vlive .shot');
+  const badge = j && j.live ? `<span class="badge${running ? '' : ' idle'}"><i></i>${running ? 'GYVAI · ' + esc(PHASE[j.phase] || 'Dirba') : 'Paskutinis vaizdas · ' + when(j.live.ts)}</span>` : '';
+  const P = pc.projects[cur], rpd = P && P.replay;
+  $('#rp').hidden = running || !rpd;
+  if (!running && rpd) { $('#feed').innerHTML = ''; return showReplay(rpd, q && q.id === rpd.job && autoJob === q.id); }
+  const key = j && j.live ? q.id + '#' + j.live.n : null;
+  if (!key) { if (liveKey !== null || !shot.querySelector('.ph')) { liveKey = null; shot.innerHTML = `<div class="ph">${running ? 'Laukiama pirmo modelio vaizdo…' : 'Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo'}</div>`; } return; }
+  const b = shot.querySelector('.badge'); if (b) b.outerHTML = badge;
+  if (key === liveKey) return; liveKey = key;
+  try {
+    const blob = await fetchObj(j.live.path);
+    if (liveKey !== key) return;
+    const url = URL.createObjectURL(blob);
+    shot.innerHTML = `<img alt="Modelio vaizdas iš biuro kompiuterio" src="${url}">` + badge;
+    if (liveUrl) URL.revokeObjectURL(liveUrl); liveUrl = url;
+  } catch (e) { /* next poll */ liveKey = null; }
+}
+
+// ---------- build replay: the finished design rendered step by step along its history ----------
+const PLAY = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>', PAUSE = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>';
+const rp = { key: null, urls: [], i: 0, timer: null, autoplayed: null };
+async function showReplay(d, justFinished) {
+  const key = d.frames.length ? d.frames[0].p : null;
+  if (rp.key !== key) {
+    rp.key = key; stopReplay(); rp.urls.forEach(u => u && URL.revokeObjectURL(u)); rp.urls = new Array(d.frames.length).fill(null);
+    rp.d = d; liveKey = 'replay';
+    $('#rpr').max = d.frames.length - 1;
+    $('#vlive .shot').innerHTML = '<div class="ph">Kraunama kūrimo eiga…</div>';
+    // load every frame first (small PNGs), so playing is smooth
+    await Promise.all(d.frames.map((f, i) => fetchObj(f.p).then(b => { if (rp.key === key) rp.urls[i] = URL.createObjectURL(b); }).catch(() => {})));
+    if (rp.key !== key) return;
+    frame(d.frames.length - 1);
+  }
+  if (justFinished && rp.autoplayed !== d.job) { rp.autoplayed = d.job; playReplay(); }
+}
+function frame(i) {
+  const d = rp.d; if (!d) return;
+  rp.i = Math.max(0, Math.min(d.frames.length - 1, i));
+  const f = d.frames[rp.i], url = rp.urls[rp.i], shot = $('#vlive .shot');
+  if (url) { let img = shot.querySelector('img'); if (!img) { shot.innerHTML = '<img alt=""><span class="badge idle"><i></i>KŪRIMO EIGA</span>'; img = shot.querySelector('img'); } img.src = url; img.alt = 'Kūrimo žingsnis ' + (rp.i + 1) + ': ' + f.name; }
+  $('#rpr').value = rp.i;
+  $('#rplab').textContent = `${f.k}/${d.features} · ${f.name}`;
+}
+function playReplay() {
+  if (!rp.d) return;
+  if (rp.timer) return stopReplay();
+  if (rp.i >= rp.d.frames.length - 1) frame(0);
+  $('#rpplay').innerHTML = PAUSE; $('#rpplay').setAttribute('aria-label', 'Sustabdyti');
+  const step = Math.max(120, Math.min(600, 9000 / rp.d.frames.length));     // the whole build in ~9 s
+  rp.timer = setInterval(() => { if (rp.i >= rp.d.frames.length - 1) return stopReplay(); frame(rp.i + 1); }, step);
+}
+function stopReplay() { clearInterval(rp.timer); rp.timer = null; const b = $('#rpplay'); if (b) { b.innerHTML = PLAY; b.setAttribute('aria-label', 'Rodyti kūrimo eigą'); } }
+
+// ---------- SolidCraft (right panel) ----------
+function setView(v) {
+  $('#view').dataset.v = v;
+  $('#rtabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
+  $('#scbar').hidden = v !== 'sc';
+  // the editor is big (~250 MB): load it only when first opened, then keep it
+  if (v === 'sc' && !$('#vsc iframe')) $('#vsc').innerHTML = '<iframe src="https://app.solidcraft.io/" title="SolidCraft" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>';
+  try { localStorage.setItem('ain.view', v); } catch {}
+}
+let scFile = null, scKey = null;
+const fileName = () => ((hub.projects[cur] || {}).name || 'modelis').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_') + '.sc';
+async function scModel(m) {
+  const key = m ? cur + '|' + m.path + '@' + m.mtime : null;
+  if (key === scKey) return; scKey = key; scFile = null;
+  const chip = $('#mchip');
+  chip.disabled = true; $('#schint').textContent = '';
+  $('#mname').textContent = m ? 'Ruošiamas modelis…' : 'Modelio dar nėra';
+  if (!m) return;
+  try {
+    const blob = await fetchObj(m.path);
+    if (scKey !== key) return;
+    scFile = new File([blob], fileName(), { type: 'application/octet-stream' });
+    chip.disabled = false;
+    $('#mname').textContent = '⤓ ' + scFile.name;
+    $('#schint').textContent = '→ nutempkite atsisiųstą failą į SolidCraft';
+  } catch (e) { $('#mname').textContent = 'Modelio atsisiųsti nepavyko'; }
+}
+// drag the panel's left edge to make it wider or narrower
+function splitter() {
+  const shell = $('#app'), sp = $('#split');
+  const set = w => { w = Math.round(Math.max(300, Math.min(innerWidth - 260 - 360, w))); shell.style.setProperty('--rw', w + 'px'); return w; };
+  try { const w = +localStorage.getItem('ain.rw'); if (w) set(w); } catch {}
+  sp.onpointerdown = e => {
+    e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('on'); document.body.classList.add('resizing');
+    sp.onpointermove = ev => set(innerWidth - ev.clientX);
+    sp.onpointerup = ev => { sp.onpointermove = sp.onpointerup = null; sp.classList.remove('on'); document.body.classList.remove('resizing'); try { localStorage.setItem('ain.rw', set(innerWidth - ev.clientX)); } catch {} };
+  };
+  sp.onkeydown = e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const w = set($('.right').offsetWidth + (e.key === 'ArrowLeft' ? 40 : -40)); try { localStorage.setItem('ain.rw', w); } catch {} };
+}
+
+// ---------- start ----------
+async function poll() {
+  try { await load(); render(); } catch (e) { if (e.status === 401) location.reload(); }
+  setTimeout(poll, document.hidden ? 15000 : 3000);
+}
+me = await W.requireArea(AREA, { title: 'AI.NGINEER' });
+await load(); render(); try { if (localStorage.getItem('ain.view') === 'sc') setView('sc'); } catch {} setTimeout(poll, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load().then(render).catch(() => {}); });
+</script>
+<script src="/hub/shared/back.js" defer></script>
+</body>
+</html>
