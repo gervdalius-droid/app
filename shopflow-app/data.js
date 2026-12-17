@@ -6118,7 +6118,9 @@ var M = {
     var source = consumables || [...plan.boards, ...plan.edgeband, ...plan.hardware].map(g => ({
       name: g.name,
       qty: g.qty * mult,
-      unit: g.unit
+      unit: g.unit,
+      hw: plan.hardware.indexOf(g) >= 0 || undefined,
+      cabs: g.cabs
     }));
     var _iterator70 = _createForOfIteratorHelper(source),
       _step70;
@@ -6134,7 +6136,9 @@ var M = {
           unit: mat ? mat.unit : g.unit,
           consumed: false,
           consumedBy: null,
-          consumedAt: null
+          consumedAt: null,
+          hw: g.hw ? true : undefined,     // a fitting: on the project's pick list (fittings.js)
+          cabs: g.cabs || undefined
         });
       }
     } catch (err) {
