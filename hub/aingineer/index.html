@@ -129,6 +129,7 @@ header .sub{color:var(--muted);font-size:13px}
 .right.fullmode{position:fixed;inset:12px;z-index:50;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden}
 .right.fullmode>h2,.right.fullmode .finals,.right.fullmode .pieces,.right.fullmode .split{display:none}
 .right.fullmode .view{flex:1;min-height:0;height:auto;aspect-ratio:auto}
+.right.fullmode .cab{position:absolute;right:26px;top:132px;width:340px;max-height:calc(100% - 150px);overflow:auto;z-index:4;box-shadow:0 18px 50px -20px rgba(0,0,0,.6)}
 .split{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:5}
 .split:hover,.split.on{background:linear-gradient(90deg,transparent 3px,var(--accent) 3px,var(--accent) 5px,transparent 5px)}
 body.resizing{cursor:col-resize;user-select:none}body.resizing iframe{pointer-events:none}
@@ -204,6 +205,35 @@ body.resizing{cursor:col-resize;user-select:none}body.resizing iframe{pointer-ev
 .view{position:relative;flex:none;aspect-ratio:4/3;background:var(--surface-2);border:1px solid var(--line);border-radius:3px;overflow:hidden}
 .view canvas{display:block;width:100%;height:100%}
 .view .ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center;padding:16px}
+.cab{flex:none;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.chead{display:flex;align-items:flex-start;gap:8px}.chead>div{flex:1;min-width:0}
+.chead b{display:block;font-size:15px;letter-spacing:-.01em}
+.chead span{font-family:var(--f-mono);font-size:11.5px;color:var(--muted)}
+.chead .ibtn{min-width:30px;min-height:30px;font-size:18px;padding:0}
+.crow2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ccats{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.cparts summary,.vlayers summary{cursor:pointer;font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cparts ul{list-style:none;margin:6px 0 0;padding:0;max-height:240px;overflow:auto;font-size:13px}
+.cparts li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.cparts li.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.cparts li button{border:0;background:none;color:var(--ink);cursor:pointer;padding:6px 4px}
+.cparts li button:first-child{flex:1;display:flex;justify-content:space-between;gap:8px;text-align:left;min-width:0}
+.cparts li small{font-family:var(--f-mono);color:var(--muted);font-size:11px}
+.cparts .eye{width:28px;color:var(--ink)}.cparts .eye.off{color:var(--muted)}
+.cedit{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.cedit h3{margin:0;font-size:13px;font-weight:700;overflow-wrap:anywhere}.cedit h3 small{font-weight:500;color:var(--accent);font-family:var(--f-mono);font-size:11.5px}
+.cdims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cdims label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted);font-family:var(--f-mono)}
+.cdims input{min-height:34px;padding:0 8px;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);font-family:var(--f-mono);font-size:13.5px;width:100%}
+.cq{display:flex;flex-wrap:wrap;gap:5px}
+.cq button{border:1px solid var(--line-2);border-radius:999px;background:transparent;color:var(--ink);font-size:12px;padding:4px 10px;cursor:pointer}
+.cq button:hover{border-color:var(--accent)}
+.cedit textarea{width:100%;resize:vertical;padding:8px 10px;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);font-size:14px}
+.cmsg{flex:1;font-size:12px;color:var(--muted)}
+.vlayers{position:relative}
+.vlayers summary{font-family:var(--f-ui);font-size:12.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);list-style:none;border:1px solid var(--line-2);border-radius:3px;padding:5px 10px}
+.vlayers summary::after{content:' ▾';color:var(--muted)}
+.vlayers ul{position:absolute;z-index:6;top:calc(100% + 4px);left:0;list-style:none;margin:0;padding:8px 12px;border:1px solid var(--line-2);border-radius:6px;background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:6px;min-width:170px}
 .pieces{list-style:none;margin:0;padding:0;font-size:13.5px}
 .pieces li button{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:7px 4px;cursor:pointer}
 .pieces li button:hover{background:var(--surface-2)}
@@ -316,8 +346,9 @@ function render() {
 <button type="button" class="btn warn sm" id="fin" title="Paruošti galutinius failus: CAD, STEP, 3D, santrauką, virtuvėms — brėžinius ir CNC">Patvirtinti projektą</button></div></div></form></main>
 <aside class="right" aria-label="Rezultatai"><div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Keisti skydelio plotį" tabindex="0"></div>
 <div class="rtop"><div class="seg" role="group" aria-label="Rodinys" id="rtabs"><button type="button" data-v="live" aria-pressed="false">Gyvai</button><button type="button" data-v="3d" aria-pressed="true">3D vaizdas</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">Padidinti</button></div>
-<div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="Kameros kryptis" id="cams"><button type="button" data-cam="iso" title="Erdvinis vaizdas">3D</button><button type="button" data-cam="front" title="Iš priekio">Priekis</button><button type="button" data-cam="side" title="Iš šono">Šonas</button><button type="button" data-cam="top" title="Iš viršaus">Viršus</button></div><label class="tg"><input type="checkbox" id="vedges" checked> Briaunos</label><label class="tg"><input type="checkbox" id="vxray"> Peršviesti</label><label class="tg ex">Išskleisti <input type="range" id="vexp" min="0" max="100" value="0" aria-label="Išskleisti detales"></label><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje"><span id="mname">Modelio dar nėra</span></button><span id="scinfo"></span></div>
-<div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div><div class="vinfo" id="vinfo" hidden></div><div class="vsize" id="vsize"></div><div class="vhint">Sukti — pelė · Stumti — dešinys klavišas · Artinti — ratukas · Spustelėkite detalę</div></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
+<div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="Kameros kryptis" id="cams"><button type="button" data-cam="iso" title="Erdvinis vaizdas">3D</button><button type="button" data-cam="front" title="Iš priekio">Priekis</button><button type="button" data-cam="side" title="Iš šono">Šonas</button><button type="button" data-cam="top" title="Iš viršaus">Viršus</button></div><label class="tg"><input type="checkbox" id="vedges" checked> Briaunos</label><label class="tg"><input type="checkbox" id="vxray"> Peršviesti</label><details class="vlayers" id="vlayers" hidden><summary>Rodyti</summary><ul></ul></details><label class="tg ex">Išskleisti <input type="range" id="vexp" min="0" max="100" value="0" aria-label="Išskleisti detales"></label><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje"><span id="mname">Modelio dar nėra</span></button><span id="scinfo"></span></div>
+<div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div><div class="vinfo" id="vinfo" hidden></div><div class="vsize" id="vsize"></div><div class="vhint">Sukti — pelė · Stumti — dešinys klavišas · Artinti — ratukas · Spustelėkite spintelę, dar kartą — detalę · Esc — atgal</div></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
+<section class="cab" id="cab" hidden aria-label="Pasirinkta spintelė"></section>
 <h2>Galutinės versijos</h2><div class="finals" id="finals"></div>
 <h2>Detalės</h2><ul class="pieces" id="pieces"></ul></aside>`;
     bind();
@@ -407,7 +438,7 @@ function label(n) {
   return n;
 }
 
-// ---------- 3D viewer: the PC's preview.glb, parts named as in the design ----------
+// ---------- 3D viewer: the PC's preview.glb. Cabinets are the model's groups (SP3 B2 Plautuvė 600 → SP3 KAIRE, SP3 DURYS1…) ----------
 let three = null, shownPrev = null, shownProj = null;
 async function preview(p) {
   const key = p ? p.path + '@' + p.mtime : null;
@@ -418,9 +449,23 @@ async function preview(p) {
     const [blob, T] = await Promise.all([fetchObj(p.path), initThree()]);
     if (shownPrev !== key) return;
     const same = shownProj === cur; shownProj = cur;
-    await T.show(await blob.arrayBuffer(), same);   // the same project updated: keep the camera where the user put it
+    await T.show(await blob.arrayBuffer(), same);   // the same project updated: keep the camera and selection
     ph('');
   } catch (e) { ph('Nepavyko atidaryti 3D vaizdo'); }
+}
+// what a part is, from its name
+const CATS = { korpusas: 'Korpusas', fasadai: 'Fasadai', stalciai: 'Stalčiai', lentynos: 'Lentynos', kojos: 'Kojos', furnitura: 'Furnitūra', stalvirsis: 'Stalviršis', prietaisai: 'Prietaisai', patalpa: 'Patalpa' };
+function catOf(part, comp) {
+  if (/^room\b|^patalp/i.test(comp)) return 'patalpa';
+  if (/stalvir/i.test(comp)) return 'stalvirsis';
+  if (/prietais/i.test(comp)) return 'prietaisai';
+  if (/furnit|blum|hettich/i.test(comp) || /(lankst|bėgel|begel|tandem|clip|rankenė|rankene|vyri|strypas|movento)/i.test(part)) return 'furnitura';
+  const t = part.toLowerCase();
+  if (/^(durys|fasad|front)/.test(t)) return 'fasadai';
+  if (/^(stalč|stalc|st\d)/.test(t)) return 'stalciai';
+  if (/^lentyn/.test(t)) return 'lentynos';
+  if (/^(koja|cokol)/.test(t)) return 'kojos';
+  return 'korpusas';
 }
 let threeP = null;
 const initThree = () => threeP || (threeP = makeThree());   // once, even when two previews arrive together
@@ -443,12 +488,13 @@ async function makeThree() {
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true; ctl.dampingFactor = 0.12; ctl.screenSpacePanning = true;
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x23261f, transparent: true, opacity: 0.55 });
+  const cabEdge = new THREE.LineBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 0.7 });
   const hiEdge = new THREE.LineBasicMaterial({ color: 0xff5a1f });
   const hiColor = new THREE.Color(0xff5a1f), black = new THREE.Color(0);
-  let root = null, parts = [], center = new THREE.Vector3(), R = 1, sel = new Set(), hover = null;
-  const st = { edges: true, xray: false, exp: 0 };
+  let root = null, parts = [], cabs = new Map(), center = new THREE.Vector3(), R = 1, hover = null;
+  // selection: a cabinet, and maybe one part in it
+  const st = { edges: true, xray: false, exp: 0, cab: null, part: null, solo: false, off: new Set(), cabOff: new Set(), hidden: new Set() };
 
-  // draw only when something changed: nothing runs while the model sits still
   let dirty = true;
   const want = () => { dirty = true; };
   ctl.addEventListener('change', want);
@@ -462,8 +508,9 @@ async function makeThree() {
     if (dirty) { dirty = false; r.render(scene, cam); }
   })(0);
 
+  const boxOf = ms => { const b = new THREE.Box3(); ms.forEach(m => { if (m.visible) b.expandByObject(m); }); if (b.isEmpty()) ms.forEach(m => b.expandByObject(m)); return b; };
   const look = (dir, focus, instant) => {
-    const box = new THREE.Box3(); (focus && focus.length ? focus : parts).forEach(m => box.expandByObject(m));
+    const box = boxOf(focus && focus.length ? focus : parts.filter(m => m.visible));
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
     const rad = Math.max(s.length() / 2, 0.05), dist = rad / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)) * (cam.aspect < 1 ? 1.1 / cam.aspect : 1.0);
@@ -472,76 +519,191 @@ async function makeThree() {
     else tween = { t0: performance.now(), p0: cam.position.clone(), p1, c0: ctl.target.clone(), c1: c };
   };
   const DIR = { iso: new THREE.Vector3(1, 0.75, 1.5), front: new THREE.Vector3(0, 0.12, 1), side: new THREE.Vector3(1, 0.12, 0), top: new THREE.Vector3(0, 1, 0.001) };
+  const curDir = () => cam.position.clone().sub(ctl.target);
 
+  const shown = m => {
+    const u = m.userData;
+    if (st.hidden.has(u.name) || st.off.has(u.cat) || st.cabOff.has(u.cab + '|' + u.cat)) return false;
+    if (st.solo && st.cab && u.cab !== st.cab) return false;
+    return true;
+  };
   const paint = () => {
     for (const m of parts) {
-      const on = sel.has(m), hov = hover === m;
-      m.material.emissive.copy(on || hov ? hiColor : black); m.material.emissiveIntensity = on ? 0.45 : hov ? 0.18 : 0;
-      const see = st.xray && !on;
+      const u = m.userData, inCab = st.cab && u.cab === st.cab, isPart = st.part === u.name, hov = hover === m;
+      m.visible = shown(m);
+      m.material.emissive.copy(isPart || inCab || hov ? hiColor : black);
+      m.material.emissiveIntensity = isPart ? 0.5 : inCab ? (st.part ? 0.04 : 0.12) : hov ? 0.12 : 0;
+      const see = st.xray && !isPart && !(inCab && !st.part);
       m.material.transparent = see; m.material.opacity = see ? 0.16 : 1; m.material.depthWrite = !see;
       m.castShadow = !st.xray;
-      m.userData.edges.visible = st.edges || on; m.userData.edges.material = on ? hiEdge : edgeMat;
+      u.edges.visible = st.edges || isPart || inCab;
+      u.edges.material = isPart ? hiEdge : inCab ? cabEdge : edgeMat;
     }
     want();
   };
-  const explode = () => { for (const m of parts) m.position.copy(m.userData.p0).addScaledVector(m.userData.dir, st.exp * R * 0.9); want(); };
+  const explode = () => {
+    for (const m of parts) {
+      const u = m.userData, own = st.cab && u.cab === st.cab;
+      // with a cabinet picked, only it comes apart (around its own centre)
+      const d = st.cab ? (own ? u.cdir : null) : u.dir;
+      m.position.copy(u.p0); if (d) m.position.addScaledVector(d, st.exp * (st.cab ? u.cR : R) * 0.9);
+    }
+    want();
+  };
   const mm = v => Math.round(v * 1000);
+  const dimsOf = ms => { const s = boxOf(ms).getSize(new THREE.Vector3()); return [mm(s.x), mm(s.y), mm(s.z)]; };
   const info = () => {
     const el = $('#vinfo');
-    if (!sel.size) { el.hidden = true; return; }
-    const list = [...sel], box = new THREE.Box3(); list.forEach(m => box.expandByObject(m)); const s = box.getSize(new THREE.Vector3());
-    const dims = `${mm(s.x)} × ${mm(s.y)} × ${mm(s.z)} mm`;
-    el.innerHTML = list.length === 1 ? `<b>${esc(list[0].name)}</b><span>${dims}</span>` : `<b>${esc(list[0].userData.group)}</b> · ${list.length} detal.<span>${dims}</span>`;
+    const ms = st.part ? parts.filter(m => m.userData.name === st.part) : st.cab ? cabs.get(st.cab).meshes : [];
+    if (!ms.length) { el.hidden = true; return; }
+    const dz = !st.part && designOf(cabs.get(st.cab)), d = dz && dz.width != null ? [dz.width, dz.height, dz.depth] : dimsOf(ms);
+    el.innerHTML = st.part ? `<b>${esc(st.part)}</b><span>${d.join(' × ')} mm</span>` : `<b>${esc(cabs.get(st.cab).title)}</b><span>${d.join(' × ')} mm · spustelėkite dar kartą — detalė</span>`;
     el.hidden = false;
   };
-  const select = (ms, frame) => { sel = new Set(ms); paint(); info(); if (frame && ms.length) look(cam.position.clone().sub(ctl.target), ms); };
+  const changed = () => { paint(); explode(); info(); cabCard(); };
+  const select = (cab, part, frame) => {
+    const was = st.cab; st.cab = cab; st.part = part;
+    if (cab !== was) { st.solo = false; st.cabOff.clear(); }
+    changed();
+    if (frame && cab) look(curDir(), part ? parts.filter(m => m.userData.name === part) : cabs.get(cab).meshes);
+  };
 
-  // pick a part with a click (not at the end of a drag)
+  // click: first the cabinet, then a part in it; Esc goes back out
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const hit = e => { const b = r.domElement.getBoundingClientRect(); ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(parts, false); return h.length ? h[0].object : null; };
+  const hit = e => { const b = r.domElement.getBoundingClientRect(); ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(parts.filter(m => m.visible), false); return h.length ? h[0].object : null; };
   let down = null;
   r.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
-  r.domElement.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; down = null; const m = hit(e); select(m ? (e.shiftKey || e.metaKey ? [...sel, m] : [m]) : [], false); });
-  r.domElement.addEventListener('dblclick', e => { const m = hit(e); if (m) select([m], true); else look(DIR.iso); });
+  r.domElement.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; down = null;
+    const m = hit(e);
+    if (!m) { if (!st.solo) select(null, null); return; }
+    const u = m.userData;
+    if (st.cab === u.cab) select(u.cab, st.part === u.name ? null : u.name); else select(u.cab, null);
+  });
+  r.domElement.addEventListener('dblclick', e => { const m = hit(e); if (m) { select(m.userData.cab, null); st.solo = true; changed(); look(DIR.iso, cabs.get(m.userData.cab).meshes); } else look(DIR.iso); });
   let hv = 0; r.domElement.addEventListener('pointermove', e => { if (e.buttons || e.pointerType !== 'mouse' || ++hv % 2) return; const m = hit(e); if (m !== hover) { hover = m; r.domElement.style.cursor = m ? 'pointer' : ''; paint(); } });
   r.domElement.addEventListener('pointerleave', () => { if (hover) { hover = null; paint(); } });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !st.cab || (e.target.closest && e.target.closest('input,textarea')) || $('#view').dataset.v !== '3d') return;
+    if (st.part) select(st.cab, null); else if (st.solo) { st.solo = false; changed(); look(curDir()); } else select(null, null);
+  });
+
+  // ---- the cabinet card: show/hide, its parts, and a change to send to the PC ----
+  const designOf = c => { const ps = ((pc.projects[cur] || {}).design || {}).pieces || []; return ps.find(p => c.tokens.includes(String(p.id))) || null; };
+  function cabCard() {
+    const el = $('#cab'); const c = st.cab && cabs.get(st.cab);
+    if (!c) { el.hidden = true; el.dataset.k = ''; return; }
+    const d = designOf(c), dims = d && d.width != null ? [d.width, d.height, d.depth] : dimsOf(c.meshes);
+    const cats = [...new Set(c.meshes.map(m => m.userData.cat))];
+    const names = [...new Set(c.meshes.map(m => m.userData.name))];
+    const k = st.cab + '|' + cur;
+    const keepForm = el.dataset.k === k;   // re-render the top, keep what the user is typing
+    const form = keepForm ? el.querySelector('.cedit') : null;
+    el.innerHTML = `<div class="chead"><div><b>${esc(c.title)}</b><span>${dims.join(' × ')} mm · ${names.length} detal.</span></div><button type="button" class="ibtn" data-c="close" title="Uždaryti (Esc)" aria-label="Uždaryti">×</button></div>
+<div class="crow2"><button type="button" class="btn sm${st.solo ? '' : ' ghost'}" data-c="solo" aria-pressed="${st.solo}">${st.solo ? 'Rodyti visą virtuvę' : 'Tik ši spintelė'}</button><button type="button" class="btn sm ghost" data-c="fit">Priartinti</button></div>
+${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><input type="checkbox" data-cat="${ct}"${st.cabOff.has(st.cab + '|' + ct) ? '' : ' checked'}> ${CATS[ct]}</label>`).join('')}</div>` : ''}
+<details class="cparts"${el.querySelector('.cparts[open]') ? ' open' : ''}><summary>Detalės (${names.length})</summary><ul>${names.map(n => { const ms = c.meshes.filter(m => m.userData.name === n), dd = dimsOf(ms).sort((a, b) => b - a); return `<li class="${st.part === n ? 'on' : ''}"><button type="button" data-part="${esc(n)}"><span>${esc(n.replace(c.key, '').trim() || n)}</span><small>${dd.join('×')}</small></button><button type="button" class="eye${st.hidden.has(n) ? ' off' : ''}" data-eye="${esc(n)}" aria-label="${st.hidden.has(n) ? 'Rodyti' : 'Slėpti'} ${esc(n)}">${st.hidden.has(n) ? '◌' : '●'}</button></li>`; }).join('')}</ul></details>`;
+    if (form) el.appendChild(form);
+    else el.insertAdjacentHTML('beforeend', `<form class="cedit"><h3>Keisti ${st.part ? 'detalę ar ' : ''}spintelę</h3>
+<div class="cdims"><label>Plotis<input type="number" name="w" value="${dims[0]}" min="50" max="4000" step="1"></label><label>Aukštis<input type="number" name="h" value="${dims[1]}" min="50" max="3000" step="1"></label><label>Gylis<input type="number" name="d" value="${dims[2]}" min="50" max="1200" step="1"></label></div>
+<div class="cq">${['Pridėti lentyną', 'Durys → stalčiai', 'Stalčiai → durys', 'Kitas fasado dekoras', 'Push-to-open', 'Pašalinti spintelę'].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>
+<textarea name="t" rows="2" placeholder="Ką dar pakeisti? Pvz.: viena lentyna žemiau, rankenėlė kairėje"></textarea>
+<div class="crow2"><span class="cmsg"></span><button type="submit" class="btn warn sm">Siųsti pakeitimą</button></div></form>`);
+    const f = el.querySelector('.cedit'); f.dataset.dims = dims.join(','); f.querySelector('h3').innerHTML = 'Keisti spintelę' + (st.part ? ` <small>· pažymėta ${esc(st.part)}</small>` : '');
+    el.dataset.k = k; el.hidden = false;
+  }
+  $('#cab').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.c === 'close') select(null, null);
+    else if (b.dataset.c === 'solo') { st.solo = !st.solo; changed(); look(st.solo ? DIR.iso : curDir(), st.solo ? cabs.get(st.cab).meshes : null); }
+    else if (b.dataset.c === 'fit') look(curDir(), cabs.get(st.cab).meshes);
+    else if (b.dataset.part) select(st.cab, st.part === b.dataset.part ? null : b.dataset.part, false);
+    else if (b.dataset.eye) { const n = b.dataset.eye; st.hidden.has(n) ? st.hidden.delete(n) : st.hidden.add(n); if (st.part === n) st.part = null; changed(); }
+    else if (b.dataset.q) { const t = e.target.closest('form').t; t.value = (t.value.trim() ? t.value.trim() + '; ' : '') + b.dataset.q.toLowerCase(); t.focus(); }
+  });
+  $('#cab').addEventListener('change', e => { const ct = e.target.dataset.cat; if (!ct) return; const k = st.cab + '|' + ct; e.target.checked ? st.cabOff.delete(k) : st.cabOff.add(k); changed(); });
+  $('#cab').addEventListener('submit', async e => {
+    e.preventDefault(); const f = e.target, c = cabs.get(st.cab); if (!c) return;
+    const old = f.dataset.dims.split(',').map(Number), nw = [f.w.value, f.h.value, f.d.value].map(Number), lab = ['plotis', 'aukštis', 'gylis'];
+    const ch = nw.map((v, i) => v && v !== old[i] ? `${lab[i]} ${old[i]} → ${v} mm` : '').filter(Boolean);
+    const t = f.t.value.trim();
+    if (!ch.length && !t) { f.querySelector('.cmsg').textContent = 'Įrašykite, ką pakeisti'; return; }
+    const msg = `Spintelė ${c.title} (dabar ${old.join('×')} mm)${st.part ? `, detalė ${st.part}` : ''}: ${[...ch, t].filter(Boolean).join('; ')}.`;
+    f.querySelector('button[type=submit]').disabled = true;
+    await send('chat', msg, { alone: true });
+    f.t.value = ''; f.dataset.dims = nw.join(','); f.querySelector('button[type=submit]').disabled = false;
+    f.querySelector('.cmsg').textContent = 'Išsiųsta — modelis atsinaujins, kai biuro kompiuteris baigs';
+  });
+
+  // the whole model: which kinds of parts to show
+  const layers = () => {
+    const have = [...new Set(parts.map(m => m.userData.cat))].filter(c => c !== 'korpusas');
+    $('#vlayers').hidden = !have.length;
+    $('#vlayers ul').innerHTML = have.map(c => `<li><label class="tg"><input type="checkbox" data-layer="${c}"${st.off.has(c) ? '' : ' checked'}> ${CATS[c]}</label></li>`).join('');
+  };
+  $('#vlayers').addEventListener('change', e => { const c = e.target.dataset.layer; if (!c) return; e.target.checked ? st.off.delete(c) : st.off.add(c); changed(); });
 
   three = {
-    clear() { if (root) scene.remove(root); root = null; parts = []; sel.clear(); info(); $('#vsize').textContent = ''; want(); },
-    show(buf, keepCam) {
+    clear() { if (root) scene.remove(root); root = null; parts = []; cabs = new Map(); st.cab = st.part = null; info(); cabCard(); $('#vsize').textContent = ''; want(); },
+    show(buf, keep) {
       return new Promise((ok, bad) => new GLTFLoader().parse(buf, '', g => {
-        const was = [...sel].map(m => m.name);
         if (root) scene.remove(root);
-        // every part straight under one group, in world units, so each can move on its own
         g.scene.updateMatrixWorld(true);
+        const nm = o => (o.userData && o.userData.name) || o.name || '';
         const meshes = []; g.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+        // cabinet = the group a part sits in (under the file's top "preview" wrapper); part = the node under it
+        const info0 = meshes.map(m => {
+          const chain = []; for (let o = m; o && o !== g.scene; o = o.parent) chain.unshift(o);
+          while (chain.length > 1 && (/^preview$/i.test(nm(chain[0])) || (chain[0].children.length === 1 && chain.length > 2 && !chain[0].isMesh && /^(scene|root|preview)?$/i.test(nm(chain[0]))))) chain.shift();
+          const comp = chain[0], part = chain[1] || chain[0];
+          return { m, comp: nm(comp).replace(/:\d+$/, ''), part: nm(part) || nm(m) };
+        });
+        cabs = new Map();
+        const keyOf = n => { const t = n.split(/[\s_-]+/)[0]; return /^[A-Za-z]{1,4}\d+$/.test(t) ? t : n; };
+        for (const x of info0) {
+          let key = keyOf(x.comp);
+          // hardware kept in one group (BLUM_FURNITURA) belongs to the cabinet its name starts with
+          const pk = keyOf(x.part); if (key !== pk && /^[A-Za-z]{1,4}\d+$/.test(pk) && info0.some(y => keyOf(y.comp) === pk)) key = pk;
+          if (!cabs.has(key)) cabs.set(key, { key, title: x.comp, tokens: x.comp.split(/[\s_:]+/), meshes: [] });
+          if (keyOf(x.comp) === key) cabs.get(key).title = x.comp;
+          x.key = key; cabs.get(key).meshes.push(x.m);
+        }
+        for (const c of cabs.values()) c.tokens = c.title.split(/[\s_:]+/);
         root = new THREE.Group(); meshes.forEach(m => root.attach(m)); scene.add(root);
         parts = meshes;
         const box = new THREE.Box3().setFromObject(root); center = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3()); R = Math.max(s.x, s.y, s.z) || 1;
-        for (const m of parts) {
-          const src = m.material, mat = new THREE.MeshStandardMaterial({ color: src.color ? src.color.clone() : 0xcccccc, map: src.map || null });
+        const cbox = new Map([...cabs].map(([k, c]) => { const b = new THREE.Box3(); c.meshes.forEach(m => b.expandByObject(m)); return [k, b]; }));
+        info0.forEach(x => {
+          const m = x.m, src = m.material;
+          const mat = new THREE.MeshStandardMaterial({ color: src.color ? src.color.clone() : 0xcccccc, map: src.map || null });
           mat.roughness = 0.62; mat.metalness = 0; mat.envMapIntensity = 0.9; mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1;
           m.material = mat; m.castShadow = true; m.receiveShadow = true;
           const ed = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), edgeMat); ed.raycast = () => {}; m.add(ed);
           const mc = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
-          const d = mc.sub(center).divide(new THREE.Vector3(s.x || 1, s.y || 1, s.z || 1));      // spread relative to the overall size
-          m.userData = { edges: ed, p0: m.position.clone(), dir: d, group: (m.name.match(/^[A-Za-z]+\d+/) || [m.name])[0] };
-        }
+          const cb = cbox.get(x.key), cs = cb.getSize(new THREE.Vector3()), cc = cb.getCenter(new THREE.Vector3());
+          const name = x.part.replace(/_/g, ' ').trim();
+          const rest = name.replace(new RegExp('^' + x.key + '[\\s_-]*'), '');
+          m.userData = { edges: ed, p0: m.position.clone(), name, cab: x.key, cat: catOf(rest, x.comp),
+            dir: mc.clone().sub(center).divide(new THREE.Vector3(s.x || 1, s.y || 1, s.z || 1)),
+            cdir: mc.clone().sub(cc).divide(new THREE.Vector3(cs.x || 1, cs.y || 1, cs.z || 1)), cR: Math.max(cs.x, cs.y, cs.z) || R };
+          m.name = name;
+        });
         ground.position.set(center.x, box.min.y - 0.0005, center.z); ground.scale.setScalar(R * 6);
         sun.position.set(center.x + R * 1.2, box.max.y + R * 2.2, center.z + R * 1.6); sun.target.position.copy(center);
         const sc = sun.shadow.camera; sc.left = sc.bottom = -R * 1.5; sc.right = sc.top = R * 1.5; sc.near = 0.01; sc.far = R * 8; sc.updateProjectionMatrix();
         cam.near = R / 200; cam.far = R * 60; cam.updateProjectionMatrix();
         $('#vsize').textContent = `${mm(s.x)} × ${mm(s.y)} × ${mm(s.z)} mm`;
-        sel = new Set(keepCam ? parts.filter(m => was.includes(m.name)) : []);
-        explode(); paint(); info();
-        if (!keepCam) look(DIR.iso, null, true);
+        if (!keep || (st.cab && !cabs.has(st.cab))) { st.cab = st.part = null; st.solo = false; st.cabOff.clear(); }
+        if (!keep) { st.hidden.clear(); }
+        layers(); changed();
+        if (!keep) look(DIR.iso, null, true);
         ok();
       }, bad));
     },
-    cam(v) { look(DIR[v]); },
+    cam(v) { look(DIR[v], st.solo && st.cab ? cabs.get(st.cab).meshes : null); },
     set(k, v) { st[k] = v; if (k === 'exp') explode(); else paint(); },
-    // all parts of one cabinet (L1 → L1-…), from the parts list
-    pick(id) { const ms = parts.filter(m => m.name === id || m.name.startsWith(id + '-')); select(ms, true); return ms.length; },
+    // from the parts list (T1, B2…): the cabinet whose name carries that id
+    pick(id) { const c = [...cabs.values()].find(c => c.key === id || c.tokens.includes(id)); if (!c) return 0; select(c.key, null, true); return c.meshes.length; },
   };
   return three;
 }
@@ -555,7 +717,7 @@ function nameFrom(text) {
   n = n.replace(/[,.:;!?\-–—]+$/, '');
   return n ? n[0].toUpperCase() + n.slice(1) : (pending[0] ? pending[0].name.replace(/\.[^.]+$/, '') : 'Projektas ' + new Date().toLocaleDateString('lt-LT'));
 }
-async function send(kind, text) {
+async function send(kind, text, opt = {}) {   // opt.alone: a message from elsewhere (the cabinet card): leave the message box and its files alone
   if (sending || (!cur && kind !== 'chat')) return;
   sending = true; drawProject();
   try {
@@ -566,12 +728,12 @@ async function send(kind, text) {
     }
     const id = uid('q');
     const files = [];
-    for (const f of (kind === 'chat' ? pending : [])) {
+    for (const f of (kind === 'chat' && !opt.alone ? pending : [])) {
       const p = `${cur}/in/${id}-${f.name.replace(/[^\w.\-]+/g, '_').slice(-80)}`;
       await upload(p, f); files.push({ name: f.name, path: p, size: f.size });
     }
     await mutateHub(d => d.requests.push({ id, pid: cur, kind, text: text || '', files, ts: Date.now(), by: me.display_name }));
-    if (kind === 'chat') { pending = []; $('#msg').value = ''; chips(); }
+    if (kind === 'chat' && !opt.alone) { pending = []; $('#msg').value = ''; chips(); }
   } catch (e) { alert('Nepavyko išsiųsti: ' + e.message); }
   sending = false; render();
 }
