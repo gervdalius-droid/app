@@ -97,6 +97,10 @@ header .sub{color:var(--muted);font-size:13px}
 .mchip:disabled{opacity:.45;cursor:default}
 .mchip svg{width:14px;height:14px;flex:none}
 .scbar .link{margin-left:auto}
+.scbar .btn{min-height:30px;padding:0 10px;font-size:12.5px}
+.scf{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600;cursor:pointer;white-space:nowrap}
+.scf[hidden]{display:none}
+.scf input{accent-color:var(--accent);width:16px;height:16px}
 .rtop .btn{margin-left:auto;min-height:34px;padding:0 12px;font-size:13px}
 .right.fullmode{position:fixed;inset:12px;z-index:50;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden}
 .right.fullmode>h2,.right.fullmode .finals,.right.fullmode .pieces,.right.fullmode .split{display:none}
@@ -242,7 +246,7 @@ function render() {
 <button type="button" class="btn warn" id="fin">Patvirtinti projektą</button></div></form></main>
 <aside class="right" aria-label="Rezultatai"><div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Keisti skydelio plotį" tabindex="0"></div>
 <div class="rtop"><div class="seg" role="group" aria-label="Rodinys" id="rtabs"><button type="button" data-v="live" aria-pressed="false">Gyvai</button><button type="button" data-v="3d" aria-pressed="true">3D vaizdas</button><button type="button" data-v="sc" aria-pressed="false">SolidCraft</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">Padidinti</button></div>
-<div class="scbar" id="scbar" hidden><button type="button" class="mchip" id="mchip" disabled title="Atsisiųskite biuro kompiuterio modelį, tada nutempkite failą iš naršyklės atsisiuntimų ar Finder į SolidCraft langą"><span id="mname">Modelio dar nėra</span></button><span id="schint"></span> <span id="scinfo"></span><a href="https://app.solidcraft.io" target="_blank" rel="noopener" class="link">Naujame lange ↗</a></div>
+<div class="scbar" id="scbar" hidden><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti biuro kompiuterio modelį (.sc)"><span id="mname">Modelio dar nėra</span></button><span id="schint"></span><button type="button" class="btn ghost" id="scopen" hidden>Atidaryti naujausią</button><label class="scf" id="scfollowl" hidden title="Kai biuro kompiuteris išsaugo naują versiją, ji atsidaro SolidCraft (jūsų neišsaugoti pakeitimai tame lange dings). Išjunkite, jei norite redaguoti patys."><input type="checkbox" id="scfollow" checked> Sekti biuro kompiuterį</label><span id="scinfo"></span><a href="https://app.solidcraft.io" target="_blank" rel="noopener" class="link">Naujame lange ↗</a></div>
 <div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div></div><div class="pane" id="vsc"></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
 <h2>Galutinės versijos</h2><div class="finals" id="finals"></div>
 <h2>Detalės</h2><ul class="pieces" id="pieces"></ul></aside>`;
@@ -395,6 +399,8 @@ function bind() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.right').classList.contains('fullmode')) $('#big').click(); });
   // a framed SolidCraft may not open a file picker, and Chrome won't hand it a file dragged from this page:
   // download the model, then drag the real file (downloads bubble / Finder) onto the editor
+  $('#scfollow').onchange = e => { sc.follow = e.target.checked; try { localStorage.setItem('ain.scfollow', sc.follow ? '1' : '0'); } catch {} if (sc.follow) scSync(); else scBar(); };
+  $('#scopen').onclick = () => { const f = sc.follow; sc.follow = true; scSync().finally(() => { sc.follow = f; }); };
   $('#mchip').onclick = () => { if (scFile) { const a = document.createElement('a'); a.href = URL.createObjectURL(scFile); a.download = scFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } };
   splitter();
   $('#rpplay').innerHTML = PLAY;
@@ -491,16 +497,85 @@ function setView(v) {
   $('#rtabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
   $('#scbar').hidden = v !== 'sc';
   // the editor is big (~250 MB): load it only when first opened, then keep it
-  if (v === 'sc' && !$('#vsc iframe')) $('#vsc').innerHTML = '<iframe src="https://app.solidcraft.io/" title="SolidCraft" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>';
+  if (v === 'sc') { scStart(); scSync(); }
   try { localStorage.setItem('ain.view', v); } catch {}
 }
+
+/* SolidCraft runs in a frame of THIS page's origin: its page is fetched from app.solidcraft.io (which allows that,
+   CORS *) and written into the frame with <base> pointing back there, so all its code and the engine still load
+   from app.solidcraft.io. Being same-origin lets this page hand it the project's model: a drop event with the file,
+   as if it was dragged in. A framed page from another origin can do neither (no file picker, no drop from us). */
+const SC = 'https://app.solidcraft.io/';
+const sc = { frame: null, ready: false, mode: null, opened: null, busy: false, follow: true };
+try { sc.follow = localStorage.getItem('ain.scfollow') !== '0'; } catch {}
+async function scStart() {
+  if (sc.frame) return;
+  const f = sc.frame = document.createElement('iframe');
+  f.title = 'SolidCraft'; f.allow = 'clipboard-read; clipboard-write; fullscreen'; f.allowFullscreen = true;
+  $('#vsc').appendChild(f);
+  try {
+    let html = await (await fetch(SC, { cache: 'no-cache' })).text();
+    if (!/solidcraft_canvas/.test(html)) throw new Error('unexpected page');
+    const shim = `<base href="${SC}"><script>(function(){var W=window.Worker;window.Worker=function(u,o){var a=new URL(u,document.baseURI).href;
+      if(new URL(a).origin===location.origin||/^(blob|data):/.test(a))return new W(u,o);
+      var src=(o&&o.type==='module')?'import '+JSON.stringify(a)+';':'importScripts('+JSON.stringify(a)+');';
+      return new W(URL.createObjectURL(new Blob([src],{type:'text/javascript'})),o);};window.Worker.prototype=W.prototype;})();<\/script>`;
+    html = html.replace(/<script>\s*\/\/ Offline use and updates[\s\S]*?<\/script>/, '')        // no service worker inside a frame
+      .replace(/location\.href/g, 'document.baseURI')                                        // the frame's address is about:srcdoc
+      .replace(/<link rel="stylesheet"(?![^>]*crossorigin)/g, '<link rel="stylesheet" crossorigin="anonymous"')   // SRI from another origin needs CORS mode
+      .replace(/<head>/i, '<head>' + shim);
+    sc.mode = 'own';
+    f.srcdoc = html;
+    // ready = the app replaced its loading screen
+    for (let i = 0; i < 240 && !sc.ready; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      try { const d = f.contentDocument, l = d && d.getElementById('solidcraft_loading'); if (d && d.getElementById('solidcraft_canvas') && (!l || !l.offsetParent)) sc.ready = true; } catch {}
+    }
+    if (!sc.ready) throw new Error('did not start');
+    scSync();
+  } catch (e) {
+    // fall back to the plain app: it works, the model just has to be dragged in by hand
+    sc.mode = 'plain'; f.removeAttribute('srcdoc'); f.src = SC; scBar();
+  }
+}
+function scKeys(key, mods) {
+  const w = sc.frame.contentWindow, c = sc.frame.contentDocument.getElementById('solidcraft_canvas');
+  for (const t of ['keydown', 'keyup']) c.dispatchEvent(new w.KeyboardEvent(t, Object.assign({ key, code: 'Key' + key.toUpperCase(), bubbles: true, cancelable: true }, mods)));
+}
+function scDrop(file) {
+  const w = sc.frame.contentWindow, c = sc.frame.contentDocument.getElementById('solidcraft_canvas');
+  const dt = new w.DataTransfer(); dt.items.add(new w.File([file], file.name, { type: 'application/octet-stream' }));
+  const r = c.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
+  for (const type of ['dragenter', 'dragover', 'drop']) c.dispatchEvent(new w.DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+}
+// open this project's latest model in SolidCraft; when following, a newer one replaces the one we opened
+async function scSync() {
+  if (!sc.ready || sc.mode !== 'own' || sc.busy || !scFile || $('#view').dataset.v !== 'sc') return scBar();
+  if (sc.opened === scKey) return scBar();
+  if (sc.opened && !sc.follow) return scBar();
+  sc.busy = true;
+  try {
+    // dropping the same name again only switches to that tab: close the one we opened first (Ctrl+W)
+    if (sc.opened) { scKeys('w', { ctrlKey: true }); await new Promise(r => setTimeout(r, 400)); }
+    scDrop(scFile); sc.opened = scKey; sc.openedAt = Date.now();
+  } catch (e) { /* frame not ready */ }
+  sc.busy = false; scBar();
+}
+function scBar() {
+  const m = cur && pc.projects[cur] && pc.projects[cur].model;
+  $('#scfollow').checked = sc.follow;
+  $('#scfollowl').hidden = sc.mode !== 'own';
+  $('#schint').textContent = !m ? '' : sc.mode === 'plain' ? '→ nutempkite atsisiųstą failą į SolidCraft'
+    : !sc.ready ? 'SolidCraft kraunasi…' : sc.opened === scKey ? 'Atidaryta SolidCraft' : sc.opened && !sc.follow ? 'Yra naujesnė versija' : '';
+  $('#scopen').hidden = !(sc.mode === 'own' && sc.ready && m && sc.opened !== scKey);
+}
 let scFile = null, scKey = null;
-const fileName = () => ((hub.projects[cur] || {}).name || 'modelis').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_') + '.sc';
+const fileName = () => ((hub.projects[cur] || {}).name || 'modelis').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_') + '.sc';
 async function scModel(m) {
   const key = m ? cur + '|' + m.path + '@' + m.mtime : null;
   if (key === scKey) return; scKey = key; scFile = null;
   const chip = $('#mchip');
-  chip.disabled = true; $('#schint').textContent = '';
+  chip.disabled = true; scBar();
   $('#mname').textContent = m ? 'Ruošiamas modelis…' : 'Modelio dar nėra';
   if (!m) return;
   try {
@@ -509,7 +584,7 @@ async function scModel(m) {
     scFile = new File([blob], fileName(), { type: 'application/octet-stream' });
     chip.disabled = false;
     $('#mname').textContent = '⤓ ' + scFile.name;
-    $('#schint').textContent = '→ nutempkite atsisiųstą failą į SolidCraft';
+    scSync();
   } catch (e) { $('#mname').textContent = 'Modelio atsisiųsti nepavyko'; }
 }
 // drag the panel's left edge to make it wider or narrower
