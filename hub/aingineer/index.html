@@ -127,7 +127,7 @@ header .sub{color:var(--muted);font-size:13px}
 .mchip svg{width:14px;height:14px;flex:none}
 .rtop .btn{margin-left:auto;min-height:34px;padding:0 12px;font-size:13px}
 .right.fullmode{position:fixed;inset:12px;z-index:50;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden}
-.right.fullmode>h2,.right.fullmode .finals,.right.fullmode .pieces,.right.fullmode .split{display:none}
+.right.fullmode>h2,.right.fullmode .finals,.right.fullmode .dlall,.right.fullmode .pieces,.right.fullmode .split{display:none}
 .right.fullmode .view{flex:1;min-height:0;height:auto;aspect-ratio:auto}
 .right.fullmode .cab{position:absolute;right:26px;top:132px;width:340px;max-height:calc(100% - 150px);overflow:auto;z-index:4;box-shadow:0 18px 50px -20px rgba(0,0,0,.6)}
 .split{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:5}
@@ -240,6 +240,16 @@ body.resizing{cursor:col-resize;user-select:none}body.resizing iframe{pointer-ev
 .pieces .id{font-family:var(--f-mono);font-weight:600}
 .pieces .dim{font-family:var(--f-mono);color:var(--muted);font-size:12px}
 .finals{display:flex;flex-direction:column;gap:10px}
+.dlall{flex:none}
+.dlbtn{width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent,#111);cursor:pointer;text-align:left}
+.dlbtn:disabled{opacity:.7;cursor:progress}
+.dlbtn svg{width:22px;height:22px;flex:none}
+.dlbtn>span{display:flex;flex-direction:column;min-width:0}
+.dlbtn .t{font-weight:700;font-size:15px}
+.dlbtn small{font-size:12px;opacity:.8}
+.fh{display:flex;align-items:baseline;gap:6px}
+.fall{margin-left:auto;border:1px solid var(--line-2);border-radius:999px;background:none;color:var(--ink);font-size:12px;font-weight:600;padding:3px 10px;cursor:pointer}
+.fall:disabled{opacity:.6;cursor:progress}
 .fin{border:1px solid var(--line);border-radius:3px;padding:10px;background:var(--surface)}
 .fin b{font-family:var(--f-mono)}
 .fin ul{list-style:none;margin:6px 0 0;padding:0}
@@ -349,6 +359,7 @@ function render() {
 <div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="Kameros kryptis" id="cams"><button type="button" data-cam="iso" title="Erdvinis vaizdas">3D</button><button type="button" data-cam="front" title="Iš priekio">Priekis</button><button type="button" data-cam="side" title="Iš šono">Šonas</button><button type="button" data-cam="top" title="Iš viršaus">Viršus</button></div><label class="tg"><input type="checkbox" id="vedges" checked> Briaunos</label><label class="tg"><input type="checkbox" id="vxray"> Peršviesti</label><details class="vlayers" id="vlayers" hidden><summary>Rodyti</summary><ul></ul></details><label class="tg ex">Išskleisti <input type="range" id="vexp" min="0" max="100" value="0" aria-label="Išskleisti detales"></label><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje"><span id="mname">Modelio dar nėra</span></button><span id="scinfo"></span></div>
 <div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div><div class="vinfo" id="vinfo" hidden></div><div class="vsize" id="vsize"></div><div class="vhint">Sukti — pelė · Stumti — dešinys klavišas · Artinti — ratukas · Spustelėkite spintelę, dar kartą — detalę · Esc — atgal</div></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
 <section class="cab" id="cab" hidden aria-label="Pasirinkta spintelė"></section>
+<div class="dlall" id="dlall" hidden></div>
 <h2>Galutinės versijos</h2><div class="finals" id="finals"></div>
 <h2>Detalės</h2><ul class="pieces" id="pieces"></ul></aside>`;
     bind();
@@ -424,7 +435,8 @@ function drawRight(P) {
   const d = P && P.design, pieces = (d && d.pieces) || [];
   $('#pieces').innerHTML = pieces.map(p => `<li><button type="button" data-piece="${esc(p.id)}"><span class="id">${esc(p.id)}</span><span>${esc(p.name || p.type || '')}</span><span class="dim">${[p.width, p.height, p.depth].filter(v => v != null).join('×')}</span></button></li>`).join('') || '<li class="muted">—</li>';
   const fins = (P && P.finals) || [];
-  $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><b>v${f.version}</b> <small>${when(f.ts)}</small><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>';
+  drawDlAll(P);
+  $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><div class="fh"><b>v${f.version}</b> <small>${when(f.ts)}</small><button type="button" class="fall" data-all="${f.version}"><span class="t">Visi failai (ZIP)</span></button></div><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>';
   preview(P && P.preview);
   drawLive();
 }
@@ -436,6 +448,75 @@ function label(n) {
   if (/\.sc$/i.test(n)) return 'CAD failas (.sc)';
   if (/\.md$/i.test(n)) return 'Santrauka';
   return n;
+}
+
+// ---------- "Atsisiųsti viską": one ZIP of a version's files, sorted into folders ----------
+// From a confirmed version (its files, the production ZIP unpacked) or, before any, from the current draft
+// (the Builder package, the CAD model and the 3D file).
+const FOLDERS = [
+  [/\.xxl$/i, 'CNC programos (XXL)/'],
+  [/_brezinai\.pdf$/i, 'Brėžiniai/'],
+  [/\.pdf$/i, 'Brėžiniai/'],
+  [/(reportlist.*\.xlsx|_detales\.csv|\.xlsx|\.csv)$/i, 'Detalių sąrašai/'],
+  [/(_projektas\.json|_pastabos\.txt)$/i, 'Builder/'],
+  [/\.(sc|step|stp|glb|dxf)$/i, '3D ir CAD/'],
+  [/\.(md|txt)$/i, ''],
+];
+const folderOf = n => { const f = FOLDERS.find(([re]) => re.test(n)); return f ? f[1] : 'Kita/'; };
+let fflate = null;
+const getFflate = () => fflate || (fflate = import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js'));
+function packSource(P, version) {
+  const fins = (P && P.finals) || [];
+  const f = version != null ? fins.find(x => x.version === version) : fins[fins.length - 1];
+  if (f) return { label: 'v' + f.version, files: f.files.map(x => ({ path: x.path, name: x.name })) };
+  const files = [];
+  if (P && P.pack) files.push({ path: P.pack.path, name: 'paketas.zip', zip: true });
+  if (P && P.model) files.push({ path: P.model.path, name: 'modelis.sc' });
+  if (P && P.preview) files.push({ path: P.preview.path, name: 'modelis.glb' });
+  return files.length ? { label: 'juodraštis', files } : null;
+}
+async function downloadAll(version, btn) {
+  const P = pc.projects[cur], src = packSource(P, version); if (!src || btn.disabled) return;
+  const base = ((hub.projects[cur] || {}).name || P.name || 'projektas').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+  const lab = btn.querySelector('.t') || btn, was = lab.textContent;
+  btn.disabled = true;
+  try {
+    const { unzipSync, zipSync, strToU8 } = await getFflate();
+    const out = {}, put = (name, data) => { const p = folderOf(name) + name.split('/').pop(); if (!out[p]) out[p] = [data, { level: /\.(zip|pdf|xlsx|glb|png|jpe?g)$/i.test(p) ? 0 : 6 }]; };
+    let i = 0;
+    for (const f of src.files) {
+      lab.textContent = `Ruošiama… ${++i}/${src.files.length}`;
+      const data = new Uint8Array(await (await fetchObj(f.path)).arrayBuffer());
+      // the production ZIP goes in unpacked: CNC programs, drawings, lists, Builder project, each in its folder
+      if (f.zip || /_gamyba\.zip$/i.test(f.name)) { for (const [n, d] of Object.entries(unzipSync(data))) if (!n.endsWith('/') && d.length) put(n, d); }
+      else put(f.name, data);
+    }
+    if (P.design) out['projektas_AI.NGINEER.json'] = [strToU8(JSON.stringify(P.design, null, 2)), { level: 6 }];
+    const count = k => Object.keys(out).filter(p => p.startsWith(k)).length;
+    const readme = [`${(hub.projects[cur] || {}).name || base} — ${src.label}`, `Paruošta ${new Date().toLocaleString('lt-LT')} (AI.NGINEER)`, '',
+      ...[['CNC programos (XXL)/', 'CNC programos (SCM)'], ['Brėžiniai/', 'Brėžiniai'], ['Detalių sąrašai/', 'Detalių sąrašai, reportlist'], ['Builder/', 'Builder projektas (Projektai → Importuoti)'], ['3D ir CAD/', '3D ir CAD failai']]
+        .filter(([k]) => count(k)).map(([k, t]) => `${k.padEnd(22)} ${String(count(k)).padStart(4)}  ${t}`)].join('\n');
+    out['TURINYS.txt'] = [strToU8(readme + '\n'), { level: 6 }];
+    lab.textContent = 'Glaudinama…';
+    await new Promise(r => setTimeout(r, 30));
+    const zip = zipSync(out);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
+    a.download = `${base}_${src.label === 'juodraštis' ? 'juodrastis' : src.label}_visi_failai.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    lab.textContent = `Atsisiųsta · ${Object.keys(out).length} failai`;
+    setTimeout(() => { lab.textContent = was; }, 4000);
+  } catch (e) { alert('Nepavyko paruošti: ' + e.message); lab.textContent = was; }
+  btn.disabled = false;
+}
+function drawDlAll(P) {
+  const el = $('#dlall'), src = packSource(P);
+  if (!src) { el.hidden = true; return; }
+  const fin = src.label !== 'juodraštis';
+  const has = fin ? src.files.map(f => f.name).join(' ') : (P.pack ? 'zip' : '');
+  const what = [/_gamyba\.zip|zip/.test(has) ? 'CNC' : '', /_gamyba\.zip|_brezinai|zip/.test(has) ? 'brėžiniai' : '', /_gamyba\.zip|zip/.test(has) ? 'Builder JSON, detalių sąrašai' : '', '3D, CAD'].filter(Boolean).join(', ');
+  const k = src.label + '|' + what;
+  if (el.dataset.k === k && !el.hidden) return;
+  el.dataset.k = k; el.hidden = false;
+  el.innerHTML = `<button type="button" class="dlbtn" data-all=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">Atsisiųsti viską</span><small>${fin ? 'Galutinė ' + esc(src.label) : 'Juodraštis — dar nepatvirtinta'} · ${esc(what)}</small></span></button>`;
 }
 
 // ---------- 3D viewer: the PC's preview.glb. Cabinets are the model's groups (SP3 B2 Plautuvė 600 → SP3 KAIRE, SP3 DURYS1…) ----------
@@ -834,7 +915,8 @@ function bind() {
   $('#reset').onclick = () => { if (confirm('Pradėti naują pokalbį? Projektas ir modelis lieka, Claude tik pamirš ankstesnį pokalbį.')) send('reset', ''); };
   $('#stop').onclick = async () => { const q = runningReq(cur); if (!q) return; try { await mutateHub(d => d.requests.push({ id: uid('s'), pid: cur, kind: 'stop', target: q.id, ts: Date.now() })); } catch (e) { alert(e.message); } };
   $('#pieces').onclick = e => { const b = e.target.closest('[data-piece]'); if (!b) return; if (three && three.pick(b.dataset.piece)) setView('3d'); const t = $('#msg'); t.value = (t.value ? t.value.replace(/\s*$/, ' ') : '') + b.dataset.piece + ' '; t.focus(); };
-  $('#finals').onclick = e => { const b = e.target.closest('[data-dl]'); if (b) download(b.dataset.dl, b.dataset.name); };
+  $('#finals').onclick = e => { const a = e.target.closest('[data-all]'); if (a) return downloadAll(Number(a.dataset.all), a); const b = e.target.closest('[data-dl]'); if (b) download(b.dataset.dl, b.dataset.name); };
+  $('#dlall').onclick = e => { const a = e.target.closest('[data-all]'); if (a) downloadAll(null, a); };
 }
 
 // ---------- live view: SolidCraft render from the office PC's engine, refreshed on every design change ----------
