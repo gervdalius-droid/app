@@ -73,7 +73,7 @@ header .sub{color:var(--muted);font-size:13px}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .rtop{display:flex;align-items:center;gap:8px}
 .pane{position:absolute;inset:0}
-.view:not([data-v="3d"]) #v3d,.view:not([data-v="sc"]) #vsc,.view:not([data-v="live"]) #vlive{visibility:hidden;pointer-events:none}
+.view:not([data-v="3d"]) #v3d,.view:not([data-v="live"]) #vlive{visibility:hidden;pointer-events:none}
 .view[data-v="live"]{aspect-ratio:auto;height:max(360px,calc(100dvh - 330px))}
 #vlive{background:#e9ecef;display:flex;flex-direction:column}
 #vlive .shot{flex:1;min-height:0;position:relative}
@@ -92,18 +92,28 @@ header .sub{color:var(--muted);font-size:13px}
 #vlive .rp button svg{width:14px;height:14px}
 #vlive .rp input{flex:1;min-width:60px;accent-color:var(--accent)}
 #vlive .rp span{font-family:var(--f-mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
-.view[data-v="sc"]{aspect-ratio:auto;height:max(420px,calc(100dvh - 300px))}
-#vsc iframe{width:100%;height:100%;border:0;background:#1e2128;display:block}
-.scbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
-.scbar[hidden]{display:none}
+.view[data-v="3d"]{aspect-ratio:auto;height:max(360px,calc(100dvh - 380px))}
+.right.fullmode .view[data-v="3d"]{height:calc(100dvh - 150px)}
+#v3d{background:radial-gradient(120% 90% at 50% 30%,#f7f7f4 0%,#e4e6e1 60%,#d5d8d2 100%);cursor:grab}
+#v3d:active{cursor:grabbing}
+.vbar{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.vbar[hidden]{display:none}
+.seg.sm button{min-height:30px;padding:0 10px;font-size:12.5px}
+.tg{display:inline-flex;align-items:center;gap:5px;color:var(--ink);font-weight:600;cursor:pointer;white-space:nowrap}
+.tg input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
+.tg.ex input{width:90px;accent-color:var(--accent)}
+.vbar .mchip{min-height:30px;font-size:12.5px;margin-left:auto}
+.vinfo{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);padding:8px 12px;border-radius:4px;background:rgba(20,22,20,.86);color:#fff;font-size:13px;line-height:1.35;pointer-events:none}
+.vinfo b{font-family:var(--f-mono);font-weight:600}
+.vinfo span{display:block;font-family:var(--f-mono);color:#cfd3cc;font-size:12px}
+.vsize{position:absolute;right:10px;top:8px;font-family:var(--f-mono);font-size:11.5px;color:#5d635c;pointer-events:none}
+.vhint{position:absolute;left:10px;top:8px;font-size:11.5px;color:#6b716a;pointer-events:none}
+.right{container-type:inline-size}
+#mname{display:inline-block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+@container (max-width:640px){.vhint{display:none}.vbar{gap:6px 10px}.vbar .mchip{margin-left:0}#scinfo{display:none}.tg.ex input{width:70px}}
 .mchip{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid var(--ink);border-radius:3px;background:var(--ink);color:var(--bg);font-weight:600;font-size:13px;cursor:pointer}
 .mchip:disabled{opacity:.45;cursor:default}
 .mchip svg{width:14px;height:14px;flex:none}
-.scbar .link{margin-left:auto}
-.scbar .btn{min-height:30px;padding:0 10px;font-size:12.5px}
-.scf{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600;cursor:pointer;white-space:nowrap}
-.scf[hidden]{display:none}
-.scf input{accent-color:var(--accent);width:16px;height:16px}
 .rtop .btn{margin-left:auto;min-height:34px;padding:0 12px;font-size:13px}
 .right.fullmode{position:fixed;inset:12px;z-index:50;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden}
 .right.fullmode>h2,.right.fullmode .finals,.right.fullmode .pieces,.right.fullmode .split{display:none}
@@ -256,9 +266,9 @@ function render() {
 <button type="button" class="btn ghost" id="stop" hidden>Stabdyti</button>
 <button type="button" class="btn warn" id="fin">Patvirtinti projektą</button></div></form></main>
 <aside class="right" aria-label="Rezultatai"><div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Keisti skydelio plotį" tabindex="0"></div>
-<div class="rtop"><div class="seg" role="group" aria-label="Rodinys" id="rtabs"><button type="button" data-v="live" aria-pressed="false">Gyvai</button><button type="button" data-v="3d" aria-pressed="true">3D vaizdas</button><button type="button" data-v="sc" aria-pressed="false">SolidCraft</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">Padidinti</button></div>
-<div class="scbar" id="scbar" hidden><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti biuro kompiuterio modelį (.sc)"><span id="mname">Modelio dar nėra</span></button><span id="schint"></span><button type="button" class="btn ghost" id="scopen" hidden>Atidaryti naujausią</button><label class="scf" id="scfollowl" hidden title="Kai biuro kompiuteris išsaugo naują versiją, ji atsidaro SolidCraft (jūsų neišsaugoti pakeitimai tame lange dings). Išjunkite, jei norite redaguoti patys."><input type="checkbox" id="scfollow" checked> Sekti biuro kompiuterį</label><span id="scinfo"></span><a href="https://app.solidcraft.io" target="_blank" rel="noopener" class="link">Naujame lange ↗</a></div>
-<div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div></div><div class="pane" id="vsc"></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
+<div class="rtop"><div class="seg" role="group" aria-label="Rodinys" id="rtabs"><button type="button" data-v="live" aria-pressed="false">Gyvai</button><button type="button" data-v="3d" aria-pressed="true">3D vaizdas</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">Padidinti</button></div>
+<div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="Kameros kryptis" id="cams"><button type="button" data-cam="iso" title="Erdvinis vaizdas">3D</button><button type="button" data-cam="front" title="Iš priekio">Priekis</button><button type="button" data-cam="side" title="Iš šono">Šonas</button><button type="button" data-cam="top" title="Iš viršaus">Viršus</button></div><label class="tg"><input type="checkbox" id="vedges" checked> Briaunos</label><label class="tg"><input type="checkbox" id="vxray"> Peršviesti</label><label class="tg ex">Išskleisti <input type="range" id="vexp" min="0" max="100" value="0" aria-label="Išskleisti detales"></label><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje"><span id="mname">Modelio dar nėra</span></button><span id="scinfo"></span></div>
+<div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div><div class="vinfo" id="vinfo" hidden></div><div class="vsize" id="vsize"></div><div class="vhint">Sukti — pelė · Stumti — dešinys klavišas · Artinti — ratukas · Spustelėkite detalę</div></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
 <h2>Galutinės versijos</h2><div class="finals" id="finals"></div>
 <h2>Detalės</h2><ul class="pieces" id="pieces"></ul></aside>`;
     bind();
@@ -347,47 +357,141 @@ function label(n) {
   return n;
 }
 
-// ---------- 3D preview ----------
-let three = null, shownPrev = null;
+// ---------- 3D viewer: the PC's preview.glb, parts named as in the design ----------
+let three = null, shownPrev = null, shownProj = null;
 async function preview(p) {
   const key = p ? p.path + '@' + p.mtime : null;
   if (key === shownPrev) return; shownPrev = key;
-  const view = $('#v3d');
-  if (!p) { if (three) three.clear(); view.querySelectorAll('.ph').forEach(x => x.remove()); view.insertAdjacentHTML('beforeend', '<div class="ph">Dar nėra modelio</div>'); return; }
+  const view = $('#v3d'), ph = msg => { view.querySelectorAll('.ph').forEach(x => x.remove()); if (msg) view.insertAdjacentHTML('afterbegin', `<div class="ph">${msg}</div>`); };
+  if (!p) { if (three) three.clear(); shownProj = null; ph('Dar nėra modelio'); return; }
   try {
     const [blob, T] = await Promise.all([fetchObj(p.path), initThree()]);
     if (shownPrev !== key) return;
-    T.show(await blob.arrayBuffer());
-  } catch (e) { view.querySelectorAll('.ph').forEach(x => x.remove()); view.insertAdjacentHTML('beforeend', '<div class="ph">Nepavyko atidaryti 3D vaizdo</div>'); }
+    const same = shownProj === cur; shownProj = cur;
+    await T.show(await blob.arrayBuffer(), same);   // the same project updated: keep the camera where the user put it
+    ph('');
+  } catch (e) { ph('Nepavyko atidaryti 3D vaizdo'); }
 }
 let threeP = null;
 const initThree = () => threeP || (threeP = makeThree());   // once, even when two previews arrive together
 async function makeThree() {
   const THREE = await import('three');
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-  const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js');
+  const [{ GLTFLoader }, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
+    import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/controls/OrbitControls.js'), import('three/examples/jsm/environments/RoomEnvironment.js')]);
   const view = $('#v3d');
-  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio));
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(2, devicePixelRatio));
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
   view.prepend(r.domElement);
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 1, 100000);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f88, 2.2)); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, 2, 1.5); scene.add(sun);
-  const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true;
-  let obj = null;
-  const size = () => { const w = view.clientWidth, h = view.clientHeight; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
+  const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9bdb5, 0.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 4; sun.shadow.bias = -0.0004;
+  scene.add(sun, sun.target);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.16 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true; ctl.dampingFactor = 0.12; ctl.screenSpacePanning = true;
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x23261f, transparent: true, opacity: 0.55 });
+  const hiEdge = new THREE.LineBasicMaterial({ color: 0xff5a1f });
+  const hiColor = new THREE.Color(0xff5a1f), black = new THREE.Color(0);
+  let root = null, parts = [], center = new THREE.Vector3(), R = 1, sel = new Set(), hover = null;
+  const st = { edges: true, xray: false, exp: 0 };
+
+  // draw only when something changed: nothing runs while the model sits still
+  let dirty = true;
+  const want = () => { dirty = true; };
+  ctl.addEventListener('change', want);
+  const size = () => { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); want(); };
   new ResizeObserver(size).observe(view); size();
-  (function loop() { requestAnimationFrame(loop); ctl.update(); r.render(scene, cam); })();
-  three = {
-    clear() { if (obj) scene.remove(obj); obj = null; },
-    show(buf) {
-      new GLTFLoader().parse(buf, '', g => {
-        this.clear(); obj = g.scene; scene.add(obj);
-        const box = new THREE.Box3().setFromObject(obj), s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-        const R = Math.max(s.x, s.y, s.z) || 1;
-        cam.near = R / 100; cam.far = R * 100; cam.position.copy(c).add(new THREE.Vector3(1.2, 0.8, 1.6).multiplyScalar(R)); cam.updateProjectionMatrix();
-        ctl.target.copy(c); ctl.update();
-        const ph = view.querySelector('.ph'); if (ph) ph.remove();
-      }, () => { view.insertAdjacentHTML('beforeend', '<div class="ph">Nepavyko atidaryti 3D vaizdo</div>'); });
+  let tween = null;
+  (function loop(t) {
+    requestAnimationFrame(loop);
+    if (tween) { const k = Math.min(1, (t - tween.t0) / 420), e = 1 - Math.pow(1 - k, 3); cam.position.lerpVectors(tween.p0, tween.p1, e); ctl.target.lerpVectors(tween.c0, tween.c1, e); if (k >= 1) tween = null; dirty = true; }
+    ctl.update();
+    if (dirty) { dirty = false; r.render(scene, cam); }
+  })(0);
+
+  const look = (dir, focus, instant) => {
+    const box = new THREE.Box3(); (focus && focus.length ? focus : parts).forEach(m => box.expandByObject(m));
+    if (box.isEmpty()) return;
+    const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+    const rad = Math.max(s.length() / 2, 0.05), dist = rad / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)) * (cam.aspect < 1 ? 1.1 / cam.aspect : 1.0);
+    const p1 = c.clone().add(dir.clone().normalize().multiplyScalar(dist));
+    if (instant) { cam.position.copy(p1); ctl.target.copy(c); ctl.update(); want(); }
+    else tween = { t0: performance.now(), p0: cam.position.clone(), p1, c0: ctl.target.clone(), c1: c };
+  };
+  const DIR = { iso: new THREE.Vector3(1, 0.75, 1.5), front: new THREE.Vector3(0, 0.12, 1), side: new THREE.Vector3(1, 0.12, 0), top: new THREE.Vector3(0, 1, 0.001) };
+
+  const paint = () => {
+    for (const m of parts) {
+      const on = sel.has(m), hov = hover === m;
+      m.material.emissive.copy(on || hov ? hiColor : black); m.material.emissiveIntensity = on ? 0.45 : hov ? 0.18 : 0;
+      const see = st.xray && !on;
+      m.material.transparent = see; m.material.opacity = see ? 0.16 : 1; m.material.depthWrite = !see;
+      m.castShadow = !st.xray;
+      m.userData.edges.visible = st.edges || on; m.userData.edges.material = on ? hiEdge : edgeMat;
     }
+    want();
+  };
+  const explode = () => { for (const m of parts) m.position.copy(m.userData.p0).addScaledVector(m.userData.dir, st.exp * R * 0.9); want(); };
+  const mm = v => Math.round(v * 1000);
+  const info = () => {
+    const el = $('#vinfo');
+    if (!sel.size) { el.hidden = true; return; }
+    const list = [...sel], box = new THREE.Box3(); list.forEach(m => box.expandByObject(m)); const s = box.getSize(new THREE.Vector3());
+    const dims = `${mm(s.x)} × ${mm(s.y)} × ${mm(s.z)} mm`;
+    el.innerHTML = list.length === 1 ? `<b>${esc(list[0].name)}</b><span>${dims}</span>` : `<b>${esc(list[0].userData.group)}</b> · ${list.length} detal.<span>${dims}</span>`;
+    el.hidden = false;
+  };
+  const select = (ms, frame) => { sel = new Set(ms); paint(); info(); if (frame && ms.length) look(cam.position.clone().sub(ctl.target), ms); };
+
+  // pick a part with a click (not at the end of a drag)
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const hit = e => { const b = r.domElement.getBoundingClientRect(); ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(parts, false); return h.length ? h[0].object : null; };
+  let down = null;
+  r.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  r.domElement.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; down = null; const m = hit(e); select(m ? (e.shiftKey || e.metaKey ? [...sel, m] : [m]) : [], false); });
+  r.domElement.addEventListener('dblclick', e => { const m = hit(e); if (m) select([m], true); else look(DIR.iso); });
+  let hv = 0; r.domElement.addEventListener('pointermove', e => { if (e.buttons || e.pointerType !== 'mouse' || ++hv % 2) return; const m = hit(e); if (m !== hover) { hover = m; r.domElement.style.cursor = m ? 'pointer' : ''; paint(); } });
+  r.domElement.addEventListener('pointerleave', () => { if (hover) { hover = null; paint(); } });
+
+  three = {
+    clear() { if (root) scene.remove(root); root = null; parts = []; sel.clear(); info(); $('#vsize').textContent = ''; want(); },
+    show(buf, keepCam) {
+      return new Promise((ok, bad) => new GLTFLoader().parse(buf, '', g => {
+        const was = [...sel].map(m => m.name);
+        if (root) scene.remove(root);
+        // every part straight under one group, in world units, so each can move on its own
+        g.scene.updateMatrixWorld(true);
+        const meshes = []; g.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+        root = new THREE.Group(); meshes.forEach(m => root.attach(m)); scene.add(root);
+        parts = meshes;
+        const box = new THREE.Box3().setFromObject(root); center = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3()); R = Math.max(s.x, s.y, s.z) || 1;
+        for (const m of parts) {
+          const src = m.material, mat = new THREE.MeshStandardMaterial({ color: src.color ? src.color.clone() : 0xcccccc, map: src.map || null });
+          mat.roughness = 0.62; mat.metalness = 0; mat.envMapIntensity = 0.9; mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1;
+          m.material = mat; m.castShadow = true; m.receiveShadow = true;
+          const ed = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), edgeMat); ed.raycast = () => {}; m.add(ed);
+          const mc = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+          const d = mc.sub(center).divide(new THREE.Vector3(s.x || 1, s.y || 1, s.z || 1));      // spread relative to the overall size
+          m.userData = { edges: ed, p0: m.position.clone(), dir: d, group: (m.name.match(/^[A-Za-z]+\d+/) || [m.name])[0] };
+        }
+        ground.position.set(center.x, box.min.y - 0.0005, center.z); ground.scale.setScalar(R * 6);
+        sun.position.set(center.x + R * 1.2, box.max.y + R * 2.2, center.z + R * 1.6); sun.target.position.copy(center);
+        const sc = sun.shadow.camera; sc.left = sc.bottom = -R * 1.5; sc.right = sc.top = R * 1.5; sc.near = 0.01; sc.far = R * 8; sc.updateProjectionMatrix();
+        cam.near = R / 200; cam.far = R * 60; cam.updateProjectionMatrix();
+        $('#vsize').textContent = `${mm(s.x)} × ${mm(s.y)} × ${mm(s.z)} mm`;
+        sel = new Set(keepCam ? parts.filter(m => was.includes(m.name)) : []);
+        explode(); paint(); info();
+        if (!keepCam) look(DIR.iso, null, true);
+        ok();
+      }, bad));
+    },
+    cam(v) { look(DIR[v]); },
+    set(k, v) { st[k] = v; if (k === 'exp') explode(); else paint(); },
+    // all parts of one cabinet (L1 → L1-…), from the parts list
+    pick(id) { const ms = parts.filter(m => m.name === id || m.name.startsWith(id + '-')); select(ms, true); return ms.length; },
   };
   return three;
 }
@@ -467,8 +571,10 @@ function bind() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.right').classList.contains('fullmode')) $('#big').click(); });
   // a framed SolidCraft may not open a file picker, and Chrome won't hand it a file dragged from this page:
   // download the model, then drag the real file (downloads bubble / Finder) onto the editor
-  $('#scfollow').onchange = e => { sc.follow = e.target.checked; try { localStorage.setItem('ain.scfollow', sc.follow ? '1' : '0'); } catch {} if (sc.follow) scSync(); else scBar(); };
-  $('#scopen').onclick = () => { const f = sc.follow; sc.follow = true; scSync().finally(() => { sc.follow = f; }); };
+  $('#cams').onclick = e => { const b = e.target.closest('[data-cam]'); if (b && three) three.cam(b.dataset.cam); };
+  $('#vedges').onchange = e => three && three.set('edges', e.target.checked);
+  $('#vxray').onchange = e => three && three.set('xray', e.target.checked);
+  $('#vexp').oninput = e => three && three.set('exp', e.target.value / 100);
   $('#mchip').onclick = () => { if (scFile) { const a = document.createElement('a'); a.href = URL.createObjectURL(scFile); a.download = scFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } };
   splitter();
   $('#rpplay').innerHTML = PLAY;
@@ -502,7 +608,7 @@ function bind() {
   $('#fin').onclick = () => { const t = $('#msg').value.trim(); if (confirm('Paruošti galutinę versiją: CAD failą, STEP, 3D, santrauką' + ' (virtuvėms — brėžinius ir CNC programas)?')) { $('#msg').value = ''; send('finalize', t); } };
   $('#reset').onclick = () => { if (confirm('Pradėti naują pokalbį? Projektas ir modelis lieka, Claude tik pamirš ankstesnį pokalbį.')) send('reset', ''); };
   $('#stop').onclick = async () => { const q = runningReq(cur); if (!q) return; try { await mutateHub(d => d.requests.push({ id: uid('s'), pid: cur, kind: 'stop', target: q.id, ts: Date.now() })); } catch (e) { alert(e.message); } };
-  $('#pieces').onclick = e => { const b = e.target.closest('[data-piece]'); if (!b) return; const t = $('#msg'); t.value = (t.value ? t.value.replace(/\s*$/, ' ') : '') + b.dataset.piece + ' '; t.focus(); };
+  $('#pieces').onclick = e => { const b = e.target.closest('[data-piece]'); if (!b) return; if (three && three.pick(b.dataset.piece)) setView('3d'); const t = $('#msg'); t.value = (t.value ? t.value.replace(/\s*$/, ' ') : '') + b.dataset.piece + ' '; t.focus(); };
   $('#finals').onclick = e => { const b = e.target.closest('[data-dl]'); if (b) download(b.dataset.dl, b.dataset.name); };
 }
 
@@ -516,7 +622,7 @@ function liveJob() {
 async function drawLive() {
   const q = cur && liveJob(), j = q && pc.jobs[q.id], running = j && j.status !== 'done';
   // a new request started on the open project: show it working
-  if (running && autoJob !== q.id) { autoJob = q.id; if ($('#view').dataset.v !== 'sc') setView('live'); }
+  if (running && autoJob !== q.id) { autoJob = q.id; setView('live'); }
   if (running && rp.key) { stopReplay(); rp.key = null; rp.d = null; liveKey = null; }
   $('#feed').innerHTML = (j && j.feed || []).map(f => `<li><b>${new Date(f.t).toLocaleTimeString('lt-LT')}</b>${esc(f.a)}</li>`).join('');
   const feed = $('#feed'); feed.scrollTop = feed.scrollHeight;
@@ -573,83 +679,13 @@ function playReplay() {
 }
 function stopReplay() { clearInterval(rp.timer); rp.timer = null; const b = $('#rpplay'); if (b) { b.innerHTML = PLAY; b.setAttribute('aria-label', 'Rodyti kūrimo eigą'); } }
 
-// ---------- SolidCraft (right panel) ----------
+// ---------- right panel ----------
 function setView(v) {
+  if (v !== 'live' && v !== '3d') v = '3d';
   $('#view').dataset.v = v;
   $('#rtabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
-  $('#scbar').hidden = v !== 'sc';
-  // the editor is big (~250 MB): load it only when first opened, then keep it
-  if (v === 'sc') { scStart(); scSync(); }
+  $('#vbar').hidden = v !== '3d';
   try { localStorage.setItem('ain.view', v); } catch {}
-}
-
-/* SolidCraft runs in a frame of THIS page's origin: its page is fetched from app.solidcraft.io (which allows that,
-   CORS *) and written into the frame with <base> pointing back there, so all its code and the engine still load
-   from app.solidcraft.io. Being same-origin lets this page hand it the project's model: a drop event with the file,
-   as if it was dragged in. A framed page from another origin can do neither (no file picker, no drop from us). */
-const SC = 'https://app.solidcraft.io/';
-const sc = { frame: null, ready: false, mode: null, opened: null, busy: false, follow: true };
-try { sc.follow = localStorage.getItem('ain.scfollow') !== '0'; } catch {}
-async function scStart() {
-  if (sc.frame) return;
-  const f = sc.frame = document.createElement('iframe');
-  f.title = 'SolidCraft'; f.allow = 'clipboard-read; clipboard-write; fullscreen'; f.allowFullscreen = true;
-  $('#vsc').appendChild(f);
-  try {
-    let html = await (await fetch(SC, { cache: 'no-cache' })).text();
-    if (!/solidcraft_canvas/.test(html)) throw new Error('unexpected page');
-    const shim = `<base href="${SC}"><script>(function(){var W=window.Worker;window.Worker=function(u,o){var a=new URL(u,document.baseURI).href;
-      if(new URL(a).origin===location.origin||/^(blob|data):/.test(a))return new W(u,o);
-      var src=(o&&o.type==='module')?'import '+JSON.stringify(a)+';':'importScripts('+JSON.stringify(a)+');';
-      return new W(URL.createObjectURL(new Blob([src],{type:'text/javascript'})),o);};window.Worker.prototype=W.prototype;})();<\/script>`;
-    html = html.replace(/<script>\s*\/\/ Offline use and updates[\s\S]*?<\/script>/, '')        // no service worker inside a frame
-      .replace(/location\.href/g, 'document.baseURI')                                        // the frame's address is about:srcdoc
-      .replace(/<link rel="stylesheet"(?![^>]*crossorigin)/g, '<link rel="stylesheet" crossorigin="anonymous"')   // SRI from another origin needs CORS mode
-      .replace(/<head>/i, '<head>' + shim);
-    sc.mode = 'own';
-    f.srcdoc = html;
-    // ready = the app replaced its loading screen
-    for (let i = 0; i < 240 && !sc.ready; i++) {
-      await new Promise(r => setTimeout(r, 500));
-      try { const d = f.contentDocument, l = d && d.getElementById('solidcraft_loading'); if (d && d.getElementById('solidcraft_canvas') && (!l || !l.offsetParent)) sc.ready = true; } catch {}
-    }
-    if (!sc.ready) throw new Error('did not start');
-    scSync();
-  } catch (e) {
-    // fall back to the plain app: it works, the model just has to be dragged in by hand
-    sc.mode = 'plain'; f.removeAttribute('srcdoc'); f.src = SC; scBar();
-  }
-}
-function scKeys(key, mods) {
-  const w = sc.frame.contentWindow, c = sc.frame.contentDocument.getElementById('solidcraft_canvas');
-  for (const t of ['keydown', 'keyup']) c.dispatchEvent(new w.KeyboardEvent(t, Object.assign({ key, code: 'Key' + key.toUpperCase(), bubbles: true, cancelable: true }, mods)));
-}
-function scDrop(file) {
-  const w = sc.frame.contentWindow, c = sc.frame.contentDocument.getElementById('solidcraft_canvas');
-  const dt = new w.DataTransfer(); dt.items.add(new w.File([file], file.name, { type: 'application/octet-stream' }));
-  const r = c.getBoundingClientRect(), x = r.width / 2, y = r.height / 2;
-  for (const type of ['dragenter', 'dragover', 'drop']) c.dispatchEvent(new w.DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
-}
-// open this project's latest model in SolidCraft; when following, a newer one replaces the one we opened
-async function scSync() {
-  if (!sc.ready || sc.mode !== 'own' || sc.busy || !scFile || $('#view').dataset.v !== 'sc') return scBar();
-  if (sc.opened === scKey) return scBar();
-  if (sc.opened && !sc.follow) return scBar();
-  sc.busy = true;
-  try {
-    // dropping the same name again only switches to that tab: close the one we opened first (Ctrl+W)
-    if (sc.opened) { scKeys('w', { ctrlKey: true }); await new Promise(r => setTimeout(r, 400)); }
-    scDrop(scFile); sc.opened = scKey; sc.openedAt = Date.now();
-  } catch (e) { /* frame not ready */ }
-  sc.busy = false; scBar();
-}
-function scBar() {
-  const m = cur && pc.projects[cur] && pc.projects[cur].model;
-  $('#scfollow').checked = sc.follow;
-  $('#scfollowl').hidden = sc.mode !== 'own';
-  $('#schint').textContent = !m ? '' : sc.mode === 'plain' ? '→ nutempkite atsisiųstą failą į SolidCraft'
-    : !sc.ready ? 'SolidCraft kraunasi…' : sc.opened === scKey ? 'Atidaryta SolidCraft' : sc.opened && !sc.follow ? 'Yra naujesnė versija' : '';
-  $('#scopen').hidden = !(sc.mode === 'own' && sc.ready && m && sc.opened !== scKey);
 }
 let scFile = null, scKey = null;
 const fileName = () => ((hub.projects[cur] || {}).name || 'modelis').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_') + '.sc';
@@ -657,7 +693,7 @@ async function scModel(m) {
   const key = m ? cur + '|' + m.path + '@' + m.mtime : null;
   if (key === scKey) return; scKey = key; scFile = null;
   const chip = $('#mchip');
-  chip.disabled = true; scBar();
+  chip.disabled = true;
   $('#mname').textContent = m ? 'Ruošiamas modelis…' : 'Modelio dar nėra';
   if (!m) return;
   try {
@@ -666,7 +702,6 @@ async function scModel(m) {
     scFile = new File([blob], fileName(), { type: 'application/octet-stream' });
     chip.disabled = false;
     $('#mname').textContent = '⤓ ' + scFile.name;
-    scSync();
   } catch (e) { $('#mname').textContent = 'Modelio atsisiųsti nepavyko'; }
 }
 // drag the panel's left edge to make it wider or narrower
@@ -688,7 +723,7 @@ async function poll() {
   setTimeout(poll, document.hidden ? 15000 : 3000);
 }
 me = await W.requireArea(AREA, { title: 'AI.NGINEER' });
-await load(); render(); try { if (localStorage.getItem('ain.view') === 'sc') setView('sc'); } catch {} $('#msg').focus(); setTimeout(poll, 3000);
+await load(); render(); try { setView(localStorage.getItem('ain.view') || '3d'); } catch {} $('#msg').focus(); setTimeout(poll, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load().then(render).catch(() => {}); });
 </script>
 <script src="/hub/shared/back.js" defer></script>
