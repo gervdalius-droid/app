@@ -511,8 +511,10 @@ function drawDlAll(P) {
   const el = $('#dlall'), src = packSource(P);
   if (!src) { el.hidden = true; return; }
   const fin = src.label !== 'juodraštis';
-  const has = fin ? src.files.map(f => f.name).join(' ') : (P.pack ? 'zip' : '');
-  const what = [/_gamyba\.zip|zip/.test(has) ? 'CNC' : '', /_gamyba\.zip|_brezinai|zip/.test(has) ? 'brėžiniai' : '', /_gamyba\.zip|zip/.test(has) ? 'Builder JSON, detalių sąrašai' : '', '3D, CAD'].filter(Boolean).join(', ');
+  // CNC programs and drawings are made only when the project is confirmed; a draft has the Builder project and the 3D model
+  const has = fin ? src.files.map(f => f.name).join(' ') : '';
+  const what = fin ? [/_gamyba\.zip/.test(has) ? 'CNC, brėžiniai, Builder JSON, detalių sąrašai' : (/_brezinai/.test(has) ? 'brėžiniai' : ''), '3D, CAD'].filter(Boolean).join(', ')
+    : [P.pack ? 'Builder JSON, detalių sąrašas' : '', '3D, CAD'].filter(Boolean).join(', ') + ' · CNC ir brėžiniai — patvirtinus';
   const k = src.label + '|' + what;
   if (el.dataset.k === k && !el.hidden) return;
   el.dataset.k = k; el.hidden = false;
@@ -735,7 +737,8 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
         // cabinet = the group a part sits in (under the file's top "preview" wrapper); part = the node under it
         const info0 = meshes.map(m => {
           const chain = []; for (let o = m; o && o !== g.scene; o = o.parent) chain.unshift(o);
-          while (chain.length > 1 && (/^preview$/i.test(nm(chain[0])) || (chain[0].children.length === 1 && chain.length > 2 && !chain[0].isMesh && /^(scene|root|preview)?$/i.test(nm(chain[0]))))) chain.shift();
+          // the file's own top group ("preview" when the PC saves, "live" while it works, or any other name) is not a cabinet
+          if (chain.length > 2 && !chain[0].isMesh && (g.scene.children.length === 1 || /^(preview|live|scene|root)$/i.test(nm(chain[0])))) chain.shift();
           const comp = chain[0], part = chain[1] || chain[0];
           return { m, comp: nm(comp).replace(/:\d+$/, ''), part: nm(part) || nm(m) };
         });
