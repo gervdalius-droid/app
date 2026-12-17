@@ -136,7 +136,15 @@ body.resizing{cursor:col-resize;user-select:none}body.resizing iframe{pointer-ev
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line-2);border-radius:3px;font-size:12.5px;font-family:var(--f-mono)}
 .chip button{border:0;background:none;cursor:pointer;color:var(--muted);padding:0 2px;font-size:14px}
-.drop{outline:3px dashed var(--accent);outline-offset:-6px}
+.dropsheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 78%,transparent);pointer-events:none}
+.dropsheet>div{display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 56px;border:3px dashed var(--accent);border-radius:8px;background:var(--surface);text-align:center}
+.dropsheet b{font-size:20px}.dropsheet span{color:var(--muted);font-size:14px}
+.pics{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.pics a{display:block;border-radius:3px;overflow:hidden;background:rgba(127,127,127,.25)}
+.pics img{display:block;max-width:220px;max-height:160px;min-width:60px;min-height:60px;object-fit:cover}
+.chip.pic{padding:3px 8px 3px 3px}
+.chip img{width:44px;height:44px;object-fit:cover;border-radius:2px;display:block;background:var(--line)}
+.chip .cn{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* right */
 .right{position:relative;border-left:1px solid var(--line);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -236,6 +244,7 @@ function render() {
 <span class="who">${esc(me.display_name)}</span><button class="link" id="out">Atsijungti</button></header>
 <nav class="side" aria-label="Projektai"><button type="button" class="btn newchat" id="newchat">+ Naujas projektas</button>
 <h2>Projektai</h2><ul class="plist" id="plist"></ul></nav>
+<div class="dropsheet" id="dropsheet" hidden><div><b>Paleiskite čia</b><span>Nuotraukos, eskizai, PDF, DXF ar STEP bus pridėti prie žinutės</span></div></div>
 <main class="main"><div class="log" id="log" aria-live="polite"></div>
 <form class="composer" id="comp"><label class="sr" for="msg">Žinutė</label>
 <textarea id="msg" placeholder="Aprašykite baldą: matmenys, fasadai, furnitūra… Galite pridėti eskizą ar nuotrauką (vilkite arba Cmd+V)."></textarea>
@@ -281,8 +290,11 @@ function drawProject() {
   // history from the PC + this page's requests it hasn't answered yet
   const chat = (P && P.chat) || [];
   let h = '';
+  // the PC's history only counts files: find the request it came from, which has them
+  const reqs = reqsOf(cur), used = new Set();
+  const srcOf = m => { const q = reqs.find(q => !used.has(q.id) && q.kind === 'chat' && (q.files || []).length && (q.text || '') === (m.text || '') && q.ts <= m.ts + 5000); if (q) used.add(q.id); return q; };
   for (const m of chat) {
-    if (m.role === 'user') h += `<div class="msg me"><div class="meta">${m.finalize ? 'PATVIRTINTA · ' : ''}${when(m.ts)}${m.files ? ' · ' + m.files + ' failai' : ''}</div>${m.text ? md(m.text) : (m.finalize ? '<p>Paruošti galutinę versiją</p>' : '')}</div>`;
+    if (m.role === 'user') { const q = m.files ? srcOf(m) : null; h += `<div class="msg me"><div class="meta">${m.finalize ? 'PATVIRTINTA · ' : ''}${when(m.ts)}${m.files ? ' · ' + m.files + ' failai' : ''}</div>${q ? pics(q.files) : ''}${m.text ? md(m.text) : (m.finalize ? '<p>Paruošti galutinę versiją</p>' : '')}</div>`; }
     else h += `<div class="msg${m.errorCode ? ' err' : ''}"><div class="meta">AI.NGINEER · ${when(m.ts)}</div>${m.text ? md(m.text) : ''}${m.errorCode ? `<p class="etext">${esc(ERR[m.errorCode] || ERR.generic)}</p>` : ''}</div>`;
   }
   for (const q of reqsOf(cur)) {
@@ -290,14 +302,28 @@ function drawProject() {
     if (q.kind === 'reset') { if (!done) h += '<div class="msg work"><p class="muted">Pradedamas naujas pokalbis…</p></div>'; continue; }
     if (done && !j.errorCode) continue;                                   // answered: it's in the history now
     if (done && chat.some(m => m.role === 'assistant' && m.errorCode && m.ts >= q.ts - 60000)) continue;   // the failure is in the history too
-    h += `<div class="msg me"><div class="meta">${q.kind === 'finalize' ? 'PATVIRTINTA · ' : ''}${when(q.ts)}${(q.files || []).length ? ' · ' + q.files.length + ' failai' : ''}</div>${q.text ? md(q.text) : '<p>Paruošti galutinę versiją</p>'}</div>`;
+    h += `<div class="msg me"><div class="meta">${q.kind === 'finalize' ? 'PATVIRTINTA · ' : ''}${when(q.ts)}${(q.files || []).length ? ' · ' + q.files.length + ' failai' : ''}</div>${pics(q.files)}${q.text ? md(q.text) : '<p>Paruošti galutinę versiją</p>'}</div>`;
     if (!j) h += `<div class="msg work"><div class="phase">${online() ? '<span class="spin"></span>Laukia eilėje biuro kompiuteryje' : 'Biuro kompiuteris neprisijungęs — užklausa bus atlikta, kai jis prisijungs'}</div></div>`;
     else if (j.status !== 'done') h += `<div class="msg work"><div class="phase"><span class="spin"></span>${esc(PHASE[j.phase] || 'Dirba')}${j.steps ? ` <span class="mono muted">${j.steps} žingsn.</span>` : ''}</div>${(j.notes || []).length ? '<ul class="notes">' + j.notes.slice(-4).map(n => `<li>${esc(n.length > 280 ? n.slice(0, 277) + '…' : n)}</li>`).join('') + '</ul>' : ''}</div>`;
     else h += `<div class="msg err"><p class="etext">${esc(ERR[j.errorCode] || ERR.generic)}</p>${j.error ? `<p class="mono muted" style="font-size:12px">${esc(j.error.slice(0, 300))}</p>` : ''}</div>`;
   }
   if (!h) h = `<div class="empty"><h2>${esc(H ? H.name : '')}</h2><p>Aprašykite, ką projektuoti. Pvz.: „Spinta 2000×600×2400, 3 durys, viduje lentynos ir pakaba“.</p></div>`;
-  if (h !== lastDraw) { const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80; log.innerHTML = h; lastDraw = h; if (atEnd || sending) log.scrollTop = log.scrollHeight; }
+  if (h !== lastDraw) { const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80; log.innerHTML = h; lastDraw = h; loadPics(log); if (atEnd || sending) log.scrollTop = log.scrollHeight; }
   drawRight(P);
+}
+
+// pictures sent with a message, shown in it (fetched once from storage, then kept)
+const picUrls = new Map();
+const isPic = n => /\.(png|jpe?g|gif|webp|bmp)$/i.test(n);
+function pics(files) {
+  const ps = (files || []).filter(f => isPic(f.name || f.path));
+  return ps.length ? `<div class="pics">${ps.map(f => `<a href="#" data-pic="${esc(f.path)}" title="${esc(f.name)}"><img alt="${esc(f.name)}"${picUrls.get(f.path) ? ` src="${picUrls.get(f.path)}"` : ''}></a>`).join('')}</div>` : '';
+}
+function loadPics(root) {
+  root.querySelectorAll('[data-pic] img:not([src])').forEach(async img => {
+    const p = img.parentElement.dataset.pic;
+    try { if (!picUrls.has(p)) picUrls.set(p, URL.createObjectURL(await fetchObj(p))); img.src = picUrls.get(p); } catch {}
+  });
 }
 
 function drawRight(P) {
@@ -395,10 +421,36 @@ async function send(kind, text) {
   } catch (e) { alert('Nepavyko išsiųsti: ' + e.message); }
   sending = false; render();
 }
-function chips() { $('#chips').innerHTML = pending.map((f, i) => `<span class="chip">${esc(f.name)} <button type="button" data-rm="${i}" aria-label="Pašalinti ${esc(f.name)}">×</button></span>`).join(''); }
-function addFiles(list) {
-  for (const f of list) { if (f.size > 25 * 1048576) { alert(f.name + ': per didelis (iki 25 MB)'); continue; } pending.push(f); }
-  chips();
+const thumbs = new WeakMap();
+const thumb = f => { if (!/^image\//.test(f.type)) return ''; if (!thumbs.has(f)) thumbs.set(f, URL.createObjectURL(f)); return `<img src="${thumbs.get(f)}" alt="">`; };
+function chips() {
+  $('#chips').innerHTML = pending.map((f, i) => `<span class="chip${f.type.startsWith('image/') ? ' pic' : ''}">${thumb(f)}<span class="cn">${esc(f.name)}</span> <button type="button" data-rm="${i}" aria-label="Pašalinti ${esc(f.name)}">×</button></span>`).join('');
+}
+let pasteN = 0;
+function addFiles(list, pasted) {
+  for (let f of list) {
+    if (f.size > 25 * 1048576) { alert(f.name + ': per didelis (iki 25 MB)'); continue; }
+    // a screenshot from the clipboard is always "image.png": give each its own name
+    if (pasted || !f.name || /^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) {
+      const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/\W.*/, '');
+      const d = new Date(), p = n => String(n).padStart(2, '0');
+      f = new File([f], `iklijuota-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${++pasteN}.${ext}`, { type: f.type });
+    }
+    pending.push(f);
+  }
+  chips(); $('#msg').focus();
+}
+// a picture dragged from another browser tab arrives as a link, not a file: fetch it if that site allows
+async function addDroppedLink(dt) {
+  const html = dt.getData('text/html'), m = html && html.match(/<img[^>]+src="([^"]+)"/i);
+  const url = (m && m[1].replace(/&amp;/g, '&')) || (dt.getData('text/uri-list') || '').split('\n').find(x => x && !x.startsWith('#'));
+  if (!url || !/^(https?:|data:)/.test(url)) return;
+  try {
+    const b = await (await fetch(url)).blob();
+    if (!/^image\//.test(b.type) && b.type !== 'application/pdf') throw new Error('ne paveikslėlis');
+    const name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || '').replace(/[^\w.\-]+/g, '_') || 'paveikslelis';
+    addFiles([new File([b], /\.\w{2,4}$/.test(name) ? name : name + '.' + (b.type.split('/')[1] || 'png'), { type: b.type })]);
+  } catch (e) { alert('Šios nuotraukos iš to puslapio paimti nepavyko. Išsaugokite ją kompiuteryje ir nutempkite failą, arba nukopijuokite (dešinys pelės klavišas → Kopijuoti vaizdą) ir įklijuokite Cmd+V.'); }
 }
 async function download(p, name) {
   try { const b = await fetchObj(p); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
@@ -408,6 +460,7 @@ async function download(p, name) {
 function bind() {
   $('#out').onclick = () => { W.logout(); location.reload(); };
   $('#newchat').onclick = () => { cur = null; try { localStorage.removeItem('ain.cur'); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; render(); $('#msg').focus(); };
+  $('#log').addEventListener('click', e => { const a = e.target.closest('[data-pic]'); if (!a) return; e.preventDefault(); const u = picUrls.get(a.dataset.pic); if (u) window.open(u, '_blank'); });
   $('#log').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const t = $('#msg'); t.value = b.dataset.ex; t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
   $('#rtabs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
   $('#big').onclick = () => { const on = $('.right').classList.toggle('fullmode'); $('#big').textContent = on ? 'Sumažinti' : 'Padidinti'; $('#big').setAttribute('aria-pressed', on); };
@@ -427,11 +480,25 @@ function bind() {
   $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
   $('#comp').querySelector('label.btn').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } };
   $('#chips').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { pending.splice(+b.dataset.rm, 1); chips(); } };
-  $('#msg').onpaste = e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
-  const main = $('.main');
-  main.ondragover = e => { e.preventDefault(); main.classList.add('drop'); };
-  main.ondragleave = () => main.classList.remove('drop');
-  main.ondrop = e => { e.preventDefault(); main.classList.remove('drop'); if (cur) addFiles(e.dataTransfer.files); };
+  // paste a screenshot or copied picture anywhere on the page (Cmd/Ctrl+V), not only in the message box
+  document.addEventListener('paste', e => {
+    const t = e.target, other = t && t.matches && t.matches('input:not([type=checkbox]),textarea') && t.id !== 'msg';
+    const fs = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+    if (!fs.length || other || $('#comp textarea').disabled) return;
+    e.preventDefault(); addFiles(fs, true);
+  });
+  // drop files anywhere on the page; a sheet says where they go
+  let depth = 0;
+  const isDrag = e => [...(e.dataTransfer?.types || [])].some(t => t === 'Files' || t === 'text/uri-list');
+  const sheet = $('#dropsheet');
+  document.addEventListener('dragenter', e => { if (!isDrag(e)) return; e.preventDefault(); depth++; sheet.hidden = false; });
+  document.addEventListener('dragover', e => { if (!isDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  document.addEventListener('dragleave', e => { if (!isDrag(e)) return; if (--depth <= 0) { depth = 0; sheet.hidden = true; } });
+  document.addEventListener('drop', e => {
+    if (!isDrag(e)) return; e.preventDefault(); depth = 0; sheet.hidden = true;
+    if (sending) return;
+    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); else addDroppedLink(e.dataTransfer);
+  });
   $('#fin').onclick = () => { const t = $('#msg').value.trim(); if (confirm('Paruošti galutinę versiją: CAD failą, STEP, 3D, santrauką' + ' (virtuvėms — brėžinius ir CNC programas)?')) { $('#msg').value = ''; send('finalize', t); } };
   $('#reset').onclick = () => { if (confirm('Pradėti naują pokalbį? Projektas ir modelis lieka, Claude tik pamirš ankstesnį pokalbį.')) send('reset', ''); };
   $('#stop').onclick = async () => { const q = runningReq(cur); if (!q) return; try { await mutateHub(d => d.requests.push({ id: uid('s'), pid: cur, kind: 'stop', target: q.id, ts: Date.now() })); } catch (e) { alert(e.message); } };
