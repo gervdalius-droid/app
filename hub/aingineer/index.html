@@ -50,7 +50,18 @@ header .sub{color:var(--muted);font-size:13px}
 /* projects */
 .side{border-right:1px solid var(--line);overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px}
 .side h2,.right h2{margin:6px 6px 2px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500}
-.newchat{width:100%;justify-content:flex-start;margin-bottom:6px}
+.stop{display:flex;gap:6px;margin-bottom:6px}
+.newchat{flex:1;justify-content:flex-start;min-width:0;white-space:nowrap;overflow:hidden}
+.newchat svg,.ibtn svg{width:16px;height:16px;flex:none}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:40px;min-height:40px;padding:0 8px;border:1px solid var(--line-2);border-radius:3px;background:transparent;color:var(--ink);cursor:pointer;font-size:13px;font-weight:600}
+.ibtn:hover{background:var(--surface-2)}
+.shell{transition:grid-template-columns .18s ease}
+.shell.sidecol{grid-template-columns:64px minmax(0,1fr) var(--rw,380px)}
+.sidecol .side{padding:14px 10px;overflow:hidden}
+.sidecol .stop{flex-direction:column}
+.sidecol .newchat{flex:none;width:44px;padding:0;justify-content:center}
+.sidecol .newchat span,.sidecol .side h2,.sidecol .plist{display:none}
+.sidecol #sidet{width:44px}
 .empty .ex{display:flex;flex-direction:column;gap:8px;margin-top:18px;text-align:left}
 .empty .ex button{border:1px solid var(--line-2);border-radius:4px;background:var(--surface);padding:10px 14px;text-align:left;cursor:pointer;color:var(--ink);font-size:14px;line-height:1.4}
 .empty .ex button:hover{border-color:var(--ink)}
@@ -123,28 +134,60 @@ header .sub{color:var(--muted);font-size:13px}
 body.resizing{cursor:col-resize;user-select:none}body.resizing iframe{pointer-events:none}
 .live{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:11px;color:var(--warn)}
 .live i{width:7px;height:7px;border-radius:50%;background:var(--warn);animation:pulse 1s infinite}
-.log{overflow:auto;padding:20px clamp(14px,3vw,36px);display:flex;flex-direction:column;gap:14px}
-.empty{margin:auto;max-width:440px;text-align:center;color:var(--muted)}
-.empty h2{color:var(--ink);font-size:22px;letter-spacing:-.02em;margin:0 0 8px}
-.msg{max-width:760px;padding:12px 16px;border-radius:4px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);white-space:normal;overflow-wrap:anywhere}
-.msg.me{align-self:flex-end;background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:none}
-.msg.me .meta{color:color-mix(in srgb,var(--bg) 65%,transparent)}
-.msg .meta{font-family:var(--f-mono);font-size:11px;color:var(--muted);margin-bottom:4px;display:flex;gap:10px;flex-wrap:wrap}
-.msg p{margin:0 0 8px}.msg p:last-child{margin:0}
-.msg ul{margin:4px 0 8px;padding-left:20px}
-.msg.err{border-color:var(--bad)}
-.msg .etext{color:var(--bad);font-weight:600}
-.work{border-style:dashed}
-.phase{display:flex;align-items:center;gap:10px;font-weight:600}
-.spin{width:14px;height:14px;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite}
+.log{overflow:auto;padding:28px clamp(14px,3vw,40px) 36px;display:flex;flex-direction:column;gap:26px}
+.log>*{width:100%;max-width:820px;margin-inline:auto}
+.empty{margin:auto;max-width:520px;text-align:center;color:var(--muted)}
+.empty h2{color:var(--ink);font-size:26px;letter-spacing:-.025em;margin:0 0 8px}
+.msg{white-space:normal;overflow-wrap:anywhere;font-size:15.5px;line-height:1.6}
+.msg.me{align-self:flex-end;width:auto;max-width:min(640px,82%);margin-right:max(0px,calc((100% - 820px) / 2));padding:12px 16px 12px;border-radius:18px 18px 4px 18px;background:color-mix(in srgb,var(--accent) 13%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line))}
+.msg.me .meta{justify-content:flex-end}
+.msg.ai{display:grid;grid-template-columns:32px minmax(0,1fr);gap:14px;align-items:start}
+.av{width:32px;height:32px;border-radius:8px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-family:var(--f-mono);font-size:11px;font-weight:600;margin-top:2px}
+.msg.work .av{background:transparent;color:var(--ink);border:1.5px dashed var(--line-2)}
+.msg.err .av{background:var(--bad)}
+.bd{min-width:0}
+.msg .meta{font-family:var(--f-mono);font-size:11px;color:var(--muted);margin-bottom:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.msg .meta b{font-family:var(--f-ui);font-size:13px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+.copy{margin-left:auto;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;padding:2px 6px;border-radius:3px;opacity:0;transition:opacity .15s}
+.msg.ai:hover .copy,.copy:focus-visible{opacity:1}
+.copy:hover{background:var(--surface-2);color:var(--ink)}
+.msg p{margin:0 0 10px}.msg p:last-child{margin:0}
+.msg ul,.msg ol{margin:4px 0 12px;padding-left:22px}
+.msg li{margin:3px 0}.msg li::marker{color:var(--muted)}
+.msg ol{list-style:none;padding:0;counter-reset:q}
+.msg ol li{counter-increment:q;position:relative;padding:9px 12px 9px 42px;margin:6px 0;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.msg ol li::before{content:counter(q);position:absolute;left:12px;top:9px;width:20px;height:20px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line-2);display:grid;place-items:center;font-family:var(--f-mono);font-size:11px;font-weight:600}
+.msg h4{margin:16px 0 6px;font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.msg h4:first-child{margin-top:0}
+.msg b{font-weight:650}
+.msg code{font-family:var(--f-mono);font-size:.88em;padding:1px 5px;border-radius:3px;background:var(--surface-2);border:1px solid var(--line)}
+.msg.err .etext{color:var(--bad);font-weight:600}
+.phase{display:flex;align-items:center;gap:10px;font-weight:600;min-height:32px}
+.phase .dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
+.spin{width:14px;height:14px;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
-.notes{margin:8px 0 0;padding:0;list-style:none;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:4px}
-.notes li{border-left:2px solid var(--line-2);padding-left:8px}
-.composer{border-top:1px solid var(--line-2);background:var(--surface);padding:12px clamp(14px,3vw,36px) 14px}
-.composer textarea{width:100%;min-height:64px;max-height:40vh;resize:vertical;padding:10px 12px;border:1px solid var(--line-2);border-radius:3px;background:var(--bg)}
-.crow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line-2);border-radius:3px;font-size:12.5px;font-family:var(--f-mono)}
+.notes{margin:6px 0 0;padding:0;list-style:none;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:4px}
+.notes li{border-left:2px solid var(--line-2);padding-left:10px}
+.composer{padding:10px clamp(14px,3vw,40px) 14px;background:linear-gradient(to bottom,transparent,var(--bg) 22px)}
+.cin{max-width:820px;margin:0 auto}
+.cbox{border:1px solid var(--line-2);border-radius:16px;background:var(--surface);box-shadow:0 8px 28px -18px rgba(0,0,0,.6);padding:8px 8px 8px 14px;transition:border-color .15s,box-shadow .15s}
+.cbox:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--line-2));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent),0 8px 28px -18px rgba(0,0,0,.6)}
+.composer textarea{display:block;width:100%;min-height:28px;max-height:40vh;resize:none;padding:8px 4px 4px 0;border:0;background:transparent;outline:none;font-size:15.5px;line-height:1.5}
+.composer textarea:focus-visible{outline:none}
+.cbar{display:flex;align-items:center;gap:8px;margin-top:4px}
+.cbar .attach{border-color:transparent;color:var(--muted);padding:0 10px 0 6px;min-height:36px}
+.cbar .attach:hover{color:var(--ink)}
+.khint{font-size:11.5px;color:var(--muted);font-family:var(--f-mono)}
+.sendb{width:38px;height:38px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent,#fff);display:grid;place-items:center;cursor:pointer;flex:none}
+.sendb svg{width:18px;height:18px}
+.sendb:disabled{opacity:.35;cursor:default}
+.btn.sm{min-height:34px;padding:0 12px;font-size:13px}
+.crow{display:flex;gap:8px;align-items:center;margin-top:8px;padding:0 6px}
+.link2{border:0;background:none;color:var(--muted);font-size:13px;cursor:pointer;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+.link2:hover{color:var(--ink)}.link2:disabled{opacity:.4;cursor:default}
+@media (max-width:1100px){.khint{display:none}}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px}.chips:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface-2);font-size:12.5px;font-family:var(--f-mono)}
 .chip button{border:0;background:none;cursor:pointer;color:var(--muted);padding:0 2px;font-size:14px}
 .dropsheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 78%,transparent);pointer-events:none}
 .dropsheet>div{display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 56px;border:3px dashed var(--accent);border-radius:8px;background:var(--surface);text-align:center}
@@ -230,17 +273,22 @@ const projects = () => Object.entries(hub.projects || {}).filter(([, p]) => !p.d
 const reqsOf = pid => (hub.requests || []).filter(q => q.pid === pid && q.kind !== 'stop');
 const runningReq = pid => reqsOf(pid).find(q => { const j = pc.jobs[q.id]; return !j || j.status !== 'done'; });
 
+const ai = (inner, cls = '') => `<div class="msg ai${cls ? ' ' + cls : ''}"><span class="av" aria-hidden="true">AI</span><div class="bd">${inner}</div></div>`;
 function md(t) {
   const lines = esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').split('\n');
-  let h = '', list = false, para = [];
+  let h = '', list = null, para = [];
   const flush = () => { if (para.length) h += '<p>' + para.join('<br>') + '</p>'; para = []; };
+  const close = () => { if (list) { h += `</${list}>`; list = null; } };
   for (const l of lines) {
-    const m = /^\s*[-*•]\s+(.*)$/.exec(l);
-    if (m) { flush(); if (!list) { h += '<ul>'; list = true; } h += '<li>' + m[1] + '</li>'; continue; }
-    if (list) { h += '</ul>'; list = false; }
-    if (!l.trim()) flush(); else para.push(l.replace(/^#+\s*/, ''));
+    const ul = /^\s*[-*•]\s+(.*)$/.exec(l), ol = /^\s*\d+[.)]\s+(.*)$/.exec(l);
+    if (ul || ol) { flush(); const k = ul ? 'ul' : 'ol'; if (list !== k) { close(); h += `<${k}>`; list = k; } h += '<li>' + (ul || ol)[1] + '</li>'; continue; }
+    close();
+    if (!l.trim()) { flush(); continue; }
+    const hd = /^#+\s*(.+)$/.exec(l) || /^(?:<b>)?([^<>.!?]{2,40}:)(?:<\/b>)?\s*$/.exec(l);   // "## Title" or a short "Klausimai:" line
+    if (hd) { flush(); h += `<h4>${hd[1].replace(/:$/, '')}</h4>`; continue; }
+    para.push(l);
   }
-  flush(); if (list) h += '</ul>';
+  flush(); close();
   return h;
 }
 
@@ -252,19 +300,20 @@ function render() {
 <header><span class="mark" aria-hidden="true">AI</span><div><h1>AI.NGINEER</h1><div class="sub">Rašote čia — darbas vyksta biuro kompiuteryje</div></div>
 <span class="grow"></span><span class="pc" id="pc" role="status"><i></i><span></span></span>
 <span class="who">${esc(me.display_name)}</span><button class="link" id="out">Atsijungti</button></header>
-<nav class="side" aria-label="Projektai"><button type="button" class="btn newchat" id="newchat">+ Naujas projektas</button>
+<nav class="side" aria-label="Projektai"><div class="stop"><button type="button" class="btn newchat" id="newchat" title="Naujas projektas"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span>Naujas projektas</span></button><button type="button" class="ibtn" id="sidet" aria-expanded="true" title="Suskleisti projektų sąrašą"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M6 3v10" stroke="currentColor" stroke-width="1.5"/></svg><span class="sr">Projektų sąrašas</span></button></div>
 <h2>Projektai</h2><ul class="plist" id="plist"></ul></nav>
 <div class="dropsheet" id="dropsheet" hidden><div><b>Paleiskite čia</b><span>Nuotraukos, eskizai, PDF, DXF ar STEP bus pridėti prie žinutės</span></div></div>
 <main class="main"><div class="log" id="log" aria-live="polite"></div>
-<form class="composer" id="comp"><label class="sr" for="msg">Žinutė</label>
-<textarea id="msg" placeholder="Aprašykite baldą: matmenys, fasadai, furnitūra… Galite pridėti eskizą ar nuotrauką (vilkite arba Cmd+V)."></textarea>
+<form class="composer" id="comp"><div class="cin"><div class="cbox"><label class="sr" for="msg">Žinutė</label>
 <div class="chips" id="chips"></div>
-<div class="crow"><button type="submit" class="btn" id="send">Siųsti</button>
-<label class="btn ghost" tabindex="0">Pridėti failą<input type="file" id="file" multiple hidden accept="image/*,.pdf,.dxf,.step,.stp"></label>
+<textarea id="msg" rows="1" placeholder="Aprašykite baldą: matmenys, fasadai, furnitūra…"></textarea>
+<div class="cbar"><label class="ibtn attach" tabindex="0" title="Pridėti nuotrauką, eskizą, PDF, DXF ar STEP (arba vilkite / Cmd+V)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.8-5.8a2.3 2.3 0 0 1 3.3 3.3L6.3 11.3a1.2 1.2 0 0 1-1.7-1.7L10 4.2" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pridėti failą</span><input type="file" id="file" multiple hidden accept="image/*,.pdf,.dxf,.step,.stp"></label>
+<span class="grow"></span><span class="khint">Enter — siųsti · Shift+Enter — nauja eilutė</span>
+<button type="button" class="btn ghost sm" id="stop" hidden>Stabdyti</button>
+<button type="submit" class="sendb" id="send" title="Siųsti (Enter)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Siųsti</span></button></div></div>
+<div class="crow"><button type="button" class="link2" id="reset" title="Claude pamirš ankstesnį šio projekto pokalbį; modelis lieka">Naujas pokalbis</button>
 <span class="grow"></span>
-<button type="button" class="btn ghost" id="reset" title="Pradėti naują Claude pokalbį šiam projektui">Naujas pokalbis</button>
-<button type="button" class="btn ghost" id="stop" hidden>Stabdyti</button>
-<button type="button" class="btn warn" id="fin">Patvirtinti projektą</button></div></form></main>
+<button type="button" class="btn warn sm" id="fin" title="Paruošti galutinius failus: CAD, STEP, 3D, santrauką, virtuvėms — brėžinius ir CNC">Patvirtinti projektą</button></div></div></form></main>
 <aside class="right" aria-label="Rezultatai"><div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Keisti skydelio plotį" tabindex="0"></div>
 <div class="rtop"><div class="seg" role="group" aria-label="Rodinys" id="rtabs"><button type="button" data-v="live" aria-pressed="false">Gyvai</button><button type="button" data-v="3d" aria-pressed="true">3D vaizdas</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">Padidinti</button></div>
 <div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="Kameros kryptis" id="cams"><button type="button" data-cam="iso" title="Erdvinis vaizdas">3D</button><button type="button" data-cam="front" title="Iš priekio">Priekis</button><button type="button" data-cam="side" title="Iš šono">Šonas</button><button type="button" data-cam="top" title="Iš viršaus">Viršus</button></div><label class="tg"><input type="checkbox" id="vedges" checked> Briaunos</label><label class="tg"><input type="checkbox" id="vxray"> Peršviesti</label><label class="tg ex">Išskleisti <input type="range" id="vexp" min="0" max="100" value="0" aria-label="Išskleisti detales"></label><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje"><span id="mname">Modelio dar nėra</span></button><span id="scinfo"></span></div>
@@ -291,6 +340,7 @@ function drawProject() {
   $('#comp').querySelectorAll('textarea,button,input').forEach(el => { el.disabled = sending; });
   $('#fin').disabled = !cur || sending || !!busy; $('#reset').disabled = !cur || sending || !!busy;
   $('#stop').hidden = !busy || !pc.jobs[busy.id];
+  $('#comp .crow').hidden = !cur;
   if (!cur) {
     const ex = ['Spinta 2000×600×2400, 3 durys, viduje lentynos ir pakabos strypas', 'Virtuvė pagal pridėtą brėžinį — reikia brėžinių ir CNC programų', 'Komoda 1200×450×800 su 4 stalčiais, push-to-open'];
     const h = `<div class="empty"><h2>Ką projektuojame?</h2><p>Aprašykite baldą žemiau ir spauskite Siųsti — galite pridėti eskizą, nuotrauką ar PDF. Projektas susikurs pats.</p><div class="ex">${ex.map(t => `<button type="button" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>${online() ? '' : '<p class="who-pc">Biuro kompiuteris dabar neprisijungęs — užklausa palauks eilėje.</p>'}</div>`;
@@ -305,17 +355,17 @@ function drawProject() {
   const srcOf = m => { const q = reqs.find(q => !used.has(q.id) && q.kind === 'chat' && (q.files || []).length && (q.text || '') === (m.text || '') && q.ts <= m.ts + 5000); if (q) used.add(q.id); return q; };
   for (const m of chat) {
     if (m.role === 'user') { const q = m.files ? srcOf(m) : null; h += `<div class="msg me"><div class="meta">${m.finalize ? 'PATVIRTINTA · ' : ''}${when(m.ts)}${m.files ? ' · ' + m.files + ' failai' : ''}</div>${q ? pics(q.files) : ''}${m.text ? md(m.text) : (m.finalize ? '<p>Paruošti galutinę versiją</p>' : '')}</div>`; }
-    else h += `<div class="msg${m.errorCode ? ' err' : ''}"><div class="meta">AI.NGINEER · ${when(m.ts)}</div>${m.text ? md(m.text) : ''}${m.errorCode ? `<p class="etext">${esc(ERR[m.errorCode] || ERR.generic)}</p>` : ''}</div>`;
+    else h += ai(`<div class="meta"><b>AI.NGINEER</b> ${when(m.ts)}${m.text ? '<button type="button" class="copy" data-copy>Kopijuoti</button>' : ''}</div><div class="md">${m.text ? md(m.text) : ''}</div>${m.errorCode ? `<p class="etext">${esc(ERR[m.errorCode] || ERR.generic)}</p>` : ''}`, m.errorCode ? 'err' : '');
   }
   for (const q of reqsOf(cur)) {
     const j = pc.jobs[q.id], done = j && j.status === 'done';
-    if (q.kind === 'reset') { if (!done) h += '<div class="msg work"><p class="muted">Pradedamas naujas pokalbis…</p></div>'; continue; }
+    if (q.kind === 'reset') { if (!done) h += ai('<div class="phase"><span class="spin"></span>Pradedamas naujas pokalbis…</div>', 'work'); continue; }
     if (done && !j.errorCode) continue;                                   // answered: it's in the history now
     if (done && chat.some(m => m.role === 'assistant' && m.errorCode && m.ts >= q.ts - 60000)) continue;   // the failure is in the history too
     h += `<div class="msg me"><div class="meta">${q.kind === 'finalize' ? 'PATVIRTINTA · ' : ''}${when(q.ts)}${(q.files || []).length ? ' · ' + q.files.length + ' failai' : ''}</div>${pics(q.files)}${q.text ? md(q.text) : '<p>Paruošti galutinę versiją</p>'}</div>`;
-    if (!j) h += `<div class="msg work"><div class="phase">${online() ? '<span class="spin"></span>Laukia eilėje biuro kompiuteryje' : 'Biuro kompiuteris neprisijungęs — užklausa bus atlikta, kai jis prisijungs'}</div></div>`;
-    else if (j.status !== 'done') h += `<div class="msg work"><div class="phase"><span class="spin"></span>${esc(PHASE[j.phase] || 'Dirba')}${j.steps ? ` <span class="mono muted">${j.steps} žingsn.</span>` : ''}</div>${(j.notes || []).length ? '<ul class="notes">' + j.notes.slice(-4).map(n => `<li>${esc(n.length > 280 ? n.slice(0, 277) + '…' : n)}</li>`).join('') + '</ul>' : ''}</div>`;
-    else h += `<div class="msg err"><p class="etext">${esc(ERR[j.errorCode] || ERR.generic)}</p>${j.error ? `<p class="mono muted" style="font-size:12px">${esc(j.error.slice(0, 300))}</p>` : ''}</div>`;
+    if (!j) h += ai(`<div class="phase">${online() ? '<span class="spin"></span>Laukia eilėje biuro kompiuteryje' : '<span class="dot"></span>Biuro kompiuteris neprisijungęs — užklausa bus atlikta, kai jis prisijungs'}</div>`, 'work');
+    else if (j.status !== 'done') h += ai(`<div class="phase"><span class="spin"></span>${esc(PHASE[j.phase] || 'Dirba')}${j.steps ? ` <span class="mono muted">${j.steps} žingsn.</span>` : ''}</div>${(j.notes || []).length ? '<ul class="notes">' + j.notes.slice(-4).map(n => `<li>${esc(n.length > 280 ? n.slice(0, 277) + '…' : n)}</li>`).join('') + '</ul>' : ''}`, 'work');
+    else h += ai(`<p class="etext">${esc(ERR[j.errorCode] || ERR.generic)}</p>${j.error ? `<p class="mono muted" style="font-size:12px">${esc(j.error.slice(0, 300))}</p>` : ''}`, 'err');
   }
   if (!h) h = `<div class="empty"><h2>${esc(H ? H.name : '')}</h2><p>Aprašykite, ką projektuoti. Pvz.: „Spinta 2000×600×2400, 3 durys, viduje lentynos ir pakaba“.</p></div>`;
   if (h !== lastDraw) { const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80; log.innerHTML = h; lastDraw = h; loadPics(log); if (atEnd || sending) log.scrollTop = log.scrollHeight; }
@@ -582,9 +632,22 @@ function bind() {
   $('#rpr').oninput = e => { stopReplay(); frame(+e.target.value); };
   $('#plist').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; try { localStorage.setItem('ain.cur', cur); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; render(); };
   $('#comp').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t && !pending.length) return $('#msg').focus(); send('chat', t); };
-  $('#msg').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#comp').requestSubmit(); } };
+  // Enter sends, Shift+Enter is a new line; the box grows with the text
+  $('#msg').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#comp').requestSubmit(); } };
+  const grow = () => { const t = $('#msg'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + 'px'; };
+  $('#msg').addEventListener('input', grow); window.addEventListener('resize', grow);
+  const setVal = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  Object.defineProperty($('#msg'), 'value', { get() { return setVal.get.call(this); }, set(v) { setVal.set.call(this, v); requestAnimationFrame(grow); } });
+  // answers: copy the text
+  $('#log').addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (!b) return; const t = b.closest('.bd').querySelector('.md'); navigator.clipboard.writeText(t.innerText).then(() => { b.textContent = 'Nukopijuota'; setTimeout(() => { b.textContent = 'Kopijuoti'; }, 1500); }); });
+  // the project list folds to a narrow rail
+  const side = on => { $('#app').classList.toggle('sidecol', !on); $('#sidet').setAttribute('aria-expanded', on); $('#sidet').title = on ? 'Suskleisti projektų sąrašą' : 'Išskleisti projektų sąrašą'; try { localStorage.setItem('ain.side', on ? '1' : '0'); } catch {} };
+  let sideOpen = true; try { const v = localStorage.getItem('ain.side'); sideOpen = v ? v === '1' : innerWidth > 1200; } catch {}
+  side(sideOpen);
+  $('#sidet').onclick = () => side($('#app').classList.contains('sidecol'));
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'b' && !e.shiftKey && !e.altKey) { e.preventDefault(); $('#sidet').click(); } });
   $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
-  $('#comp').querySelector('label.btn').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } };
+  $('#comp').querySelector('label.attach').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } };
   $('#chips').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { pending.splice(+b.dataset.rm, 1); chips(); } };
   // paste a screenshot or copied picture anywhere on the page (Cmd/Ctrl+V), not only in the message box
   document.addEventListener('paste', e => {
