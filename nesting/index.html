@@ -4137,6 +4137,9 @@ var I18N={
     ncMultiRule:'Parts with a side under {m} mm are cut in {n} equal depth passes (18 mm → 9 + 9); others in one pass.',
     ncTightWarn:'{n} place(s) where parts are closer than the Ø{d} tool — it would cut into the neighbour (e.g. {ex})',
     ncZip:'CNC programs (.nc) as ZIP',
+    zipAll:'All files as ZIP',
+    zipAllSub:'{n} files + cutting plan PDF · folders NC/ and DXF/',
+    zipPdfFail:'The cutting plan PDF could not be made; the ZIP is saved without it.',
     matAllBtn:'🎨 Material for all parts',
     ebAllBtn:'▭ Edges for all parts',
     ebNoParts:'Add some parts first.',
@@ -4499,6 +4502,9 @@ var I18N={
     ncMultiRule:'Detalės, kurių kraštinė mažesnė nei {m} mm, pjaunamos per {n} vienodus gylio praėjimus (18 mm → 9 + 9); kitos – vienu.',
     ncTightWarn:'{n} vieta(-os), kur detalės arčiau nei Ø{d} freza — ji įpjautų gretimą detalę (pvz. {ex})',
     ncZip:'CNC programos (.nc) ZIP',
+    zipAll:'Visi failai ZIP',
+    zipAllSub:'{n} failai + pjovimo plano PDF · aplankai NC/ ir DXF/',
+    zipPdfFail:'Nepavyko sukurti pjovimo plano PDF; ZIP išsaugotas be jo.',
     matAllBtn:'🎨 Medžiaga visoms',
     ebAllBtn:'▭ Briaunos visoms',
     ebNoParts:'Pirma pridėkite detalių.',
@@ -16851,15 +16857,31 @@ function buildExport(){
   var allRow=document.createElement('div');allRow.className='er';
   allRow.style.cssText='background:#EEF7EE;border:1px solid #2f54eb33;border-radius:6px;padding:6px 8px;margin-bottom:4px';
   var allNm=document.createElement('div');allNm.className='en';
-  allNm.innerHTML='<strong>📦 All files as ZIP</strong> <span style="color:#667085;font-weight:normal">('+files.length+' files)</span>';
+  allNm.innerHTML='<strong>📦 '+esc(t('zipAll'))+'</strong> <span style="color:#667085;font-weight:normal">('+esc(t('zipAllSub',{n:files.length}))+')</span>';
   var allSz=document.createElement('div');allSz.className='ez';
   allSz.textContent='';
   var allBtn=document.createElement('button');allBtn.className='bdl';allBtn.style.background='#2f54eb';allBtn.style.color='#fff';allBtn.style.borderColor='#2f54eb';
   allBtn.textContent='⬇ Download ZIP';
   allBtn.onclick=function(){
     var nm=(currentProjectName||'nesting').replace(/[^A-Za-z0-9_\-]/g,'_').substring(0,40)||'nesting';
-    var blob=makeZip(files);
-    downloadBlob(nm+'.zip',blob);
+    if(allBtn.disabled) return;
+    allBtn.disabled=true; var lbl=allBtn.textContent;
+    allBtn.textContent='⏳ PDF…';
+    // ZIP layout: NC/ (CNC programs), DXF/ (sheet drawings), the cutting-plan
+    // PDF and the CSV report at the top level.
+    var zipEntries=files.map(function(f){
+      var dir=f.nc?'NC/':/\.dxf$/i.test(f.name)?'DXF/':'';
+      return {name:dir+f.name, text:f.text};
+    });
+    makePlanPdf(function(done,total){ allBtn.textContent='⏳ PDF '+done+'/'+total; }).then(function(pdf){
+      zipEntries.push({name:nm+'_pjovimo_planas.pdf', bytes:pdf});
+    }).catch(function(e){
+      console.error('PDF for ZIP failed',e);
+      alert(t('zipPdfFail')+'\n'+(e&&e.message||e));
+    }).then(function(){
+      downloadBlob(nm+'.zip',makeZip(zipEntries));
+      allBtn.disabled=false; allBtn.textContent=lbl;
+    });
   };
   allRow.appendChild(allNm);allRow.appendChild(allSz);allRow.appendChild(allBtn);rows.appendChild(allRow);
 
@@ -16874,6 +16896,55 @@ function buildExport(){
   // Total size shown in the ZIP row
   var total=files.reduce(function(n,f){return n+f.text.length;},0);
   allSz.textContent=Math.round(total/1024)+'kb';
+}
+
+// ── Cutting-plan PDF for the ZIP ─────────────────────────────────────────
+// The printed plan (buildPrintView) is a stack of fixed A4 pages (.pp). Each
+// page is rendered to an image off-screen and placed on its own A4 PDF page,
+// so the PDF in the ZIP looks exactly like "Print PDF". Libraries load on
+// first use from ./vendor.
+function _loadScriptOnce(src){
+  _loadScriptOnce._p=_loadScriptOnce._p||{};
+  if(_loadScriptOnce._p[src]) return _loadScriptOnce._p[src];
+  return _loadScriptOnce._p[src]=new Promise(function(res,rej){
+    var el=document.createElement('script'); el.src=src;
+    el.onload=function(){ res(); };
+    el.onerror=function(){ delete _loadScriptOnce._p[src]; rej(new Error('Nepavyko įkelti '+src)); };
+    document.head.appendChild(el);
+  });
+}
+function makePlanPdf(onProgress){
+  if(!layouts.length) return Promise.reject(new Error(t('noLayouts')));
+  var root=document.getElementById('print-root');
+  var oldCss=root.style.cssText;
+  return Promise.all([_loadScriptOnce('vendor/html2canvas.min.js'),_loadScriptOnce('vendor/jspdf.umd.min.js')]).then(function(){
+    buildPrintView();
+    // Visible to the renderer but out of sight: behind the app, off the left edge.
+    root.style.cssText='display:block;position:absolute;left:-30000px;top:0;width:210mm;background:#fff';
+    var pages=[].slice.call(root.querySelectorAll('.pp'));
+    var doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+    var i=0;
+    function next(){
+      if(i>=pages.length) return Promise.resolve();
+      var pg=pages[i];
+      if(onProgress) onProgress(i+1,pages.length);
+      // scale 2.5 ≈ 240 dpi on A4 — sharp text and thin cut lines.
+      return window.html2canvas(pg,{scale:2.5,backgroundColor:'#ffffff',logging:false,useCORS:true,
+                                    windowWidth:pg.scrollWidth,windowHeight:pg.scrollHeight,
+                                    // skip cloning the app itself; only the plan and the page styles matter
+                                    ignoreElements:function(el){ return !(el.contains(root)||root.contains(el)||document.head.contains(el)); }}).then(function(cv){
+        if(i>0) doc.addPage('a4','portrait');
+        doc.addImage(cv.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,297,undefined,'FAST');
+        cv.width=cv.height=0;
+        i++;
+        return new Promise(function(r){ setTimeout(r,0); }).then(next);
+      });
+    }
+    return next().then(function(){ return new Uint8Array(doc.output('arraybuffer')); });
+  }).finally(function(){
+    root.style.cssText=oldCss;
+    root.innerHTML='';
+  });
 }
 
 // ── Tiny ZIP writer (STORE / no compression) ─────────────────────────────
@@ -16903,7 +16974,7 @@ function _strToU8(s){
 function makeZip(entries){
   // Each entry: {name, text}
   var encoded=entries.map(function(e){
-    var data=_strToU8(e.text);
+    var data=(e.bytes instanceof Uint8Array)?e.bytes:_strToU8(e.text);
     var name=_strToU8(e.name);
     return {data:data,name:name,crc:_crc32(data)};
   });
