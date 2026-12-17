@@ -15,6 +15,9 @@
    attached to it as files (f.drw = {builderId, sheet, cab, cont, name, parts});
    sheets from an earlier handoff of the same builder project are replaced.
    The assembly station (assembly.js) opens the sheet of the scanned part's cabinet.
+
+   The builder's fittings come in the handoff too (h.hardware: [{ name, qty, unit,
+   cabs: "1, 3×2" }]) and become the project's hardware lines → its Furnitūra pick list.
    ============================================================ */
 "use strict";
 var BuilderLink = {
@@ -57,6 +60,14 @@ var BuilderLink = {
     Promise.resolve(SwoodImport.load(f, m)).then(() => {   // the builder's own project name and client, when it has them
       if (!SwoodImport.form) return;
       var changed = false;
+      /* the builder's fittings (its report list has no HARDWARE_LIST): onto the
+         project's material lines, and from there onto its pick list (fittings.js) */
+      var P = SwoodImport.plan;
+      if (P && Array.isArray(h.hardware) && h.hardware.length && !(P.hardware || []).length) {
+        P.hardware = h.hardware.filter(x => x && x.name && +x.qty > 0)
+          .map(x => ({ name: String(x.name), qty: +x.qty, unit: x.unit || "vnt", cabs: x.cabs ? String(x.cabs) : undefined }));
+        changed = true;
+      }
       if (h.project && !SwoodImport.target) { SwoodImport.form.name = h.project; changed = true; }
       if (h.client && !SwoodImport.form.client) { SwoodImport.form.client = h.client; changed = true; }
       if (changed) SwoodImport.render(m);

@@ -26052,6 +26052,26 @@ function nvmDrwHandoff(pj) {
 }
 /* the project itself for the assembly station's 3-D view (builder/viewer.html in ShopFlow): the cabinets and the settings
    they are built with, so the picture there is this one — joints, hardware, looks. Prices stay here. */
+/* the project's fittings for ShopFlow's pick list: every cabinet's hardware (hinges split into hinge + plate, as on the
+   assembly sheets), summed by name, with the cabinets that use it ("1, 3×2") */
+function nvmHwHandoff() {
+  var info = S._info || [], by = {}, out = [];
+  S.proj.cabinets.forEach(function (c, i) { var inf = info[i]; if (!inf || !inf.r) return;
+    var hw = [];   // as the assembly sheets list it (drawHw): Blum hinges are a hinge and a plate
+    (inf.r.hardware || []).forEach(function (h) {
+      if (/^BLUM LANKSTAI$/i.test(String(h.item || '').trim())) { hw.push({ item: 'Lankstas Blum CLIP top', qty: h.qty, unit: h.unit }); hw.push({ item: 'Plokštelė Blum CLIP', qty: h.qty, unit: h.unit }); }
+      else hw.push(h);
+    });
+    hw.forEach(function (h) {
+      var item = String(h.item || '').trim(), q = +num(h.qty) || 0; if (!item || !(q > 0)) return;
+      var k = item + '|' + (h.unit || ''), g = by[k];
+      if (!g) { g = by[k] = { name: item, qty: 0, unit: h.unit || 'vnt', cabs: [] }; out.push(g); }
+      g.qty += q; g.cabs.push((i + 1) + (q !== 1 ? '×' + q : ''));
+    });
+  });
+  out.forEach(function (g) { g.qty = Math.round(g.qty * 1000) / 1000; g.cabs = g.cabs.join(', '); });
+  return out;
+}
 function nvmProjHandoff() { var p = clone(S.proj); delete p.pricing; return { proj: p, settings: clone(S.settings) }; }
 function nvmIdbPut(key, val) {
   return new Promise(function (res, rej) {
@@ -26084,8 +26104,9 @@ NVA.mshop = function () {
   })]).then(function (r) {
     var bytes = r[0]; drw = r[1];
     S.busy = false;
+    var hw = []; try { hw = nvmHwHandoff(); } catch (e) { hw = []; }
     var b = '', u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes); for (var i = 0; i < u8.length; i += 0x8000) b += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-    try { localStorage.setItem('dbShopflowHandoff', JSON.stringify({ name: projName() + '_ReportLists_to_Excel.xlsx', b64: btoa(b), project: S.proj.name || projName(), builderId: S.proj.id, drawings: drw, at: Date.now() })); }
+    try { localStorage.setItem('dbShopflowHandoff', JSON.stringify({ name: projName() + '_ReportLists_to_Excel.xlsx', b64: btoa(b), project: S.proj.name || projName(), builderId: S.proj.id, drawings: drw, hardware: hw, at: Date.now() })); }
     catch (e) { if (w) w.close(); toast(L('Nepavyko perduoti į ShopFlow — atsisiųskite detalių sąrašą ir importuokite jį ShopFlow.', 'Could not hand over to ShopFlow — download the part list and import it in ShopFlow.'), true); return; }
     var url = (location.pathname.indexOf('/builder') >= 0 ? location.pathname.replace(/\/builder\/?.*$/, '/shopflow-app/') : '/shopflow-app/') + '?from=builder';
     if (w) w.location.href = url; else location.href = url;
