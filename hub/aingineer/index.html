@@ -50,8 +50,11 @@ header .sub{color:var(--muted);font-size:13px}
 /* projects */
 .side{border-right:1px solid var(--line);overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px}
 .side h2,.right h2{margin:6px 6px 2px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500}
-.newp{display:flex;gap:6px}
-.newp input{flex:1;min-width:0;min-height:40px;padding:0 10px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface)}
+.newchat{width:100%;justify-content:flex-start;margin-bottom:6px}
+.empty .ex{display:flex;flex-direction:column;gap:8px;margin-top:18px;text-align:left}
+.empty .ex button{border:1px solid var(--line-2);border-radius:4px;background:var(--surface);padding:10px 14px;text-align:left;cursor:pointer;color:var(--ink);font-size:14px;line-height:1.4}
+.empty .ex button:hover{border-color:var(--ink)}
+.empty .who-pc{margin-top:14px;font-size:12.5px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--ink);border-radius:3px;background:var(--ink);color:var(--bg);font-weight:600;font-size:14px;cursor:pointer}
 .btn:disabled{opacity:.45;cursor:default}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line-2)}
@@ -174,7 +177,7 @@ const ERR = { auth: 'Biuro kompiuteryje Claude neprisijungęs.', limit: 'Pasiekt
 
 let me = null, hub = { projects: {}, requests: [] }, pc = { jobs: {}, projects: {} };
 let cur = null, pending = [], sending = false, lastDraw = '';
-try { cur = localStorage.getItem('ain.cur'); } catch {}
+// the page opens on a fresh chat: type and send, the project is made from the first message
 
 // ---------- cloud ----------
 async function load() {
@@ -231,8 +234,7 @@ function render() {
 <header><span class="mark" aria-hidden="true">AI</span><div><h1>AI.NGINEER</h1><div class="sub">Rašote čia — darbas vyksta biuro kompiuteryje</div></div>
 <span class="grow"></span><span class="pc" id="pc" role="status"><i></i><span></span></span>
 <span class="who">${esc(me.display_name)}</span><button class="link" id="out">Atsijungti</button></header>
-<nav class="side" aria-label="Projektai"><h2>Naujas projektas</h2>
-<form class="newp" id="newp"><input name="n" placeholder="Pavadinimas" aria-label="Naujo projekto pavadinimas" maxlength="60"><button class="btn">+</button></form>
+<nav class="side" aria-label="Projektai"><button type="button" class="btn newchat" id="newchat">+ Naujas projektas</button>
 <h2>Projektai</h2><ul class="plist" id="plist"></ul></nav>
 <main class="main"><div class="log" id="log" aria-live="polite"></div>
 <form class="composer" id="comp"><label class="sr" for="msg">Žinutė</label>
@@ -260,7 +262,6 @@ function render() {
   // projects
   const list = projects();
   if (cur && !hub.projects[cur]) cur = null;
-  if (!cur && list.length) cur = list[0].id;
   $('#plist').innerHTML = list.map(p => `<li><button type="button" data-p="${esc(p.id)}" aria-current="${p.id === cur}"><b>${esc(p.name)}</b><small>${runningReq(p.id) ? 'dirba…' : when(p.updated)}${((pc.projects[p.id] || {}).finals || []).length ? ' · v' + pc.projects[p.id].finals.length : ''}</small></button></li>`).join('') || '<li class="muted">Dar nėra projektų</li>';
   drawProject();
 }
@@ -268,10 +269,15 @@ function render() {
 function drawProject() {
   const log = $('#log'), P = cur && pc.projects[cur], H = cur && hub.projects[cur];
   const busy = cur && runningReq(cur);
-  $('#comp').querySelectorAll('textarea,button,input').forEach(el => { el.disabled = !cur || sending; });
+  $('#comp').querySelectorAll('textarea,button,input').forEach(el => { el.disabled = sending; });
   $('#fin').disabled = !cur || sending || !!busy; $('#reset').disabled = !cur || sending || !!busy;
   $('#stop').hidden = !busy || !pc.jobs[busy.id];
-  if (!cur) { log.innerHTML = '<div class="empty"><h2>Pradėkite projektą</h2><p>Kairėje įrašykite pavadinimą. Žinutes ir eskizus apdoros biuro kompiuteris: Claude + CAD programa, Builder brėžiniai ir CNC programos.</p></div>'; drawRight(null); return; }
+  if (!cur) {
+    const ex = ['Spinta 2000×600×2400, 3 durys, viduje lentynos ir pakabos strypas', 'Virtuvė pagal pridėtą brėžinį — reikia brėžinių ir CNC programų', 'Komoda 1200×450×800 su 4 stalčiais, push-to-open'];
+    const h = `<div class="empty"><h2>Ką projektuojame?</h2><p>Aprašykite baldą žemiau ir spauskite Siųsti — galite pridėti eskizą, nuotrauką ar PDF. Projektas susikurs pats.</p><div class="ex">${ex.map(t => `<button type="button" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>${online() ? '' : '<p class="who-pc">Biuro kompiuteris dabar neprisijungęs — užklausa palauks eilėje.</p>'}</div>`;
+    if (h !== lastDraw) { log.innerHTML = h; lastDraw = h; }
+    drawRight(null); return;
+  }
   // history from the PC + this page's requests it hasn't answered yet
   const chat = (P && P.chat) || [];
   let h = '';
@@ -361,10 +367,23 @@ async function makeThree() {
 }
 
 // ---------- actions ----------
+// a project name from the first message: its first words
+function nameFrom(text) {
+  const t = String(text || '').split('\n').map(x => x.trim()).find(Boolean) || '';
+  let n = t.replace(/[„“"«»]/g, '').split(/\s+/).slice(0, 6).join(' ');
+  if (n.length > 48) n = n.slice(0, 47).replace(/\s+\S*$/, '') + '…';
+  n = n.replace(/[,.:;!?\-–—]+$/, '');
+  return n ? n[0].toUpperCase() + n.slice(1) : (pending[0] ? pending[0].name.replace(/\.[^.]+$/, '') : 'Projektas ' + new Date().toLocaleDateString('lt-LT'));
+}
 async function send(kind, text) {
-  if (!cur || sending) return;
+  if (sending || (!cur && kind !== 'chat')) return;
   sending = true; drawProject();
   try {
+    if (!cur) {
+      const pid = uid('p'), name = nameFrom(text);
+      await mutateHub(d => { d.projects[pid] = { name, created: Date.now(), by: me.display_name }; });
+      cur = pid; try { localStorage.setItem('ain.cur', cur); } catch {} lastDraw = '';
+    }
     const id = uid('q');
     const files = [];
     for (const f of (kind === 'chat' ? pending : [])) {
@@ -388,12 +407,8 @@ async function download(p, name) {
 
 function bind() {
   $('#out').onclick = () => { W.logout(); location.reload(); };
-  $('#newp').onsubmit = async e => {
-    e.preventDefault(); const n = e.target.n.value.trim(); if (!n) return e.target.n.focus();
-    const id = uid('p');
-    try { await mutateHub(d => { d.projects[id] = { name: n, created: Date.now(), by: me.display_name }; }); cur = id; try { localStorage.setItem('ain.cur', cur); } catch {} e.target.n.value = ''; lastDraw = ''; render(); $('#msg').focus(); }
-    catch (err) { alert('Nepavyko: ' + err.message); }
-  };
+  $('#newchat').onclick = () => { cur = null; try { localStorage.removeItem('ain.cur'); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; render(); $('#msg').focus(); };
+  $('#log').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const t = $('#msg'); t.value = b.dataset.ex; t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
   $('#rtabs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
   $('#big').onclick = () => { const on = $('.right').classList.toggle('fullmode'); $('#big').textContent = on ? 'Sumažinti' : 'Padidinti'; $('#big').setAttribute('aria-pressed', on); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.right').classList.contains('fullmode')) $('#big').click(); });
@@ -606,7 +621,7 @@ async function poll() {
   setTimeout(poll, document.hidden ? 15000 : 3000);
 }
 me = await W.requireArea(AREA, { title: 'AI.NGINEER' });
-await load(); render(); try { if (localStorage.getItem('ain.view') === 'sc') setView('sc'); } catch {} setTimeout(poll, 3000);
+await load(); render(); try { if (localStorage.getItem('ain.view') === 'sc') setView('sc'); } catch {} $('#msg').focus(); setTimeout(poll, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load().then(render).catch(() => {}); });
 </script>
 <script src="/hub/shared/back.js" defer></script>
