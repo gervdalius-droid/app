@@ -27,6 +27,7 @@ var Fittings = {
   open_: null,          // orderId of the open list
   filter: "todo",       // todo | all | miss | done
   form: null,           // key of the line whose "Trūksta" form is open
+  noteEdit: null,       // "__list" or a line's key: its note being written
   showSkipped: false,
   flash: null,          // { key, ok, text, at } — the last scan's answer
   camera: false,
@@ -201,6 +202,28 @@ var Fittings = {
     M.log(this.me(), `furnitūra **${esc0(g ? g.name : key)}** atvyko — galima paimti · ${o.num}`, { orderId: o.id });
     Store.save();
   },
+  /* free text: one note for the whole list (o.fitNote), one per line (st.memo) */
+  setNote(orderId, key, text) {
+    var o = D.order(orderId); if (!o) return;
+    text = String(text || "").trim().slice(0, 500);
+    var was;
+    if (!key) { was = o.fitNote || ""; o.fitNote = text; o.fitNoteBy = this.me(); o.fitNoteAt = Date.now(); }
+    else { var st = this.st(o, key); was = st.memo || ""; st.memo = text; st.memoBy = this.me(); st.memoAt = Date.now(); }
+    if (was === text) return;
+    var g = key && this.lines(o).find(x => x.key === key);
+    M.log(this.me(), `${text ? "parašė pastabą" : "ištrynė pastabą"} furnitūros sąraše${g ? " prie **" + esc0(g.name) + "**" : ""} · ${o.num}${text ? ": " + esc0(text) : ""}`, { orderId: o.id });
+    Store.save();
+  },
+  noteHtml(key, text, by, at) {
+    var L = this.L.bind(this), id = key || "__list";
+    var m = by && D.member(by);
+    if (this.noteEdit === id) return `<div class="fit-note edit${key ? "" : " list"}" data-fit-note-box="${esc(id)}">
+      <textarea id="fit-note-t" rows="${key ? 2 : 3}" maxlength="500" placeholder="${key ? L("Pastaba šiai eilutei, pvz. „paimta iš kito projekto dėžės“", "A note for this line") : L("Pastaba visam sąrašui, pvz. „sudėta į dėžę Nr. 3 prie surinkimo“", "A note for the whole list")}">${esc(text || "")}</textarea>
+      <div class="fit-form-acts">${text ? `<button type="button" class="link red" data-fit-note-del="${esc(id)}">${L("Ištrinti", "Delete")}</button><span class="grow"></span>` : ""}<button type="button" class="btn" data-fit-note-cancel>${L("Atšaukti", "Cancel")}</button><button type="button" class="btn primary" data-fit-note-save="${esc(id)}">${L("Išsaugoti", "Save")}</button></div>
+    </div>`;
+    if (!text) return "";
+    return `<button type="button" class="fit-note${key ? "" : " list"}" data-fit-note="${esc(id)}">${icon("sticky", 14)} <span class="grow">${esc(text)}</span><span class="fit-note-who">${m ? esc(m.name) : ""}${at ? " · " + new Date(at).toLocaleString(this.lt() ? "lt-LT" : "en-GB", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</span></button>`;
+  },
   setSkip(orderId, key, on) {
     var o = D.order(orderId); if (!o) return;
     this.st(o, key).skip = !!on;
@@ -258,7 +281,7 @@ var Fittings = {
 
   /* ---------- the screen ---------- */
   open(orderId) {
-    this.open_ = orderId; this.form = null; this.flash = null; this.filter = "todo";
+    this.open_ = orderId; this.form = null; this.noteEdit = null; this.flash = null; this.filter = "todo";
     var o = D.order(orderId);
     if (o) { var s = this.summary(o); if (!s.total || s.done + s.miss >= s.total) this.filter = "all"; }
     var root = document.getElementById("fit-root");
@@ -279,7 +302,7 @@ var Fittings = {
     if (!o) return this.close();
     /* someone typing in the missing form: don't rebuild under their fingers */
     var ae = document.activeElement;
-    if (this.form && ae && root.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.id !== "fit-cap") return;
+    if ((this.form || this.noteEdit) && ae && root.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.id !== "fit-cap") return;
     var html = this.html(o);
     if (html === this._html) return;
     var list = root.querySelector(".fit-list"), top = list ? list.scrollTop : 0;
@@ -295,6 +318,7 @@ var Fittings = {
     var sub = [g.cabs.length ? L("Spintelės: ", "Cabinets: ") + esc(g.cabs.join(", ")) : "", g.raws.length ? esc(g.raws.join(" · ")) : ""].filter(Boolean).join(" · ");
     var qty = `<div class="fit-qty"><b>${esc(String(g.state === "part" || g.state === "miss" ? g.left || g.miss : g.qty))}</b><span>${esc(g.unit)}</span></div>`;
     var fl = this.flash && this.flash.key === g.key && Date.now() - this.flash.at < 8000 ? " flash" : "";
+    var noteBtn = this.noteEdit === g.key || g.st.memo ? "" : `<button type="button" class="icon-btn fit-noteb" title="${L("Pastaba", "Note")}" data-fit-note="${esc(g.key)}">${icon("sticky", 15)}</button>`;
     var body;
     if (this.form === g.key) {
       var left = Math.round((g.qty - g.got) * 1000) / 1000;
@@ -306,7 +330,7 @@ var Fittings = {
         <div class="fit-form-acts"><button type="button" class="btn" data-fit-cancel>${L("Atšaukti", "Cancel")}</button><button type="button" class="btn danger-solid" data-fit-miss-send="${esc(g.key)}">${icon("alert", 15)} ${L("Pranešti, kad trūksta", "Report missing")}</button></div>
       </div>`;
     } else if (g.state === "done") {
-      body = `<div class="fit-acts"><span class="fit-done">${icon("check-circle", 16)} ${L("Paimta", "Taken")}${g.st.by ? " · " + who(g.st.by) : ""}${g.st.at ? " · " + time(g.st.at) : ""}</span><button type="button" class="link" data-fit-undo="${esc(g.key)}">${L("Atšaukti", "Undo")}</button></div>`;
+      body = `<div class="fit-acts"><span class="fit-done">${icon("check-circle", 16)} ${L("Paimta", "Taken")}${g.st.by ? " · " + who(g.st.by) : ""}${g.st.at ? " · " + time(g.st.at) : ""}</span><button type="button" class="link" data-fit-undo="${esc(g.key)}">${L("Atšaukti", "Undo")}</button>${noteBtn}</div>`;
     } else if (g.state === "skip") {
       body = `<div class="fit-acts"><span class="muted">${L("Nerenkama iš sandėlio", "Not picked from the warehouse")}</span><button type="button" class="link" data-fit-unskip="${esc(g.key)}">${L("Grąžinti į sąrašą", "Back on the list")}</button></div>`;
     } else {
@@ -316,12 +340,14 @@ var Fittings = {
       body = `${missInfo}<div class="fit-acts big">
         <button type="button" class="btn fit-take" data-fit-take="${esc(g.key)}">${icon("check", 18)} ${g.state === "miss" ? L("Paimta viskas", "Took it all") : L("Paimta", "Taken")}</button>
         <button type="button" class="btn fit-miss" data-fit-miss="${esc(g.key)}">${icon("alert", 16)} ${g.state === "miss" ? L("Keisti", "Change") : L("Trūksta", "Missing")}</button>
-        ${mgr && g.state === "todo" ? `<button type="button" class="icon-btn fit-skipb" title="${L("Nerinkti iš sandėlio (pvz. surinkimo mazgas)", "Don't pick (e.g. an assembly, not a fitting)")}" data-fit-skip="${esc(g.key)}">${icon("ban", 14)}</button>` : ""}
+        ${mgr && g.state === "todo" ? `<button type="button" class="icon-btn fit-skipb" title="${L("Nerinkti iš sandėlio (pvz. surinkimo mazgas)", "Don't pick (e.g. an assembly, not a fitting)")}" data-fit-skip="${esc(g.key)}">${icon("ban", 14)}</button>` : ""}${noteBtn}
       </div>${mgrActs}`;
     }
+    var note = this.noteHtml(g.key, g.st.memo, g.st.memoBy, g.st.memoAt);
     return `<div class="fit-row s-${g.state}${fl}" data-key="${esc(g.key)}">
       <div class="fit-main"><div class="fit-name"><b>${esc(g.name)}</b>${stock}</div>${sub ? `<div class="fit-sub">${sub}</div>` : ""}</div>
       ${qty}
+      ${note ? `<div class="fit-notewrap">${note}</div>` : ""}
       ${body}
     </div>`;
   },
@@ -359,6 +385,7 @@ var Fittings = {
       </div>
       <div class="fit-filters">${chip("todo", L("Liko", "To pick"), all.filter(g => !g.skip && g.state !== "done").length)}${chip("miss", L("Trūksta", "Missing"), s.miss)}${chip("done", L("Paimta", "Taken"), s.done)}${chip("all", L("Visi", "All"), s.total)}</div>
       <div class="fit-list">
+        ${all.length ? (this.noteHtml(null, o.fitNote, o.fitNoteBy, o.fitNoteAt) || `<button type="button" class="link fit-addnote" data-fit-note="__list">${icon("sticky", 13)} ${L("Pastaba visam sąrašui", "Note for the whole list")}</button>`) : ""}
         ${!all.length ? `<div class="fit-empty">${icon("box", 28)}<b>${L("Šiame projekte furnitūros sąrašo nėra", "This project has no fittings list")}</b><span>${L("Furnitūra atkeliauja su detalių sąrašu: SWOOD ataskaitos HARDWARE_LIST lapas arba Spintelių kūrėjo „Į ShopFlow gamybą“.", "Fittings come with the report list: SWOOD's HARDWARE_LIST sheet, or the cabinet builder's “To ShopFlow production”.")}</span></div>` : ""}
         ${all.length && !shown.length ? `<div class="fit-empty">${icon("check-circle", 28)}<b>${this.filter === "miss" ? L("Nieko netrūksta", "Nothing missing") : this.filter === "done" ? L("Dar nieko nepaimta", "Nothing taken yet") : L("Viskas paimta arba pažymėta", "Everything taken or reported")}</b></div>` : ""}
         ${shown.map(g => this.rowHtml(o, g)).join("")}
@@ -374,6 +401,13 @@ var Fittings = {
     on("[data-fit-cam]", () => { this.camera ? this.stopCamera() : this.startCamera(); });
     on("[data-fit-filter]", b => { this.filter = b.dataset.fitFilter; this.form = null; rerender(); });
     on("[data-fit-showskip]", () => { this.showSkipped = !this.showSkipped; rerender(); });
+    on("[data-fit-note]", b => { this.noteEdit = b.dataset.fitNote; this.form = null; rerender(); setTimeout(() => { var t = document.getElementById("fit-note-t"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 40); });
+    on("[data-fit-note-cancel]", () => { this.noteEdit = null; rerender(); });
+    var saveNote = (id, text) => { this.setNote(o.id, id === "__list" ? null : id, text); this.noteEdit = null; rerender(); };
+    on("[data-fit-note-save]", b => saveNote(b.dataset.fitNoteSave, (document.getElementById("fit-note-t") || {}).value));
+    on("[data-fit-note-del]", b => saveNote(b.dataset.fitNoteDel, ""));
+    var nt = document.getElementById("fit-note-t");
+    if (nt) nt.onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !e.shiftKey && this.noteEdit !== "__list")) { e.preventDefault(); saveNote(this.noteEdit, nt.value); } else if (e.key === "Escape") { this.noteEdit = null; rerender(); } };
     on("[data-fit-take]", b => {
       if (!App.tapGuard || App.tapGuard()) {
         var r = this.take(o.id, b.dataset.fitTake, null);
@@ -410,11 +444,11 @@ var Fittings = {
     /* the scanner types into this field; the on-screen keyboard stays away */
     var cap = document.getElementById("fit-cap");
     if (cap) {
-      var focus = () => { if (this.open_ && !this.form && document.activeElement !== cap && !document.querySelector(".modal-scrim,.confirm-scrim")) cap.focus({ preventScroll: true }); };
+      var focus = () => { if (this.open_ && !this.form && !this.noteEdit && document.activeElement !== cap && !document.querySelector(".modal-scrim,.confirm-scrim")) cap.focus({ preventScroll: true }); };
       cap.onkeydown = e => {
         if (e.key === "Enter") { e.preventDefault(); var v = cap.value.trim(); cap.value = ""; if (v && !this.handleScan(v)) { this.flash = { ok: false, text: this.L(`Ne furnitūros kodas: ${v}`, `Not a fittings code: ${v}`), at: Date.now() }; this.beep("err"); this._html = null; this.paint(); } }
       };
-      if (!this.form && !(matchMedia && matchMedia("(pointer: coarse)").matches && document.activeElement && document.activeElement.tagName === "INPUT")) setTimeout(focus, 30);
+      if (!this.form && !this.noteEdit && !(matchMedia && matchMedia("(pointer: coarse)").matches && document.activeElement && document.activeElement.tagName === "INPUT")) setTimeout(focus, 30);
       root.querySelector(".fit-sheet").addEventListener("click", e => { if (!e.target.closest("input,button,textarea")) focus(); });
     }
     if (this.camera) this.attachVideo();
@@ -481,7 +515,7 @@ var Fittings = {
       var due = o.due ? new Date(o.due).toLocaleDateString("lt-LT") : "";
       var rows = ls.map((g, i) => `<tr class="${g.state === "done" ? "done" : ""}">
         <td class="qr">${this.qrSvg(q, g.code)}<div class="code">${esc(g.code)}</div></td>
-        <td class="nm"><b>${esc(g.name)}</b>${g.cabs.length ? `<div class="sm">${L("Spintelės", "Cabinets")}: ${esc(g.cabs.join(", "))}</div>` : ""}${g.raws.length ? `<div class="sm raw">${esc(g.raws.join(" · "))}</div>` : ""}</td>
+        <td class="nm"><b>${esc(g.name)}</b>${g.cabs.length ? `<div class="sm">${L("Spintelės", "Cabinets")}: ${esc(g.cabs.join(", "))}</div>` : ""}${g.raws.length ? `<div class="sm raw">${esc(g.raws.join(" · "))}</div>` : ""}${g.st.memo ? `<div class="memo">✎ ${esc(g.st.memo)}</div>` : ""}</td>
         <td class="loc">${g.mat && g.mat.location ? esc(g.mat.location) : ""}</td>
         <td class="q"><b>${esc(String(g.qty))}</b> ${esc(g.unit)}</td>
         <td class="chk">${g.state === "done" ? "✓" : "☐"}</td>
@@ -502,7 +536,7 @@ var Fittings = {
         td.nm b { font-size: 13px; } .sm { font-size: 9.5px; color: #555; margin-top: 1px; } .raw { color: #888; word-break: break-all; }
         td.loc { width: 16mm; font-weight: 700; font-size: 13px; } td.q { width: 20mm; font-size: 12px; white-space: nowrap; } td.q b { font-size: 16px; }
         td.chk { width: 10mm; font-size: 20px; text-align: center; } td.miss { width: 26mm; border-left: 1px dashed #bbb; }
-        tr.done td { color: #888; } .foot { margin-top: 8px; font-size: 10px; color: #555; }
+        tr.done td { color: #888; } .memo { font-size: 10.5px; margin-top: 2px; font-style: italic; } .lnote { border: 1px solid #999; padding: 6px 8px; margin: 0 0 8px; font-size: 12px; } .foot { margin-top: 8px; font-size: 10px; color: #555; }
         @media screen { body { padding: 16px; max-width: 210mm; margin: 0 auto; } .bar { margin-bottom: 12px; } }
         @media print { .bar { display: none; } }
       </style></head><body>
@@ -516,6 +550,7 @@ var Fittings = {
         </div>
         <div class="sig">${L("Surinko", "Picked by")}: ____________<br>${L("Data", "Date")}: ____________</div>
       </div>
+      ${o.fitNote ? `<div class="lnote">✎ ${esc(o.fitNote)}</div>` : ""}
       <table><thead><tr><th>${L("Kodas", "Code")}</th><th>${L("Furnitūra", "Fitting")}</th><th>${L("Vieta", "Shelf")}</th><th>${L("Kiekis", "Qty")}</th><th>✓</th><th>${L("Trūksta", "Missing")}</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="foot">${esc(Store.state.shopName || "")} · ShopFlow · ${new Date().toLocaleString("lt-LT")}</div>
       </body></html>`;
@@ -685,6 +720,16 @@ var Fittings = {
 .fit-form-acts{display:flex;gap:8px;justify-content:flex-end}.fit-form-acts .btn{min-height:44px}
 .fit-empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:40px 16px;color:var(--muted,#667)}.fit-empty b{color:var(--ink,#223);font-size:15px}
 .fit-skipped{display:block;margin:14px auto 0}
+.fit-notewrap{grid-column:1/-1}
+.fit-note{display:flex;align-items:flex-start;gap:6px;width:100%;text-align:left;background:#fff8db;border:1px solid #f0dc8c;color:#4d3c00;border-radius:8px;padding:7px 9px;font:13px/1.35 inherit;cursor:pointer;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.fit-note .grow{flex:1}.fit-note-who{font-size:11px;opacity:.65;white-space:nowrap}
+.fit-note.list{margin:6px 0 2px;font-size:14px}
+.fit-note.edit{flex-direction:column;align-items:stretch;cursor:default}
+.fit-note textarea{width:100%;box-sizing:border-box;font:15px/1.35 inherit;padding:8px;border-radius:6px;border:1px solid #e2cc72;background:#fff;resize:vertical}
+.fit-note .fit-form-acts{align-items:center}.fit-note .grow{flex:1}.fit-note .link.red{color:#b42318}
+.fit-addnote{display:inline-flex;align-items:center;gap:4px;margin:6px 0 0;font-size:13px}
+.fit-noteb{flex:0 0 auto}
+html[data-theme=dark] .fit-note{background:rgba(240,200,60,.12);color:inherit;border-color:rgba(240,200,60,.3)}
 .fit-card{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line,#e3e5ea);background:var(--surface,#fff);border-radius:12px;padding:10px 12px;margin:0 0 10px;cursor:pointer;font:inherit;color:inherit}
 .fit-card .grow{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}.fit-card-n{font-size:12.5px;color:var(--muted,#667)}
 .fit-card-bar{flex-basis:100%;height:5px;border-radius:3px;background:#e6e9ee;overflow:hidden}.fit-card-bar i{display:block;height:100%;background:#22a06b}
