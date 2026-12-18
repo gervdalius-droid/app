@@ -274,7 +274,7 @@ const uid = p => p + Math.random().toString(36).slice(2, 8) + Date.now().toStrin
 const when = ts => ts ? new Date(ts).toLocaleString('lt-LT', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const PHASE = { start: 'Pradedama', think: 'Galvoja', read: 'Skaito failus', model: 'Modeliuoja', check: 'Tikrina modelį', save: 'Išsaugo', drawings: 'Brėžiniai ir CNC programos', prepare: 'Ruošia Builder', work: 'Dirba', update: 'Atnaujina projektą', sync: 'Siunčia rezultatus', replay: 'Ruošia kūrimo eigą' };
-const ERR = { auth: 'Biuro kompiuteryje Claude neprisijungęs.', limit: 'Pasiektas Claude naudojimo limitas — bandykite vėliau.', too_long: 'Per daug žingsnių — parašykite „tęsk“.', no_claude: 'Biuro kompiuteryje nerastas Claude Code.', no_engine: 'Nenustatyta CAD programa (config.json).', busy: 'Projektas užimtas.', not_saved: 'Galutinė versija neišsaugota.', generic: 'Nepavyko.' };
+const ERR = { stopped: 'Sustabdyta — galite parašyti, ką daryti toliau.', auth: 'Biuro kompiuteryje Claude neprisijungęs.', limit: 'Pasiektas Claude naudojimo limitas — bandykite vėliau.', too_long: 'Per daug žingsnių — parašykite „tęsk“.', no_claude: 'Biuro kompiuteryje nerastas Claude Code.', no_engine: 'Nenustatyta CAD programa (config.json).', busy: 'Projektas užimtas.', not_saved: 'Galutinė versija neišsaugota.', generic: 'Nepavyko.' };
 
 let me = null, hub = { projects: {}, requests: [] }, pc = { jobs: {}, projects: {} };
 let cur = null, pending = [], sending = false, lastDraw = '';
