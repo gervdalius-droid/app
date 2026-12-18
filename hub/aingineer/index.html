@@ -437,7 +437,9 @@ function drawRight(P) {
   $('#pieces').innerHTML = pieces.map(p => `<li><button type="button" data-piece="${esc(p.id)}"><span class="id">${esc(p.id)}</span><span>${esc(p.name || p.type || '')}</span><span class="dim">${esc([p.width, p.height, p.depth].filter(v => v != null).join('×'))}</span></button></li>`).join('') || '<li class="muted">—</li>';
   const fins = (P && P.finals) || [];
   drawDlAll(P);
-  $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><div class="fh"><b>v${esc(f.version)}</b> <small>${when(f.ts)}</small><button type="button" class="fall" data-all="${esc(f.version)}"><span class="t">Visi failai (ZIP)</span></button></div><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>';
+  // rebuilt only when the versions change: a poll must not replace a "Visi failai" button while its ZIP is being made
+  const fk = cur + '|' + JSON.stringify(fins);
+  if ($('#finals').dataset.k !== fk) ($('#finals').dataset.k = fk, $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><div class="fh"><b>v${esc(f.version)}</b> <small>${when(f.ts)}</small><button type="button" class="fall" data-all="${esc(f.version)}"><span class="t">Visi failai (ZIP)</span></button></div><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>');
   preview(P && P.preview);
   drawLive();
 }
@@ -476,8 +478,10 @@ function packSource(P, version) {
   if (P && P.preview) files.push({ path: P.preview.path, name: 'modelis.glb' });
   return files.length ? { label: 'juodraštis', files } : null;
 }
+const building = new Set();   // ZIPs being made now (project|version): one at a time each, whichever button was pressed
 async function downloadAll(version, btn) {
-  const P = pc.projects[cur], src = packSource(P, version); if (!src || btn.disabled) return;
+  const P = pc.projects[cur], src = packSource(P, version), bk = cur + '|' + (version || 'draft'); if (!src || btn.disabled || building.has(bk)) return;
+  building.add(bk);
   const pname = (hub.projects[cur] || {}).name || P.name || 'projektas';
   const base = pname.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
   const lab = btn.querySelector('.t') || btn, was = lab.textContent;
@@ -508,7 +512,7 @@ async function downloadAll(version, btn) {
     lab.textContent = `Atsisiųsta · ${Object.keys(out).length} failai`;
     setTimeout(() => { lab.textContent = was; }, 4000);
   } catch (e) { alert('Nepavyko paruošti: ' + e.message); lab.textContent = was; }
-  btn.disabled = false;
+  btn.disabled = false; building.delete(bk);
 }
 function drawDlAll(P) {
   const el = $('#dlall'), src = packSource(P);
@@ -872,7 +876,7 @@ async function download(p, name) {
 
 function bind() {
   $('#out').onclick = () => { W.logout(); location.reload(); };
-  $('#newchat').onclick = () => { cur = null; try { localStorage.removeItem('ain.cur'); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; if (three) three.clear(); shownProj = null; render(); $('#msg').focus(); };
+  $('#newchat').onclick = () => { cur = null; try { localStorage.removeItem('ain.cur'); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; pending.forEach(dropThumb); pending = []; chips(); if (three) three.clear(); shownProj = null; render(); $('#msg').focus(); };
   $('#log').addEventListener('click', e => { const a = e.target.closest('[data-pic]'); if (!a) return; e.preventDefault(); const u = picUrls.get(a.dataset.pic); if (u) window.open(u, '_blank'); });
   $('#log').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const t = $('#msg'); t.value = b.dataset.ex; t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
   $('#rtabs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
@@ -889,7 +893,7 @@ function bind() {
   $('#rpplay').innerHTML = PLAY;
   $('#rpplay').onclick = playReplay;
   $('#rpr').oninput = e => { stopReplay(); frame(+e.target.value); };
-  $('#plist').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; try { localStorage.setItem('ain.cur', cur); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; if (three) three.clear(); shownProj = null; render(); };
+  $('#plist').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; try { localStorage.setItem('ain.cur', cur); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; pending.forEach(dropThumb); pending = []; chips(); if (three) three.clear(); shownProj = null; render(); };
   $('#comp').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t && !pending.length) return $('#msg').focus(); send('chat', t); };
   // Enter sends, Shift+Enter is a new line; the box grows with the text
   $('#msg').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#comp').requestSubmit(); } };
