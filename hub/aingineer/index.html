@@ -371,7 +371,7 @@ function render() {
   pcEl.lastChild.textContent = !online() ? 'Biuro kompiuteris neprisijungęs' : (run ? 'Dirba' : 'Prisijungęs') + (pc.mode === 'live' ? ' · CAD ekrane' : '') + (pc.host ? ' · ' + pc.host : '');
   // projects
   const list = projects();
-  if (cur && !hub.projects[cur]) cur = null;
+  if (cur && !hub.projects[cur] && !sending) cur = null;   // while sending, a poll may still hold the list from before the new project
   $('#plist').innerHTML = list.map(p => `<li><button type="button" data-p="${esc(p.id)}" aria-current="${p.id === cur}"><b>${esc(p.name)}</b><small>${runningReq(p.id) ? 'dirba…' : when(p.updated)}${((pc.projects[p.id] || {}).finals || []).length ? ' · v' + pc.projects[p.id].finals.length : ''}</small></button></li>`).join('') || '<li class="muted">Dar nėra projektų</li>';
   drawProject();
 }
@@ -396,17 +396,17 @@ function drawProject() {
   const reqs = reqsOf(cur), used = new Set();
   const srcOf = m => { const q = reqs.find(q => !used.has(q.id) && q.kind === 'chat' && (q.files || []).length && (q.text || '') === (m.text || '') && q.ts <= m.ts + 5000); if (q) used.add(q.id); return q; };
   for (const m of chat) {
-    if (m.role === 'user') { const q = m.files ? srcOf(m) : null; h += `<div class="msg me"><div class="meta">${m.finalize ? 'PATVIRTINTA · ' : ''}${when(m.ts)}${m.files ? ' · ' + m.files + ' failai' : ''}</div>${q ? pics(q.files) : ''}${m.text ? md(m.text) : (m.finalize ? '<p>Paruošti galutinę versiją</p>' : '')}</div>`; }
+    if (m.role === 'user') { const q = m.files ? srcOf(m) : null; h += `<div class="msg me"><div class="meta">${m.finalize ? 'PATVIRTINTA · ' : ''}${when(m.ts)}${(m.files || []).length ? ' · ' + m.files.length + ' failai' : ''}</div>${q ? pics(q.files) : ''}${m.text ? md(m.text) : (m.finalize ? '<p>Paruošti galutinę versiją</p>' : '')}</div>`; }
     else h += ai(`<div class="meta"><b>AI.NGINEER</b> ${when(m.ts)}${m.text ? '<button type="button" class="copy" data-copy>Kopijuoti</button>' : ''}</div><div class="md">${m.text ? md(m.text) : ''}</div>${m.errorCode ? `<p class="etext">${esc(ERR[m.errorCode] || ERR.generic)}</p>` : ''}`, m.errorCode ? 'err' : '');
   }
   for (const q of reqsOf(cur)) {
     const j = pc.jobs[q.id], done = j && j.status === 'done';
     if (q.kind === 'reset') { if (!done) h += ai('<div class="phase"><span class="spin"></span>Pradedamas naujas pokalbis…</div>', 'work'); continue; }
     if (done && !j.errorCode) continue;                                   // answered: it's in the history now
-    if (done && chat.some(m => m.role === 'assistant' && m.errorCode && m.ts >= q.ts - 60000)) continue;   // the failure is in the history too
+    if (done && chat.some(m => m.role === 'assistant' && m.errorCode && m.ts >= (j.started || q.ts) - 1000)) continue;   // the failure is in the history too
     h += `<div class="msg me"><div class="meta">${q.kind === 'finalize' ? 'PATVIRTINTA · ' : ''}${when(q.ts)}${(q.files || []).length ? ' · ' + q.files.length + ' failai' : ''}</div>${pics(q.files)}${q.text ? md(q.text) : '<p>Paruošti galutinę versiją</p>'}</div>`;
     if (!j) h += ai(`<div class="phase">${online() ? '<span class="spin"></span>Laukia eilėje biuro kompiuteryje' : '<span class="dot"></span>Biuro kompiuteris neprisijungęs — užklausa bus atlikta, kai jis prisijungs'}</div>`, 'work');
-    else if (j.status !== 'done') h += ai(`<div class="phase"><span class="spin"></span>${esc(PHASE[j.phase] || 'Dirba')}${j.steps ? ` <span class="mono muted">${j.steps} žingsn.</span>` : ''}</div>${(j.notes || []).length ? '<ul class="notes">' + j.notes.slice(-4).map(n => `<li>${esc(n.length > 280 ? n.slice(0, 277) + '…' : n)}</li>`).join('') + '</ul>' : ''}`, 'work');
+    else if (j.status !== 'done') h += ai(`<div class="phase"><span class="spin"></span>${esc(PHASE[j.phase] || 'Dirba')}${j.steps ? ` <span class="mono muted">${esc(j.steps)} žingsn.</span>` : ''}</div>${(j.notes || []).length ? '<ul class="notes">' + j.notes.slice(-4).map(n => `<li>${esc(n.length > 280 ? n.slice(0, 277) + '…' : n)}</li>`).join('') + '</ul>' : ''}`, 'work');
     else h += ai(`<p class="etext">${esc(ERR[j.errorCode] || ERR.generic)}</p>${j.error ? `<p class="mono muted" style="font-size:12px">${esc(j.error.slice(0, 300))}</p>` : ''}`, 'err');
   }
   if (!h) h = `<div class="empty"><h2>${esc(H ? H.name : '')}</h2><p>Aprašykite, ką projektuoti. Pvz.: „Spinta 2000×600×2400, 3 durys, viduje lentynos ir pakaba“.</p></div>`;
@@ -424,7 +424,8 @@ function pics(files) {
 function loadPics(root) {
   root.querySelectorAll('[data-pic] img:not([src])').forEach(async img => {
     const p = img.parentElement.dataset.pic;
-    try { if (!picUrls.has(p)) picUrls.set(p, URL.createObjectURL(await fetchObj(p))); img.src = picUrls.get(p); } catch {}
+    if (!picUrls.has(p)) picUrls.set(p, fetchObj(p).then(b => URL.createObjectURL(b)).catch(e => { picUrls.delete(p); throw e; }));
+    try { img.src = await picUrls.get(p); } catch {}
   });
 }
 
@@ -433,10 +434,10 @@ function drawRight(P) {
   scModel(m);
   $('#scinfo').innerHTML = m ? `${busy ? '<span class="live"><i></i>keičiamas</span> ' : ''}${when(m.mtime)} · ${size(m.size || 0)}` : '';
   const d = P && P.design, pieces = (d && d.pieces) || [];
-  $('#pieces').innerHTML = pieces.map(p => `<li><button type="button" data-piece="${esc(p.id)}"><span class="id">${esc(p.id)}</span><span>${esc(p.name || p.type || '')}</span><span class="dim">${[p.width, p.height, p.depth].filter(v => v != null).join('×')}</span></button></li>`).join('') || '<li class="muted">—</li>';
+  $('#pieces').innerHTML = pieces.map(p => `<li><button type="button" data-piece="${esc(p.id)}"><span class="id">${esc(p.id)}</span><span>${esc(p.name || p.type || '')}</span><span class="dim">${esc([p.width, p.height, p.depth].filter(v => v != null).join('×'))}</span></button></li>`).join('') || '<li class="muted">—</li>';
   const fins = (P && P.finals) || [];
   drawDlAll(P);
-  $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><div class="fh"><b>v${f.version}</b> <small>${when(f.ts)}</small><button type="button" class="fall" data-all="${f.version}"><span class="t">Visi failai (ZIP)</span></button></div><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>';
+  $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><div class="fh"><b>v${esc(f.version)}</b> <small>${when(f.ts)}</small><button type="button" class="fall" data-all="${esc(f.version)}"><span class="t">Visi failai (ZIP)</span></button></div><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>';
   preview(P && P.preview);
   drawLive();
 }
@@ -477,12 +478,14 @@ function packSource(P, version) {
 }
 async function downloadAll(version, btn) {
   const P = pc.projects[cur], src = packSource(P, version); if (!src || btn.disabled) return;
-  const base = ((hub.projects[cur] || {}).name || P.name || 'projektas').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+  const pname = (hub.projects[cur] || {}).name || P.name || 'projektas';
+  const base = pname.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
   const lab = btn.querySelector('.t') || btn, was = lab.textContent;
   btn.disabled = true;
   try {
     const { unzipSync, zipSync, strToU8 } = await getFflate();
-    const out = {}, put = (name, data) => { const p = folderOf(name) + name.split('/').pop(); if (!out[p]) out[p] = [data, { level: /\.(zip|pdf|xlsx|glb|png|jpe?g)$/i.test(p) ? 0 : 6 }]; };
+    const out = {}, uniq = p => { if (!out[p]) return p; const i = p.lastIndexOf('.'), b = i > p.lastIndexOf('/') ? p.slice(0, i) : p, e = p.slice(b.length); let n = 2; while (out[b + '-' + n + e]) n++; return b + '-' + n + e; },
+      put = (name, data) => { const p = uniq(folderOf(name) + name.split('/').pop()); out[p] = [data, { level: /\.(zip|pdf|xlsx|glb|png|jpe?g)$/i.test(p) ? 0 : 6 }]; };
     let i = 0;
     for (const f of src.files) {
       lab.textContent = `Ruošiama… ${++i}/${src.files.length}`;
@@ -493,7 +496,7 @@ async function downloadAll(version, btn) {
     }
     if (P.design) out['projektas_AI.NGINEER.json'] = [strToU8(JSON.stringify(P.design, null, 2)), { level: 6 }];
     const count = k => Object.keys(out).filter(p => p.startsWith(k)).length;
-    const readme = [`${(hub.projects[cur] || {}).name || base} — ${src.label}`, `Paruošta ${new Date().toLocaleString('lt-LT')} (AI.NGINEER)`, '',
+    const readme = [`${pname} — ${src.label}`, `Paruošta ${new Date().toLocaleString('lt-LT')} (AI.NGINEER)`, '',
       ...[['CNC programos (XXL)/', 'CNC programos (SCM)'], ['Brėžiniai/', 'Brėžiniai'], ['Detalių sąrašai/', 'Detalių sąrašai, reportlist'], ['Builder/', 'Builder projektas (Projektai → Importuoti)'], ['3D ir CAD/', '3D ir CAD failai']]
         .filter(([k]) => count(k)).map(([k, t]) => `${k.padEnd(22)} ${String(count(k)).padStart(4)}  ${t}`)].join('\n');
     out['TURINYS.txt'] = [strToU8(readme + '\n'), { level: 6 }];
@@ -532,9 +535,11 @@ async function preview(p) {
     const [blob, T] = await Promise.all([fetchObj(p.path), initThree()]);
     if (shownPrev !== key) return;
     const same = shownProj === cur; shownProj = cur;
-    await T.show(await blob.arrayBuffer(), same);   // the same project updated: keep the camera and selection
+    const buf = await blob.arrayBuffer();
+    if (shownPrev !== key) return;
+    if (await T.show(buf, same, () => shownPrev !== key) === false) return;   // the same project updated: keep the camera and selection
     ph('');
-  } catch (e) { ph('Nepavyko atidaryti 3D vaizdo'); }
+  } catch (e) { if (shownPrev === key) { shownPrev = undefined; ph('Nepavyko atidaryti 3D vaizdo'); } }   // try again on the next refresh
 }
 // what a part is, from its name
 const CATS = { korpusas: 'Korpusas', fasadai: 'Fasadai', stalciai: 'Stalčiai', lentynos: 'Lentynos', kojos: 'Kojos', furnitura: 'Furnitūra', stalvirsis: 'Stalviršis', prietaisai: 'Prietaisai', patalpa: 'Patalpa' };
@@ -570,6 +575,8 @@ async function makeThree() {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.16 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true; ctl.dampingFactor = 0.12; ctl.screenSpacePanning = true;
+  // geometries, per-part materials and textures of a model that leaves the screen (the shared edge materials stay)
+  const freeModel = o => o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.isMesh && x.material) [].concat(x.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x23261f, transparent: true, opacity: 0.55 });
   const cabEdge = new THREE.LineBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 0.7 });
   const hiEdge = new THREE.LineBasicMaterial({ color: 0xff5a1f });
@@ -640,7 +647,7 @@ async function makeThree() {
     const ms = st.part ? parts.filter(m => m.userData.name === st.part) : st.cab ? cabs.get(st.cab).meshes : [];
     if (!ms.length) { el.hidden = true; return; }
     const dz = !st.part && designOf(cabs.get(st.cab)), d = dz && dz.width != null ? [dz.width, dz.height, dz.depth] : dimsOf(ms);
-    el.innerHTML = st.part ? `<b>${esc(st.part)}</b><span>${d.join(' × ')} mm</span>` : `<b>${esc(cabs.get(st.cab).title)}</b><span>${d.join(' × ')} mm · spustelėkite dar kartą — detalė</span>`;
+    el.innerHTML = st.part ? `<b>${esc(st.part)}</b><span>${esc(d.join(' × '))} mm</span>` : `<b>${esc(cabs.get(st.cab).title)}</b><span>${esc(d.join(' × '))} mm · spustelėkite dar kartą — detalė</span>`;
     el.hidden = false;
   };
   const changed = () => { paint(); explode(); info(); cabCard(); };
@@ -682,13 +689,13 @@ async function makeThree() {
     const k = st.cab + '|' + cur;
     const keepForm = el.dataset.k === k;   // re-render the top, keep what the user is typing
     const form = keepForm ? el.querySelector('.cedit') : null;
-    el.innerHTML = `<div class="chead"><div><b>${esc(c.title)}</b><span>${dims.join(' × ')} mm · ${names.length} detal.</span></div><button type="button" class="ibtn" data-c="close" title="Uždaryti (Esc)" aria-label="Uždaryti">×</button></div>
+    el.innerHTML = `<div class="chead"><div><b>${esc(c.title)}</b><span>${esc(dims.join(' × '))} mm · ${names.length} detal.</span></div><button type="button" class="ibtn" data-c="close" title="Uždaryti (Esc)" aria-label="Uždaryti">×</button></div>
 <div class="crow2"><button type="button" class="btn sm${st.solo ? '' : ' ghost'}" data-c="solo" aria-pressed="${st.solo}">${st.solo ? 'Rodyti visą virtuvę' : 'Tik ši spintelė'}</button><button type="button" class="btn sm ghost" data-c="fit">Priartinti</button></div>
 ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><input type="checkbox" data-cat="${ct}"${st.cabOff.has(st.cab + '|' + ct) ? '' : ' checked'}> ${CATS[ct]}</label>`).join('')}</div>` : ''}
 <details class="cparts"${el.querySelector('.cparts[open]') ? ' open' : ''}><summary>Detalės (${names.length})</summary><ul>${names.map(n => { const ms = c.meshes.filter(m => m.userData.name === n), dd = dimsOf(ms).sort((a, b) => b - a); return `<li class="${st.part === n ? 'on' : ''}"><button type="button" data-part="${esc(n)}"><span>${esc(n.replace(c.key, '').trim() || n)}</span><small>${dd.join('×')}</small></button><button type="button" class="eye${st.hidden.has(n) ? ' off' : ''}" data-eye="${esc(n)}" aria-label="${st.hidden.has(n) ? 'Rodyti' : 'Slėpti'} ${esc(n)}">${st.hidden.has(n) ? '◌' : '●'}</button></li>`; }).join('')}</ul></details>`;
     if (form) el.appendChild(form);
     else el.insertAdjacentHTML('beforeend', `<form class="cedit"><h3>Keisti ${st.part ? 'detalę ar ' : ''}spintelę</h3>
-<div class="cdims"><label>Plotis<input type="number" name="w" value="${dims[0]}" min="50" max="4000" step="1"></label><label>Aukštis<input type="number" name="h" value="${dims[1]}" min="50" max="3000" step="1"></label><label>Gylis<input type="number" name="d" value="${dims[2]}" min="50" max="1200" step="1"></label></div>
+<div class="cdims"><label>Plotis<input type="number" name="w" value="${esc(dims[0])}" min="50" max="4000" step="1"></label><label>Aukštis<input type="number" name="h" value="${esc(dims[1])}" min="50" max="3000" step="1"></label><label>Gylis<input type="number" name="d" value="${esc(dims[2])}" min="50" max="1200" step="1"></label></div>
 <div class="cq">${['Pridėti lentyną', 'Durys → stalčiai', 'Stalčiai → durys', 'Kitas fasado dekoras', 'Push-to-open', 'Pašalinti spintelę'].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>
 <textarea name="t" rows="2" placeholder="Ką dar pakeisti? Pvz.: viena lentyna žemiau, rankenėlė kairėje"></textarea>
 <div class="crow2"><span class="cmsg"></span><button type="submit" class="btn warn sm">Siųsti pakeitimą</button></div></form>`);
@@ -713,8 +720,10 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
     if (!ch.length && !t) { f.querySelector('.cmsg').textContent = 'Įrašykite, ką pakeisti'; return; }
     const msg = `Spintelė ${c.title} (dabar ${old.join('×')} mm)${st.part ? `, detalė ${st.part}` : ''}: ${[...ch, t].filter(Boolean).join('; ')}.`;
     f.querySelector('button[type=submit]').disabled = true;
-    await send('chat', msg, { alone: true });
-    f.t.value = ''; f.dataset.dims = nw.join(','); f.querySelector('button[type=submit]').disabled = false;
+    const sent = await send('chat', msg, { alone: true });
+    f.querySelector('button[type=submit]').disabled = false;
+    if (!sent) { f.querySelector('.cmsg').textContent = sending ? 'Palaukite, kol išsiųs ankstesnę žinutę, ir bandykite dar kartą' : 'Neišsiųsta — bandykite dar kartą'; return; }
+    f.t.value = ''; f.dataset.dims = nw.join(',');
     f.querySelector('.cmsg').textContent = 'Išsiųsta — modelis atsinaujins, kai biuro kompiuteris baigs';
   });
 
@@ -727,10 +736,11 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
   $('#vlayers').addEventListener('change', e => { const c = e.target.dataset.layer; if (!c) return; e.target.checked ? st.off.delete(c) : st.off.add(c); changed(); });
 
   three = {
-    clear() { if (root) scene.remove(root); root = null; parts = []; cabs = new Map(); st.cab = st.part = null; info(); cabCard(); $('#vsize').textContent = ''; want(); },
-    show(buf, keep) {
+    clear() { if (root) { scene.remove(root); freeModel(root); } root = null; parts = []; cabs = new Map(); st.cab = st.part = null; info(); cabCard(); $('#vsize').textContent = ''; want(); },
+    show(buf, keep, stale) {
       return new Promise((ok, bad) => new GLTFLoader().parse(buf, '', g => {
-        if (root) scene.remove(root);
+        if (stale && stale()) { freeModel(g.scene); return ok(false); }   // a newer model arrived while this one was read
+        if (root) { scene.remove(root); freeModel(root); }
         g.scene.updateMatrixWorld(true);
         const nm = o => (o.userData && o.userData.name) || o.name || '';
         const meshes = []; g.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
@@ -738,7 +748,7 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
         const info0 = meshes.map(m => {
           const chain = []; for (let o = m; o && o !== g.scene; o = o.parent) chain.unshift(o);
           // the file's own top group ("preview" when the PC saves, "live" while it works, or any other name) is not a cabinet
-          if (chain.length > 2 && !chain[0].isMesh && (g.scene.children.length === 1 || /^(preview|live|scene|root)$/i.test(nm(chain[0])))) chain.shift();
+          if (chain.length > 2 && !chain[0].isMesh && !/:\d+$/.test(nm(chain[0])) && (g.scene.children.length === 1 || /^(preview|live|scene|root)$/i.test(nm(chain[0])))) chain.shift();
           const comp = chain[0], part = chain[1] || chain[0];
           return { m, comp: nm(comp).replace(/:\d+$/, ''), part: nm(part) || nm(m) };
         });
@@ -766,7 +776,7 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
           const mc = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
           const cb = cbox.get(x.key), cs = cb.getSize(new THREE.Vector3()), cc = cb.getCenter(new THREE.Vector3());
           const name = x.part.replace(/_/g, ' ').trim();
-          const rest = name.replace(new RegExp('^' + x.key + '[\\s_-]*'), '');
+          const rest = name.startsWith(x.key) ? name.slice(x.key.length).replace(/^[\s_-]+/, '') : name;
           m.userData = { edges: ed, p0: m.position.clone(), name, cab: x.key, cat: catOf(rest, x.comp),
             dir: mc.clone().sub(center).divide(new THREE.Vector3(s.x || 1, s.y || 1, s.z || 1)),
             cdir: mc.clone().sub(cc).divide(new THREE.Vector3(cs.x || 1, cs.y || 1, cs.z || 1)), cR: Math.max(cs.x, cs.y, cs.z) || R };
@@ -802,8 +812,8 @@ function nameFrom(text) {
   return n ? n[0].toUpperCase() + n.slice(1) : (pending[0] ? pending[0].name.replace(/\.[^.]+$/, '') : 'Projektas ' + new Date().toLocaleDateString('lt-LT'));
 }
 async function send(kind, text, opt = {}) {   // opt.alone: a message from elsewhere (the cabinet card): leave the message box and its files alone
-  if (sending || (!cur && kind !== 'chat')) return;
-  sending = true; drawProject();
+  if (sending || (!cur && kind !== 'chat')) return false;
+  sending = true; drawProject(); let ok = false;
   try {
     if (!cur) {
       const pid = uid('p'), name = nameFrom(text);
@@ -817,11 +827,14 @@ async function send(kind, text, opt = {}) {   // opt.alone: a message from elsew
       await upload(p, f); files.push({ name: f.name, path: p, size: f.size });
     }
     await mutateHub(d => d.requests.push({ id, pid: cur, kind, text: text || '', files, ts: Date.now(), by: me.display_name }));
-    if (kind === 'chat' && !opt.alone) { pending = []; $('#msg').value = ''; chips(); }
+    if (kind === 'chat' && !opt.alone) { pending.forEach(dropThumb); pending = []; $('#msg').value = ''; chips(); }
+    ok = true;
   } catch (e) { alert('Nepavyko išsiųsti: ' + e.message); }
   sending = false; render();
+  return ok;
 }
 const thumbs = new WeakMap();
+const dropThumb = f => { const u = thumbs.get(f); if (u) { URL.revokeObjectURL(u); thumbs.delete(f); } };
 const thumb = f => { if (!/^image\//.test(f.type)) return ''; if (!thumbs.has(f)) thumbs.set(f, URL.createObjectURL(f)); return `<img src="${thumbs.get(f)}" alt="">`; };
 function chips() {
   $('#chips').innerHTML = pending.map((f, i) => `<span class="chip${f.type.startsWith('image/') ? ' pic' : ''}">${thumb(f)}<span class="cn">${esc(f.name)}</span> <button type="button" data-rm="${i}" aria-label="Pašalinti ${esc(f.name)}">×</button></span>`).join('');
@@ -859,7 +872,7 @@ async function download(p, name) {
 
 function bind() {
   $('#out').onclick = () => { W.logout(); location.reload(); };
-  $('#newchat').onclick = () => { cur = null; try { localStorage.removeItem('ain.cur'); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; render(); $('#msg').focus(); };
+  $('#newchat').onclick = () => { cur = null; try { localStorage.removeItem('ain.cur'); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; if (three) three.clear(); shownProj = null; render(); $('#msg').focus(); };
   $('#log').addEventListener('click', e => { const a = e.target.closest('[data-pic]'); if (!a) return; e.preventDefault(); const u = picUrls.get(a.dataset.pic); if (u) window.open(u, '_blank'); });
   $('#log').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const t = $('#msg'); t.value = b.dataset.ex; t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
   $('#rtabs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
@@ -876,7 +889,7 @@ function bind() {
   $('#rpplay').innerHTML = PLAY;
   $('#rpplay').onclick = playReplay;
   $('#rpr').oninput = e => { stopReplay(); frame(+e.target.value); };
-  $('#plist').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; try { localStorage.setItem('ain.cur', cur); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; render(); };
+  $('#plist').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; try { localStorage.setItem('ain.cur', cur); } catch {} lastDraw = ''; shownPrev = undefined; liveKey = undefined; stopReplay(); rp.key = null; rp.d = null; if (three) three.clear(); shownProj = null; render(); };
   $('#comp').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t && !pending.length) return $('#msg').focus(); send('chat', t); };
   // Enter sends, Shift+Enter is a new line; the box grows with the text
   $('#msg').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#comp').requestSubmit(); } };
@@ -894,7 +907,7 @@ function bind() {
   document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'b' && !e.shiftKey && !e.altKey) { e.preventDefault(); $('#sidet').click(); } });
   $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
   $('#comp').querySelector('label.attach').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } };
-  $('#chips').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { pending.splice(+b.dataset.rm, 1); chips(); } };
+  $('#chips').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { pending.splice(+b.dataset.rm, 1).forEach(dropThumb); chips(); } };
   // paste a screenshot or copied picture anywhere on the page (Cmd/Ctrl+V), not only in the message box
   document.addEventListener('paste', e => {
     const t = e.target, other = t && t.matches && t.matches('input:not([type=checkbox]),textarea') && t.id !== 'msg';
@@ -938,7 +951,9 @@ async function drawLive() {
   const feed = $('#feed'); feed.scrollTop = feed.scrollHeight;
   const shot = $('#vlive .shot');
   const badge = j && j.live ? `<span class="badge${running ? '' : ' idle'}"><i></i>${running ? 'GYVAI · ' + esc(PHASE[j.phase] || 'Dirba') : 'Paskutinis vaizdas · ' + when(j.live.ts)}</span>` : '';
-  const P = pc.projects[cur], rpd = P && P.replay;
+  const P = pc.projects[cur];
+  // the build replay of the latest job; an older one (the new replay is still being made) would show the old design
+  const rpd = P && P.replay && (P.replay.frames || []).length && (!q || !j.live || P.replay.job === q.id) ? P.replay : null;
   $('#rp').hidden = running || !rpd;
   if (!running && rpd) { $('#feed').innerHTML = ''; return showReplay(rpd, q && q.id === rpd.job && autoJob === q.id); }
   const key = j && j.live ? q.id + '#' + j.live.n : null;
@@ -1012,7 +1027,7 @@ async function scModel(m) {
     scFile = new File([blob], fileName(), { type: 'application/octet-stream' });
     chip.disabled = false;
     $('#mname').textContent = '⤓ ' + scFile.name;
-  } catch (e) { $('#mname').textContent = 'Modelio atsisiųsti nepavyko'; }
+  } catch (e) { if (scKey === key) { scKey = undefined; $('#mname').textContent = 'Modelio atsisiųsti nepavyko'; } }
 }
 // drag the panel's left edge to make it wider or narrower
 function splitter() {
