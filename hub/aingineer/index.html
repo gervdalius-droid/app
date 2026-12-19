@@ -646,8 +646,11 @@ async function makeThree() {
       m.visible = shown(m);
       m.material.emissive.copy(isPart || inCab || hov ? hiColor : black);
       m.material.emissiveIntensity = isPart ? 0.5 : inCab ? (st.part ? 0.04 : 0.12) : hov ? 0.12 : 0;
-      const see = st.xray && !isPart && !(inCab && !st.part);
-      m.material.transparent = see; m.material.opacity = see ? 0.16 : 1; m.material.depthWrite = !see;
+      // peršviečiant: pasirinkta detalė lieka kieta, redaguojama spintelė pusiau permatoma (matosi vidus), kitos — vos matomos
+      const see = st.xray && !isPart;
+      // three.js perkompiliuoja šešėliuotoją tik pažymėjus needsUpdate (kitaip lieka OPAQUE ir dalis neperšviečiama)
+      if (m.material.transparent !== see) { m.material.transparent = see; m.material.needsUpdate = true; }
+      m.material.opacity = !see ? 1 : inCab ? 0.4 : 0.14; m.material.depthWrite = !see;
       m.castShadow = !st.xray;
       u.edges.visible = st.edges || isPart || inCab;
       u.edges.material = isPart ? hiEdge : inCab ? cabEdge : edgeMat;
