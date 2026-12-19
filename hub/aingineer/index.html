@@ -178,6 +178,9 @@ body.resizing{cursor:col-resize;user-select:none}body.resizing iframe{pointer-ev
 .cbar{display:flex;align-items:center;gap:8px;margin-top:4px}
 .cbar .attach{border-color:transparent;color:var(--muted);padding:0 10px 0 6px;min-height:36px}
 .cbar .attach:hover{color:var(--ink)}
+.eng button{min-height:30px;padding:0 10px;font-size:12.5px}
+.eng button:disabled{opacity:.4;cursor:not-allowed}
+.etag{font-family:var(--f-mono);font-size:11px;color:var(--muted);border:1px solid var(--line-2);border-radius:3px;padding:1px 5px;margin-left:6px;font-weight:500}
 .khint{font-size:11.5px;color:var(--muted);font-family:var(--f-mono)}
 .sendb{width:38px;height:38px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent,#fff);display:grid;place-items:center;cursor:pointer;flex:none}
 .sendb svg{width:18px;height:18px}
@@ -278,6 +281,20 @@ const ERR = { stopped: 'Sustabdyta — galite parašyti, ką daryti toliau.', au
 
 let me = null, hub = { projects: {}, requests: [] }, pc = { jobs: {}, projects: {} };
 let cur = null, pending = [], sending = false, lastDraw = '';
+// variklis: Claude (Opus 5.5) arba Codex (GPT-6.3 Astra); pasirinkimas lieka šioje naršyklėje, siunčiamas su kiekviena žinute
+let eng = (() => { try { return localStorage.getItem('ain.eng') === 'codex' ? 'codex' : 'claude-code'; } catch { return 'claude-code'; } })();
+const ENG_NAME = { 'claude-code': 'Claude', codex: 'Codex' };
+const modelName = m => String(m || '').split('→').map(x => ({ 'claude-opus-5-5': 'Opus 5.5', opus: 'Opus', sonnet: 'Sonnet', fable: 'Fable', 'gpt-6.3-astra': 'GPT-6.3 Astra', 'gpt-6.2-sol': 'GPT-6.2 Sol' }[x] || x)).join(' → ');
+// the engine a message goes to: the chosen one, unless the office PC says it isn't installed there
+const engNow = () => { const ag = pc.agents; return ag && !ag[eng] ? (ag.default === 'codex' && ag.codex ? 'codex' : 'claude-code') : eng; };
+function drawEng() {
+  const ag = pc.agents || null, now = engNow();
+  for (const b of document.querySelectorAll('#eng button')) {
+    const k = b.dataset.eng, missing = !!ag && !ag[k];
+    b.disabled = missing || sending; b.setAttribute('aria-pressed', String(now === k));
+    b.title = (k === 'codex' ? 'Codex · GPT-6.3 Astra' : 'Claude · Opus 5.5') + (missing ? ' — šiame biuro kompiuteryje neįdiegta' : '');
+  }
+}
 // the page opens on a fresh chat: type and send, the project is made from the first message
 
 // ---------- cloud ----------
@@ -348,6 +365,7 @@ function render() {
 <div class="chips" id="chips"></div>
 <textarea id="msg" rows="1" placeholder="Aprašykite baldą: matmenys, fasadai, furnitūra…"></textarea>
 <div class="cbar"><label class="ibtn attach" tabindex="0" title="Pridėti nuotrauką, eskizą, PDF, DXF ar STEP (arba vilkite / Cmd+V)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.8-5.8a2.3 2.3 0 0 1 3.3 3.3L6.3 11.3a1.2 1.2 0 0 1-1.7-1.7L10 4.2" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pridėti failą</span><input type="file" id="file" multiple hidden accept="image/*,.pdf,.dxf,.step,.stp"></label>
+<div class="seg sm eng" role="group" aria-label="Kas projektuoja" id="eng"><button type="button" data-eng="claude-code" aria-pressed="true" title="Claude · Opus 5.5">Claude</button><button type="button" data-eng="codex" aria-pressed="false" title="Codex · GPT-6.3 Astra">Codex</button></div>
 <span class="grow"></span><span class="khint">Enter — siųsti · Shift+Enter — nauja eilutė</span>
 <button type="button" class="btn ghost sm" id="stop" hidden>Stabdyti</button>
 <button type="submit" class="sendb" id="send" title="Siųsti (Enter)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">Siųsti</span></button></div></div>
@@ -381,6 +399,7 @@ function drawProject() {
   const busy = cur && runningReq(cur);
   $('#comp').querySelectorAll('textarea,button,input').forEach(el => { el.disabled = sending; });
   $('#fin').disabled = !cur || sending || !!busy; $('#reset').disabled = !cur || sending || !!busy;
+  drawEng();   // after the line above that enables every composer button
   $('#stop').hidden = !busy || !pc.jobs[busy.id];
   $('#comp .crow').hidden = !cur;
   if (!cur) {
@@ -397,7 +416,7 @@ function drawProject() {
   const srcOf = m => { const q = reqs.find(q => !used.has(q.id) && q.kind === 'chat' && (q.files || []).length && (q.text || '') === (m.text || '') && q.ts <= m.ts + 5000); if (q) used.add(q.id); return q; };
   for (const m of chat) {
     if (m.role === 'user') { const q = m.files ? srcOf(m) : null; h += `<div class="msg me"><div class="meta">${m.finalize ? 'PATVIRTINTA · ' : ''}${when(m.ts)}${(m.files || []).length ? ' · ' + m.files.length + ' failai' : ''}</div>${q ? pics(q.files) : ''}${m.text ? md(m.text) : (m.finalize ? '<p>Paruošti galutinę versiją</p>' : '')}</div>`; }
-    else h += ai(`<div class="meta"><b>AI.NGINEER</b> ${when(m.ts)}${m.text ? '<button type="button" class="copy" data-copy>Kopijuoti</button>' : ''}</div><div class="md">${m.text ? md(m.text) : ''}</div>${m.errorCode ? `<p class="etext">${esc(ERR[m.errorCode] || ERR.generic)}</p>` : ''}`, m.errorCode ? 'err' : '');
+    else h += ai(`<div class="meta"><b>AI.NGINEER</b> ${when(m.ts)}${m.provider || m.model ? `<span class="etag">${esc((ENG_NAME[m.provider] || 'Claude') + (m.model ? ' · ' + modelName(m.model) : ''))}</span>` : ''}${m.text ? '<button type="button" class="copy" data-copy>Kopijuoti</button>' : ''}</div><div class="md">${m.text ? md(m.text) : ''}</div>${m.errorCode ? `<p class="etext">${esc(ERR[m.errorCode] || ERR.generic)}</p>` : ''}`, m.errorCode ? 'err' : '');
   }
   for (const q of reqsOf(cur)) {
     const j = pc.jobs[q.id], done = j && j.status === 'done';
@@ -830,7 +849,7 @@ async function send(kind, text, opt = {}) {   // opt.alone: a message from elsew
       const p = `${cur}/in/${id}-${f.name.replace(/[^\w.\-]+/g, '_').slice(-80)}`;
       await upload(p, f); files.push({ name: f.name, path: p, size: f.size });
     }
-    await mutateHub(d => d.requests.push({ id, pid: cur, kind, text: text || '', files, ts: Date.now(), by: me.display_name }));
+    await mutateHub(d => d.requests.push({ id, pid: cur, kind, text: text || '', files, ts: Date.now(), by: me.display_name, provider: engNow() }));
     if (kind === 'chat' && !opt.alone) { pending.forEach(dropThumb); pending = []; $('#msg').value = ''; chips(); }
     ok = true;
   } catch (e) { alert('Nepavyko išsiųsti: ' + e.message); }
@@ -910,6 +929,8 @@ function bind() {
   $('#sidet').onclick = () => side($('#app').classList.contains('sidecol'));
   document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'b' && !e.shiftKey && !e.altKey) { e.preventDefault(); $('#sidet').click(); } });
   $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+  $('#eng').onclick = e => { const b = e.target.closest('button[data-eng]'); if (!b || b.disabled) return; eng = b.dataset.eng; try { localStorage.setItem('ain.eng', eng); } catch {} drawEng(); };
+  drawEng();
   $('#comp').querySelector('label.attach').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } };
   $('#chips').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { pending.splice(+b.dataset.rm, 1).forEach(dropThumb); chips(); } };
   // paste a screenshot or copied picture anywhere on the page (Cmd/Ctrl+V), not only in the message box
