@@ -6613,8 +6613,8 @@ function handWork(c, r) {
     if (!q || !String(q.what || '').trim()) return;
     var what = String(q.what).trim(), qty = +q.qty > 0 ? +q.qty : 1;
     add(q.buy ? what : 'Rankinis darbas: ' + what, qty, q.unit || 'vnt.');   // buy: a bought item (a hanging rail, a socket) in the hardware list as it is
-    if (q.part) { var k = String(q.part).toUpperCase(), n = 0;
-      r.panels.forEach(function (p) { if (String(p.name || '').toUpperCase().indexOf(k) >= 0 || String(p.short || '').toUpperCase() === k || p.role === k) { p.note = (p.note ? p.note + '; ' : '') + 'RANKINIS DARBAS: ' + what; n++; } });
+    if (q.part) { var k = String(q.part).toUpperCase(), n = 0, anyFront = /^(FASADA[SI]|FRONTS?)$/.test(k);   // „FASADAS“ = every front of the cabinet (doors and drawer fronts alike)
+      r.panels.forEach(function (p) { if ((anyFront && (p.role === 'FASADAS' || p.role === 'DURYS')) || String(p.name || '').toUpperCase().indexOf(k) >= 0 || String(p.short || '').toUpperCase() === k || p.role === k) { p.note = (p.note ? p.note + '; ' : '') + 'RANKINIS DARBAS: ' + what; n++; } });
       if (!n) warn.push('Rankinis darbas „' + what + '“: detalės „' + q.part + '“ nerasta — darbas tik sąraše'); }
   });
   /* the wooden L handle on a construction's fronts (c.kind 'box': the cabinet handle block does not run there) */
@@ -15164,7 +15164,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="fbba87d877"</script>
+<script>window.NV_BUILD="d478a4a424"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -22442,23 +22442,23 @@ numLimit = function (bind) { if (/^c\.sections\.\d+\.hang$/.test(bind)) return {
 
 /* ======== src/ui/35-zkitchen.js ======== */
 /* 35-zkitchen.js — the cabinet library sized as Dėdės Baldai builds kitchens (Dec 2026):
-   standing cabinets 780 high on 100 mm legs (880 with the legs; the worktop, 10–40 mm, on top), carcass 555 deep;
+   standing cabinets 780 high on 100 mm legs (880 with the legs; the worktop, 10–40 mm, on top), carcass 555 deep; tall units 560 deep;
    hanging cabinets 330 deep with the front (carcass 312 + 18 front). New presets: a cutlery cabinet (2 drawers, an inner drawer
    behind the upper front), blind corner cabinets — standing and hanging, left and right (engine: kitchen_patches.py). */
-var KIT = { baseH: 780, legH: 100, baseD: 555, wallDTotal: 330 };
+var KIT = { baseH: 780, legH: 100, baseD: 555, tallD: 560, wallDTotal: 330 };
 function kitWallD() { return KIT.wallDTotal - 18; }   // the carcass of a hanging cabinet: 330 with its 18 mm front
 PRESETS.forEach(function (p) {
   if (p.robe || p.panel || p.box) return;
   if (p.type === 'PASTATOMOS') { p.H = KIT.baseH; p.D = KIT.baseD; }
   else if (p.type === 'PAKABINAMOS') p.D = kitWallD();
-  else if (p.type === 'ŪKINĖ') p.D = KIT.baseD;   // tall cabinets stand on the floor too
+  else if (p.type === 'ŪKINĖ') p.D = KIT.tallD;   // tall units: their own carcass depth
 });
 var nvkNew = newCabinet;
 newCabinet = function (type) {   // a cabinet started from scratch gets the same sizes
   var c = nvkNew.apply(this, arguments), ty = c.type;
   if (ty === 'PASTATOMOS') { c.H = KIT.baseH; c.D = KIT.baseD; c.legH = KIT.legH; }
   else if (ty === 'PAKABINAMOS') c.D = kitWallD();
-  else if (ty === 'ŪKINĖ') { c.D = KIT.baseD; c.legH = KIT.legH; }
+  else if (ty === 'ŪKINĖ') { c.D = KIT.tallD; c.legH = KIT.legH; }
   return c;
 };
 T.lt.pCutlery = 'Stalčiai su įrankių stalčiumi'; T.en.pCutlery = 'Drawers with a cutlery drawer';
