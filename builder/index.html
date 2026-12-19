@@ -6608,11 +6608,28 @@ function handWork(c, r) {
   (c.hand || []).forEach(function (q) {
     if (!q || !String(q.what || '').trim()) return;
     var what = String(q.what).trim(), qty = +q.qty > 0 ? +q.qty : 1;
-    add('Rankinis darbas: ' + what, qty, q.unit || 'vnt.');
+    add(q.buy ? what : 'Rankinis darbas: ' + what, qty, q.unit || 'vnt.');   // buy: a bought item (a hanging rail, a socket) in the hardware list as it is
     if (q.part) { var k = String(q.part).toUpperCase(), n = 0;
       r.panels.forEach(function (p) { if (String(p.name || '').toUpperCase().indexOf(k) >= 0 || String(p.short || '').toUpperCase() === k || p.role === k) { p.note = (p.note ? p.note + '; ' : '') + 'RANKINIS DARBAS: ' + what; n++; } });
       if (!n) warn.push('Rankinis darbas „' + what + '“: detalės „' + q.part + '“ nerasta — darbas tik sąraše'); }
   });
+  /* the wooden L handle on a construction's fronts (c.kind 'box': the cabinet handle block does not run there) */
+  if (c.kind === 'box' && c.grip && c.grip.type === 'wood') (function () {
+    var GW = R.grip.wood, vis = r.visual || (r.visual = {}), gv = vis.grips || (vis.grips = []);
+    r.panels.forEach(function (p) {
+      if (!(p.role === 'FASADAS' || p.role === 'DURYS') || !p.place || /IMITACIJA|FIKSUOTAS/.test(p.name)) return;
+      var q = p.place, pts = [[0, 0], [p.L, 0], [0, p.W], [p.L, p.W]].map(function (a) { return [0, 1, 2].map(function (k) { return q.o[k] + a[0] * q.u[k] + a[1] * q.v[k]; }); });
+      var mn = function (k) { return Math.min.apply(null, pts.map(function (v) { return v[k]; })); }, mx = function (k) { return Math.max.apply(null, pts.map(function (v) { return v[k]; })); };
+      var x0 = mn(0), x1 = mx(0), y0 = mn(1), z0 = mn(2), z1 = mx(2), w = x1 - x0, h = z1 - z0, door = p.role === 'DURYS' && !p.drawer && !p.lift;
+      var Lw, mid, ed, inw = 0;
+      if (!door) { ed = p.lift ? 'bottom' : 'top'; Lw = Math.round(w); mid = [(x0 + x1) / 2, y0, ed === 'top' ? z1 : z0]; }
+      else { ed = 'side'; var open = p.hingeLeft === false ? x0 : x1; inw = open === x0 ? 1 : -1; Lw = Math.round(Math.min(h, +c.grip.C > 0 ? +c.grip.C : h > 1300 ? GW.doorL : h));
+        mid = [open, y0, h > 1300 ? Math.max(z0 + Lw / 2, Math.min(z1 - Lw / 2, 1050)) : z1 - Lw / 2]; }
+      p.note = (p.note ? p.note + '; ' : '') + 'masyvo L rankena ' + GW.a + '×' + GW.b + '×' + GW.t + ' L=' + Lw + ' ' + (ed === 'top' ? 'viršutiniame' : ed === 'bottom' ? 'apatiniame' : 'atidarymo') + ' krašte — klijuojama rankomis';
+      add('Rankinis darbas: masyvo L rankena ' + GW.a + '×' + GW.b + '×' + GW.t + ' L=' + Lw, 1, 'vnt.');
+      gv.push({ kind:'hexa', wood:true, mid:mid, edge:ed, L:Lw, C:0, dirX:inw });
+    });
+  })();
   /* glass / mirror fronts: in a frame from the supplier, nothing for the machine */
   r.panels.forEach(function (p) {
     if (!(p.role === 'FASADAS' || p.role === 'DURYS') || !/VEIDROD|STIKL|MIRROR|GLASS/i.test(p.mat || '')) return;
@@ -15143,7 +15160,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="609914b004"</script>
+<script>window.NV_BUILD="fbba87d877"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
