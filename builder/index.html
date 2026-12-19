@@ -15160,7 +15160,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="fbba87d877"</script>
+<script>window.NV_BUILD="70f5852451"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -22438,23 +22438,23 @@ numLimit = function (bind) { if (/^c\.sections\.\d+\.hang$/.test(bind)) return {
 
 /* ======== src/ui/35-zkitchen.js ======== */
 /* 35-zkitchen.js — the cabinet library sized as Dėdės Baldai builds kitchens (Dec 2026):
-   standing cabinets 780 high on 100 mm legs (880 with the legs; the worktop, 10–40 mm, on top), carcass 555 deep;
+   standing cabinets 780 high on 100 mm legs (880 with the legs; the worktop, 10–40 mm, on top), carcass 555 deep; tall units 560 deep;
    hanging cabinets 330 deep with the front (carcass 312 + 18 front). New presets: a cutlery cabinet (2 drawers, an inner drawer
    behind the upper front), blind corner cabinets — standing and hanging, left and right (engine: kitchen_patches.py). */
-var KIT = { baseH: 780, legH: 100, baseD: 555, wallDTotal: 330 };
+var KIT = { baseH: 780, legH: 100, baseD: 555, tallD: 560, wallDTotal: 330 };
 function kitWallD() { return KIT.wallDTotal - 18; }   // the carcass of a hanging cabinet: 330 with its 18 mm front
 PRESETS.forEach(function (p) {
   if (p.robe || p.panel || p.box) return;
   if (p.type === 'PASTATOMOS') { p.H = KIT.baseH; p.D = KIT.baseD; }
   else if (p.type === 'PAKABINAMOS') p.D = kitWallD();
-  else if (p.type === 'ŪKINĖ') p.D = KIT.baseD;   // tall cabinets stand on the floor too
+  else if (p.type === 'ŪKINĖ') p.D = KIT.tallD;   // tall units: their own carcass depth
 });
 var nvkNew = newCabinet;
 newCabinet = function (type) {   // a cabinet started from scratch gets the same sizes
   var c = nvkNew.apply(this, arguments), ty = c.type;
   if (ty === 'PASTATOMOS') { c.H = KIT.baseH; c.D = KIT.baseD; c.legH = KIT.legH; }
   else if (ty === 'PAKABINAMOS') c.D = kitWallD();
-  else if (ty === 'ŪKINĖ') { c.D = KIT.baseD; c.legH = KIT.legH; }
+  else if (ty === 'ŪKINĖ') { c.D = KIT.tallD; c.legH = KIT.legH; }
   return c;
 };
 T.lt.pCutlery = 'Stalčiai su įrankių stalčiumi'; T.en.pCutlery = 'Drawers with a cutlery drawer';
