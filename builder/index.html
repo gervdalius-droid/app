@@ -3611,7 +3611,7 @@ var R = {
   merivo: { up:54, fa:18, marks:'19, 37, 69, 261, 293', perLen:'270: 19,37,69,197,229; 300: 19,37,69,197,229; 350: 19,37,69,197,229', ded:51, shorter:26, boxShorter:10, t:16, below:34, topGap:10, depthPlus:3,
             sideH:{ N:68.5, M:91, K:129, E:192 }, backH:{ N:60.5, M:83, K:121, E:184 }, lengths:[270, 300, 350, 400, 450, 500, 550, 600] },
   tbox: { backH:{ M:84, C:167, D:199 }, backHoles:{ D:[8, 40, 104, 136, 168] }, rails:{ C:1, D:2 }, ded:75, backDed:87, shorter:24, baseUp:9, t:16, topGap:10 },   // TANDEMBOX antaro, M sides (above)
-  facade: { sideGap:3, gap:3, zoneGapRails:2, insetGap:2, dishGap:4 }, hang: { item:'Tvirtinimo kampai (pakabinamam baldui)', n:2, wide:3, wideW:900 }, grip: { wood:{ gap:20, a:30, b:20, t:10, doorL:900 }, railSb:2, edgeGap:4, bar:{ C:[96, 128, 160, 192, 224, 256, 320], edge:40, top:50 }, hexa:{ C:[32, 96, 160, 192, 256, 320], L:{ 32:50, 96:150, 160:190, 192:225, 256:290, 320:360 }, off:15 }, gola:{ depth:24, cGap:30, topGap:35, hL:56, hC:72, bigL:57.5, bigC:75.6, bigD:25.5, cornerR:6, board:{ d:37, grip:19, hL:69, hC:98, vW:51, vOv:19 } } },   // grip: handles (grip_patches.py); railSb: the front tie rail behind the sides' front edges   // dishGap: a dishwasher's front is this much narrower than its niche (600 → 596, 450 → 446)   // insetGap: round an inset front (3D construction)   // facade clearances (zone = H - t under a covering top, H - 2 with rails)
+  facade: { sideGap:3, gap:3, zoneGapRails:2, insetGap:2, dishGap:4 }, panelWall: { joint:20, glueM2:1.5 }, hang: { item:'Tvirtinimo kampai (pakabinamam baldui)', n:2, wide:3, wideW:900 }, grip: { wood:{ gap:20, a:30, b:20, t:10, doorL:900 }, railSb:2, edgeGap:4, bar:{ C:[96, 128, 160, 192, 224, 256, 320], edge:40, top:50 }, hexa:{ C:[32, 96, 160, 192, 256, 320], L:{ 32:50, 96:150, 160:190, 192:225, 256:290, 320:360 }, off:15 }, gola:{ depth:24, cGap:30, topGap:35, hL:56, hC:72, bigL:57.5, bigC:75.6, bigD:25.5, cornerR:6, board:{ d:37, grip:19, hL:69, hC:98, vW:51, vOv:19 } } },   // grip: handles (grip_patches.py); railSb: the front tie rail behind the sides' front edges   // dishGap: a dishwasher's front is this much narrower than its niche (600 → 596, 450 → 446)   // insetGap: round an inset front (3D construction)   // facade clearances (zone = H - t under a covering top, H - 2 with rails)
   /* front fixing (Blum planning sheets): Ø10 × 12 holes at dx + FA from the front's side edge (FA = overlay over the
      cabinet side), ys above the box's reference line R; TANDEMBOX C / D: + the gallery holder's hole */
   ffix: { 'BLUM TANDEMBOX':{ dx:15.5, ys:[47.5, 79.5], gal:[207.5], galFor:['C', 'D'] },
@@ -6600,11 +6600,63 @@ function groovePath(g, DX, DY, depth, name) {   // g in program coordinates: x0.
   var segs = []; centres.forEach(function (c, k) { var from = k % 2 ? s1 : s0, to = k % 2 ? s0 : s1; if (k) segs.push(mk(P(from, c))); segs.push(mk(P(to, c))); });
   return routeMoves(P(s0, centres[0]), segs, depth, name);
 }
+/* skydų siena (hand_patches.py): a panelled wall or headboard as a free model — panels in rows and columns with joints,
+   cut-outs (sockets, wall lights) drawn on the panels; glued to the wall, mitres on the saw, cut-outs by hand: never a CNC program.
+   o = { name, W, H, T (18), joint (20; 0 = butt), cols (n or [widths]), rows (n or [heights, from the floor up]), mat, edge,
+         mitre:{ L, R, T, B } (true = that outer edge 45° on the saw), cuts:[{ what, x, z, w, h }] (from the wall's low left corner) } */
+function panelWall(o) {
+  o = o || {}; var W = +o.W || 1200, H = +o.H || 1200, T = +o.T || 18, J = o.joint == null || o.joint === '' ? R.panelWall.joint : Math.max(0, +o.joint || 0);
+  var split = function (tot, s) {   // n equal parts, or the given sizes (the last one takes what is left when they do not add up)
+    if (Array.isArray(s) && s.length) { var v = s.map(function (x) { return Math.max(0, +x || 0); }), sum = v.reduce(function (a, x) { return a + x; }, 0) + J * (v.length - 1);
+      if (Math.abs(sum - tot) > 0.5) v[v.length - 1] = Math.max(0, v[v.length - 1] + tot - sum); return v; }
+    var n = Math.max(1, Math.round(+s || 1)); return Array.apply(null, Array(n)).map(function () { return (tot - J * (n - 1)) / n; });
+  };
+  var cw = split(W, o.cols), rh = split(H, o.rows), items = [], k = 0, z = 0, mit = o.mitre || {};
+  rh.forEach(function (h, ri) { var x = 0;
+    cw.forEach(function (w, ci) { k++;
+      var it = { id:'P' + k, name:'SKYDAS ' + (ri + 1) + '-' + (ci + 1), role:'other', ax:1, T:String(T), at:'lo',
+        a:{ x0:String(Math.round(x * 10) / 10), x1:String(Math.round((x + w) * 10) / 10), y0:'0', z0:String(Math.round(z * 10) / 10), z1:String(Math.round((z + h) * 10) / 10) },
+        mat:'fac', adj:false, ops:[], pw:{ r:ri, c:ci, L:ci === 0 && !!mit.L, R:ci === cw.length - 1 && !!mit.R, B:ri === 0 && !!mit.B, T:ri === rh.length - 1 && !!mit.T } };
+      (o.cuts || []).forEach(function (q, n) {   // a cut-out drawn on the panel it lies in (in the panel's own axes: x along, z up)
+        var cx = +q.x - x, cz = +q.z - z;
+        if (cx >= 0 && cz >= 0 && cx + (+q.w) <= w && cz + (+q.h) <= h) it.ops.push({ id:'c' + (n + 1), k:'cut', x:String(cx), y:String(cz), w:String(+q.w), h:String(+q.h), what:q.what || '' });
+      });
+      items.push(it); x += w + J; });
+    z += h + J; });
+  var c = { v:1, kind:'box', type:'PASTATOMOS', name:o.name || 'Skydų siena', W:W, H:H, D:T, thick:T, legH:0, cols:1, dishwasher:false,
+    mat:{ carc:o.mat || '', facade:o.mat || '', back:'' }, edge:{ carc:o.edge || '', facade:o.edge || '' },
+    cnc:{ joinery:'none', back:'none', top:'rails', legs:false, topOverFacade:false, facadeT:T }, sections:[],
+    box:{ vars:[], model:{ items:items, fronts:[] } },
+    panelWall:{ W:W, H:H, T:T, joint:J, cols:cw, rows:rh, mitre:{ L:!!mit.L, R:!!mit.R, T:!!mit.T, B:!!mit.B }, cuts:(o.cuts || []).map(function (q) { return Object.assign({}, q); }) } };
+  return c;
+}
+/* a panel wall's parts: every panel is glued to the wall, cut on the saw — the hand rows and notes, no programs */
+function panelWallWork(c, r, add, warn) {
+  var P = c.panelWall, its = {}; ((c.box && c.box.model && c.box.model.items) || []).forEach(function (it) { its[it.id] = it; });
+  var nP = 0, nM = 0;
+  r.panels.forEach(function (p) {
+    var id = String(p.key || p.name || '').match(/(?:^|_)(P\d+)(?:_|$)/), it = id && its[id[1]]; p.noCnc = true; nP++;
+    var notes = ['klijuojama ant sienos'];
+    if (it && it.pw) { var e = ['L', 'R', 'B', 'T'].filter(function (s) { return it.pw[s]; }); if (e.length) { nM += e.length; notes.push('45° nuožula pjūklu: ' + e.map(function (s) { return { L:'kairė', R:'dešinė', B:'apačia', T:'viršus' }[s]; }).join(', ')); } }
+    if (it && it.ops && it.ops.length) notes.push('išpjovos rankomis: ' + it.ops.filter(function (q) { return q.k === 'cut'; }).map(function (q) { return (q.what || 'išpjova') + ' ' + num(+q.w) + '×' + num(+q.h); }).join(', '));
+    p.note = (p.note ? p.note + '; ' : '') + notes.join('; ');
+  });
+  add('Rankinis darbas: skydai klijuojami ant sienos', nP, 'vnt.');
+  if (nM) add('Rankinis darbas: 45° nuožula pjūklu (skydų briaunos)', nM, 'vnt.');
+  (P.cuts || []).forEach(function (q) {
+    var inOne = ((c.box && c.box.model && c.box.model.items) || []).some(function (it) { return (it.ops || []).some(function (o) { return o.k === 'cut' && o.what === (q.what || '') && +o.w === +q.w && +o.h === +q.h; }); });
+    add('Rankinis darbas: išpjova — ' + (q.what || 'išpjova') + ' ' + num(+q.w) + '×' + num(+q.h), 1, 'vnt.');
+    if (!inOne) warn.push('Skydų siena: išpjova „' + (q.what || '') + '“ kerta skydų sandūrą — brėžinyje nepažymėta, daroma vietoje');
+  });
+  add('Montažiniai klijai (skydams)', Math.max(1, Math.ceil(P.W * P.H / 1e6 / R.panelWall.glueM2)), 'tūb.');
+  r.warnings = (r.warnings || []).filter(function (w) { return !/jungt|ekscentrik|konfirmat|nesiremia|pirmą gaminį/i.test(w); });   // glued, not joined
+}
 /* rankiniai darbai (hand_patches.py): designer extras made by hand — on the drawings and lists, never a CNC program */
 function handWork(c, r) {
   if (!r || !r.panels) return r;
   var hw = r.hardware || (r.hardware = []), warn = r.warnings || (r.warnings = []);
   var add = function (item, qty, unit) { var o = hw.filter(function (h) { return h.item === item && h.unit === unit; })[0]; if (o) o.qty += qty; else hw.push({ item:item, qty:qty, unit:unit }); };
+  if (c.panelWall && c.kind === 'box') panelWallWork(c, r, add, warn);
   (c.hand || []).forEach(function (q) {
     if (!q || !String(q.what || '').trim()) return;
     var what = String(q.what).trim(), qty = +q.qty > 0 ? +q.qty : 1;
@@ -6768,7 +6820,7 @@ function sidePanels(c) {
   return out;
 }
 function sideWidths(c) { var o = gripChan(c); sidePanels(c).forEach(function (p) { o[p.side] += p.T; }); return o; }
-var api = { roundPlan:roundPlan, R:R, shelfSetSb:shelfSetSb, DRAWER_HW:DRAWER_HW, DOOR_HW:DOOR_HW, CARGO_HW:CARGO_HW, cargoOf:cargoOf, newCabinet:newCabinet, newSection:newSection, cncDefaults:cncDefaults,
+var api = { roundPlan:roundPlan, R:R, shelfSetSb:shelfSetSb, DRAWER_HW:DRAWER_HW, DOOR_HW:DOOR_HW, CARGO_HW:CARGO_HW, cargoOf:cargoOf, newCabinet:newCabinet, newSection:newSection, panelWall:panelWall, cncDefaults:cncDefaults,
             buildCabinet:function (c, idx, pn) { var r = handWork(c, buildCabinet(c, idx, pn)); r.worktop = worktopOf(c);
               var bad = r.panels.filter(function (p) { return !(p.L >= 1 && p.W >= 1 && p.T > 0 && isFinite(p.L + p.W + p.T)); });   // a part with no size (dimensions too small for the layout) is left out
               if (bad.length) { r.panels = r.panels.filter(function (p) { return bad.indexOf(p) < 0; }); r.warnings.push(bad.map(function (p) { return p.short || p.role; }).join(', ') + ': per maži matmenys (' + bad.map(function (p) { return num(Math.round(p.L)) + '×' + num(Math.round(p.W)); }).join(', ') + ') — detalės nepridėtos, padidinkite spintelę'); }
@@ -15160,7 +15212,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="d478a4a424"</script>
+<script>window.NV_BUILD="63a6243d28"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -28232,6 +28284,87 @@ NVA.nrSide = function (el, v) {
     (came.length ? L('; grąžinta: ' + nm(came), '; back on: ' + nm(came)) : ''));
   else toast(L('Vėl stačiakampė', 'Square again') + (came.length ? L(' — grąžinta: ' + nm(came), ' — back on: ' + nm(came)) : ''));
 };
+
+
+/* ======== src/ui/76-panelwall.js ======== */
+/* =====================================================================
+   76-panelwall.js — Skydų siena: a panelled wall or headboard (interior designers' sheets K, A1, children's rooms).
+   A free model (c.kind 'box', 74-model.js) made by the engine's panelWall(): panels in rows and columns with joints,
+   cut-outs drawn on the panels. Glued to the wall, mitres on the saw, cut-outs by hand — no CNC program (hand_patches.py).
+   c.panelWall = { W, H, T, joint, colsTxt, rowsTxt, mitre:{ L, R, T, B }, cuts:[{ what, x, z, w, h }], sig }
+   Changing a field rebuilds the panels (hand edits of single boards are then replaced: the hint says so).
+   ===================================================================== */
+T.lt.pPanelWall = 'Skydų siena'; T.en.pPanelWall = 'Panel wall';
+PRESETS.push({ k: 'pPanelWall', type: 'PASTATOMOS', W: 2400, H: 1200, D: 18, box: true, secs: [], model: true, panelWall: true });
+(function () {   // into the "Laisvas modeliavimas" group of the picker
+  var i = PRESETS.length - 1, g = NVH_GROUPS.filter(function (x) { return x.lt === 'Laisvas modeliavimas'; })[0];
+  if (g) g.ids.push(i);
+})();
+NVH_DESC.pPanelWall = ['Sienos ar galvūgalio skydai eilėmis ir stulpeliais su tarpais, išpjovos rozetėms — klijuojama, be CNC.', 'Wall or headboard panels in rows and columns with joints, cut-outs for sockets — glued, no CNC.'];
+
+function pwList(s) {   // "3" → 3 equal; "600, 600, 1160" → those sizes
+  var a = String(s == null ? '' : s).split(/[;,\s]+/).map(function (x) { return num(x); }).filter(function (x) { return x > 0; });
+  return a.length > 1 ? a : a.length ? Math.max(1, Math.round(a[0])) : 1;
+}
+function pwSig(c) { var P = c.panelWall; return JSON.stringify([P.W, P.H, P.T, P.joint, P.colsTxt, P.rowsTxt, P.mitre, P.cuts, c.mat && c.mat.facade, c.edge && c.edge.facade]); }
+function pwOneMat(c) {   // one material: the panels are front material; the carcass fields follow it (no "no carcass material" issue)
+  c.mat = c.mat || {}; c.edge = c.edge || {};
+  var m = c.mat.facade || c.mat.carc || '', e = c.edge.facade || c.edge.carc || '';
+  c.mat.facade = c.mat.carc = m; c.edge.facade = c.edge.carc = e;
+}
+function pwRegen(c) {
+  pwOneMat(c); var P = c.panelWall, g = E.panelWall({ name: c.name, W: num(P.W), H: num(P.H), T: num(P.T), joint: P.joint === '' ? '' : num(P.joint),
+    cols: pwList(P.colsTxt), rows: pwList(P.rowsTxt), mat: c.mat && c.mat.facade, edge: c.edge && c.edge.facade, mitre: P.mitre,
+    cuts: (P.cuts || []).filter(function (q) { return num(q.w) > 0 && num(q.h) > 0; }).map(function (q) { return { what: q.what || '', x: num(q.x), z: num(q.z), w: num(q.w), h: num(q.h) }; }) });
+  c.W = g.W; c.H = g.H; c.D = g.D; c.thick = g.thick; c.legH = 0; c.cnc = Object.assign(c.cnc || {}, { legs: false, feet: false, joinery: 'none' });
+  c.box = Object.assign(c.box || {}, { model: g.box.model, vars: (c.box && c.box.vars) || [] }); delete c.box.space;
+  P.cols = g.panelWall.cols; P.rows = g.panelWall.rows; P.sig = pwSig(c);
+}
+var pwFromPreset = fromPreset;
+fromPreset = function (pr) {
+  var c = pwFromPreset(pr); if (!pr || !pr.panelWall) return c;
+  c.name = L('Skydų siena', 'Panel wall');
+  c.panelWall = { W: pr.W, H: pr.H, T: 18, joint: 20, colsTxt: '3', rowsTxt: '2', mitre: { L: false, R: false, T: false, B: false }, cuts: [] };
+  pwRegen(c); return c;
+};
+NVAFTER.push(function () {   // a field changed: rebuild the panels once
+  var c = cur(); if (!c || !c.panelWall || c.kind !== 'box') return;
+  var m0 = JSON.stringify([c.mat, c.edge]); pwOneMat(c);
+  if (c.panelWall.sig !== pwSig(c)) { pwRegen(c); save(); render(); } else if (m0 !== JSON.stringify([c.mat, c.edge])) { save(); render(); }
+});
+
+nvTopic({ key: 'bx-pwall', order: 10, icon: nvtIcon('<rect x="3" y="4" width="8" height="7"/><rect x="13" y="4" width="8" height="7"/><rect x="3" y="13" width="8" height="7"/><rect x="13" y="13" width="8" height="7"/>'),
+  label: function () { return L('Skydų siena', 'Panel wall'); },
+  applies: function (c) { return c.kind === 'box' && !!c.panelWall; },
+  body: function (c) {
+    var P = c.panelWall, m = P.mitre || {}, b = 'c.panelWall.';
+    var sz = '<div class="nv-fields">' + fN(L('Plotis W', 'Width W'), b + 'W', P.W, 's') + fN(L('Aukštis H', 'Height H'), b + 'H', P.H, 's') +
+      fN(L('Storis', 'Thickness'), b + 'T', P.T, 's') + fN(L('Tarpas', 'Joint'), b + 'joint', P.joint, 's') + '</div>';
+    var grid = '<div class="nv-fields">' + fT(L('Stulpeliai', 'Columns'), b + 'colsTxt', P.colsTxt, '', 'grow') + fT(L('Eilės (nuo apačios)', 'Rows (from the floor)'), b + 'rowsTxt', P.rowsTxt, '', 'grow') + '</div>' +
+      '<p class="nv-hint">' + L('Skaičius — tiek lygių skydų; arba dydžiai per kablelį (600, 600, 1160) — paskutinis gauna, kas lieka. Dabar: ', 'A number — that many equal panels; or sizes with commas (600, 600, 1160) — the last one takes what is left. Now: ') +
+      esc((P.cols || []).map(function (v) { return num(Math.round(v)); }).join(' + ')) + ' × ' + esc((P.rows || []).map(function (v) { return num(Math.round(v)); }).join(' + ')) + '</p>';
+    var mit = '<div class="nv-fields">' + chk(b + 'mitre.L', m.L, L('kairė', 'left')) + chk(b + 'mitre.R', m.R, L('dešinė', 'right')) + chk(b + 'mitre.T', m.T, L('viršus', 'top')) + chk(b + 'mitre.B', m.B, L('apačia', 'bottom')) + '</div>';
+    var cuts = (P.cuts || []).map(function (q, i) { var k = b + 'cuts.' + i + '.';
+      return '<div class="nv-fields nvt-hrow">' + fT(L('Kam', 'For'), k + 'what', q.what || '', '', 'grow') + fN('X', k + 'x', q.x, 's') + fN('Z', k + 'z', q.z, 's') + fN('W', k + 'w', q.w, 's') + fN('H', k + 'h', q.h, 's') +
+        '<button type="button" class="nv-btn sm ghost" data-nvpw="rm" data-i="' + i + '" title="' + L('Pašalinti', 'Remove') + '">×</button></div>'; }).join('');
+    return nvtGrp(L('Dydis', 'Size'), L('visa siena', 'the whole wall'), sz) +
+      nvtGrp(L('Skydai', 'Panels'), L('eilės ir stulpeliai', 'rows and columns'), grid) +
+      nvtGrp(L('Nuožulos 45°', 'Mitres 45°'), L('išorinės briaunos, pjūklu', 'outer edges, on the saw'), mit) +
+      nvtGrp(L('Išpjovos', 'Cut-outs'), L('rozetės, šviestuvai — rankomis', 'sockets, lights — by hand'),
+        '<p class="nv-hint nvt-lead">' + L('X, Z — apatinis kairys išpjovos kampas nuo sienos apačios kairės.', 'X, Z — the cut-out\'s low left corner from the wall\'s low left.') + '</p>' + cuts +
+        '<div class="nvt-acts"><button type="button" class="nv-btn sm" data-nvpw="add">+ ' + L('Išpjova', 'Cut-out') + '</button></div>') +
+      nvtNote(L('Skydai klijuojami ant sienos, nuožulos ir išpjovos daromos rankomis — CNC programų nėra. Pakeitus laukus skydai perkuriami.', 'Panels are glued to the wall, mitres and cut-outs made by hand — no CNC programs. Changing a field rebuilds the panels.'));
+  } });
+app.addEventListener('click', function (e) {
+  var bt = e.target && e.target.closest && e.target.closest('[data-nvpw]'); if (!bt) return;
+  var c = cur(); if (!c || !c.panelWall) return; var P = c.panelWall; P.cuts = P.cuts || [];
+  if (bt.getAttribute('data-nvpw') === 'add') P.cuts.push({ what: L('rozetė', 'socket'), x: 100, z: 300, w: 70, h: 70 }); else P.cuts.splice(+bt.getAttribute('data-i'), 1);
+  save(); render();
+});
+(function () {   // the wall's size is set here, not in Dydis (that would not rebuild the panels)
+  var tp = NVTOPICS.filter(function (x) { return x.key === 'bx-dims'; })[0]; if (!tp) return;
+  var a0 = tp.applies; tp.applies = function (c) { return (!a0 || a0(c)) && !(c && c.panelWall); };
+})();
 
 
 /* ======== src/ui/95-viewer.js ======== */
