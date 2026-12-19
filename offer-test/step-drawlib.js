@@ -4331,7 +4331,9 @@ function cabBoxes(r, o) {
   o = o || {}; var out = [];
   (r.panels || []).forEach(function (p, i) {
     if (!p.place) return; var fr = isFront(p); if (fr && o.fronts === false) return; if (!fr && o.carcass === false) return;
-    out.push({ e:pbox(p), fill:partFill(p), p:p, front:fr, door:p.role === 'DURYS', drawer:!!p.drawer, hingeLeft:p.hingeLeft, pi:i, att:p.drawerOf || undefined });
+    var bxp = { e:pbox(p), fill:partFill(p), p:p, front:fr, door:p.role === 'DURYS', drawer:!!p.drawer, hingeLeft:p.hingeLeft, pi:i, att:p.drawerOf || undefined };
+    if (p.outline && DBPoly) { bxp.polys = DBPoly.faces(p.place, p.outline, p.T, true); bxp.e0 = bxp.e.map(function (r2) { return r2.slice(); }); }   // a shaped board (a STEP model's): its own outline
+    out.push(bxp);
   });
   if (o.legs !== false) (r.legs || []).forEach(function (l) { var d = l.d || 40; out.push({ e:[[l.x - d / 2, l.x + d / 2], [l.y - d / 2, l.y + d / 2], [-l.h, 0]], fill:COL.leg, leg:true, fit:'leg' }); });
   var pl = r.visual && r.visual.plinth;
@@ -5353,12 +5355,14 @@ function roomScene(proj, infos, RM) {
     var tr = function (p) { var a = it.x + p[0], b = D0 + (RM.gapOf ? RM.gapOf(it) : 0) - p[1]; return [g.P[0] + g.d[0] * a + g.n[0] * b, -(g.P[1] + g.d[1] * a + g.n[1] * b), z0 + p[2]]; };
     var add = function (e, extra) { var cs = []; for (var i = 0; i < 8; i++) cs.push(tr(corner(e, i)));
       var ee = [0, 1, 2].map(function (k) { return [Math.min.apply(null, cs.map(function (q) { return q[k]; })), Math.max.apply(null, cs.map(function (q) { return q[k]; }))]; });
-      out.push(Object.assign({ e:ee, cab:o.i, wall:it.wall }, extra)); };
+      var xo = Object.assign({ e:ee, cab:o.i, wall:it.wall }, extra);
+      if (xo.polys) { var o0 = tr([0, 0, 0]); xo.polys = xo.polys.map(function (pg) { var nn = tr(pg.n), n2 = [nn[0] - o0[0], nn[1] - o0[1], nn[2] - o0[2]]; return { n:n2, pts:pg.pts.map(tr) }; }); xo.e0 = ee.map(function (r2) { return r2.slice(); }); }   // a shaped board: its faces into the room
+      out.push(xo); };
     var bx = inf && inf.r && inf.r.panels && inf.r.panels.length ? cabBoxes(inf.r, {}) : [];
     if (!bx.some(function (b) { return !b.leg; })) bx = bx.concat([{ e:[[0, RM.cabW(c)], [0, D0], [0, RM.cabH(c)]], fill:lookFill(c.mat && c.mat.facade, COL.front), front:true }]);   // a cabinet without placed parts (dishwasher): its outline
-    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm }); });
+    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm, polys:b.polys }); });
     var wt = Lo.worktop && (inf && inf.r && inf.r.worktop || RM.wtOf(c)); if (wt && wt.room !== null) { var we = wt.room || wt; add([[we.x0, we.x1], [we.y0, we.y1], [we.z0, we.z1]], { fill:lookFill(wt.mat, COL.top), worktop:true, tm:wt.mat }); }
-    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat }); });   // side panels (extra parts set beside it)
+    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat, polys:q.outline && q.fr && DBPoly ? DBPoly.faces(q.fr, q.outline, q.T, true) : undefined }); });   // side panels (extra parts set beside it)
   });
   return out;
 }
@@ -5402,7 +5406,7 @@ function sheetLayout(proj, infos, RM, meta) {
   ps.slice().sort(function (p, q) { return (RM.level(p.c) === 'wall') - (RM.level(q.c) === 'wall'); }).forEach(function (o) {
     var g = G[o.it.wall], D0 = RM.cabD(o.c), w = RM.cabW(o.c), wallc = RM.level(o.c) === 'wall';
     var pts = [[0, 0], [w, 0], [w, D0], [0, D0]].map(function (q) { q = [q[0], q[1] + (RM.gapOf ? RM.gapOf(o.it) : 0)]; return mp([g.P[0] + g.d[0] * (o.it.x + q[0]) + g.n[0] * q[1], g.P[1] + g.d[1] * (o.it.x + q[0]) + g.n[1] * q[1]]); });
-    svg += '<polygon points="' + pts.map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="' + (wallc ? 'none' : '#ffffff') + '" stroke="' + COL.line + '" stroke-width="' + (wallc ? 0.22 : 0.35) + '"' + (wallc ? ' stroke-dasharray="2 1.2"' : '') + '/>';
+    svg += '<polygon points="' + (stepPlanPts(o, infos[o.i], g, D0, mp, RM) || pts).map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="' + (wallc ? 'none' : '#ffffff') + '" stroke="' + COL.line + '" stroke-width="' + (wallc ? 0.22 : 0.35) + '"' + (wallc ? ' stroke-dasharray="2 1.2"' : '') + '/>';
     if (RM.sideRects) RM.sideRects(o.c, o.it, G, Lo).forEach(function (q) { svg += '<polygon points="' + q.pts.map(mp).map(function (p) { return f2(p[0]) + ',' + f2(p[1]); }).join(' ') + '" fill="' + COL.front + '" stroke="' + COL.line + '" stroke-width="0.3"/>'; });
     if (RM.level(o.c) === 'tall') svg += line(pts[0], pts[2], 0.15, COL.thin) + line(pts[1], pts[3], 0.15, COL.thin);
     var fk = wallc ? 0.3 : 0.66, mid = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2], cpt = [mid[0] + (pts[3][0] - pts[0][0]) * fk, mid[1] + (pts[3][1] - pts[0][1]) * fk];
@@ -5438,9 +5442,14 @@ function sheetWall(proj, infos, RM, wi, meta) {
   /* the scene in the wall's own coordinates: a along the wall, b out from it into the room, z up */
   var toLocal = function (e) { var cs = []; for (var i = 0; i < 8; i++) { var p = corner(e, i), pl = [p[0], -p[1]], a = (pl[0] - g.P[0]) * g.d[0] + (pl[1] - g.P[1]) * g.d[1], b = (pl[0] - g.P[0]) * g.n[0] + (pl[1] - g.P[1]) * g.n[1]; cs.push([a, b, p[2]]); }
     return [0, 1, 2].map(function (k) { return [Math.min.apply(null, cs.map(function (q) { return q[k]; })), Math.max.apply(null, cs.map(function (q) { return q[k]; }))]; }); };
-  var boxes = roomScene(proj, infos, RM).map(function (b) { return Object.assign({}, b, { e:toLocal(b.e) }); })
+  var locP = function (p) { var pl = [p[0], -p[1]]; return [(pl[0] - g.P[0]) * g.d[0] + (pl[1] - g.P[1]) * g.d[1], (pl[0] - g.P[0]) * g.n[0] + (pl[1] - g.P[1]) * g.n[1], p[2]]; },
+      locN = function (n) { var o0 = locP([0, 0, 0]), q = locP(n); return [q[0] - o0[0], q[1] - o0[1], q[2] - o0[2]]; };   // a shaped board's faces: into the wall's coordinates too
+  var boxes = roomScene(proj, infos, RM).map(function (b) { var lb = Object.assign({}, b, { e:toLocal(b.e) });
+      if (b.polys) { lb.polys = b.polys.map(function (pg) { return { n:locN(pg.n), pts:pg.pts.map(locP) }; }); }
+      return lb; })
     .filter(function (b) { return b.e[0][1] > 0.5 && b.e[0][0] < g.len - 0.5 && b.e[1][0] < 1200 && b.e[1][1] > -1; });
   boxes.forEach(function (b) { b.e[0] = [Math.max(0, b.e[0][0]), Math.min(g.len, b.e[0][1])]; });
+  boxes.forEach(function (b) { if (b.polys) b.e0 = b.e.map(function (r2) { return r2.slice(); }); });   // a shaped board: its faces stay where they are
   var V = viewOrtho('elev'), mine = boxes.filter(function (b) { return b.wall === wi; });
   var areaW = SW - 2 * FR - 60, areaH = SH - 2 * FR - TB.h - 46, sc = pickScale([g.len, H], [areaW, areaH]), s = sc.s;
   var x0 = FR + 30 + (areaW - g.len * s) / 2, yF = FR + 26 + H * s, m = M(s, x0, yF);
@@ -5802,6 +5811,60 @@ sheetCabinet = function (c, r, nr, meta, plan) { plan = plan || cabPlan(c, r); v
   WV.cur = plan.wv ? c : null; WV.nr = nr; WV.curLay = plan.wv || null; WV.mode = null;
   try { return _wvSheet(c, r, nr, meta, plan); } finally { WV.cur = keep; WV.nr = kn; WV.curLay = kl; WV.mode = km; } };
 
+/* a shaped board as faces (from the Offer's step-views.js DBPoly): fr = { o, u, v, n } — point = o + a·u + b·v − t·n,
+   pts its outline (a, b) counter-clockwise, T its thickness. faces(fr, pts, T, merge) → [{ n, pts:[[x,y,z]] }] */
+var DBPoly = {
+    P: function (fr, a, b, t) { return [0, 1, 2].map(k => fr.o[k] + a * fr.u[k] + b * fr.v[k] - t * fr.n[k]); },
+    faces: function (fr, pts, T, merge) {   // merge: an arc's many small side faces as one (a drawing's views: no line at every step of the arc)
+      if (!fr || !Array.isArray(pts) || pts.length < 3) return [];
+      const P = this.P.bind(this), neg = v => v.map(x => -x), out = [];
+      out.push({ n: fr.n.slice(), pts: pts.map(q => P(fr, q[0], q[1], 0)) });
+      out.push({ n: neg(fr.n), pts: pts.slice().reverse().map(q => P(fr, q[0], q[1], T)) });
+      const ed = pts.map((q, k) => { const r = pts[(k + 1) % pts.length], da = r[0] - q[0], db = r[1] - q[1], l = Math.hypot(da, db) || 1; return { q, r, na: db / l, nb: -da / l, l }; });
+      const side = run => { const top = [run[0].q].concat(run.map(e => e.r)), na = run.reduce((s, e) => s + e.na * e.l, 0), nb = run.reduce((s, e) => s + e.nb * e.l, 0), l = Math.hypot(na, nb) || 1;
+        out.push({ n: [0, 1, 2].map(i => (na / l) * fr.u[i] + (nb / l) * fr.v[i]), pts: top.map(q => P(fr, q[0], q[1], 0)).concat(top.slice().reverse().map(q => P(fr, q[0], q[1], T))) }); };
+      if (!merge) { ed.forEach(e => side([e])); return out; }
+      const turn = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.na * b.na + a.nb * b.nb)));
+      let st = ed.findIndex((e, k) => turn(ed[(k - 1 + ed.length) % ed.length], e) > 0.6); if (st < 0) st = 0;   // start at a corner
+      let run = [];
+      for (let k = 0; k < ed.length; k++) { const e = ed[(st + k) % ed.length]; if (run.length && turn(run[run.length - 1], e) > 0.6) { side(run); run = []; } run.push(e); }
+      if (run.length) side(run);
+      return out;
+    },
+    tris: function (pts) {   // ear clipping (the outline counter-clockwise)
+      const idx = pts.map((_, i) => i), out = [], cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const inside = (p, a, b, c) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+      let guard = 0;
+      while (idx.length > 3 && guard++ < 4000) {
+        let cut = false;
+        for (let k = 0; k < idx.length; k++) {
+          const i0 = idx[(k - 1 + idx.length) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length], a = pts[i0], b = pts[i1], c = pts[i2];
+          if (cross(a, b, c) <= 1e-9) continue;
+          if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inside(pts[j], a, b, c))) continue;
+          out.push([i0, i1, i2]); idx.splice(k, 1); cut = true; break;
+        }
+        if (!cut) break;
+      }
+      if (idx.length === 3) out.push(idx.slice());
+      else if (idx.length > 3) for (let k = 1; k < idx.length - 1; k++) out.push([idx[0], idx[k], idx[k + 1]]);
+      return out;
+    }
+  };
+
+/* a cabinet's footprint on the room sheet when its tops / bottoms / shelves are shaped (a rounded open end): the largest lying shaped
+   board's outline, its straight edges at the carcass's sides, front and back moved out to the cabinet's own outline; or null */
+function stepPlanPts(o, inf, g, D0, mp, RM) {
+  var ps = (inf && inf.r && inf.r.panels || []).filter(function (p) { return p.outline && p.outline.length > 3 && p.place && Math.abs(p.place.n[2]) > 0.9; });
+  if (!ps.length) return null;
+  var p = ps.reduce(function (a, q) { return q.L * q.W > a.L * a.W ? q : a; }, ps[0]), w = RM.cabW(o.c), gp = RM.gapOf ? RM.gapOf(o.it) : 0;
+  var at = function (a, b) { return [0, 1].map(function (k) { return p.place.o[k] + a * p.place.u[k] + b * p.place.v[k]; }); };
+  var Q = p.outline.map(function (q) { return at(q[0], q[1]); }), xs = Q.map(function (q) { return q[0]; }), ys = Q.map(function (q) { return q[1]; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  if ((x1 - x0) * (y1 - y0) < 0.5 * w * D0) return null;
+  var snap = function (v, lo, hi, A, Bv, m) { return Math.abs(v - lo) < 0.5 && lo - A < m ? A : Math.abs(v - hi) < 0.5 && Bv - hi < m ? Bv : v; };
+  return Q.map(function (q) { var x = snap(q[0], x0, x1, 0, w, 40), y = snap(q[1], y0, y1, 0, D0, 60), b = D0 - y + gp;
+    return mp([g.P[0] + g.d[0] * (o.it.x + x) + g.n[0] * b, g.P[1] + g.d[1] * (o.it.x + x) + g.n[1] * b]); });
+}
 function sheets(proj, infos, opts) {
   opts = opts || {}; setLang(opts.lang); WT_PIECES = opts.worktops || null;
   TABLE_FS = +opts.textPt > 0 ? +opts.textPt * 0.35278 / (String(opts.paper || 'A3').toUpperCase() === 'A4' ? 0.7071 : 1) : null; var RM = opts.RM || root.DBRoom, list = [];
