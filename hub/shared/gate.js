@@ -4,8 +4,9 @@
 
    One shared password keeps strangers with the link out. It is checked
    by the database (only a hash is stored there); a correct password gives
-   this device a key for 180 days. A device already signed in with a
-   workshop name + PIN passes straight through. Until an admin sets a
+   this device a key for 180 days. Name + PIN sign-in works only after
+   that (pin-login checks the key), so a PIN alone never opens anything from
+   outside. A device already signed in passes straight through. Until an admin sets a
    password (Darbuotojai page) the hub stays open.
    Written in ES5 so it runs on old workshop tablets too.
    ============================================================ */
@@ -74,12 +75,10 @@
         '<input type="text" name="username" value="dedes-baldai" autocomplete="username" hidden aria-hidden="true">' +
         '<input type="password" name="p" placeholder="Slaptažodis" autocomplete="current-password" aria-label="Slaptažodis" required>' +
         '<div class="err" role="alert">' + (msg || "") + '</div><button type="submit">Atidaryti</button>' +
-        '<div class="sep">arba</div><button type="button" class="alt">Prisijungti vardu ir PIN</button>' +
-        '<div class="note">Šiame įrenginyje bus atsiminta. Vardas ir PIN — tie patys kaip ShopFlow.</div></form>';
+        '<div class="note">Šiame įrenginyje bus atsiminta. Prisijungti vardu ir PIN galima tik po to.</div></form>';
       document.body.appendChild(d);
       var f = d.querySelector("form"), inp = f.elements.p, btn = f.querySelector("button"), err = f.querySelector(".err");
       setTimeout(function () { inp.focus(); }, 30);
-      f.querySelector(".alt").onclick = function () { pinSignIn(d); };
       f.onsubmit = function (ev) {
         ev.preventDefault();
         if (!inp.value) { inp.focus(); return; }
@@ -95,30 +94,6 @@
       };
     };
     if (document.body) build(); else document.addEventListener("DOMContentLoaded", build);
-  }
-
-  // Worker sign-in instead of the shared password: the same name + PIN as in
-  // ShopFlow (workshop-auth.js). A signed-in worker passes this gate anyway.
-  function withAuth(cb) {
-    if (window.WorkshopAuth) return cb();
-    var sc = document.createElement("script");
-    sc.src = "/hub/workers/workshop-auth.js";
-    sc.onload = cb;
-    sc.onerror = function () { lock("Nėra ryšio su serveriu."); };
-    document.head.appendChild(sc);
-  }
-  function pinSignIn(g) {
-    withAuth(function () {
-      g.style.display = "none";
-      var waiting = document.querySelector(".wa");            // the app's own sign-in, if it asked already
-      var p = window.WorkshopAuth.gate({ opaque: true, allowSkip: true, skipLabel: "Atgal — bendras slaptažodis", managers: false });
-      var all = document.querySelectorAll(".wa"), mine = all[all.length - 1];
-      if (mine) mine.className += " hg-own";
-      p.then(function (me) {
-        if (!me) { g.style.display = ""; var i = g.querySelector("input[name=p]"); if (i) i.focus(); return; }
-        if (waiting) location.reload(); else open();
-      });
-    });
   }
 
   var tok = get(LS);
