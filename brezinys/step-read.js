@@ -65,7 +65,7 @@
     'CARTESIAN_POINT', 'DIRECTION', 'MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'CLOSED_SHELL', 'OPEN_SHELL',
     'ORIENTED_CLOSED_SHELL', 'SHELL_BASED_SURFACE_MODEL', 'ADVANCED_FACE', 'FACE_SURFACE', 'FACE_BOUND', 'FACE_OUTER_BOUND', 'EDGE_LOOP',
     'VERTEX_LOOP', 'POLY_LOOP', 'ORIENTED_EDGE', 'EDGE_CURVE', 'VERTEX_POINT', 'MAPPED_ITEM', 'REPRESENTATION_MAP', 'CIRCLE', 'COMPLEX',
-    'B_SPLINE_CURVE_WITH_KNOTS', 'ELLIPSE']);
+    'B_SPLINE_CURVE_WITH_KNOTS', 'ELLIPSE', 'SURFACE_CURVE', 'SEAM_CURVE']);
   function entities(text) {
     const start = text.indexOf('DATA;');
     if (start < 0) throw new Error('Ne STEP failas (nėra DATA sekcijos)');
@@ -204,6 +204,8 @@
     }
     // vertex points of a solid (topology only: never a plane's / axis's origin, which may lie anywhere)
     const vertCache = {};
+    /* an edge's curve: a SURFACE_CURVE / SEAM_CURVE (OpenCascade's STEP) wraps the 3-D curve (a CIRCLE…) */
+    function curveOf(r) { let cv = get(r); if (cv && (cv.t === 'SURFACE_CURVE' || cv.t === 'SEAM_CURVE')) cv = get(cv.a[1]); return cv; }
     function verts(sid) {
       if (vertCache[sid]) return vertCache[sid];
       const pts = [], seen = new Set(), st = [sid];
@@ -224,7 +226,7 @@
           case 'ORIENTED_EDGE': st.push(idOf(e.a[3])); break;
           case 'EDGE_CURVE': {
             st.push(idOf(e.a[1])); st.push(idOf(e.a[2]));
-            const cv = get(e.a[3]);
+            const cv = curveOf(e.a[3]);
             if (cv && cv.t === 'CIRCLE') {       // an arc bulges past its two vertices: points along it every 15°
               const P = place(cv.a[1]), r = cv.a[2] * scale, v1 = get(e.a[1]), v2 = get(e.a[2]);
               const c = [P[9], P[10], P[11]], X = [P[0], P[3], P[6]], Y = [P[1], P[4], P[7]];
@@ -272,7 +274,7 @@
     function vpt(r) { const v = get(r); return v && v.t === 'VERTEX_POINT' ? point(v.a[1]) : null; }
     function edgePts(ec, fwd) {   // the points of an EDGE_CURVE from its start to its end (fwd) or back
       const a = vpt(ec.a[1]), b = vpt(ec.a[2]); if (!a || !b) return [];
-      const cv = get(ec.a[3]), same = !(ec.a[4] && ec.a[4].e === 'F');
+      const cv = curveOf(ec.a[3]), same = !(ec.a[4] && ec.a[4].e === 'F');
       let pts = [a];
       if (cv && cv.t === 'CIRCLE') {
         const P = place(cv.a[1]), r = cv.a[2] * scale, c = [P[9], P[10], P[11]], X = [P[0], P[3], P[6]], Y = [P[1], P[4], P[7]];

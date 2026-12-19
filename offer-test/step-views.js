@@ -238,8 +238,11 @@
       S.bld.stepWorktops = keepTops.concat(newTops);
     } else {
       const fresh = !S.layout || S.layout.fromStep || !Object.keys(S.layout.items || {}).length;
-      if (fresh) S.layout = { walls: L.walls, wallZ: L.wallZ, roomH: L.roomH, worktop: true, items, openings: (S.layout && S.layout.openings) || [], points: (S.layout && S.layout.points) || [], fromStep: true };
-      else Object.assign(S.layout.items = S.layout.items || {}, items);
+      /* the model's things on the walls (step-cab wallThings): its sockets / water / drains as the room's points (step:true — the ones
+         drawn in Baldai by hand stay), everything on the walls for the drawings' "Siena už spintelės" (layout.stepObjs) */
+      const ownPts = ((S.layout && S.layout.points) || []).filter(p => !p.step);
+      if (fresh) S.layout = { walls: L.walls, wallZ: L.wallZ, roomH: L.roomH, worktop: true, items, openings: (S.layout && S.layout.openings) || [], points: ownPts.concat(L.points || []), stepObjs: L.stepObjs || [], fromStep: true };
+      else { Object.assign(S.layout.items = S.layout.items || {}, items); S.layout.points = ownPts.concat(L.points || []); S.layout.stepObjs = L.stepObjs || []; }
       S.bld.stepWorktops = newTops;
     }
     if (typeof root.saveNow === 'function') root.saveNow();
@@ -251,13 +254,13 @@
   let libBP = null;
   function libB() {
     if (root.DBBuilderLib) return Promise.resolve(root.DBBuilderLib);
-    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261214c';
+    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261219a';
       s.onload = () => (root.DBBuilderLib ? res(root.DBBuilderLib) : rej(new Error('DBBuilderLib'))); s.onerror = () => { libBP = null; rej(new Error('builder-drawlib.js')); }; document.head.appendChild(s); });
     return libBP;
   }
   function lib() {
     if (root.DBStepLib) return Promise.resolve(root.DBStepLib);
-    if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261204b';
+    if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261219a';
       s.onload = () => (root.DBStepLib ? res(root.DBStepLib) : rej(new Error('DBStepLib'))); s.onerror = () => { libP = null; rej(new Error('step-drawlib.js')); }; document.head.appendChild(s); });
     return libP;
   }
@@ -615,6 +618,8 @@
           if (pd.s > 0 && num0(W[0].len) === pd.len0 && Object.keys(lay.items).every(k => +lay.items[k].wall !== 0 || num0(lay.items[k].x) >= pd.s)) {
             Object.keys(lay.items).forEach(k => { const it = lay.items[k]; if (+it.wall === 0) it.x = num0(it.x) - pd.s; });
             (lay.openings || []).forEach(o => { if (+o.wall === 0 && o.x != null) o.x = num0(o.x) - pd.s; });
+            (lay.points || []).forEach(o => { if (+o.wall === 0 && o.x != null) o.x = num0(o.x) - pd.s; });
+            (lay.stepObjs || []).forEach(o => { if (+o.wall === 0) { o.a0 = num0(o.a0) - pd.s; o.a1 = num0(o.a1) - pd.s; } });
             W[0].len = num0(W[0].len) - pd.s; sOK = true; }
           const li = pd.last != null ? pd.last : W.length - 1, lw = W[li];
           if (pd.e > 0 && lw && num0(lw.len) === pd.lenL - (li === 0 && sOK ? pd.s : 0)) lw.len = num0(lw.len) - pd.e;

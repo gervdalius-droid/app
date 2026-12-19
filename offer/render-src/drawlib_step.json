@@ -45,7 +45,7 @@
  ],
  [
   "    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm }); });",
-  "    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm, polys:b.polys }); });"
+  "    bx.forEach(function (b) { add(b.e, { fill:b.fill, front:b.front, door:b.door, drawer:b.drawer, hingeLeft:b.hingeLeft, p:b.p, leg:b.leg, tm:b.tm, polys:b.polys || stepPolys(b) }); });   // a shaped board drawn by its outline (cabBoxes gives a prism for it): its faces"
  ],
  [
   "    (RM.sideP ? RM.sideP(c) : []).forEach(function (q) { add([[q.x0, q.x1], [q.y0, q.y1], [q.z0, q.z1]], { fill:lookFill(q.mat, COL.front), sidePanel:true, loose:!!q.loose, tm:q.mat }); });",
@@ -150,5 +150,13 @@
  [
   "  else svg += drawBoxes(order, fp.m, { lw:0.26, shade:true, after:connectorLines(r, boxes, V, function (q) { return fp.m(q); }, order, anchors) });",
   "  else svg += drawBoxes(order, fp.m, { lw:0.26, shade:true, wire:true, V:V, after:connectorLines(r, boxes, V, function (q) { return fp.m(q); }, order, anchors) });   // the fronts as a wireframe"
+ ],
+ [
+  "function roundPlanPts(o, g, D0, mp, RM) {",
+  "/* a STEP model's shaped board (p.outline: a rounded end shelf, a routed panel) in the room's pictures: its faces from its outline */\nfunction stepPolys(b) { var p = b && b.p; return b && b.prism && p && p.outline && p.place && page.DBPoly ? page.DBPoly.faces(p.place, p.outline, p.T, true) : undefined; }\n/* a STEP cabinet's footprint on the room sheet when its tops / bottoms / shelves are shaped (a rounded open end): the largest lying\n   shaped board's outline, its straight edges at the carcass's sides, front and back moved out to the cabinet's own outline; or null */\nfunction stepPlanPts(o, inf, g, D0, mp, RM) {\n  var ps = (inf && inf.r && inf.r.panels || []).filter(function (p) { return p.outline && p.outline.length > 3 && p.place && Math.abs(p.place.n[2]) > 0.9; });\n  if (!ps.length) return null;\n  var p = ps.reduce(function (a, q) { return q.L * q.W > a.L * a.W ? q : a; }, ps[0]), w = RM.cabW(o.c), gp = RM.gapOf ? RM.gapOf(o.it) : 0;\n  var at = function (a, b) { return [0, 1].map(function (k) { return p.place.o[k] + a * p.place.u[k] + b * p.place.v[k]; }); };\n  var Q = p.outline.map(function (q) { return at(q[0], q[1]); }), xs = Q.map(function (q) { return q[0]; }), ys = Q.map(function (q) { return q[1]; });\n  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);\n  if ((x1 - x0) * (y1 - y0) < 0.5 * w * D0) return null;   // a small shaped board: not the cabinet's footprint\n  var snap = function (v, lo, hi, A, Bv, m) { return Math.abs(v - lo) < 0.5 && lo - A < m ? A : Math.abs(v - hi) < 0.5 && Bv - hi < m ? Bv : v; };\n  return Q.map(function (q) { var x = snap(q[0], x0, x1, 0, w, 40), y = snap(q[1], y0, y1, 0, D0, 60), b = D0 - y + gp;\n    return mp([g.P[0] + g.d[0] * (o.it.x + x) + g.n[0] * b, g.P[1] + g.d[1] * (o.it.x + x) + g.n[1] * b]); });\n}\nfunction roundPlanPts(o, g, D0, mp, RM) {"
+ ],
+ [
+  "(roundPlanPts(o, g, D0, mp, RM) || pts)",
+  "(roundPlanPts(o, g, D0, mp, RM) || stepPlanPts(o, infos[o.i], g, D0, mp, RM) || pts)"
  ]
 ]

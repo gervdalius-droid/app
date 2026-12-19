@@ -33,6 +33,19 @@
   const ROOM_HAS = ['BAZE', '_ROOM', 'PATALPA'], ROOM_START = ['BAZE', 'ROOM', 'PATALPA', 'SIENOS', 'WALL'];
   const APPLIANCE = ['ŠALDYTUV', 'SALDYTUV', 'INDAPLOV', 'KAITLENT', 'PLAUTUV', 'GARTRAUK', 'ORKAIT', 'MIKROBANG', 'SKALBYKL', 'DŽIOVYKL', 'DZIOVYKL', 'BUITINE'];
   const SMALL = 60;
+  /* the things on the walls (as db_drawings to_builder.WALL_KINDS): KOM_<type>_<n> utilities and parts named as sockets, pipes, drains…
+     [name pattern, tag, name, colour, the Builder's point type] — the drawings' "Siena už spintelės" and the wall elevations show them */
+  const WALL_KINDS = [
+    [/KOM_SV|KOM_SALT|KOM_COLD|SALT.*VAND|COLD.?WATER/, 'ŠV', 'Šaltas vanduo', '#1d70d6', 'cold'],
+    [/KOM_KV|KOM_KARST|KOM_HOT|KARST.*VAND|HOT.?WATER/, 'KV', 'Karštas vanduo', '#d62828', 'hot'],
+    [/KOM_KAN|KOM_NUOT|KOM_SEW|KANALIZ|NUOTEK|DRAIN|SEWER/, 'KAN', 'Kanalizacija', '#60606a', 'drain'],
+    [/KOM_EL|KOM_ROZ|KOM_ELEK|ROZET|LIZD|SOCKET|OUTLET|JUNGIK|SWITCH|KABEL|CABLE|LAIDAS|DEZUT|DĖŽUT|SKYDEL/, 'EL', 'Elektra', '#e89600', 'socket'],
+    [/KOM_DUJ|KOM_GAS|(^|[_ -])DUJ|(^|[_ -])GAS([_ -]|$)/, 'DUJ', 'Dujos', '#c4aa00', null],
+    [/KOM_VENT|KOM_ORT|VENTIL|(^|[_ -])VENT([_ -]|$)|ORTAKI/, 'VENT', 'Ventiliacija', '#3c9650', null],
+    [/RADIAT|TERMOST|SILDYM|ŠILDYM|HEATING/, 'ŠILD', 'Šildymas', '#b4502a', null],
+    [/VAMZD|PIPE|(^|[_ -])KRAN|VALVE|CIAUP|ČIAUP|VANDENTIEK/, 'VAMZ', 'Vamzdis', '#1d70d6', null],
+    [/^KOM_/, 'KOM', 'Komunikacija', '#aa28a0', null]];
+  const wallKind = nm => { const u = String(nm || '').toUpperCase().split('^')[0]; const k = WALL_KINDS.find(w => w[0].test(u)); return k ? { tag: k[1], name: k[2], color: k[3], pt: k[4] } : null; };
   const BODY = ['side', 'top', 'bottom', 'back', 'hdf', 'shelf', 'other'];
   const CARC = ['side', 'top', 'bottom', 'back', 'hdf', 'shelf'];     // the carcass: what the cabinet's size is measured on (not an imitation front or a filler)
   const LBL = { plinth: 'Cokolis', front: 'Fasadas', side: 'Šonas', top: 'Viršus', bottom: 'Dugnas', back: 'Nugara', hdf: 'Plaušas', shelf: 'Lentyna', drawer_wood: 'Stalčiaus dėžė', worktop: 'Stalviršis', other: 'Kita' };
@@ -127,6 +140,8 @@
       const u = s.name.toUpperCase(), d = dims(s.bb), srt = d.slice().sort((a, b) => b - a);
       const it = { i: s.i, name: s.name, path: s.path, inst: s.inst || [], bb: s.bb, top: (s.path || []).length <= 1 };
       if (isRoom(u)) { it.kind = 'room'; return it; }
+      const wk = (u.startsWith('KOM_') || (s.path || []).length <= 1) ? wallKind(s.name) : null;   // a utility, or a socket / pipe… set in the room (not a cabinet's part)
+      if (wk) { it.kind = 'wall'; it.wk = wk; it.short = shortName(s.name, null, rootName); return it; }
       let role = roleOf(s.name, rootName, it.top);
       if (role === 'skip') { it.kind = 'skip'; return it; }
       if (!['hw', 'legs', 'metal', 'appliance', 'led'].includes(role) && srt[0] < SMALL) role = 'hw';
@@ -155,7 +170,7 @@
     }
     // first-level groups (one per instance under the root): a cabinet when it has ≥ 2 carcass boards
     const byInst = new Map();
-    items.forEach(it => { if (it.kind === 'room' || it.kind === 'skip') return; const k = it.inst.length >= 2 || (it.inst.length === 1 && it.path.length >= 2) ? String(it.inst[0]) : null;
+    items.forEach(it => { if (it.kind === 'room' || it.kind === 'skip' || it.kind === 'wall') return; const k = it.inst.length >= 2 || (it.inst.length === 1 && it.path.length >= 2) ? String(it.inst[0]) : null;
       if (k == null) return; if (!byInst.has(k)) byInst.set(k, []); byInst.get(k).push(it); });
     const groups = [], loose = [];
     items.forEach(it => { if ((it.kind === 'board' || it.kind === 'hw' || it.kind === 'other') && it.path.length <= 1) loose.push(it); });

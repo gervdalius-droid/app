@@ -1,0 +1,26 @@
+[
+ [
+  "function sheets(proj, infos, opts) {",
+  "@@WALLVIEW@@\nfunction sheets(proj, infos, opts) {"
+ ],
+ [
+  "var AX = LX + LW + 10, legH = hwList.length ? Math.ceil(hwList.length / 4) * 15 + 2 : 0, area = [AX + 16, SW - FR - 16, FR + 26, SH - FR - TB.h - 10 - legH];",
+  "var AX = LX + LW + 10, legH = hwList.length ? Math.ceil(hwList.length / 4) * 15 + 2 : 0;\n  var WVL = null, WVLY = WV.cur === c ? WV.curLay : null;   // the wall view (wallview.js) in the right column under the exploded view: all of it, or its list\n  if (WVLY && WVLY.at === 'right') WVL = { pic:true, W:WVLY.W, h:WVLY.h };\n  else if (WVLY && WVLY.at !== 'own' && !WVLY.beside && WVLY.D.objs.length) { var RR0 = wvRightRoom(c, r); WVL = { pic:false, W:RR0.W, h:wvGeom(WVLY.D, 1, RR0.W).list + 7 }; }\n  var area = [AX + 16, SW - FR - 16, FR + 26, SH - FR - TB.h - 10 - legH - (WVL ? WVL.h + 9 : 0)];"
+ ],
+ [
+  "  if (legH) svg += fitLegend(AX, SH - FR - TB.h - 4 - legH,",
+  "  if (WVL) { svg += line([AX - 2, area[3] + 3], [SW - FR - 3, area[3] + 3], 0.15, '#c3c8c5');\n    if (WVL.pic) svg += wvDraw(WVLY.D, WVLY.s, AX, area[3] + 10, WVL.W).svg; else svg += viewTitle(AX, area[3] + 10, wvT().title, '') + wvList(WVLY.D, AX, area[3] + 13, WVL.W); }\n  if (legH) svg += fitLegend(AX, SH - FR - TB.h - 4 - legH,"
+ ],
+ [
+  "    if (!plan.hw) list.push({ id:'c' + i + 'b', cab:i, cont:true,",
+  "    if (plan.wv && plan.wv.at === 'own') list.push({ id:'c' + i + 'w', cab:i, cont:true, title:L.cab + ' ' + nm2 + ' — ' + wvT().cont, make:function (m) { return sheetWallView(c, inf.r, i + 1, m, plan.wv.D); } });   // the wall view with no room on the cabinet sheet\n    if (!plan.hw) list.push({ id:'c' + i + 'b', cab:i, cont:true,"
+ ],
+ [
+  "  var PTS = (RM.ptsOf ? RM.ptsOf(Lo) : []).filter(function (pt) { return pt.wall === wi; }).sort(function (a, b) { return a.x - b.x; });",
+  "  (Lo.stepObjs || []).forEach(function (o) { if (o.wall !== wi || o.pt) return; var a = P(+o.a0, +o.z1), b = P(+o.a1, +o.z0);   // DB_Drawings (wallview.js)\n    svg += rect(a[0], a[1], Math.max(0.8, b[0] - a[0]), Math.max(0.8, b[1] - a[1]), { fill:o.color || '#6b4fa0', stroke:'#ffffff', w:0.15 }) +\n      txt(Math.max(a[0], b[0]) + 1, Math.min(a[1], b[1]) + 1.8, (o.kind === 'KT' ? o.name : o.kname) + ' ' + nm(Math.round((+o.z0 + +o.z1) / 2)), 1.9, { fill:'#36403a', bold:true }); });\n  var PTS = (RM.ptsOf ? RM.ptsOf(Lo) : []).filter(function (pt) { return pt.wall === wi; }).sort(function (a, b) { return a.x - b.x; });"
+ ],
+ [
+  "var RM = opts.RM || root.DBRoom, list = [];",
+  "var RM = opts.RM || root.DBRoom, list = [];\n  WV.proj = proj; WV.RM = RM; WV.infos = infos; WV.cache = {}; WV.on = opts.wallView !== false;"
+ ]
+]
