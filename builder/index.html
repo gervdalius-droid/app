@@ -4059,7 +4059,7 @@ function newSection(kind) {
            shelves:0, shelfAdj:true, shelfMode:'even', shelfPos:[] };
 }
 function newCabinet() {
-  return { v:1, name:"", W:600, H:720, D:560, thick:18, cols:1, dishwasher:false,
+  return { v:1, name:"", W:600, H:720, D:555, thick:18, cols:1, dishwasher:false,
            mat:{ carc:"", facade:"", back:"" }, edge:{ carc:"", facade:"" }, legH:100,
            cnc:{ joinery:'confirmat', back:'none', top:'rails', legs:true, topOverFacade:false, facadeT:18 },
            sections:[ Object.assign(newSection('drawers'), { fill:true, nDrawers:3 }) ] };
@@ -8075,7 +8075,7 @@ function mount(el,c,r,lang,hooks={}){
  el.querySelector('.av-stage').insertAdjacentElement('afterend',el.querySelector('.av-photo-label'));
  const canvas=el.querySelector('canvas'), ctx=canvas.getContext('2d'), shell=el.querySelector('.av');
  let width,height,scale,panX=0,panY=0,faces=[],guides=[],drag=null,raf=0,pickBuf=null,pinch=null,lastWheel=0,sharpT=0;const touches=new Map();   // while orbiting / zooming the picture is drawn at half resolution, then sharp again
- const d=r.dims||{W:+c.W||+c.dishWidth||600,H:+c.H||720,D:+c.D||560,t:18}, leg=(r.legs||[]).reduce((h,l)=>Math.max(h,l.h),0);
+ const d=r.dims||{W:+c.W||+c.dishWidth||600,H:+c.H||720,D:+c.D||555,t:18}, leg=(r.legs||[]).reduce((h,l)=>Math.max(h,l.h),0);
  function projection(q){let x=q[0]-d.W/2,y=q[1]-d.D*.32,z=q[2]-(d.H-leg)/2;let rx=x*Math.cos(V.yaw)+y*Math.sin(V.yaw),dp=-x*Math.sin(V.yaw)+y*Math.cos(V.yaw);return [width/2+panX+rx*scale,height*.46+panY-(z*Math.cos(V.pitch)+dp*Math.sin(V.pitch))*scale,dp*Math.cos(V.pitch)-z*Math.sin(V.pitch)];}
  // Connector editing overlays the same assembly camera and writes through the manufacturing engine.
  const seams=r.seams||[],joints=r.joints||[],overlay=el.querySelector('.av-joints'),editor=el.querySelector('.av-connectors'),quickbar=el.querySelector('.av-quickbar');
@@ -9028,7 +9028,7 @@ function RMM() { return typeof window !== 'undefined' && window.DBRoomM ? window
 
 /* ---------------------------------------------------------------- model */
 function cabW(c) { return +(c.dishwasher ? c.dishWidth : c.W) || 600; }
-function cabD(c) { return +c.D || 560; }
+function cabD(c) { return +c.D || 555; }
 function gapOf(it) { var g = +(it && it.gap); return g > 0 ? g : 0; }   // a gap behind the cabinet: it stands off the wall (an uneven wall, a shallower cabinet)
 function cabH(c) { return +c.H || 720; }
 function level(c) {   // hanging on the wall (set in Baldai), tall (higher than 1000 mm) or a base cabinet
@@ -10880,7 +10880,7 @@ function fittingBoxes(r, c, carc) {
     var fp = (r.panels || []).filter(function (p) { if (p.role !== 'FASADAS' || !p.place) return false; var e = pbox(p); return Math.abs(e[0][0] - f.x) < 0.6 && Math.abs(e[2][0] - f.bottom) < 0.6; })[0]; if (!fp) return;
     var xc = f.x + f.w / 2, zc = f.bottom + f.h / 2, Lf = faceAt(xc, zc, 100, true), Rf = faceAt(xc, zc, 100, false); if (!Lf || !Rf) return;
     var L0 = Lf.x, R0 = Rf.x, s2 = f.box ? { hw:f.hw, rail:f.rail } : secsOf(f.col || 0)[f.sec] || {}, rail = +s2.rail || 500, by = backY(xc, zc);
-    var dep = Math.min(rail, (isFinite(by) ? by : (r.dims ? r.dims.D : 560)) - 4); if (dep < 150 || R0 - L0 < 60) return;
+    var dep = Math.min(rail, (isFinite(by) ? by : (r.dims ? r.dims.D : 555)) - 4); if (dep < 150 || R0 - L0 < 60) return;
     var rtB = root.DBEngine && root.DBEngine.R.runner[f.hw || s2.hw];
     if (rtB && rtB.ball) {   // GTV / DTC: the box is among the parts; draw the two runners on the side faces
       var ER = (root.DBEngine && root.DBEngine.R) || null, upB = ER ? +ER.ball.up : 37, tt = (r.dims && r.dims.t) || 18, ax = Math.max(tt + upB, f.bottom + upB), cl = ER ? +ER.ball.clear : 12.7;
@@ -15107,7 +15107,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="42ca90f776"</script>
+<script>window.NV_BUILD="8b34c2dd8f"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15502,7 +15502,7 @@ function cncFor(type) {
 }
 function newCabinet(type) {
   var last = S.proj.cabinets[S.proj.cabinets.length - 1];
-  return { id:uid(), name:'', type:type || 'PASTATOMOS', W:600, H:720, D:560, thick:18, cols:1, colW:[], dishwasher:false, dishWidth:600, legH:100,
+  return { id:uid(), name:'', type:type || 'PASTATOMOS', W:600, H:720, D:(type || 'PASTATOMOS') === 'PASTATOMOS' ? 555 : 560, thick:18, cols:1, colW:[], dishwasher:false, dishWidth:600, legH:100,
            mat:last ? clone(last.mat) : { carc:'', facade:'', back:'' }, edge:last ? clone(last.edge) : { carc:'', facade:'' },
            cnc:cncFor(type || 'PASTATOMOS'), sections:[], extras:[],
            worktop:Object.assign(wtDefault(), last && last.worktop ? { mat:last.worktop.mat || '', T:last.worktop.T, over:last.worktop.over, edge:last.worktop.edge || '',
@@ -15510,16 +15510,16 @@ function newCabinet(type) {
 }
 function wtDefault() { return { on:false, mat:'', T:E.WT_DEF.T, over:E.WT_DEF.over, left:0, right:0, edge:'' }; }
 var PRESETS = [
-  { k:'pDrawers', type:'PASTATOMOS', W:600, H:720, D:560, secs:[['drawers', { fill:true, nDrawers:3 }]] },
-  { k:'pDoors',   type:'PASTATOMOS', W:600, H:720, D:560, secs:[['doors', { fill:true, nDoors:2, shelves:1 }]] },
-  { k:'pDrDoors', type:'PASTATOMOS', W:600, H:720, D:560, secs:[['doors', { fill:true, nDoors:2, shelves:1 }], ['drawers', { fill:false, height:180, nDrawers:1 }]] },
+  { k:'pDrawers', type:'PASTATOMOS', W:600, H:720, D:555, secs:[['drawers', { fill:true, nDrawers:3 }]] },
+  { k:'pDoors',   type:'PASTATOMOS', W:600, H:720, D:555, secs:[['doors', { fill:true, nDoors:2, shelves:1 }]] },
+  { k:'pDrDoors', type:'PASTATOMOS', W:600, H:720, D:555, secs:[['doors', { fill:true, nDoors:2, shelves:1 }], ['drawers', { fill:false, height:180, nDrawers:1 }]] },
   { k:'pWall',    type:'PAKABINAMOS', W:600, H:720, D:330, secs:[['doors', { fill:true, nDoors:2, shelves:2 }]] },
   { k:'pTall',    type:'ŪKINĖ', W:600, H:2100, D:580, secs:[['drawers', { fill:false, height:560, nDrawers:2 }], ['oven', { fill:false, height:595, shelves:2 }], ['doors', { fill:true, nDoors:1, shelves:2, hingeSide:'right' }]] },
   { k:'pFridge',  type:'ŪKINĖ', W:600, H:2100, D:560, secs:[['doors', { fill:false, height:1816, fridge:true, nDoors:2, doorSplit:'h', hinge:'BE FURNITŪROS', shelves:0, frontH:{ 1:720 } }], ['doors', { fill:true, nDoors:1, shelves:0, hingeSide:'right' }]] },   // a 1780 mm niche (+ bottom and its shelf), fridge over freezer
-  { k:'pDish',    type:'PASTATOMOS', W:600, H:720, D:560, dish:true, secs:[] },
-  { k:'pEmpty',   type:'PASTATOMOS', W:600, H:720, D:560, secs:[['open', { fill:true, shelves:2 }]] },
+  { k:'pDish',    type:'PASTATOMOS', W:600, H:720, D:555, dish:true, secs:[] },
+  { k:'pEmpty',   type:'PASTATOMOS', W:600, H:720, D:555, secs:[['open', { fill:true, shelves:2 }]] },
   { k:'pPanel',   type:'PASTATOMOS', W:18, H:2300, D:600, panel:true, secs:[] },   // a loose board of any size (big side / end panel, filler)
-  { k:'pBox',     type:'PASTATOMOS', W:600, H:720, D:560, box:true, secs:[] }
+  { k:'pBox',     type:'PASTATOMOS', W:600, H:720, D:555, box:true, secs:[] }
 ];
 function fromPreset(pr) {
   var c = newCabinet(pr.type); c.W = pr.W; c.H = pr.H; c.D = pr.D; c.dishWidth = pr.W;
@@ -15565,7 +15565,7 @@ function applyRules() {
 }
 applyRules();
 function normCab(c) {
-  var d = { id:uid(), name:'', type:'PASTATOMOS', W:600, H:720, D:560, thick:18, cols:1, colW:[], dishwasher:false, dishWidth:600, legH:100, mat:{ carc:'', facade:'', back:'' }, edge:{ carc:'', facade:'' }, sections:[] };
+  var d = { id:uid(), name:'', type:'PASTATOMOS', W:600, H:720, D:555, thick:18, cols:1, colW:[], dishwasher:false, dishWidth:600, legH:100, mat:{ carc:'', facade:'', back:'' }, edge:{ carc:'', facade:'' }, sections:[] };
   c = Object.assign(d, c); var base = cncFor(c.type), had = c.cnc || {};
   c.cnc = Object.assign(base, had);
   if (typeof had.tbFront === 'boolean') c.cnc.tbFront = had.tbFront ? S.settings.ops.tbFront : 'off';
@@ -22305,7 +22305,7 @@ function nvwRails(def, r) {
       var zs = info ? info.zc.slice().sort(function (a, b) { return b - a; }) : [], base = info ? info.base : t0, top = zs.length ? zs[0] - t0 / 2 : H - t0;
       var z = [top - 60]; if (n > 1) z.push(zs.length > 1 ? zs[1] - t0 / 2 - 60 : Math.round((base + top) / 2) - 60);
       z.forEach(function (zz) { var below = zs.filter(function (v) { return v < zz - 1; });   // free height: down to the next shelf under the rail, or to the section's bottom
-        rails.push({ col: col, x0: x0, x1: x1, z: zz, y: (+def.D || 560) / 2, clear: zz - (below.length ? below[0] + t0 / 2 : base) }); });
+        rails.push({ col: col, x0: x0, x1: x1, z: zz, y: (+def.D || 555) / 2, clear: zz - (below.length ? below[0] + t0 / 2 : base) }); });
       r.hardware.push({ item: 'Pakabos vamzdis L=' + Math.round(x1 - x0 - 4), qty: n, unit: 'vnt.' }); nAll += n; });
   }
   if (nAll) r.hardware.push({ item: 'Pakabos vamzdžio laikikliai', qty: 2 * nAll, unit: 'vnt.' });
@@ -24619,7 +24619,7 @@ function nv3Build() {
   nv3Clear(root); NV3.pick = []; NV3.moving = []; NV3.links = []; NV3.hover = null;
   NV3.labels.forEach(function (l) { l.el.remove(); }); NV3.labels = [];
   var isFront = function (p) { return p.role === 'FASADAS' || p.role === 'DURYS'; }, focus = NV3.edges ? NV3.focus : null, metal = { metalness: 0.85, roughness: 0.3 };
-  var D = num(c.D) || 560, W = num(c.dishwasher ? c.dishWidth : c.W) || 600, H = num(c.H) || 720, ext = [W, D, H], mid = [W / 2, D / 2, H / 2];
+  var D = num(c.D) || 555, W = num(c.dishwasher ? c.dishWidth : c.W) || 600, H = num(c.H) || 720, ext = [W, D, H], mid = [W / 2, D / 2, H / 2];
   var place = function (m, p) {   // the board whose edges are being set comes out of the cabinet, along the axis it sits furthest out on
     if (!focus || p.key !== focus) return m;
     var cx = m.userData.cen, d = [0, 1, 2].map(function (i) { return (cx[i] - mid[i]) / Math.max(1, ext[i] / 2); }), ax = 0; [1, 2].forEach(function (i) { if (Math.abs(d[i]) > Math.abs(d[ax])) ax = i; });
@@ -24763,7 +24763,7 @@ function nv3Pose() {   // doors and drawers at the opening of the slider
 }
 function nv3View(kind, fly) {
   var T = NV3.T, c = cur(); if (!c || !NV3.cam) return;
-  var W = num(c.dishwasher ? c.dishWidth : c.W) || 600, H = num(c.H) || 720, D = num(c.D) || 560, pad = ((NV3.joints && NV3.jExp !== false) || (NV3.edges && !NV3.focus && NV3.eExp !== false)) && c.kind !== 'panel' ? Math.max(260, Math.max(W, H, D) * 0.18) : 0,   // pulled apart: 130 mm further out on every side, plus the screws
+  var W = num(c.dishwasher ? c.dishWidth : c.W) || 600, H = num(c.H) || 720, D = num(c.D) || 555, pad = ((NV3.joints && NV3.jExp !== false) || (NV3.edges && !NV3.focus && NV3.eExp !== false)) && c.kind !== 'panel' ? Math.max(260, Math.max(W, H, D) * 0.18) : 0,   // pulled apart: 130 mm further out on every side, plus the screws
     size = Math.hypot(W + pad, H + pad, D + pad), tg = new T.Vector3(W / 2, H / 2 - (pad ? 0 : 30), -D / 2 + (pad ? 0 : 60));
   var dirV = kind ? new T.Vector3().fromArray(kind === 'front' ? [0, 0.05, 1] : kind === 'under' ? [-0.5, -0.75, 1] : kind === 'back' ? [0.6, 0.45, -1] : [-0.62, 0.48, 1]) : NV3.cam.position.clone().sub(NV3.ctl.target);   // no kind: the same cabinet, another size or mode — keep the angle
   if (dirV.length() < 1e-6) dirV.set(-0.62, 0.48, 1);
@@ -26300,7 +26300,7 @@ function nvdHinges(m, root, expOff, W, mid) {
 function nvdDraw(c, r, box) {
   var T = NV3.T, MC = function (name, d) { return window.DBFront && window.DBFront.matColor ? window.DBFront.matColor(name, d) : d; };
   var isFront = function (p) { return p.role === 'FASADAS' || p.role === 'DURYS'; };
-  var D = num(c.D) || 560, W = num(c.dishwasher ? c.dishWidth : c.W) || 600, H = num(c.H) || 720, ext = [W, D, H], mid = [W / 2, D / 2, H / 2];
+  var D = num(c.D) || 555, W = num(c.dishwasher ? c.dishWidth : c.W) || 600, H = num(c.H) || 720, ext = [W, D, H], mid = [W / 2, D / 2, H / 2];
   var expOff = function (cen) { return [0, 1, 2].map(function (i) { return Math.max(-1, Math.min(1, (cen[i] - mid[i]) / Math.max(1, ext[i] / 2))) * Math.max(130, Math.max(W, H, D) * 0.09); }); };   // as nv3Build pulls the boards apart
   var root = new T.Group(); root.rotation.x = -Math.PI / 2; var anchors = {};
   /* the carcass, pulled apart, with its joints and connectors */
@@ -28073,7 +28073,7 @@ NVH_DESC.pModel = ['Tuščia erdvė: plokštes dedate ir pririšate 3D modelyje,
 /* =====================================================================
    75-round.js — a rounded end (Dec 2026; round_patches.py has the engine, the views and the drawings): an open end unit whose top,
    bottom and shelves are a quarter round seen from above, as the customer's kitchen has at the end of a row.
-     · two presets: a wall one (330 × 720 × 330 — a full quarter round) and a base one (300 × 820 × 560 — R300 at the front corner,
+     · two presets: a wall one (330 × 720 × 330 — a full quarter round) and a base one (300 × 820 × 555 — R300 at the front corner,
        as tall as a base cabinet on 100 mm legs: a construction has none); both rounded on the right, open there, fixed shelves
      · the Shape group in a construction's Size topic: square, or the front corner on the left or the right rounded, and its radius.
        Rounding a side switches off the boards the curve would cut (that side and the front) and remembers them: square again, or
@@ -28083,7 +28083,7 @@ T.lt.pRoundW = 'Apvali galinė lentyna'; T.en.pRoundW = 'Rounded end shelf';
 T.lt.pRoundB = 'Apvali galinė lentyna'; T.en.pRoundB = 'Rounded end shelf';
 var NR_PRE = [
   { k: 'pRoundW', type: 'PAKABINAMOS', W: 330, H: 720, D: 330, box: true, secs: [], round: 'R', n: 2, group: 1 },
-  { k: 'pRoundB', type: 'PASTATOMOS', W: 300, H: 820, D: 560, box: true, secs: [], round: 'R', n: 2, group: 0 }
+  { k: 'pRoundB', type: 'PASTATOMOS', W: 300, H: 820, D: 555, box: true, secs: [], round: 'R', n: 2, group: 0 }
 ];
 NR_PRE.forEach(function (p) { PRESETS.push(p); var g = NVH_GROUPS[p.group]; if (g) g.ids.push(PRESETS.length - 1); });
 Object.assign(NVH_DESC, {
