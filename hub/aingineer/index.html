@@ -354,7 +354,7 @@ function render() {
   const app = $('#app'); app.hidden = false;
   if (!app.firstChild) {
     app.innerHTML = `
-<header><span class="mark" aria-hidden="true">AI</span><div><h1>AI.NGINEER</h1><div class="sub">Rašote čia — darbas vyksta biuro kompiuteryje</div></div>
+<header><span class="mark" aria-hidden="true">AI</span><div><h1>AI.NGINEER</h1></div>
 <span class="grow"></span><span class="pc" id="pc" role="status"><i></i><span></span></span>
 <span class="who">${esc(me.display_name)}</span><button class="link" id="out">Atsijungti</button></header>
 <nav class="side" aria-label="Projektai"><div class="stop"><button type="button" class="btn newchat" id="newchat" title="Naujas projektas"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span>Naujas projektas</span></button><button type="button" class="ibtn" id="sidet" aria-expanded="true" title="Suskleisti projektų sąrašą"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M6 3v10" stroke="currentColor" stroke-width="1.5"/></svg><span class="sr">Projektų sąrašas</span></button></div>
@@ -386,7 +386,7 @@ function render() {
   const run = Object.values(pc.jobs || {}).some(j => j.status === 'running');
   const pcEl = $('#pc');
   pcEl.dataset.s = !online() ? 'off' : run ? 'busy' : 'on';
-  pcEl.lastChild.textContent = !online() ? 'Biuro kompiuteris neprisijungęs' : (run ? 'Dirba' : 'Prisijungęs') + (pc.mode === 'live' ? ' · CAD ekrane' : '') + (pc.host ? ' · ' + pc.host : '');
+  pcEl.lastChild.textContent = !online() ? 'Biuro kompiuteris neprisijungęs' : (run ? 'Dirba' : 'Prisijungęs');
   // projects
   const list = projects();
   if (cur && !hub.projects[cur] && !sending) cur = null;   // while sending, a poll may still hold the list from before the new project
