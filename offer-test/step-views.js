@@ -254,13 +254,13 @@
   let libBP = null;
   function libB() {
     if (root.DBBuilderLib) return Promise.resolve(root.DBBuilderLib);
-    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261219a';
+    if (!libBP) libBP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'builder-drawlib.js?v=20261220a';
       s.onload = () => (root.DBBuilderLib ? res(root.DBBuilderLib) : rej(new Error('DBBuilderLib'))); s.onerror = () => { libBP = null; rej(new Error('builder-drawlib.js')); }; document.head.appendChild(s); });
     return libBP;
   }
   function lib() {
     if (root.DBStepLib) return Promise.resolve(root.DBStepLib);
-    if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261219a';
+    if (!libP) libP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'step-drawlib.js?v=20261220a';
       s.onload = () => (root.DBStepLib ? res(root.DBStepLib) : rej(new Error('DBStepLib'))); s.onerror = () => { libP = null; rej(new Error('step-drawlib.js')); }; document.head.appendChild(s); });
     return libP;
   }

@@ -203,7 +203,7 @@ function wvListRight(c, r, D) { if (!D.objs.length) return true; var R = wvRight
 function wvDenK(s) { for (var i = 0; i < DEN.length; i++) if (Math.abs(1 / DEN[i] - s) < 1e-9) return i; return 0; }
 var _wvVS = viewsSize, _wvVB = viewsBlock, _wvPlan = cabPlan, _wvSheet = sheetCabinet;
 function wvSideEnd(r, s, two) {   // how far right of x0 the views' row goes: the left view and its title (viewsBlock's layout)
-  var b3 = boundsOf(cabBoxes(r, { worktop:true })), W = b3[0][1] - b3[0][0], Dt = b3[1][1] - b3[1][0], inner = cabBoxes(r, { fronts:false }).some(function (b) { return b.p; });
+  var b3 = boundsOf(cabBoxes(r, { worktop:true })), W = b3[0][1] - b3[0][0], Dt = b3[1][1] - b3[1][0], inner = cabBoxes(r, { fronts:false }).some(function (b) { return b.p; }) && cabBoxes(r, {}).some(function (b) { return b.front; });
   var xR = VB_LEFT + W * s + 24; if (inner && !two) xR += W * s + 10;
   return Math.max(xR + Dt * s, xR + tw(L.left, 3.2) + 3 + tw('1:25', 2.6)); }
 function wvTitleW() { return tw(wvT().title, 3.2) + 3 + tw('1:50', 2.6) + 2; }
