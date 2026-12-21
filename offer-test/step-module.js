@@ -340,6 +340,8 @@
       if (!it) return `<small class="smauto none">${L2('kainyne nerasta — pasirinkite', 'not in the price list — pick one')}</small>`;
       const net = +it.netM2 || +it.net || +it.price || 0;
       return `<small class="smauto">✓ ${L2('kainyne', 'price list')}: ${esc(it.name)} · ${net.toFixed(2)} €/m²</small>`; };
+    /* the price per m² of the material it is priced as (empty: not linked yet) */
+    const m2Of = n => { const id = (S.bldLink || {})['b:' + nkey(n)], m = id && (S.materials || []).find(x => x.id === id); const v = m && root.netM2 ? root.netM2(m) : 0; return v > 0 ? (Math.round(v * 100) / 100).toFixed(2) : ''; };
     const rows = mats.map(([n, list]) => {
       const on = ST.filter === 'm|' + n;
       if (!n) return `<div class="pmr pmbox pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
@@ -347,7 +349,8 @@
         <button class="pmcnt" data-m="" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
       return `<div class="pmr pmbox${on ? ' on' : ''}" style="--mc:${colorOf(n)}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
         <div class="pmn"><input class="pmname" data-old="${esc(n)}" value="${esc(n)}" autocomplete="off" spellcheck="false" title="${L2('Pavadinimas brėžiniuose — pakeitus keičiasi visoms šios medžiagos detalėms', 'The name on the drawings — changing it changes it for every part with this material')}"><div class="pmsub">${src(n, list)} ${usedIn(list)}</div>
-          ${DRW() ? '' : `<input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">${auto(n, list)}`}</div>
+          ${DRW() ? '' : `<div class="pmprice"><input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">
+            <label class="smm2" title="${L2('Kaina už m² — įrašykite ir spauskite Enter', 'Price per m² — type it and press Enter')}"><input class="smprice" data-name="${esc(n)}" value="${m2Of(n)}" placeholder="0.00" inputmode="decimal" autocomplete="off"><span>€/m²</span></label></div>${auto(n, list)}`}</div>
         <button class="pmcnt" data-m="${esc(n)}" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
     }).join('');
     const eds = edgesOf();
@@ -453,6 +456,7 @@
   function render() {
     const m = ensureModal(); if (!m.classList.contains('on')) return;
     const keepScroll = m.querySelector('.steplist') ? m.querySelector('.steplist').scrollTop : 0;
+    const keepMats = m.querySelector('.pmats') ? m.querySelector('.pmats').scrollTop : 0;   // the material list keeps its place after a pick
     const focusIn = document.activeElement && document.activeElement.closest && document.activeElement.closest('#stepModal') ? document.activeElement.className : '';
     if (ST.pick || (!ST.cls && !ST.busy)) { m.innerHTML = pickHtml(); return; }
     if (!ST.cls) {
@@ -522,6 +526,7 @@
       <datalist id="stepMatList">${matNames(false).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <datalist id="stepEdgeList">${matNames(true).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`;
     const sl = m.querySelector('.steplist'); if (sl) sl.scrollTop = keepScroll;
+    const pm = m.querySelector('.pmats'); if (pm) pm.scrollTop = keepMats;
     bindPickers(m);
     if (focusIn) { const el = m.querySelector('.' + focusIn.split(' ')[0]); if (el && el.focus) el.focus(); }
     mount3D();
@@ -589,6 +594,26 @@
         inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('body>.mp[role=listbox]')) { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } }); });
       return;
     }
+    /* a price per m² typed straight in: the material it is linked to gets it (this project's copy); not linked yet — a material
+       of this name is made with that price and linked */
+    m.querySelectorAll('.smprice').forEach(inp => {
+      const setPrice = () => {
+        const v = parseFloat(String(inp.value).replace(',', '.').replace(/[^0-9.]/g, '')), n = inp.dataset.name;
+        if (!(v > 0) || !root.DBBuilderSync) return;
+        const id0 = (S.bldLink || {})['b:' + nkey(n)];
+        let mm = id0 && (S.materials || []).find(x => x.id === id0);
+        if (!mm) mm = (S.materials || []).find(x => x.unit !== 'm' && nkey(x.name) === nkey(n));
+        if (!mm) { const fr = boards().some(it => pickOf(it).mat === n && it.role === 'front');
+          mm = { id: root.uid(), name: n, code: '', supplier: '', cat: fr ? 'FASADAS' : 'KARKASAS', unit: 'm2', price: v, sL: 2800, sW: 2070, sz: 1, disc: 0, byHand: true };
+          (S.materials = S.materials || []).push(mm); }
+        if (mm.unit === 'sheet' && +mm.sL > 0 && +mm.sW > 0) mm.price = Math.round(v * mm.sL * mm.sW / 1e6 / ((100 - (+mm.disc || 0)) / 100) * 100) / 100;
+        else { mm.unit = 'm2'; mm.price = Math.round(v / ((100 - (+mm.disc || 0)) / 100) * 100) / 100; }
+        delete mm.bldNew;
+        root.DBBuilderSync.linkMat('carc', n, mm.id);
+        root.toast(L2(`„${n}“: ${v.toFixed(2)} €/m²`, `“${n}”: ${v.toFixed(2)} €/m²`)); render(); };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setPrice(); } });
+      inp.addEventListener('change', setPrice);
+    });
     const MP = root.MatPick; if (!MP) return;
     m.querySelectorAll('.smlink').forEach(inp => inp.addEventListener('focus', () => MP.open(inp, {
       lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: true, free: false,
@@ -801,6 +826,8 @@
     .pmsub{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;min-width:0}.pmsrc{font-size:10.5px;font-weight:600;border-radius:5px;padding:1px 6px;white-space:nowrap}
     .pmsrc.sw{background:#e8f0fe;color:#1a56c4}.pmsrc.here{background:#fff4e0;color:#9a5b00}
     .smauto{font-size:11px;color:#1f7a4a}.smauto.none{color:#9a5b00}
+    .pmprice{display:flex;gap:6px;align-items:center;min-width:0}.pmprice .smlink{flex:1;min-width:0}
+    .smm2{display:flex;align-items:center;gap:4px;flex:none;font-size:12px;color:var(--ink2)}.pmn .smm2 input{width:76px;font-weight:600;font-size:12.5px;padding:4px 7px;text-align:right}
     .pmn .smlink{font-weight:400;font-size:12px;padding:4px 8px}
     .pmcnt{font:inherit;font-size:12px;white-space:nowrap;border:1px solid var(--line2);border-radius:999px;background:var(--panel);padding:4px 10px;cursor:pointer}.pmcnt:hover{border-color:var(--accent,#2f54eb)}.pmcnt.off{cursor:default;color:var(--ink2)}
     .pmiss .pmn input{border-color:#f0b4ad}.pmeh{font-size:11.5px;font-weight:600;color:var(--ink2);margin:8px 0 2px}.pme .pmn input{font-weight:400;font-size:12.5px;padding:4px 8px}
