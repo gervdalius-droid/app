@@ -12,7 +12,7 @@ const STACK = (() => {
 
   function offset(paths, d) {
     if (Math.abs(d) < 1e-9) return paths.map((p) => p.slice());
-    const co = new C.ClipperOffset(2, 0.02 * SC); co.AddPaths(paths.map(toC), C.JoinType.jtRound, C.EndType.etClosedPolygon);
+    const co = new C.ClipperOffset(2, 0.1 * SC); co.AddPaths(paths.map(toC), C.JoinType.jtRound, C.EndType.etClosedPolygon);
     const s = new C.Paths(); co.Execute(s, d * SC); return s.map(fromC).filter((p) => p.length > 2 && Math.abs(area(p)) > 0.01);
   }
   function bool(a, b, type) {
@@ -87,7 +87,10 @@ const STACK = (() => {
       const Cr = offset(common, -margin);
       if (!Cr.length) warn.push('No room for dowels: the walls are too thin for the dowel size.');
       else {
-        let lo = 0, hi = 2000; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (offset(Cr, -m).length) lo = m; else hi = m; }
+        // deepest inset that still leaves something (to ~0.2 mm); a square-joint offset is enough for the yes/no test and far quicker
+        const cb = bbox(Cr); let lo = 0, hi = Math.min(cb.x1 - cb.x0, cb.y1 - cb.y0) / 2 + 1;
+        const leaves = (m) => { const co = new C.ClipperOffset(2, 0.5 * SC), out = new C.Paths(); co.AddPaths(Cr.map(toC), C.JoinType.jtSquare, C.EndType.etClosedPolygon); co.Execute(out, -m * SC); return out.some((q) => Math.abs(C.Clipper.Area(q)) > 0.01 * SC * SC); };
+        while (hi - lo > 0.2) { const m = (lo + hi) / 2; if (leaves(m)) lo = m; else hi = m; }
         // contour layers: holes on the centre line of the band; full layers: a set distance in from the edge
         const ring = common.some((p) => area(p) < 0);
         // band of constant width w: area = w × (outer + inner length) / 2, so the centre line is area / (outer + inner) in

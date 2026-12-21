@@ -301,8 +301,14 @@
     }
     const data = { kind: 'parts', at: Date.now(), name: P.name, thick: P.t, sheet: { W: P.sheet.W, H: P.sheet.H }, dowelD: hd, blind: P.dowel.blind, parts: list };
     const sameSite = /(^|\.)dedesbaldai\.lt$/.test(location.hostname) || location.hostname === 'localhost';
-    if (sameSite) { try { localStorage.setItem('dbNestHandoff', JSON.stringify(data)); } catch (e) { CNC.toast('Could not hand over: ' + e.message); return; } window.open('../nesting/?from=cnc', '_blank'); }
-    else { const w = window.open('https://app.dedesbaldai.lt/nesting/?from=cnc', '_blank'); const on = (ev) => { if (ev.data && ev.data.type === 'db-nest-ready' && ev.source === w) { w.postMessage({ type: 'db-nest-handoff', data }, '*'); removeEventListener('message', on); } }; addEventListener('message', on); }
+    if (sameSite) {
+      try { localStorage.setItem('dbNestHandoff', JSON.stringify(data)); } catch (e) { CNC.toast('Could not hand over: ' + e.message); return; }
+      CNC.S.job.stack = P; CNC.persist();
+      // a new tab; if the browser or the desktop app blocks it, open the Nesting app in this tab (the job is saved, Back returns to it)
+      const w = window.open('../nesting/?from=cnc', '_blank');
+      if (!w) location.href = '../nesting/?from=cnc';
+    }
+    else { const w = window.open('https://app.dedesbaldai.lt/nesting/?from=cnc', '_blank'); if (!w) { CNC.toast('The browser blocked the new tab — open CNC Studio on app.dedesbaldai.lt and try again'); return; } const on = (ev) => { if (ev.data && ev.data.type === 'db-nest-ready' && ev.source === w) { w.postMessage({ type: 'db-nest-handoff', data }, '*'); removeEventListener('message', on); } }; addEventListener('message', on); }
     CNC.toast(`${list.length} parts sent to the Nesting app — true-shape nesting starts there by itself; then “→ CNC Studio” for each sheet`);
   }
   function send() {
