@@ -303,7 +303,7 @@
     const sameSite = /(^|\.)dedesbaldai\.lt$/.test(location.hostname) || location.hostname === 'localhost';
     if (sameSite) { try { localStorage.setItem('dbNestHandoff', JSON.stringify(data)); } catch (e) { CNC.toast('Could not hand over: ' + e.message); return; } window.open('../nesting/?from=cnc', '_blank'); }
     else { const w = window.open('https://app.dedesbaldai.lt/nesting/?from=cnc', '_blank'); const on = (ev) => { if (ev.data && ev.data.type === 'db-nest-ready' && ev.source === w) { w.postMessage({ type: 'db-nest-handoff', data }, '*'); removeEventListener('message', on); } }; addEventListener('message', on); }
-    CNC.toast(`${list.length} layers sent to the Nesting app — press Shape nest there, then “→ CNC Studio” for each sheet`);
+    CNC.toast(`${list.length} parts sent to the Nesting app — true-shape nesting starts there by itself; then “→ CNC Studio” for each sheet`);
   }
   function send() {
     const { job, vecs, tps } = sheetJob(sheetI), S = CNC.S;
