@@ -536,6 +536,8 @@
         pad.s = shift;
         Object.keys(L.items || {}).forEach(id => { const it = L.items[id]; if (it && +it.wall === 0) it.x = num(it.x) + shift; });
         (L.openings || []).forEach(o => { if (+o.wall === 0 && o.x != null) o.x = num(o.x) + shift; });
+        (L.points || []).forEach(o => { if (+o.wall === 0 && o.x != null) o.x = num(o.x) + shift; });
+        (L.stepObjs || []).forEach(o => { if (+o.wall === 0) { o.a0 = num(o.a0) + shift; o.a1 = num(o.a1) + shift; } });
         L.walls[0].len = num(L.walls[0].len) + shift;
       }
     }

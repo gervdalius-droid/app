@@ -160,7 +160,8 @@
       const r_ = b.role; let role;
       if (b.it.kind !== 'board') return;
       if (r_ === 'side') {
-        if (b.thin() === 0) role = b.x0 <= xl + 1 && !sides.some(q => q.x0 < b.x0 - 1) ? 'KAIRE' : b.x1 >= xr - 1 ? 'DESINE' : 'PERTVARA';
+        if (b.thin() === 0) role = sides.length === 1 ? (b.cx() < W / 2 ? 'KAIRE' : 'DESINE')   // one side only (an open end): the half it stands in
+          : b.x0 <= xl + 1 && !sides.some(q => q.x0 < b.x0 - 1) ? 'KAIRE' : b.x1 >= xr - 1 ? 'DESINE' : 'PERTVARA';
         else role = b.y0 > D / 2 ? 'NUGARA' : 'PRIEKIS';
       } else if (r_ === 'bottom') role = b.z0 < t + 5 ? 'DUGNAS' : 'LENTYNA';
       else if (r_ === 'top') {
@@ -291,7 +292,7 @@
   }
 
   /* ------------------------------------------------------------------ the room: walls from the way the cabinets look */
-  function layout(cabs, extra) {
+  function layout(cabs, extra, things) {
     if (!cabs.length) return null;
     const nk = n => n.join(',');
     /* an island: the cabinets facing one way whose backs stand well inside the room the other cabinets make (a kitchen island,
@@ -343,7 +344,35 @@
     const tops = cabs.map(c => c.bbw[4] - floor).concat((extra || []).map(b => b[4] - floor));   // a loose board above the cabinets (a filler to the ceiling) is in the room too
     const cnt = {}; hung.forEach(z => { cnt[z] = (cnt[z] || 0) + 1; });
     const wallZ = hung.length ? +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] : 1450;
-    return { walls, wallZ, roomH: Math.max(2600, Math.round(Math.max(...tops) + 100)), worktop: true, items, openings: [], points: [] };
+    const W = wallThings(things || [], rot, P, d, nw, floor, lens);
+    return { walls, wallZ, roomH: Math.max(2600, Math.round(Math.max(...tops) + 100)), worktop: true, items, openings: [], points: W.points, stepObjs: W.objs };
+  }
+  /* the model's things on the walls — utilities (KOM_*), sockets, pipes, drains, radiators… and anything else small standing on a
+     wall outside the cabinets (as db_drawings to_builder.wall_objects) — in the walls' coordinates: a along the wall from its
+     start, z from the floor, d how far it comes out of the wall. Sockets, water and drains are the Builder's points too. */
+  function wallThings(things, rot, P, d, nw, floor, lens) {
+    const objs = [], points = [];
+    things.forEach(it => {
+      const k = it.wk || null, bb = it.bb; if (!bb) return;
+      const pl = [[bb[0], bb[2]], [bb[0], bb[5]], [bb[3], bb[2]], [bb[3], bb[5]]].map(p => rot(p[0], p[1]));
+      let best = null;
+      for (let i = 0; i < nw; i++) {
+        const nr = [-d[i][1], d[i][0]], b = pl.map(p => (p[0] - P[i][0]) * nr[0] + (p[1] - P[i][1]) * nr[1]), a = pl.map(p => (p[0] - P[i][0]) * d[i][0] + (p[1] - P[i][1]) * d[i][1]);
+        const b0 = Math.min(...b), b1 = Math.max(...b), a0 = Math.min(...a), a1 = Math.max(...a);
+        if (a1 < -150 || a0 > lens[i] + 150) continue;                 // not along this wall
+        if (b0 < -200 || b0 > (k ? 300 : 80)) continue;                // not starting at this wall
+        if (!k && b1 - b0 > 400) continue;                             // sticks far into the room: a free-standing thing
+        if (!best || Math.abs(b0) < Math.abs(best.b0)) best = { b0, b1, i, a0, a1 };
+      }
+      if (!best) return;
+      const kk = k || { tag: 'KT', name: 'Kita', color: '#6b4fa0', pt: null }, z0 = bb[1] - floor, z1 = bb[4] - floor;
+      const o = { id: 'w' + (objs.length + 1), wall: best.i, a0: r1(best.a0), a1: r1(best.a1), z0: r1(z0), z1: r1(z1), d: r1(Math.max(0, best.b1)),
+        kind: kk.tag, kname: kk.name, name: String(it.short || it.name || '').slice(0, 40), color: kk.color, pt: null };
+      if (kk.pt) { const type = kk.pt === 'socket' && best.a1 - best.a0 > 120 ? 'socket2' : kk.pt, id = 'k' + (points.length + 1);
+        points.push({ id, type, wall: best.i, x: r1((best.a0 + best.a1) / 2), z: r1((z0 + z1) / 2), step: true }); o.pt = id; }
+      objs.push(o);
+    });
+    return { objs, points };
   }
 
   /* a world box in a cabinet's axes */
@@ -447,7 +476,10 @@
     const loose = []; cls.groups.forEach(g => { g.items.forEach(it => { if (it.kind === 'board' && (g.loose || it.role === 'plinth')) loose.push(it); }); });
     try { looseExtras(cabs, loose, picks); } catch (e) { if (root.console) console.warn('STEP worktop / plinth', e); }
     const near = it => cabs.some(c => { const b = c.bbAll; return it.bb[0] < b[3] + 600 && it.bb[3] > b[0] - 600 && it.bb[2] < b[5] + 600 && it.bb[5] > b[2] - 600; });
-    const lay = layout(cabs, loose.filter(it => it.bb[4] - it.bb[1] > 30 && near(it)).map(it => it.bb));
+    const things = cls.items.filter(it => it.kind === 'wall' || ((it.path || []).length <= 1 && it.bb && it.role !== 'appliance'   // the things on the walls (wallThings):
+      && (it.kind === 'other' || (it.kind === 'board' && it.role === 'other' && (it.T > 45 || it.W < 60)))   // named ones, or a small block / rod that is no board
+      && Math.max(it.bb[3] - it.bb[0], it.bb[4] - it.bb[1], it.bb[5] - it.bb[2]) >= 15));
+    const lay = layout(cabs, loose.filter(it => it.bb[4] - it.bb[1] > 30 && near(it)).map(it => it.bb), things);
     const pos = c => { const q = lay && lay.items[c.key]; return q ? q.wall * 1e6 + q.x : 0; };
     // a plinth under several cabinets: one piece at its real length with the first cabinet (named with their numbers), a part under each
     cabs.forEach(c => { const x = c.def.extras.find(e => e.kind === 'plinth' && e._vx1 - e._vx0 > 0.5); if (!x) return; const b = toCab(c, x._it.bb);

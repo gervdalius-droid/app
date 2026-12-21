@@ -42,7 +42,7 @@ function RMM() { return typeof window !== 'undefined' && window.DBRoomM ? window
 
 /* ---------------------------------------------------------------- model */
 function cabW(c) { return +(c.dishwasher ? c.dishWidth : c.W) || 600; }
-function cabD(c) { return +c.D || 560; }
+function cabD(c) { return +c.D || 555; }
 function gapOf(it) { var g = +(it && it.gap); return g > 0 ? g : 0; }   // a gap behind the cabinet: it stands off the wall (an uneven wall, a shallower cabinet)
 function cabH(c) { return +c.H || 720; }
 function level(c) {   // hanging on the wall (set in Baldai), tall (higher than 1000 mm) or a base cabinet
