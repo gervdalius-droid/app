@@ -33,8 +33,41 @@
   const isStep = f => /\.(step|stp)$/i.test(f.name), isTxt = f => /\.txt$/i.test(f.name);
   const pendAdd = fs => { fs.forEach(f => { const L = isStep(f) ? ST.pend.steps : isTxt(f) ? ST.pend.txts : null;
     if (L && !L.some(x => x.name === f.name && x.size === f.size)) L.push(f); }); };
+  /* the STEP files opened here are kept in this browser (IndexedDB, the last 8): "Medžiagos (STEP)" reopens the materials window
+     after the cabinets went to the offer — at once while the model is still open, after a reload from the kept file */
+  const KEEP = { db: null, max: 8 };
+  const idb = () => KEEP.db || (KEEP.db = new Promise((res, rej) => { if (!root.indexedDB) { rej(new Error('no IndexedDB')); return; }
+    const rq = root.indexedDB.open('db-step-files', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('files');
+    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }));
+  const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction('files', mode), r = fn(tx.objectStore('files'));
+    tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }));
+  function keepFile(f, kind) {
+    const name = f.name; if (!name) return;
+    f.arrayBuffer().then(buf => idbDo('readwrite', os => os.put({ name, kind, at: Date.now(), buf }, name)))
+      .then(() => idbDo('readonly', os => os.getAll())).then(all => {
+        const old = (all || []).sort((a, b) => b.at - a.at).slice(KEEP.max);
+        if (old.length) return idbDo('readwrite', os => { old.forEach(o => os.delete(o.name)); });
+      }).catch(e => console.warn('STEP keep', e));
+  }
+  const keptFile = name => idbDo('readonly', os => os.get(name)).then(o => o && o.buf ? new File([o.buf], o.name) : null).catch(() => null);
+  /* "Medžiagos (STEP)": the materials window of the model already open; else the project's STEP files kept in this browser (with
+     their panels.txt); else the upload window, asking for the same STEP */
+  function reopen() {
+    if (ST.cls) { ST.pick = false; ST.busy = ''; render(); return Promise.resolve(); }
+    const names = ((S.bld && S.bld.files) || []).map(f => f.file).filter(n => /\.(step|stp)$/i.test(n || ''));
+    if (!names.length) { ST.pick = true; render(); return Promise.resolve(); }
+    ST.busy = L2('Atidaromas ', 'Opening ') + names.join(', ') + '…'; render();
+    return Promise.all(names.map(keptFile)).then(fs => {
+      fs = fs.filter(Boolean);
+      if (fs.length < names.length) { ST.busy = ''; ST.pick = true; render();
+        root.toast(L2('Šioje naršyklėje STEP failo nėra — įkelkite tą patį STEP, parinktos medžiagos atsiras pačios', 'The STEP is not kept in this browser — load the same STEP, the materials you picked come back by themselves')); return; }
+      ST.busy = ''; return start(fs);
+    });
+  }
+  API.reopen = function () { ensureModal(); document.getElementById('stepModal').classList.add('on'); return reopen(); };
   API.open = function (files) {
     ensureModal(); document.getElementById('stepModal').classList.add('on');
+    if (!files || !files.length) return reopen();
     files = [...(files || [])];
     const st = files.filter(isStep), tx = files.filter(isTxt);
     if (files.length && !st.length && !tx.length) root.toast(L2('Tinka STEP (.step, .stp) ir panels.txt failai', 'STEP (.step, .stp) and panels.txt files only'));
@@ -50,7 +83,7 @@
   };
   API.unpend = function (kind, i) { (kind === 'txt' ? ST.pend.txts : ST.pend.steps).splice(+i, 1); render(); };
   API.go = function () {
-    const fs = ST.pend.steps.concat(ST.pend.txts); if (!fs.length) return Promise.resolve();
+    const fs = ST.pend.steps.concat(ST.pend.txts); if (!fs.length) { if (ST.cls) { ST.pick = false; render(); } return Promise.resolve(); }
     if (!ST.pend.steps.length && !ST.cls) { root.toast(L2('Pasirinkite STEP failą', 'Choose the STEP file')); return Promise.resolve(); }
     ST.pick = false; ST.pend = { steps: [], txts: [] };
     return start(fs);
@@ -68,7 +101,7 @@
     render();
     return p.then(() => { ST.busy = ''; render(); });
   };
-  API.pick = function () { API.open(); };
+  API.pick = function () { ensureModal(); document.getElementById('stepModal').classList.add('on'); ST.pick = true; render(); };
   API.pickRaw = function () {
     let inp = document.getElementById('stepFile');
     if (!inp) {
@@ -84,7 +117,7 @@
       let model;
       try { model = R().read(text); } catch (e) { console.error(e); root.toast(L2('STEP failo perskaityti nepavyko: ', 'The STEP could not be read: ') + e.message); res(); return; }
       if (!model.solids.length) { root.toast(L2('STEP faile detalių nerasta', 'No parts in the STEP')); res(); return; }
-      ST.file = f.name; ST.key = f.name.replace(/\.(step|stp)$/i, ''); ST.model = model; ST.cls = Q().classify(model);
+      ST.file = f.name; ST.key = f.name.replace(/\.(step|stp)$/i, ''); ST.model = model; ST.cls = Q().classify(model); keepFile(f, 'step');
       ST.picks = new Map(); ST.sel = new Set(); ST.last = null; ST.filter = '';
       ST.open = {}; ST.cls.groups.forEach((g, k) => { ST.open[g.key] = k < 3; });
       /* the same cabinets as those from another file already in the offer (a newer copy of that assembly): in their place;

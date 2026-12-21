@@ -724,7 +724,7 @@
       const notes = S.bld.notes || [], errs = S.bld.errors || [];
       el.innerHTML = `<span class="bldsrc">📄 <b>${esc(S.bld.file || '')}</b> <span class="muted">· ${esc(S.bld.name || '')} · ${L2('įkelta', 'loaded')} ${ago(S.bld.at)}</span></span>
         <span class="hspace"></span>
-        ${S.bld.step ? `<button class="btn sm" onclick="DBStepImport.open()" title="${L2('Detalių medžiagos ir briaunos — atidaryti tą patį STEP', 'Part materials and edges — open the same STEP')}">🧊 ${L2('Medžiagos (STEP)', 'Materials (STEP)')}</button>` : ''}
+        ${S.bld.step ? `<button class="btn sm" onclick="DBStepImport.open()" title="${L2('Grįžti į medžiagų langą — parinktos medžiagos, briaunos, kainos', 'Back to the materials window — the materials, edges and prices picked')}">🧊 ${L2('Medžiagos (STEP)', 'Materials (STEP)')}</button>` : ''}
         ${S.bld.step ? `<button class="btn sm" onclick="DBStepViews.drawings()" title="${L2('Brėžiniai kaip Spintelių kūrėjo — iš tikrų STEP detalių, PDF atsisiunčiamas', 'Drawings as the builder makes them — from the real STEP parts, the PDF downloads')}">📐 ${L2('Brėžiniai (PDF)', 'Drawings (PDF)')}</button>` : ''}
         <button class="btn sm" onclick="DBBuilderSync.pick()" title="${L2('Tas pats projektas — spintelės ir jų vietos atsinaujins', 'The same project — the cabinets and their places update')}">⟳ ${L2('Įkelti naujesnį', 'Load newer')}</button>
         <button class="btn sm ghost" onclick="DBBuilderSync.unlink()">${L2('Atsieti', 'Unlink')}</button>
