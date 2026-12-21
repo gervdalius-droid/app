@@ -342,10 +342,10 @@
       return `<small class="smauto">✓ ${L2('kainyne', 'price list')}: ${esc(it.name)} · ${net.toFixed(2)} €/m²</small>`; };
     const rows = mats.map(([n, list]) => {
       const on = ST.filter === 'm|' + n;
-      if (!n) return `<div class="pmr pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
+      if (!n) return `<div class="pmr pmbox pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
         <div class="pmn"><input class="pmname" data-old="" value="" placeholder="${L2('be medžiagos — įrašykite pavadinimą visoms', 'no material — type a name for them all')}" autocomplete="off" spellcheck="false"><small class="stepmiss">${L2('Detalės', 'Parts')}: ${esc(uses(list))}</small></div>
         <button class="pmcnt" data-m="" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
-      return `<div class="pmr${on ? ' on' : ''}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
+      return `<div class="pmr pmbox${on ? ' on' : ''}" style="--mc:${colorOf(n)}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
         <div class="pmn"><input class="pmname" data-old="${esc(n)}" value="${esc(n)}" autocomplete="off" spellcheck="false" title="${L2('Pavadinimas brėžiniuose — pakeitus keičiasi visoms šios medžiagos detalėms', 'The name on the drawings — changing it changes it for every part with this material')}"><div class="pmsub">${src(n, list)} ${usedIn(list)}</div>
           ${DRW() ? '' : `<input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">${auto(n, list)}`}</div>
         <button class="pmcnt" data-m="${esc(n)}" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
@@ -791,6 +791,9 @@
     .pmats{border-bottom:1px solid var(--line);padding:8px 12px 10px;max-height:46%;overflow:auto;flex:none}
     .pmh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:13px}.pmhint{font-size:11px;flex-basis:100%}
     .pmr{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0}
+    /* each material in its own frame, the frame in the material's colour: the name, its parts and its price field read as one */
+    .pmr.pmbox{--mc:#c9c3b6;border:2px solid var(--mc);border-left-width:7px;border-radius:10px;padding:7px 9px;margin:0 0 8px;background:color-mix(in srgb,var(--mc) 12%,var(--panel,#fff))}
+    .pmr.pmbox.pmiss{--mc:#e5484d}.pmr.pmbox.on{box-shadow:0 0 0 2px var(--accent,#2f54eb)}
     .pmr.on .pmcnt{background:#eef2ff;border-color:var(--accent,#2f54eb);color:var(--accent,#2f54eb)}
     .pmsw{width:34px;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.18);cursor:pointer;padding:0}.pmsw:hover{box-shadow:0 0 0 2px var(--accent,#2f54eb)}
     .pmsw.none{background:#fde8e6;color:#b42318;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:default}.pmsw.edge{height:8px;border-radius:3px;background:#cfc8b8;cursor:default}
