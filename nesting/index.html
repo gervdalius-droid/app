@@ -6062,14 +6062,16 @@ function cncLoadParts(h){
       cnc:{ src:'cnc-stack', drills:c.drills||[], edges:c.edges||[], dowelD:h.dowelD||8, blind:h.blind||10 } });
   });
   renderParts();
-  var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='✓ '+(h.parts||[]).length+' layers from CNC Studio — press Shape nest (true shape), then “→ CNC Studio” for each sheet'; }
+  var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='✓ '+(h.parts||[]).length+' layers from CNC Studio — true-shape nesting (🧩 DXF nest) starts by itself; then “→ CNC Studio” for each sheet'; }
   try{ if(typeof resetHistory==='function') resetHistory(); }catch(e){}
   cncBackBtnSync();
+  // go straight to true-shape nesting: the parts came here only for that
+  setTimeout(function(){ try{ if(!layouts.length) runShapeNestWasm(); }catch(e){ console.warn('auto shape nest', e); } },300);
 }
 function cncBackBtnSync(){ var b=document.getElementById('cncBackBtn'); if(b) b.style.display=parts.some(function(p){ return p.cnc; })?'':'none'; }
 function openSheetInCnc(){
   var lay=layouts[curSheet];
-  if(!lay){ alert('Nest the parts first (Shape nest), then open a sheet in CNC Studio.'); return; }
+  if(!lay){ alert('Nest the parts first (🧩 DXF nest), then open a sheet in CNC Studio.'); return; }
   var pl=lay.placements.filter(function(p){ return p.part&&p.part.cnc; });
   if(!pl.length){ alert('This sheet has no parts from CNC Studio.'); return; }
   var out=[], thick=0;
