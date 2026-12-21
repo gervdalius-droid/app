@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="/hub/shared/gate.js"></script>
+<script src="/hub/shared/handoff.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CNC Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2053,10 +2054,10 @@ function importNestSheet(h) {
   changed({ now: true }); if (V.mode !== '2d') setModeView('2d'); fitView();
   toast(`${h.name}: ${parts.length} parts and ${r.tps.length} toolpaths from the Nesting app${r.notes.length ? ' · ' + r.notes.join(' · ') : ''} — check them, then Export`);
 }
-if (/[?&]from=nesting\b/.test(location.search)) addEventListener('load', () => {
-  let h = null; try { h = JSON.parse(localStorage.getItem('cncHandoff') || 'null'); } catch (e) {}
+if (/[?&]from=nesting\b/.test(location.search)) addEventListener('load', async () => {
   try { history.replaceState(null, '', location.pathname); } catch (e) {}
-  if (h && h.kind === 'sheet' && Date.now() - (+h.at || 0) < 30 * 60 * 1000) { try { localStorage.removeItem('cncHandoff'); } catch (e) {} importNestSheet(h); }
+  const h = window.HANDOFF ? await HANDOFF.take('cncHandoff', 4000) : (() => { try { const v = JSON.parse(localStorage.getItem('cncHandoff') || 'null'); localStorage.removeItem('cncHandoff'); return v; } catch (e) { return null; } })();
+  if (h && h.kind === 'sheet' && Date.now() - (+h.at || 0) < 30 * 60 * 1000) importNestSheet(h);
   else toast('No sheet from the Nesting app was waiting — press “→ CNC Studio” there again');
 });
 window.__chromeReady = true; renderChrome(); requestAnimationFrame(fitView);
