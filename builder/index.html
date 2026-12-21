@@ -4643,9 +4643,12 @@ function buildCabinet(c, idx, projName) {
     };
     var jB = joint('blindB', wP, 'carc', 'aklo priekis ↔ dugnas', drillDflt(o, t, wP, wP >= hP)); seam1('blindB', 'L', [xa, t / 2, t], X, wP);
     edgeJ('y0', cm.cam.fromEdge, jB.L, function (x, dd, dp, th) { blindBH.push({ x:xa + x, d:dd, depth:dp, through:th }); });
-    if (topFull || rl.front === 'h') { var jT = joint('blindT', wP, 'carc', 'aklo priekis ↔ viršus', drillDflt(o, t, wP, wP >= hP)); seam1('blindT', 'L', [xa, t / 2, zT], X, wP);
-      edgeJ('y1', hP - cm.cam.fromEdge, jT.L, function (x, dd, dp, th) { if (!topFull && pF) hole(pF, 'B', xa + x - t, t / 2, dd, dp, th ? { through:true } : null); else blindTH.push({ x:xa + x, d:dd, depth:dp, through:th }); }); }
-    else pk.note += '; viršuje — prie stačios priekinės juostos (be jungties)';
+    var rTop = topFull ? 'top' : rl.front === 'h' && pF ? (t / 2 - rSb >= cf.d / 2 + 2 ? 'rail' : 'back') : rl.front === 'v' ? 'v' : 'none';
+    if (rTop === 'back') pk.note += '; viršuje — priekinė juosta atitraukta už jos (be jungties)';
+    if (rTop === 'none') pk.note += '; viršuje — nėra į ką tvirtinti (be jungties)';
+    if (rTop === 'top' || rTop === 'rail') { var jT = joint('blindT', wP, 'carc', 'aklo priekis ↔ viršus', drillDflt(o, t, wP, wP >= hP)); seam1('blindT', 'L', [xa, t / 2, zT], X, wP);
+      edgeJ('y1', hP - cm.cam.fromEdge, jT.L, function (x, dd, dp, th) { if (rTop === 'rail') hole(pF, 'B', xa + x - t, t / 2 - rSb, dd, dp, th ? { through:true } : null); else blindTH.push({ x:xa + x, d:dd, depth:dp, through:th }); }); }
+    else if (rTop === 'v') pk.note += '; viršuje — prie stačios priekinės juostos (be jungties)';
     place(pk, [xa, t, t], X, Z, Y); pk.mat = mCarc; pk.eb.y0 = ''; out.push(pk);
   });
 
@@ -15251,7 +15254,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="cbc05a0240"</script>
+<script>window.NV_BUILD="5176bca303"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
