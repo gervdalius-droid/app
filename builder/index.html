@@ -4771,7 +4771,7 @@ function buildCabinet(c, idx, projName) {
   /* the bottom: under the sides (full width), or between them — then its ends are joined to the sides like a fixed shelf */
   var LBot = bin ? W - 2*t : W - (sideIn.L ? t : 0) - (sideIn.R ? t : 0);
   var pBot = panel(nm('DUGNAS'), 'DUGNAS', LBot, Dbot, t, (bin ? 'tarp šonų, viršus viršuje, priekis Y=0' : 'viršus viršuje, priekis Y=0' + (sideIn.L || sideIn.R ? ', tarp ' + (sideIn.L && sideIn.R ? 'šonų' : sideIn.L ? 'kairio šono' : 'dešinio šono') + ' (pailgintas matomas šonas)' : '')) + (shortBot ? ', sutrumpintas: gale ' + num(Dside - Dbot) + ' mm laisva' : '')), dxB = bin || sideIn.L ? t : 0;
-  if (bin) { endJoint(pBot, W - 2*t, jBot, camOut.bottom ? 'B' : 'A', function (a) { return { x:-t/2, yf:a }; }); U('dugnas tarp šonų'); }
+  if (bin) { endJoint(pBot, W - 2*t, jBot, camOut.bottom ? 'B' : 'A', function (a) { return { x:-t/2, yf:a }; });  }
   else ['L', 'R'].forEach(function (k) { if (!sideIn[k]) return; endShift = { L:0, R:0 };
     var js = jBot[k]; if (js.type === 'confirmat') { js = resolve({ type:'cam' }, Dbot, 'carc', 'dugnas', 'cam'); warnOnce('matomas ' + (k === 'L' ? 'kairys' : 'dešinys') + ' šonas: dugnas prie jo tvirtinamas ekscentrikais (konfirmatų galvutės matytųsi šono išorėje)'); }
     endSide(pBot, LBot, js, k, camOut.bottom ? 'B' : 'A', function (a) { return { x:-t/2, yf:a }; }, k); });
@@ -4786,7 +4786,7 @@ function buildCabinet(c, idx, projName) {
   };
   /* the top between the sides (o.topMount 'inside'): its ends are joined to the sides like the bottom between them — drilled before the sides are */
   var pTopIn = null;
-  if (tin) { pTopIn = panel(nm('VIRSUS'), 'VIRSUS', W - 2*t, DtopIn, t, 'tarp šonų, apačia viršuje (gręžiama iš apačios), priekis Y=0'); endJoint(pTopIn, W - 2*t, jTop, camOut.top ? 'A' : 'B', function (a) { return { x:H - 1.5*t, yf:a }; }); U('viršus tarp šonų'); }
+  if (tin) { pTopIn = panel(nm('VIRSUS'), 'VIRSUS', W - 2*t, DtopIn, t, 'tarp šonų, apačia viršuje (gręžiama iš apačios), priekis Y=0'); endJoint(pTopIn, W - 2*t, jTop, camOut.top ? 'A' : 'B', function (a) { return { x:H - 1.5*t, yf:a }; }); 0; }
   var mkSide = function (role, right) {
     var p = panel(nm(role), role, Lside, Dside, t, 'vidinė pusė viršuje, apatinis kraštas X=0, priekis ' + (right ? 'Y=DY' : 'Y=0'));
     var Yf = function (y) { return right ? Dside - y : y; };   // mirror for the right side
@@ -15212,7 +15212,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="63a6243d28"</script>
+<script>window.NV_BUILD="7381038b3f"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -15561,9 +15561,9 @@ function defSettings() {
   return {
     materials:[], edges:[],
     types:{
-      'PASTATOMOS':  { joinery:'confirmat', top:'rails', back:'none', backFix:'confirmat', topOverFacade:false, legs:true,  railFront:'h', railBack:'h', railBottom:false },
-      'PAKABINAMOS': { joinery:'confirmat', top:'full',  back:'top',  backFix:'confirmat', topOverFacade:false, legs:false, railFront:'h', railBack:'h', railBottom:false },
-      'ŪKINĖ':       { joinery:'confirmat', top:'full',  back:'top',  backFix:'cam',       topOverFacade:false, legs:true,  railFront:'h', railBack:'h', railBottom:false }
+      'PASTATOMOS':  { joinery:'confirmat', top:'rails', back:'none', backFix:'confirmat', topOverFacade:false, legs:true,  railFront:'h', railBack:'h', railBottom:false, topMount:'over',   bottom:'under' },
+      'PAKABINAMOS': { joinery:'confirmat', top:'full',  back:'hdf',  backFix:'confirmat', topOverFacade:false, legs:false, railFront:'h', railBack:'h', railBottom:false, topMount:'inside', bottom:'inside' },
+      'ŪKINĖ':       { joinery:'confirmat', top:'full',  back:'top',  backFix:'cam',       topOverFacade:false, legs:true,  railFront:'h', railBack:'h', railBottom:false, topMount:'over',   bottom:'under' }
     },
     railW:100,
     ops:{ runnerMarks:true, tbFront:'mark', hinges:true, hingeFix:'screw', pins:'shelf' },
@@ -15603,7 +15603,8 @@ function cncFor(type) {
   return { joinery:ty.joinery, top:ty.top, back:ty.back === 'hdf' ? 'top' : ty.back, backFix:ty.backFix || 'confirmat', topOverFacade:!!ty.topOverFacade, legs:!!ty.legs, facadeT:18,
            rails:{ front:ty.railFront || 'h', back:ty.railBack || 'h', bottom:!!ty.railBottom }, railW:num(S.settings.railW) || 100, joints:{},
            runnerMarks:op.runnerMarks, tbFront:op.tbFront, hinges:op.hinges, hingeFix:op.hingeFix, pins:op.pins,
-           backs:[legacyBack(ty)], backMount:ty.back === 'inside' ? 'inside' : 'top' };
+           backs:[legacyBack(ty)], backMount:ty.back === 'inside' ? 'inside' : 'top',
+           topMount:ty.topMount === 'inside' ? 'inside' : 'over', bottom:ty.bottom === 'inside' ? 'inside' : 'under', bottomZ:0 };   // the top and the bottom: on / under the sides or between them
 }
 function newCabinet(type) {
   var last = S.proj.cabinets[S.proj.cabinets.length - 1];
@@ -15655,7 +15656,8 @@ var S = {
               drillsTop:sr.drillsTop || RULE_DEF.drillsTop, tbHole:Object.assign(clone(RULE_DEF.tbHole), sr.tbHole || {}), ball:Object.assign(clone(RULE_DEF.ball), sr.ball || {}), under:Object.assign(clone(RULE_DEF.under), sr.under || {}), merivo:Object.assign(clone(RULE_DEF.merivo), sr.merivo || {}) };
   delete s.rules.hinge.plateDepth; s.rules.hinge.plateDepth = RULE_DEF.hinge.plateDepth;   // plate holes are markings now (post: Ø5 × 2), not a setting
   if (!(num(s.railW) > 0)) s.railW = 100;
-  s.materials = s.materials || []; s.edges = s.edges || []; s.worktops = s.worktops || []; })();
+  s.materials = s.materials || []; s.edges = s.edges || []; s.worktops = s.worktops || [];
+  if (!s.hangV2) { s.hangV2 = 1; Object.assign(s.types.PAKABINAMOS, { back:'hdf', topMount:'inside', bottom:'inside' }); } })();   // Dec 2026: hanging — top and bottom between the sides, plaušas back
 function drillList(txt) { return String(txt || '').split(/[^\d.]+/).map(num).filter(function (v) { return v > 0; }); }
 function applyRules() {
   var r = S.settings.rules, tb = { d:num(r.tbHole.d) || 10, depth:num(r.tbHole.depth) || 12 };
@@ -15673,6 +15675,7 @@ function normCab(c) {
   var d = { id:uid(), name:'', type:'PASTATOMOS', W:600, H:720, D:555, thick:18, cols:1, colW:[], dishwasher:false, dishWidth:600, legH:100, mat:{ carc:'', facade:'', back:'' }, edge:{ carc:'', facade:'' }, sections:[] };
   c = Object.assign(d, c); var base = cncFor(c.type), had = c.cnc || {};
   c.cnc = Object.assign(base, had);
+  if (had.topMount === undefined) delete c.cnc.topMount; if (had.bottom === undefined) { delete c.cnc.bottom; delete c.cnc.bottomZ; }   // saved before these were type settings: as it was built
   if (typeof had.tbFront === 'boolean') c.cnc.tbFront = had.tbFront ? S.settings.ops.tbFront : 'off';
   c.cnc.rails = Object.assign(base.rails, had.rails || {});
   c.extras = Array.isArray(c.extras) ? c.extras.filter(function (x) { return x && typeof x === 'object'; }) : [];
@@ -18136,7 +18139,7 @@ function viewSet() {
   var st = S.settings, b = 's.';
   var tsel = function (ty, k, opts) { var id = 'f-s-' + ty + '-' + k; return '<select id="' + id + '" data-bind="' + b + 'types.' + ty + '.' + k + '" aria-label="' + ty + ' ' + k + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (String(st.types[ty][k]) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
   var types = '<div class="typecfg"><span></span>' + TYPES.map(function (ty) { return '<span class="th">' + ({ 'PASTATOMOS':t('tBase'), 'PAKABINAMOS':t('tWall'), 'ŪKINĖ':t('tTall') })[ty] + '</span>'; }).join('') +
-    [['joinery', S.lang === 'lt' ? 'Jungtys' : 'Joinery', [['confirmat', t('jConf')], ['cam', t('jCam')]]], ['top', t('top'), [['rails', t('topRails')], ['full', t('topFull')]]], ['back', t('back'), [['none', t('bNone')], ['hdf', t('bHdf')], ['top', t('bTop')], ['inside', t('bIn')]]],
+    [['joinery', S.lang === 'lt' ? 'Jungtys' : 'Joinery', [['confirmat', t('jConf')], ['cam', t('jCam')]]], ['top', t('top'), [['rails', t('topRails')], ['full', t('topFull')]]], ['topMount', S.lang === 'lt' ? 'Viršus ant / tarp šonų' : 'Top on / between the sides', [['over', t('topOn')], ['inside', t('topInside')]]], ['bottom', S.lang === 'lt' ? 'Dugnas po / tarp šonų' : 'Bottom under / between the sides', [['under', t('botUnder')], ['inside', t('botInside')]]], ['back', t('back'), [['none', t('bNone')], ['hdf', t('bHdf')], ['top', t('bTop')], ['inside', t('bIn')]]],
      ['backFix', t('bFix'), [['confirmat', t('jConf')], ['cam', t('jCam')]]],
      ['railFront', t('rails') + ': ' + t('rFront').toLowerCase(), [['h', t('rFlat')], ['v', t('rStand')], ['none', t('rNone')]]],
      ['railBack', t('rails') + ': ' + t('rBack').toLowerCase(), [['h', t('rFlat')], ['v', t('rStand')], ['hv', t('rBoth')], ['none', t('rNone')]]],
@@ -18409,7 +18412,7 @@ function assign(bind, raw) {
   if (/^c\.extras\.\d+\.(L|zb)$/.test(bind)) { var xk = tg.obj.extras && tg.obj.extras[+bind.split('.')[2]]; if (xk && xk.kind === 'side') xk.fit = ''; }   // typed by hand: it keeps that size
   if (bind === 'c.cnc.tbOn') { var cn = tg.obj.cnc; if (!raw && cn.tbFront !== 'off') cn.tbPrev = cn.tbFront; setPath(tg.obj, 'cnc.tbFront', raw ? (cn.tbPrev || (S.settings.ops.tbFront !== 'off' ? S.settings.ops.tbFront : 'mark')) : 'off'); return; }   // back on: as it was before
   if (bind === 'c.cnc.pinsOn') { setPath(tg.obj, 'cnc.pins', raw ? (S.settings.ops.pins !== 'off' ? S.settings.ops.pins : 'shelf') : 'off'); return; }
-  if (bind === 'c.type') { setPath(tg.obj, 'type', v); var ty = S.settings.types[v]; ['joinery', 'top', 'back', 'backFix', 'topOverFacade', 'legs'].forEach(function (k) { tg.obj.cnc[k] = ty[k]; });
+  if (bind === 'c.type') { setPath(tg.obj, 'type', v); var ty = S.settings.types[v]; ['joinery', 'top', 'back', 'backFix', 'topOverFacade', 'legs', 'topMount', 'bottom'].forEach(function (k) { if (ty[k] !== undefined) tg.obj.cnc[k] = ty[k]; }); if (ty.bottom) tg.obj.cnc.bottomZ = 0; tg.obj.cnc.backs = (tg.obj.cnc.backs || [legacyBack(ty)]).map(function () { return legacyBack(ty); });
     tg.obj.cnc.rails = { front:ty.railFront, back:ty.railBack, bottom:!!ty.railBottom };
     tg.obj.cnc.backs = tg.obj.cnc.backs.map(function () { return legacyBack(ty); }); tg.obj.cnc.backMount = ty.back === 'inside' ? 'inside' : 'top'; if (ty.back === 'hdf') tg.obj.cnc.back = 'top'; return; }
   if (/^c\.sections\.\d+\.hw$/.test(bind)) { setPath(tg.obj, tg.path, v); var sec0 = tg.obj.sections[+bind.split('.')[2]], ls = railLengths(v);
