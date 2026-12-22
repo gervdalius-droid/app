@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r1 = (v) => Math.round(v * 10) / 10;
-  const DEF = { name: 'Coffee table', shape: 'rrect', W: 800, D: 800, R: 80, H: 400, rTop: 30, topKind: 'round', rBot: 30, botKind: 'round', wall: 120, solidTop: 2, solidBot: 0, t: 18, steps: 'out', fill: 'contour', layerFill: {}, side: 'straight', sideAmt: 40, customPts: null, split: 'none', splitStagger: 40,
+  const DEF = { name: 'Coffee table', shape: 'rrect', W: 800, D: 800, R: 80, H: 400, rTop: 30, topKind: 'round', rBot: 30, botKind: 'round', wall: 120, solidTop: 2, solidBot: 0, t: 18, steps: 'out', fill: 'contour', layerFill: {}, side: 'straight', sideAmt: 40, customPts: null, split: 'none', splitStagger: 40, splitWhole: true,
     dowel: { on: true, d: 8, clear: 0, spacing: 200, edge: 6, blind: 10, inset: 30 }, sheet: { W: 2800, H: 2070, gap: 15, margin: 10, rot: true, mirrorTop: true } };
   let body = null;
   // take shape, height, sides and edges from the body; returns false when the body has no outline
@@ -15,7 +15,7 @@
     P._holes = RB.region.length - 1; P._cuts = RB.cuts.length;
     return true;
   }
-  let P = null, R = null, N = null, tab = '3d', sheetI = 0, view = { yaw: -0.65, pitch: 0.62, zoom: 1, px: 0, py: 0, explode: 0 }, confirmSend = false, custom = null, selPts = null, lastN = null;
+  let P = null, R = null, N = null, tab = '3d', sheetI = 0, view = { yaw: -0.65, pitch: 0.62, zoom: 1, px: 0, py: 0, explode: 0, upto: null }, confirmSend = false, custom = null, selPts = null, lastN = null;
 
   const css = `
   #dlgStack{width:min(1400px,98vw);height:min(920px,96vh);max-height:96vh}
@@ -56,7 +56,7 @@
     dlg.innerHTML = `<div class="stw"><header><h2>3D stack</h2><span class="hint" style="margin:0">Slice a body into sheet layers, pin them with dowels, nest them on sheets.</span><span style="flex:1"></span><button class="sm" id="stClose">Close</button></header>
       <aside class="sts" id="stSide"></aside>
       <section class="stm"><div class="stbar"><div class="seg" id="stTabs"><button data-tab="3d">3D model</button><button data-tab="layers">Layers</button><button data-tab="sheets">Sheets</button></div>
-        <label class="chk" id="stExp" style="gap:6px">Explode <input type="range" min="0" max="40" value="${view.explode}" id="stExplode" style="width:120px"></label><span style="flex:1"></span><span id="stSheetSel" class="row"></span></div>
+        <span id="stExp" class="row" style="gap:14px"><label class="chk" style="gap:6px" title="Pulls the layers apart and the pieces of each layer away from each other">Explode <input type="range" min="0" max="150" value="${view.explode}" id="stExplode" style="width:140px"></label><label class="chk" style="gap:6px" title="Hide the layers above, to look inside">Layers 1–<b id="stUptoN"></b> <input type="range" min="1" max="99" value="99" id="stUpto" style="width:140px"></label><button class="sm" id="stViewReset" title="Back to the starting view">Reset view</button></span><span style="flex:1"></span><span id="stSheetSel" class="row"></span></div>
         <div class="stview" id="stView"><canvas id="stCv"></canvas><div class="stlist" id="stList" hidden></div><div class="hintv" id="stHint"></div></div>
         <div class="stfoot" id="stFoot"></div></section></div>`;
     if (!body) {
@@ -92,6 +92,7 @@
       <div class="g2">${num('sheet.W', 'Sheet X', P.sheet.W)}${num('sheet.H', 'Sheet Y', P.sheet.H)}${num('sheet.gap', 'Gap between parts', P.sheet.gap)}${num('sheet.margin', 'Sheet edge margin', P.sheet.margin)}</div>
       <h3>Cut layers in halves or quarters (better nesting)</h3><div id="stSplit"></div>
       ${P.split === 'x' || P.split === 'y' || P.split === 'cross' ? `<div class="g2" style="margin-top:6px">${num('splitStagger', 'Shift joints by', P.splitStagger)}<div></div></div><p class="hint">${P.split === 'cross' ? 'Every layer is cut into four quarters along a cross. The cross moves this much (diagonally) from layer to layer so the joints don\'t line up. No dowel holes sit on a joint.' : 'The joint moves this much from layer to layer so the joints don\'t line up.'}</p>` : P.split === 'alt' ? '<p class="hint">Odd layers are cut left/right, even layers front/back, so every joint is covered by the layers above and below. No dowel holes sit on a joint.</p>' : ''}
+      ${P.split && P.split !== 'none' ? `<label class="chk" style="margin-top:6px"><input type="checkbox" data-s="splitWhole" ${P.splitWhole !== false ? 'checked' : ''}>Keep the top and bottom layers in one piece</label>` : ''}
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-s="sheet.rot" ${P.sheet.rot ? 'checked' : ''}>Allow turning parts 90°</label>
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-s="sheet.mirrorTop" ${P.sheet.mirrorTop ? 'checked' : ''}>Cut the top layer face down (blind holes on its underside)</label></section>`;
   }
@@ -205,18 +206,35 @@
   function draw3d(g, w, h) {
     if (!R.layers.length) return;
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), bb = R.bb, cx0 = (bb.x0 + bb.x1) / 2, cy0 = (bb.y0 + bb.y1) / 2;
-    const Hs = R.H + view.explode * (R.layers.length - 1), ext = Math.max(Math.hypot(bb.x1 - bb.x0, bb.y1 - bb.y0) / 2, Hs * 0.8) + 20;
-    const sc = (Math.min(w, h) / (2.3 * ext)) * view.zoom, ox = w / 2 + view.px, oy = h / 2 + view.py + Hs * sp * sc * 0.35;
-    const pr = (x, y, z) => { x -= cx0; y -= cy0; const X = x * cy - y * sy, Y = x * sy + y * cy; return [ox + X * sc, oy + (-(Y * cp) - z * sp) * sc, Y]; };
+    // fit the whole exploded stack (the layers shown) into the view: project its box corners, then scale and centre
+    const nShow = Math.min(R.layers.length, view.upto || R.layers.length), Hs = (R.layers[nShow - 1].z1) + view.explode * (nShow - 1), sp2 = view.explode * 0.8;
+    const raw = (x, y, z) => { x -= cx0; y -= cy0; const X = x * cy - y * sy, Y = x * sy + y * cy; return [X, -(Y * cp) - z * sp, Y]; };
+    let fx0 = Infinity, fx1 = -Infinity, fy0 = Infinity, fy1 = -Infinity;
+    for (const x of [bb.x0 - sp2, bb.x1 + sp2]) for (const y of [bb.y0 - sp2, bb.y1 + sp2]) for (const z of [0, Hs]) { const q = raw(x, y, z); fx0 = Math.min(fx0, q[0]); fx1 = Math.max(fx1, q[0]); fy0 = Math.min(fy0, q[1]); fy1 = Math.max(fy1, q[1]); }
+    const sc = Math.min((w - 40) / (fx1 - fx0 || 1), (h - 40) / (fy1 - fy0 || 1)) * view.zoom, ox = w / 2 + view.px - ((fx0 + fx1) / 2) * sc, oy = h / 2 + view.py - ((fy0 + fy1) / 2) * sc;
+    const pr = (x, y, z) => { const q = raw(x, y, z); return [ox + q[0] * sc, oy + q[1] * sc, q[2]]; };
     const dark = document.documentElement.dataset.theme !== 'light';
     const top = dark ? [176, 152, 118] : [222, 200, 164], side = dark ? [120, 98, 72] : [190, 160, 120];
     const shade = (c, k) => `rgb(${c.map((v) => Math.round(v * k)).join(',')})`;
     const L3 = [0.5, -0.8];
-    R.layers.forEach((L, i) => {
-      const z0 = L.z0 + i * view.explode, z1 = z0 + (L.z1 - L.z0);
-      for (const pc of L.pieces || [L]) drawPiece(pc, i, z0, z1);
+    const nL = R.layers.length, upto = Math.min(nL, view.upto || nL), ue = $('stUpto'), un = $('stUptoN');
+    if (ue) { ue.max = nL; ue.value = upto; } if (un) un.textContent = upto;
+    const pcx = (pc) => { const b = STACK.bbox(pc.outer); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
+    R.layers.slice(0, upto).forEach((L, i) => {
+      const z0 = L.z0 + i * view.explode, z1 = z0 + (L.z1 - L.z0), pcs = L.pieces || [L];
+      // pieces of a cut layer move apart from its middle, so the joints show
+      const lc = pcx({ outer: pcs.flatMap((pc) => pc.outer) }), spread = pcs.length > 1 ? view.explode * 0.8 : 0;
+      const items = pcs.map((pc, j) => {
+        const c = pcx(pc), dx = c[0] - lc[0], dy = c[1] - lc[1], dl = Math.hypot(dx, dy) || 1, off = [spread * dx / dl, spread * dy / dl];
+        return { pc, j, off, d: pr(c[0] + off[0], c[1] + off[1], 0)[2] };
+      }).sort((a, b) => b.d - a.d);
+      for (const it of items) drawPiece(it.pc, i, z0, z1, it.off, pcs.length > 1 ? it.j : -1);
     });
-    function drawPiece(L, i, z0, z1) {
+    function drawPiece(L0, i, z0, z1, off = [0, 0], pj = -1) {
+      const mv = (l) => l.map((q) => [q[0] + off[0], q[1] + off[1]]);
+      const L = off[0] || off[1] ? { ...L0, outer: L0.outer.map(mv), inner: L0.inner.map(mv), holes: L0.holes.map((h) => ({ ...h, p: [h.p[0] + off[0], h.p[1] + off[1]] })) } : L0;
+      // every other layer a touch darker, each piece of a cut layer its own tint: layers and joints read apart
+      const tint = (i % 2 ? 0.93 : 1) * (pj < 0 ? 1 : [1, 0.9, 0.96, 0.86][pj % 4]);
       const walls = [];
       // outer loops counter-clockwise, ring holes clockwise: the right-hand normal then points out of the material
       for (const pts of [...L.outer.map((l) => (STACK.area(l) < 0 ? l.slice().reverse() : l)), ...L.inner.map((l) => (STACK.area(l) > 0 ? l.slice().reverse() : l))]) {
@@ -229,14 +247,14 @@
         }
       }
       walls.sort((p, q) => q.d - p.d);
-      for (const wl of walls) { g.beginPath(); wl.q.forEach((p, n) => (n ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fillStyle = shade(side, wl.k); g.fill(); g.strokeStyle = shade(side, wl.k * 0.98); g.lineWidth = 0.6; g.stroke(); }
+      for (const wl of walls) { g.beginPath(); wl.q.forEach((p, n) => (n ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fillStyle = shade(side, wl.k * tint); g.fill(); g.strokeStyle = shade(side, wl.k * tint * 0.98); g.lineWidth = 0.6; g.stroke(); }
       // top face with ring hole and dowel holes
       g.beginPath();
       for (const loop of [...L.outer, ...L.inner]) { loop.forEach((p, n) => { const q = pr(p[0], p[1], z1); n ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); }
       const showHoles = view.explode > 4 || i === R.layers.length - 1;
       if (showHoles) for (const hl of L.holes) if (!hl.blind) { for (let n = 0; n <= 16; n++) { const a = (n / 16) * Math.PI * 2, q = pr(hl.p[0] + hl.r * Math.cos(a), hl.p[1] + hl.r * Math.sin(a), z1); n ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); } g.closePath(); }
-      g.fillStyle = shade(top, 1); g.fill('evenodd');
-      g.strokeStyle = shade(side, 0.75); g.lineWidth = 0.8; g.stroke();
+      g.fillStyle = shade(top, tint); g.fill('evenodd');
+      g.strokeStyle = shade(side, 0.6); g.lineWidth = 1; g.stroke();
     }
   }
   function drawSheet(g, w, h) {
@@ -354,6 +372,7 @@
     if (b.id === 'stSaveAll') { saveAll(); return; }
     if (b.id === 'stDxfOpen') { tab = 'layers'; renderTabs(); $('stList').scrollTop = 0; return; }
     if (b.id === 'stDxfGo') { exportDxf(); return; }
+    if (b.id === 'stViewReset') { Object.assign(view, { yaw: -0.65, pitch: 0.62, zoom: 1, px: 0, py: 0, explode: 0, upto: null }); $('stExplode').value = 0; draw(); return; }
     if (b.dataset.dxall !== undefined) { dxfSel = new Set(b.dataset.dxall === '1' ? pieceList().map((x) => x.key) : []); renderTabs(); return; }
     if (b.dataset.dxl !== undefined) { const ks = pieceList().filter((x) => x.L.k === +b.dataset.dxl).map((x) => x.key), on = ks.every((k) => dxfSel.has(k)); ks.forEach((k) => (on ? dxfSel.delete(k) : dxfSel.add(k))); renderTabs(); return; }
     if (b.dataset.dxm) { dxfOpt.mode = b.dataset.dxm; renderTabs(); return; }
@@ -363,7 +382,7 @@
     if (t.dataset.dxk) { t.checked ? dxfSel.add(t.dataset.dxk) : dxfSel.delete(t.dataset.dxk); const sc = $('stList').scrollTop; renderTabs(); $('stList').scrollTop = sc; return; }
     if (t.dataset.dxo) { dxfOpt[t.dataset.dxo] = t.checked; return; }
   });
-  dlg.addEventListener('input', (e) => { if (e.target.id === 'stExplode') { view.explode = +e.target.value; draw(); } });
+  dlg.addEventListener('input', (e) => { if (e.target.id === 'stExplode') { view.explode = +e.target.value; draw(); } if (e.target.id === 'stUpto') { view.upto = +e.target.value; draw(); } });
   dlg.addEventListener('change', (e) => { if (e.target.id === 'stBody') { const nb = (CNC.S.bodies || []).find((x) => x.id === e.target.value); if (nb && fromBody(nb)) { body = nb; custom = P.customPts; lastN = null; renderSide(); calc(); } } });
   let drag = null;
   dlg.addEventListener('pointerdown', (e) => { if (e.target.id !== 'stCv' || tab !== '3d') return; e.target.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; });
