@@ -14487,6 +14487,11 @@ function draw(lay){
           ctx.stroke();
         }
       }
+      // Dowel holes from CNC Studio: red = through, blue = blind (from the underside)
+      _partDrills(p).forEach(function(d){
+        ctx.beginPath(); ctx.arc(x+d.x*SC, y+d.y*SC, Math.max(1.5, d.r*SC), 0, Math.PI*2);
+        ctx.fillStyle=d.blind?'#2f54eb':'#d9363e'; ctx.fill();
+      });
       // On-line cuts (markings — the part stays whole under them)
       if(p.part.marks&&p.part.marks.length){
         var mf=_markPlacer(p);
@@ -16117,6 +16122,7 @@ function _printSheetSVGRaw(lay,widthMm){
         d+='Z';
       });
       svg+='<path d="'+d+'" fill="'+p.color+'33" stroke="#1b1e26" stroke-width="1.2" fill-rule="evenodd"/>';
+      _partDrills(p).forEach(function(d){ svg+='<circle cx="'+(ax+d.x).toFixed(1)+'" cy="'+(ay+d.y).toFixed(1)+'" r="'+Math.max(2,d.r).toFixed(1)+'" fill="'+(d.blind?'#2f54eb':'#d9363e')+'"/>'; });
       if(part.marks&&part.marks.length){
         var mf=_markPlacer(p);
         part.marks.forEach(function(m){
@@ -17094,8 +17100,16 @@ function _markPlacer(p){
     return [ux, p.ph-uy];
   };
 }
+// Dowel / drill holes that came with a part from CNC Studio (part.cnc.drills, part frame like part.shape),
+// as placement-local mm, y-down: [{x,y,r,blind}].
+function _partDrills(p){
+  var dr=p&&p.part&&p.part.cnc&&p.part.cnc.drills; if(!dr||!dr.length) return [];
+  var f=_markPlacer(p), D=+p.part.cnc.dowelD||8;
+  return dr.map(function(d){ var t=f({x:d.x, y:d.y}); return {x:t[0], y:t[1], r:(+d.d||D)/2, blind:!!d.blind}; });
+}
 // On-line cuts of every placed part, written as polylines on their own layer.
 function _pushMarks(L,p,x,y){
+  _partDrills(p).forEach(function(d){ L.push('0','CIRCLE','8',d.blind?'DOWEL_BLIND':'DOWEL_THROUGH','10',(x+d.x).toFixed(3),'20',(y+(p.ph-d.y)).toFixed(3),'30','0','40',d.r.toFixed(3)); });
   var marks=p.part&&p.part.marks; if(!marks||!marks.length) return;
   var f=_markPlacer(p);
   marks.forEach(function(m){
@@ -17119,10 +17133,12 @@ function dxfArc(L,layer,cx,cy,r,a1,a2){
 
 function dxfHeader(){
   return ['0','SECTION','2','HEADER','9','$INSUNITS','70','4','9','$MEASUREMENT','70','1','0','ENDSEC',
-    '0','SECTION','2','TABLES','0','TABLE','2','LAYER','70','3',
+    '0','SECTION','2','TABLES','0','TABLE','2','LAYER','70','5',
     '0','LAYER','2','PARTS','70','0','62','1','6','CONTINUOUS',
     '0','LAYER','2','HOLES','70','0','62','5','6','CONTINUOUS',
     '0','LAYER','2','ON_LINE','70','0','62','6','6','CONTINUOUS',
+    '0','LAYER','2','DOWEL_THROUGH','70','0','62','1','6','CONTINUOUS',
+    '0','LAYER','2','DOWEL_BLIND','70','0','62','4','6','CONTINUOUS',
     '0','ENDTAB','0','ENDSEC',
     '0','SECTION','2','ENTITIES'];
 }
