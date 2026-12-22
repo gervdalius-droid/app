@@ -1220,7 +1220,9 @@ var SwoodImport = {
         edited: e.qty !== undefined,
         unit: mat && mat.unit || g.unit,
         mat,
-        chosen: e.materialId !== undefined
+        chosen: e.materialId !== undefined,
+        hw: this.plan.hardware.indexOf(g) >= 0 || undefined,  // a fitting: on the project's pick list (fittings.js)
+        cabs: g.cabs
       };
     });
   },
@@ -1492,7 +1494,9 @@ var SwoodImport = {
       name: c.name,
       qty: c.qty,
       unit: c.unit,
-      materialId: c.mat ? c.mat.id : null
+      materialId: c.mat ? c.mat.id : null,
+      hw: c.hw,
+      cabs: c.cabs
     }));
     var adding = this.mode === "add";
     if (this.allSteps().length && this.allSteps().every(id => !this.stepOn(id))) return;
@@ -1570,7 +1574,9 @@ var SwoodImport = {
       name: c.name,
       qty: c.qty,
       unit: c.unit,
-      materialId: c.mat ? c.mat.id : null
+      materialId: c.mat ? c.mat.id : null,
+      hw: c.hw,
+      cabs: c.cabs
     }));
     if (this.allSteps().length && this.allSteps().every(id => !this.stepOn(id))) return;
     var order = M.createFromSwood(this.planForCreate(), {

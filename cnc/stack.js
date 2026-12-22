@@ -12,7 +12,7 @@ const STACK = (() => {
 
   function offset(paths, d) {
     if (Math.abs(d) < 1e-9) return paths.map((p) => p.slice());
-    const co = new C.ClipperOffset(2, 0.02 * SC); co.AddPaths(paths.map(toC), C.JoinType.jtRound, C.EndType.etClosedPolygon);
+    const co = new C.ClipperOffset(2, 0.1 * SC); co.AddPaths(paths.map(toC), C.JoinType.jtRound, C.EndType.etClosedPolygon);
     const s = new C.Paths(); co.Execute(s, d * SC); return s.map(fromC).filter((p) => p.length > 2 && Math.abs(area(p)) > 0.01);
   }
   function bool(a, b, type) {
@@ -87,7 +87,10 @@ const STACK = (() => {
       const Cr = offset(common, -margin);
       if (!Cr.length) warn.push('No room for dowels: the walls are too thin for the dowel size.');
       else {
-        let lo = 0, hi = 2000; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (offset(Cr, -m).length) lo = m; else hi = m; }
+        // deepest inset that still leaves something (to ~0.2 mm); a square-joint offset is enough for the yes/no test and far quicker
+        const cb = bbox(Cr); let lo = 0, hi = Math.min(cb.x1 - cb.x0, cb.y1 - cb.y0) / 2 + 1;
+        const leaves = (m) => { const co = new C.ClipperOffset(2, 0.5 * SC), out = new C.Paths(); co.AddPaths(Cr.map(toC), C.JoinType.jtSquare, C.EndType.etClosedPolygon); co.Execute(out, -m * SC); return out.some((q) => Math.abs(C.Clipper.Area(q)) > 0.01 * SC * SC); };
+        while (hi - lo > 0.2) { const m = (lo + hi) / 2; if (leaves(m)) lo = m; else hi = m; }
         // contour layers: holes on the centre line of the band; full layers: a set distance in from the edge
         const ring = common.some((p) => area(p) < 0);
         // band of constant width w: area = w × (outer + inner length) / 2, so the centre line is area / (outer + inner) in
@@ -129,14 +132,20 @@ const STACK = (() => {
         else { (bot.edges = bot.edges || []).push({ face: 'bottom', kind: P.botKind, r: P.rBot, cnc: true }); edgeNotes.push(`Bottom ${kind(P.botKind)} ${P.rBot} mm: the bottom layer is cut face down and gets an Edge round toolpath.`); }
       }
     }
-    // cut layers in half (alternating direction, or one direction with staggered joints)
+    // cut layers in half (alternating direction, or one direction with staggered joints) or in quarters (a cross)
     if (P.split && P.split !== 'none') for (const L of layers) {
-      const c = cutOf(L.k, layers, P), B = 1e5;
-      const halves = c.ax === 'x' ? [[[-B, -B], [c.v, -B], [c.v, B], [-B, B]], [[c.v, -B], [B, -B], [B, B], [c.v, B]]] : [[[-B, -B], [B, -B], [B, c.v], [-B, c.v]], [[-B, c.v], [B, c.v], [B, B], [-B, B]]];
-      L.pieces = halves.map((hp, j) => {
+      const cs = cutOf(L.k, layers, P), B = 1e5;
+      let cells = [[[-B, -B], [B, -B], [B, B], [-B, B]]];
+      for (const c of cs) cells = cells.flatMap(([a, , b2]) => {
+        const [x0, y0] = a, [x1, y1] = b2;
+        return c.ax === 'x' ? [[[x0, y0], [c.v, y0], [c.v, y1], [x0, y1]], [[c.v, y0], [x1, y0], [x1, y1], [c.v, y1]]]
+          : [[[x0, y0], [x1, y0], [x1, c.v], [x0, c.v]], [[x0, c.v], [x1, c.v], [x1, y1], [x0, y1]]];
+      });
+      L.pieces = cells.map((hp) => {
         const reg = inter(L.region, [hp]); if (!reg.length) return null;
-        return { k: L.k, tag: j ? 'b' : 'a', solid: L.solid, edges: L.edges, region: reg, outer: reg.filter((p) => area(p) > 0), inner: reg.filter((p) => area(p) < 0).map((p) => p.slice().reverse()), holes: L.holes.filter((h) => inRegion(reg, h.p)) };
+        return { k: L.k, solid: L.solid, edges: L.edges, region: reg, outer: reg.filter((p) => area(p) > 0), inner: reg.filter((p) => area(p) < 0).map((p) => p.slice().reverse()), holes: L.holes.filter((h) => inRegion(reg, h.p)) };
       }).filter((x) => x && x.outer.length);
+      L.pieces.forEach((pc, j) => (pc.tag = 'abcdefgh'[j]));
     }
     // dowel list: each joint j (between layer j and j+1) gets the dowels of set j%2
     const bom = [];
@@ -148,15 +157,37 @@ const STACK = (() => {
     return { layers, n, H, warn, edgeNotes, positions, bom, base, bb: layers.length ? bbox(layers.flatMap((L) => L.outer)) : b0 };
   }
 
-  // where each layer is cut when splitting in half
+  // where each layer is cut: halves (one line) or quarters (a cross of two lines)
   function cutOf(k, layers, P) {
     const b = bbox(layers.flatMap((L) => L.outer)), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, st = P.splitStagger ?? 40;
-    if (P.split === 'alt') return k % 2 ? { ax: 'y', v: cy } : { ax: 'x', v: cx };
-    if (P.split === 'x') return { ax: 'x', v: cx + (k % 2 ? st : -st) };
-    if (P.split === 'y') return { ax: 'y', v: cy + (k % 2 ? st : -st) };
-    return null;
+    if (P.split === 'alt') return [k % 2 ? { ax: 'y', v: cy } : { ax: 'x', v: cx }];
+    if (P.split === 'x') return [{ ax: 'x', v: cx + (k % 2 ? st : -st) }];
+    if (P.split === 'y') return [{ ax: 'y', v: cy + (k % 2 ? st : -st) }];
+    // cross: four quarters; the cross moves diagonally from layer to layer so no joint lines up with the one above
+    if (P.split === 'cross') { const s = k % 2 ? st : -st; return [{ ax: 'x', v: cx + s }, { ax: 'y', v: cy + s }]; }
+    return [];
   }
-  function cutLines(layers, P) { if (!P.split || P.split === 'none') return []; const out = []; for (const L of layers) { const c = cutOf(L.k, layers, P); if (!out.some((o) => o.ax === c.ax && Math.abs(o.v - c.v) < 1e-6)) out.push(c); } return out; }
+  function cutLines(layers, P) { if (!P.split || P.split === 'none') return []; const out = []; for (const L of layers) for (const c of cutOf(L.k, layers, P)) { if (!out.some((o) => o.ax === c.ax && Math.abs(o.v - c.v) < 1e-6)) out.push(c); } return out; }
+
+  /* ---------- DXF (R12, mm) of loose parts: outlines, ring insides, dowel holes ---------- */
+  // parts: [{ name, outer:[loop], inner:[loop], holes:[{p,r,blind}] }], already placed where they should be in the file
+  function dxf(parts, o = {}) {
+    const out = [], f = (v) => (Math.round(v * 1e4) / 1e4).toString(), add = (...a) => { for (let i = 0; i < a.length; i += 2) out.push(String(a[i]), String(a[i + 1])); };
+    const LAY = ['OUTSIDE', 'INSIDE', 'DOWEL_THROUGH', 'DOWEL_BLIND', 'LABEL'], COL = [7, 3, 1, 5, 8];
+    add(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC');
+    add(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER', 70, LAY.length);
+    LAY.forEach((n, i) => add(0, 'LAYER', 2, n, 70, 0, 62, COL[i], 6, 'CONTINUOUS'));
+    add(0, 'ENDTAB', 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES');
+    const loop = (l, lay) => { add(0, 'POLYLINE', 8, lay, 66, 1, 10, 0, 20, 0, 30, 0, 70, 1); for (const q of l) add(0, 'VERTEX', 8, lay, 10, f(q[0]), 20, f(q[1]), 30, 0); add(0, 'SEQEND', 8, lay); };
+    for (const p of parts) {
+      for (const l of p.outer) loop(l, 'OUTSIDE');
+      for (const l of p.inner) loop(l, 'INSIDE');
+      for (const h of p.holes || []) add(0, 'CIRCLE', 8, h.blind ? 'DOWEL_BLIND' : 'DOWEL_THROUGH', 10, f(h.p[0]), 20, f(h.p[1]), 30, 0, 40, f(o.hd ? o.hd / 2 : h.r));
+      if (o.labels && p.name) { const b = bbox(p.outer), th = Math.max(8, Math.min(40, (b.x1 - b.x0) * 0.06)); add(0, 'TEXT', 8, 'LABEL', 10, f(b.x0), 20, f(b.y1 + th * 0.6), 30, 0, 40, f(th), 1, p.name); }
+    }
+    add(0, 'ENDSEC', 0, 'EOF');
+    return out.join('\r\n') + '\r\n';
+  }
 
   /* ---------- nesting (bounding boxes, max-rects, parts inside ring holes) ---------- */
   function partOf(L, mirror) {
@@ -210,6 +241,6 @@ const STACK = (() => {
     return { sheets, fail };
   }
 
-  return { build, nest, plan, insetAt, offset, area, bbox, inRegion };
+  return { build, nest, plan, insetAt, offset, area, bbox, inRegion, dxf, partOf };
 })();
 if (typeof module !== 'undefined') module.exports = STACK;

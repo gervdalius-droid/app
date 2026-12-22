@@ -33,8 +33,41 @@
   const isStep = f => /\.(step|stp)$/i.test(f.name), isTxt = f => /\.txt$/i.test(f.name);
   const pendAdd = fs => { fs.forEach(f => { const L = isStep(f) ? ST.pend.steps : isTxt(f) ? ST.pend.txts : null;
     if (L && !L.some(x => x.name === f.name && x.size === f.size)) L.push(f); }); };
+  /* the STEP files opened here are kept in this browser (IndexedDB, the last 8): "Medžiagos (STEP)" reopens the materials window
+     after the cabinets went to the offer — at once while the model is still open, after a reload from the kept file */
+  const KEEP = { db: null, max: 8 };
+  const idb = () => KEEP.db || (KEEP.db = new Promise((res, rej) => { if (!root.indexedDB) { rej(new Error('no IndexedDB')); return; }
+    const rq = root.indexedDB.open('db-step-files', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('files');
+    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }));
+  const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction('files', mode), r = fn(tx.objectStore('files'));
+    tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }));
+  function keepFile(f, kind) {
+    const name = f.name; if (!name) return;
+    f.arrayBuffer().then(buf => idbDo('readwrite', os => os.put({ name, kind, at: Date.now(), buf }, name)))
+      .then(() => idbDo('readonly', os => os.getAll())).then(all => {
+        const old = (all || []).sort((a, b) => b.at - a.at).slice(KEEP.max);
+        if (old.length) return idbDo('readwrite', os => { old.forEach(o => os.delete(o.name)); });
+      }).catch(e => console.warn('STEP keep', e));
+  }
+  const keptFile = name => idbDo('readonly', os => os.get(name)).then(o => o && o.buf ? new File([o.buf], o.name) : null).catch(() => null);
+  /* "Medžiagos (STEP)": the materials window of the model already open; else the project's STEP files kept in this browser (with
+     their panels.txt); else the upload window, asking for the same STEP */
+  function reopen() {
+    if (ST.cls) { ST.pick = false; ST.busy = ''; render(); return Promise.resolve(); }
+    const names = ((S.bld && S.bld.files) || []).map(f => f.file).filter(n => /\.(step|stp)$/i.test(n || ''));
+    if (!names.length) { ST.pick = true; render(); return Promise.resolve(); }
+    ST.busy = L2('Atidaromas ', 'Opening ') + names.join(', ') + '…'; render();
+    return Promise.all(names.map(keptFile)).then(fs => {
+      fs = fs.filter(Boolean);
+      if (fs.length < names.length) { ST.busy = ''; ST.pick = true; render();
+        root.toast(L2('Šioje naršyklėje STEP failo nėra — įkelkite tą patį STEP, parinktos medžiagos atsiras pačios', 'The STEP is not kept in this browser — load the same STEP, the materials you picked come back by themselves')); return; }
+      ST.busy = ''; return start(fs);
+    });
+  }
+  API.reopen = function () { ensureModal(); document.getElementById('stepModal').classList.add('on'); return reopen(); };
   API.open = function (files) {
     ensureModal(); document.getElementById('stepModal').classList.add('on');
+    if (!files || !files.length) return reopen();
     files = [...(files || [])];
     const st = files.filter(isStep), tx = files.filter(isTxt);
     if (files.length && !st.length && !tx.length) root.toast(L2('Tinka STEP (.step, .stp) ir panels.txt failai', 'STEP (.step, .stp) and panels.txt files only'));
@@ -50,7 +83,7 @@
   };
   API.unpend = function (kind, i) { (kind === 'txt' ? ST.pend.txts : ST.pend.steps).splice(+i, 1); render(); };
   API.go = function () {
-    const fs = ST.pend.steps.concat(ST.pend.txts); if (!fs.length) return Promise.resolve();
+    const fs = ST.pend.steps.concat(ST.pend.txts); if (!fs.length) { if (ST.cls) { ST.pick = false; render(); } return Promise.resolve(); }
     if (!ST.pend.steps.length && !ST.cls) { root.toast(L2('Pasirinkite STEP failą', 'Choose the STEP file')); return Promise.resolve(); }
     ST.pick = false; ST.pend = { steps: [], txts: [] };
     return start(fs);
@@ -68,7 +101,7 @@
     render();
     return p.then(() => { ST.busy = ''; render(); });
   };
-  API.pick = function () { API.open(); };
+  API.pick = function () { ensureModal(); document.getElementById('stepModal').classList.add('on'); ST.pick = true; render(); };
   API.pickRaw = function () {
     let inp = document.getElementById('stepFile');
     if (!inp) {
@@ -84,7 +117,7 @@
       let model;
       try { model = R().read(text); } catch (e) { console.error(e); root.toast(L2('STEP failo perskaityti nepavyko: ', 'The STEP could not be read: ') + e.message); res(); return; }
       if (!model.solids.length) { root.toast(L2('STEP faile detalių nerasta', 'No parts in the STEP')); res(); return; }
-      ST.file = f.name; ST.key = f.name.replace(/\.(step|stp)$/i, ''); ST.model = model; ST.cls = Q().classify(model);
+      ST.file = f.name; ST.key = f.name.replace(/\.(step|stp)$/i, ''); ST.model = model; ST.cls = Q().classify(model); keepFile(f, 'step');
       ST.picks = new Map(); ST.sel = new Set(); ST.last = null; ST.filter = '';
       ST.open = {}; ST.cls.groups.forEach((g, k) => { ST.open[g.key] = k < 3; });
       /* the same cabinets as those from another file already in the offer (a newer copy of that assembly): in their place;
@@ -340,14 +373,17 @@
       if (!it) return `<small class="smauto none">${L2('kainyne nerasta — pasirinkite', 'not in the price list — pick one')}</small>`;
       const net = +it.netM2 || +it.net || +it.price || 0;
       return `<small class="smauto">✓ ${L2('kainyne', 'price list')}: ${esc(it.name)} · ${net.toFixed(2)} €/m²</small>`; };
+    /* the price per m² of the material it is priced as (empty: not linked yet) */
+    const m2Of = n => { const id = (S.bldLink || {})['b:' + nkey(n)], m = id && (S.materials || []).find(x => x.id === id); const v = m && root.netM2 ? root.netM2(m) : 0; return v > 0 ? (Math.round(v * 100) / 100).toFixed(2) : ''; };
     const rows = mats.map(([n, list]) => {
       const on = ST.filter === 'm|' + n;
-      if (!n) return `<div class="pmr pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
+      if (!n) return `<div class="pmr pmbox pmiss${on ? ' on' : ''}"><span class="pmsw none">!</span>
         <div class="pmn"><input class="pmname" data-old="" value="" placeholder="${L2('be medžiagos — įrašykite pavadinimą visoms', 'no material — type a name for them all')}" autocomplete="off" spellcheck="false"><small class="stepmiss">${L2('Detalės', 'Parts')}: ${esc(uses(list))}</small></div>
         <button class="pmcnt" data-m="" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
-      return `<div class="pmr${on ? ' on' : ''}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
+      return `<div class="pmr pmbox${on ? ' on' : ''}" style="--mc:${colorOf(n)}"><button type="button" class="pmsw" style="${swStyle(n)}" data-m="${esc(n)}" onclick="DBStepImport.look(this.dataset.m,this)" title="${L2('Spalva arba nuotrauka (3D, Baldai, brėžiniai)', 'Colour or photo (3D, room, drawings)')}"></button>
         <div class="pmn"><input class="pmname" data-old="${esc(n)}" value="${esc(n)}" autocomplete="off" spellcheck="false" title="${L2('Pavadinimas brėžiniuose — pakeitus keičiasi visoms šios medžiagos detalėms', 'The name on the drawings — changing it changes it for every part with this material')}"><div class="pmsub">${src(n, list)} ${usedIn(list)}</div>
-          ${DRW() ? '' : `<input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">${auto(n, list)}`}</div>
+          ${DRW() ? '' : `<div class="pmprice"><input class="smlink" data-name="${esc(n)}" value="${esc(linkName(n))}" placeholder="${L2('kaina — ieškoti kainyne…', 'price — search the list…')}" autocomplete="off" spellcheck="false">
+            <label class="smm2" title="${L2('Kaina už m² — įrašykite ir spauskite Enter', 'Price per m² — type it and press Enter')}"><input class="smprice" data-name="${esc(n)}" value="${m2Of(n)}" placeholder="0.00" inputmode="decimal" autocomplete="off"><span>€/m²</span></label></div>${auto(n, list)}`}</div>
         <button class="pmcnt" data-m="${esc(n)}" onclick="DBStepImport.matFilter(this.dataset.m)" title="${L2('Rodyti ir pažymėti šias detales', 'Show and select these parts')}">${list.length} ${L2('det.', 'parts')}</button></div>`;
     }).join('');
     const eds = edgesOf();
@@ -453,6 +489,7 @@
   function render() {
     const m = ensureModal(); if (!m.classList.contains('on')) return;
     const keepScroll = m.querySelector('.steplist') ? m.querySelector('.steplist').scrollTop : 0;
+    const keepMats = m.querySelector('.pmats') ? m.querySelector('.pmats').scrollTop : 0;   // the material list keeps its place after a pick
     const focusIn = document.activeElement && document.activeElement.closest && document.activeElement.closest('#stepModal') ? document.activeElement.className : '';
     if (ST.pick || (!ST.cls && !ST.busy)) { m.innerHTML = pickHtml(); return; }
     if (!ST.cls) {
@@ -522,6 +559,7 @@
       <datalist id="stepMatList">${matNames(false).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <datalist id="stepEdgeList">${matNames(true).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`;
     const sl = m.querySelector('.steplist'); if (sl) sl.scrollTop = keepScroll;
+    const pm = m.querySelector('.pmats'); if (pm) pm.scrollTop = keepMats;
     bindPickers(m);
     if (focusIn) { const el = m.querySelector('.' + focusIn.split(' ')[0]); if (el && el.focus) el.focus(); }
     mount3D();
@@ -589,6 +627,26 @@
         inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.querySelector('body>.mp[role=listbox]')) { e.preventDefault(); edge ? API.applyEdges() : API.applyMat(); } }); });
       return;
     }
+    /* a price per m² typed straight in: the material it is linked to gets it (this project's copy); not linked yet — a material
+       of this name is made with that price and linked */
+    m.querySelectorAll('.smprice').forEach(inp => {
+      const setPrice = () => {
+        const v = parseFloat(String(inp.value).replace(',', '.').replace(/[^0-9.]/g, '')), n = inp.dataset.name;
+        if (!(v > 0) || !root.DBBuilderSync) return;
+        const id0 = (S.bldLink || {})['b:' + nkey(n)];
+        let mm = id0 && (S.materials || []).find(x => x.id === id0);
+        if (!mm) mm = (S.materials || []).find(x => x.unit !== 'm' && nkey(x.name) === nkey(n));
+        if (!mm) { const fr = boards().some(it => pickOf(it).mat === n && it.role === 'front');
+          mm = { id: root.uid(), name: n, code: '', supplier: '', cat: fr ? 'FASADAS' : 'KARKASAS', unit: 'm2', price: v, sL: 2800, sW: 2070, sz: 1, disc: 0, byHand: true };
+          (S.materials = S.materials || []).push(mm); }
+        if (mm.unit === 'sheet' && +mm.sL > 0 && +mm.sW > 0) mm.price = Math.round(v * mm.sL * mm.sW / 1e6 / ((100 - (+mm.disc || 0)) / 100) * 100) / 100;
+        else { mm.unit = 'm2'; mm.price = Math.round(v / ((100 - (+mm.disc || 0)) / 100) * 100) / 100; }
+        delete mm.bldNew;
+        root.DBBuilderSync.linkMat('carc', n, mm.id);
+        root.toast(L2(`„${n}“: ${v.toFixed(2)} €/m²`, `“${n}”: ${v.toFixed(2)} €/m²`)); render(); };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setPrice(); } });
+      inp.addEventListener('change', setPrice);
+    });
     const MP = root.MatPick; if (!MP) return;
     m.querySelectorAll('.smlink').forEach(inp => inp.addEventListener('focus', () => MP.open(inp, {
       lang: typeof LANG !== 'undefined' ? LANG : 'lt', price: true, free: false,
@@ -791,6 +849,9 @@
     .pmats{border-bottom:1px solid var(--line);padding:8px 12px 10px;max-height:46%;overflow:auto;flex:none}
     .pmh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:13px}.pmhint{font-size:11px;flex-basis:100%}
     .pmr{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0}
+    /* each material in its own frame, the frame in the material's colour: the name, its parts and its price field read as one */
+    .pmr.pmbox{--mc:#c9c3b6;border:2px solid var(--mc);border-left-width:7px;border-radius:10px;padding:7px 9px;margin:0 0 8px;background:color-mix(in srgb,var(--mc) 12%,var(--panel,#fff))}
+    .pmr.pmbox.pmiss{--mc:#e5484d}.pmr.pmbox.on{box-shadow:0 0 0 2px var(--accent,#2f54eb)}
     .pmr.on .pmcnt{background:#eef2ff;border-color:var(--accent,#2f54eb);color:var(--accent,#2f54eb)}
     .pmsw{width:34px;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.18);cursor:pointer;padding:0}.pmsw:hover{box-shadow:0 0 0 2px var(--accent,#2f54eb)}
     .pmsw.none{background:#fde8e6;color:#b42318;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:default}.pmsw.edge{height:8px;border-radius:3px;background:#cfc8b8;cursor:default}
@@ -798,6 +859,8 @@
     .pmsub{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;min-width:0}.pmsrc{font-size:10.5px;font-weight:600;border-radius:5px;padding:1px 6px;white-space:nowrap}
     .pmsrc.sw{background:#e8f0fe;color:#1a56c4}.pmsrc.here{background:#fff4e0;color:#9a5b00}
     .smauto{font-size:11px;color:#1f7a4a}.smauto.none{color:#9a5b00}
+    .pmprice{display:flex;gap:6px;align-items:center;min-width:0}.pmprice .smlink{flex:1;min-width:0}
+    .smm2{display:flex;align-items:center;gap:4px;flex:none;font-size:12px;color:var(--ink2)}.pmn .smm2 input{width:76px;font-weight:600;font-size:12.5px;padding:4px 7px;text-align:right}
     .pmn .smlink{font-weight:400;font-size:12px;padding:4px 8px}
     .pmcnt{font:inherit;font-size:12px;white-space:nowrap;border:1px solid var(--line2);border-radius:999px;background:var(--panel);padding:4px 10px;cursor:pointer}.pmcnt:hover{border-color:var(--accent,#2f54eb)}.pmcnt.off{cursor:default;color:var(--ink2)}
     .pmiss .pmn input{border-color:#f0b4ad}.pmeh{font-size:11.5px;font-weight:600;color:var(--ink2);margin:8px 0 2px}.pme .pmn input{font-weight:400;font-size:12.5px;padding:4px 8px}

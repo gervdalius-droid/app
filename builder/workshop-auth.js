@@ -24,8 +24,7 @@
     key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5pdmVpbnl6a2t3dHJlZWVheml2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4Mzc2ODgsImV4cCI6MjEwMTQxMzY4OH0.E2LnA_ClFpE1pe_pVPp28M1zOCkzi1RoAIU3bo9PNxk",
     domain: "dedesbaldai.lt",   // synthetic email domain (no mail is sent)
     code: "gvs",                // workshop code, keeps the hidden email unique
-    pinLen: 6,
-    pinSalt: "_dedes"           // PIN + salt = the real password (Supabase needs 6+ chars)
+    pinLen: 6
   }, root.WORKSHOP_CLOUD || {});
 
   var REF = CFG.url.replace(/^https?:\/\//, "").split(".")[0];
@@ -40,6 +39,7 @@
   var KEY = "sb-" + REF + "-auth-token" + (SLOT ? "-" + SLOT : "");   // default = supabase-js v2 key
   var LOCK = "lock:" + KEY;                   // supabase-js v2 lock name
   var IDLE_KEY = "workshop.office.lastActive", OFFICE_PC = "workshop.officeComputer";
+  var HUB_KEY = "hub.gate.v1";                // same key as hub/shared/gate.js
   var OFFICE_IDLE = 10;                       // minutes
   var listeners = [];
   var meCache = null;
@@ -138,32 +138,31 @@
       return refresh().then(function (n) { return n ? n.access_token : null; });
     },
 
-    /** name + PIN → session. ShopFlow people (4-digit PIN) first; names
-        ShopFlow doesn't know fall back to the older accounts (Vadyba, Gamyba).
-        Rejects with Error(code): wrong | locked | busy | blocked | nopin | not-member | net | server */
+    /** name + PIN → session, always through the server function pin-login: ShopFlow
+        people and the older accounts (Vadyba, Gamyba) alike. It works only on a device
+        that passed the shared HUB password (its key goes along); a PIN alone never
+        signs anyone in from outside.
+        Rejects with Error(code): hub | wrong | locked | busy | blocked | nopin | not-member | net | server */
     login: function (name, pin) {
-      pin = String(pin || "");
-      function old() {
-        return W.loginEmail(emailFor(name), pin + CFG.pinSalt).catch(function (e2) {
+      return W.pinLogin(name, pin).catch(function (e) {
+        // only until 0022 runs on the server: the older accounts by their own password.
+        // After it, their Supabase password is random and this always fails.
+        if (e.message !== "unknown") throw e;
+        return W.loginEmail(emailFor(name), String(pin || "") + "_dedes").catch(function (e2) {
           if (e2.message === "not-member") throw e2;
           var x = new Error(e2.status ? "wrong" : "net"); x.status = e2.status; throw x;
         });
-      }
-      // ShopFlow PINs are 4 digits; anything else can only be an older account
-      if (!/^[0-9]{4}$/.test(pin)) return old();
-      return W.pinLogin(name, pin).catch(function (e) {
-        if (e.message === "unknown" || e.status === 404) return old();
-        throw e;
       });
     },
-    /** ShopFlow name + PIN → own session (server function pin-login) */
     pinLogin: function (name, pin) {
       return fetch(CFG.url + "/functions/v1/pin-login", {
-        method: "POST", headers: W.headers(null), body: JSON.stringify({ name: String(name || "").trim(), pin: String(pin || "") })
+        method: "POST", headers: W.headers(null),
+        body: JSON.stringify({ name: String(name || "").trim(), pin: String(pin || ""), hub: W.hubKey() })
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
           if (d && d.session && d.session.access_token) return adopt(d.session);
           var e = new Error((d && d.error) || (r.status >= 500 ? "server" : "wrong"));
+          if (e.message === "hub") W.hubKey(null);           // stale key (password changed): ask again
           e.left = d && d.left; e.waitMin = d && d.wait_min; e.status = r.status; throw e;
         });
       }, function () { throw new Error("net"); });
@@ -172,9 +171,29 @@
       return locked(function () { return tokenCall("password", { email: email, password: password }); })
         .then(adopt);
     },
+    /** this device's HUB key (from the shared HUB password, hub/shared/gate.js); hubKey(null) forgets it */
+    hubKey: function (v) {
+      try {
+        if (v === null) localStorage.removeItem(HUB_KEY); else if (v) localStorage.setItem(HUB_KEY, v);
+        return localStorage.getItem(HUB_KEY) || "";
+      } catch (e) { return ""; }
+    },
+    /** shared HUB password → this device's key. Rejects Error(wrong | busy | net) */
+    hubUnlock: function (password) {
+      return fetch(CFG.url + "/rest/v1/rpc/hub_unlock", {
+        method: "POST", headers: W.headers(null), body: JSON.stringify({ p_password: String(password || ""), p_ua: String(navigator.userAgent || "").slice(0, 200) })
+      }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (d) {
+          if (!r.ok) throw new Error(/too many/.test((d && d.message) || "") ? "busy" : "server");
+          if (!d) throw new Error("wrong");
+          if (d !== "open") W.hubKey(d);
+          return true;
+        });
+      }, function () { throw new Error("net"); });
+    },
     /** names for the sign-in screen (empty unless this device passed the hub password or is signed in) */
     people: function () {
-      var hub = null; try { hub = localStorage.getItem("hub.gate.v1"); } catch (e) {}
+      var hub = W.hubKey() || null;
       var p = W.signedIn() ? W.token() : Promise.resolve(null);
       return p.then(function (tok) {
         return fetch(CFG.url + "/rest/v1/rpc/pin_people", { method: "POST", headers: W.headers(tok), body: JSON.stringify({ p_hub_token: hub }) });
@@ -253,10 +272,14 @@
       var lt = (opts.lang || "lt") === "lt";
       var T = lt ? { who: "Kas jūs?", pick: "Pasirinkite savo vardą", other: "Kita paskyra", name: "Vardas", pin: "PIN",
                      pinHint: "Įveskite PIN kodą", go: "Prisijungti", back: "Atgal", notYou: "Ne jūs?", skip: "Dirbti be prisijungimo",
-                     del: "Ištrinti", clr: "Išvalyti", wait: "Jungiamasi…" }
+                     del: "Ištrinti", clr: "Išvalyti", wait: "Jungiamasi…",
+                     hubH: "Šis įrenginys dar neatpažintas", hubP: "Įveskite bendrą HUB slaptažodį. Įrenginys bus atsimintas, tada prisijungsite vardu ir PIN.",
+                     hubL: "HUB slaptažodis", hubGo: "Toliau", hubBad: "Neteisingas slaptažodis.", hubBusy: "Per daug bandymų. Palaukite 10 minučių." }
                  : { who: "Who are you?", pick: "Pick your name", other: "Another account", name: "Name", pin: "PIN",
                      pinHint: "Enter your PIN", go: "Sign in", back: "Back", notYou: "Not you?", skip: "Work without signing in",
-                     del: "Delete", clr: "Clear", wait: "Signing in…" };
+                     del: "Delete", clr: "Clear", wait: "Signing in…",
+                     hubH: "This device isn't known yet", hubP: "Enter the shared HUB password. The device will be remembered; then sign in with your name and PIN.",
+                     hubL: "HUB password", hubGo: "Next", hubBad: "Wrong password.", hubBusy: "Too many tries. Wait 10 minutes." };
       var onlyMgr = opts.managers != null ? !!opts.managers : SLOT === "office";
       return new Promise(function (resolve) {
         var v = shell(!!opts.opaque), card = v.card, people = [], busy = false, kb = null;
@@ -266,6 +289,37 @@
         }
         function bindFoot() { var b = card.querySelector("[data-skip]"); if (b) b.onclick = function () { done(null); }; }
         function setKb(fn) { if (kb) document.removeEventListener("keydown", kb, true); kb = fn; if (fn) document.addEventListener("keydown", fn, true); }
+
+        // 0. the shared HUB password: a PIN works only on a device that passed it
+        function hubStep(then) {
+          setKb(null);
+          card.innerHTML = head(opts.title) + '<h2 class="wa-h">' + T.hubH + '</h2><p class="wa-p">' + T.hubP + '</p>' +
+            '<form class="wa-form" novalidate><input type="text" name="username" value="dedes-baldai" autocomplete="username" hidden aria-hidden="true">' +
+            '<label class="wa-l">' + T.hubL + '<input class="wa-in" name="p" type="password" autocomplete="current-password" required></label>' +
+            '<div class="wa-err" role="alert" aria-live="assertive"></div>' +
+            '<button type="submit" class="wa-btn">' + T.hubGo + '</button></form><div class="wa-row wa-c">' + foot() + '</div>';
+          var f = card.querySelector("form"), fp = f.elements.p, err = card.querySelector(".wa-err"), btn = f.querySelector(".wa-btn");
+          bindFoot();
+          f.onsubmit = function (ev) {
+            ev.preventDefault();
+            if (!fp.value) { fp.focus(); return; }
+            btn.disabled = true; err.textContent = "";
+            W.hubUnlock(fp.value).then(function () { then(); }, function (e) {
+              btn.disabled = false; fp.value = ""; fp.focus();
+              err.textContent = e.message === "wrong" ? T.hubBad : e.message === "busy" ? T.hubBusy : message(e, lt);
+            });
+          };
+          setTimeout(function () { fp.focus(); }, 30);
+        }
+        function names() {
+          card.innerHTML = head(opts.title) + '<div class="wa-load" aria-label="…"><i></i><i></i><i></i></div>';
+          var t = setTimeout(function () { people = []; manual(false); t = null; }, 5000);
+          W.people().then(function (a) {
+            if (!t) return; clearTimeout(t);
+            people = onlyMgr ? a.filter(function (p) { return p.role === "manager"; }) : a;
+            people.length ? list() : manual(false);
+          });
+        }
 
         // 1. names
         function list() {
@@ -345,18 +399,13 @@
             busy = false; done(me);
           }, function (e) {
             busy = false; card.classList.remove("wa-busy");
+            if (e && e.message === "hub") { always && always(); return hubStep(names); }
             err.textContent = message(e, lt); onFail && onFail(); always && always();
           });
         }
 
-        // start: the names come first when this device may see them
-        card.innerHTML = head(opts.title) + '<div class="wa-load" aria-label="…"><i></i><i></i><i></i></div>';
-        var t = setTimeout(function () { people = []; manual(false); t = null; }, 5000);
-        W.people().then(function (a) {
-          if (!t) return; clearTimeout(t);
-          people = onlyMgr ? a.filter(function (p) { return p.role === "manager"; }) : a;
-          people.length ? list() : manual(false);
-        });
+        // start: a device without the HUB key gives the HUB password first, then the names
+        if (W.hubKey() || W.signedIn()) names(); else hubStep(names);
       });
     }
   };
@@ -385,6 +434,7 @@
   }
   function message(e, lt) {
     var c = e && e.message, m = e && e.waitMin;
+    if (c === "hub") return lt ? "Šiame įrenginyje pirma įveskite bendrą HUB slaptažodį." : "Enter the shared HUB password on this device first.";
     if (c === "wrong") return lt ? "Neteisingas PIN." + (e.left ? " Liko bandymų: " + e.left + "." : "") : "Wrong PIN." + (e.left ? " Tries left: " + e.left + "." : "");
     if (c === "locked") return m >= 60 ? (lt ? "Per daug bandymų. Šiuo vardu prisijungti galėsite rytoj — arba kreipkitės į biurą." : "Too many tries. Try again tomorrow, or ask the office.")
                                        : (lt ? "Per daug bandymų. Palaukite " + (m || 15) + " min." : "Too many tries. Wait " + (m || 15) + " min.");

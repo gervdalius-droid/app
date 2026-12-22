@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- Enables cross-origin isolation so the WASM nesting engine (shared memory) can load on static hosting. On a real server, send COOP/COEP headers and remove this. -->
 <script src="coi-serviceworker.js"></script>
+<script src="/hub/shared/handoff.js"></script>
 <script src="workshop-auth.js"></script>
 <script src="/hub/shared/notices.js" defer></script>
 <script src="/hub/shared/tutorial.js" defer></script>
@@ -6037,8 +6038,15 @@ function bootApp(){
 //      in localStorage 'dbNestHandoff' (same site), or posts it to this window when it opened us from elsewhere.
 // Out: openSheetInCnc() turns the shown sheet into a CNC Studio job (outlines, ring insides, dowel drills, edges) and opens CNC Studio.
 function cncPartsHandoff(){
-  var h=null; try{h=JSON.parse(localStorage.getItem('dbNestHandoff')||'null');}catch(e){}
-  if(h&&h.kind==='parts'&&Date.now()-(+h.at||0)<30*60*1000){ try{localStorage.removeItem('dbNestHandoff');}catch(e){} cncLoadParts(h); return; }
+  var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='Waiting for the parts from CNC Studio…'; }
+  var take=window.HANDOFF?HANDOFF.take('dbNestHandoff',5000):Promise.resolve((function(){ try{ var v=JSON.parse(localStorage.getItem('dbNestHandoff')||'null'); localStorage.removeItem('dbNestHandoff'); return v; }catch(e){ return null; } })());
+  take.then(function(h){
+    if(h&&h.kind==='parts'&&Date.now()-(+h.at||0)<30*60*1000){ cncLoadParts(h); return; }
+    if(h&&h.b64){ try{ localStorage.setItem('dbNestHandoff', JSON.stringify(h)); }catch(e){} }
+    cncPartsFromOpener();
+  });
+}
+function cncPartsFromOpener(){
   // opened from another site (e.g. the Claude preview): ask the opener for the parts
   var done=false;
   window.addEventListener('message',function(ev){
@@ -6063,14 +6071,16 @@ function cncLoadParts(h){
       cnc:{ src:'cnc-stack', drills:c.drills||[], edges:c.edges||[], dowelD:h.dowelD||8, blind:h.blind||10 } });
   });
   renderParts();
-  var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='✓ '+(h.parts||[]).length+' layers from CNC Studio — press Shape nest (true shape), then “→ CNC Studio” for each sheet'; }
+  var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='✓ '+(h.parts||[]).length+' layers from CNC Studio — true-shape nesting (🧩 DXF nest) starts by itself; then “→ CNC Studio” for each sheet'; }
   try{ if(typeof resetHistory==='function') resetHistory(); }catch(e){}
   cncBackBtnSync();
+  // go straight to true-shape nesting: the parts came here only for that
+  setTimeout(function(){ try{ if(!layouts.length) runShapeNestWasm(); }catch(e){ console.warn('auto shape nest', e); } },300);
 }
 function cncBackBtnSync(){ var b=document.getElementById('cncBackBtn'); if(b) b.style.display=parts.some(function(p){ return p.cnc; })?'':'none'; }
 function openSheetInCnc(){
   var lay=layouts[curSheet];
-  if(!lay){ alert('Nest the parts first (Shape nest), then open a sheet in CNC Studio.'); return; }
+  if(!lay){ alert('Nest the parts first (🧩 DXF nest), then open a sheet in CNC Studio.'); return; }
   var pl=lay.placements.filter(function(p){ return p.part&&p.part.cnc; });
   if(!pl.length){ alert('This sheet has no parts from CNC Studio.'); return; }
   var out=[], thick=0;
@@ -6084,8 +6094,9 @@ function openSheetInCnc(){
   });
   var data={ kind:'sheet', at:Date.now(), name:(document.getElementById('projName').value||'Nested')+' – sheet '+(curSheet+1)+' of '+layouts.length,
     W:lay.sw, H:lay.sh, T:thick||18, parts:out, dowelD:(pl[0].part.cnc.dowelD||8), blind:(pl[0].part.cnc.blind||10) };
-  try{ localStorage.setItem('cncHandoff', JSON.stringify(data)); }catch(e){ alert('Could not hand the sheet over: '+e.message); return; }
-  window.open('../cnc/?from=nesting','_blank');
+  var w=window.open('../cnc/?from=nesting','_blank');
+  (window.HANDOFF?HANDOFF.put('cncHandoff',data):Promise.resolve(localStorage.setItem('cncHandoff', JSON.stringify(data))))
+    .then(function(){ if(!w) location.href='../cnc/?from=nesting'; }, function(e){ try{w&&w.close();}catch(x){} alert('Could not hand the sheet over: '+(e&&e.message||e)); });
 }
 function builderHandoff(){
   var h=null; try{h=JSON.parse(localStorage.getItem('dbNestHandoff')||'null');}catch(e){}

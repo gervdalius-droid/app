@@ -52,6 +52,16 @@ if 'wt.room' not in mods[5]:
         assert len(at) == 1 and sum(m.count(old) for m in mods) == 1, 'STEP patch no longer fits: ' + old[:80]
         mods[at[0]] = mods[at[0]].replace(old, new)
 
+# text widths as Arial draws them (drawlib_textw.js / .json): a list's columns fit their longest entry, a longer one is cut with "…"
+if 'function tch(' not in mods[5]:
+    TWJ = open(os.path.join(R, 'drawlib_textw.js'), encoding='utf-8').read().rstrip()
+    for e in json.load(open(os.path.join(R, 'drawlib_textw.json'), encoding='utf-8')):
+        old, new = e[0], e[1].replace('@@TEXTW@@', TWJ)
+        if len(e) > 2: mods[5] = mods[5].replace(old, new)
+        else:
+            assert mods[5].count(old) == 1, 'text width patch no longer fits: ' + old[:80]
+            mods[5] = mods[5].replace(old, new)
+
 # the wall behind each cabinet on its sheet ("Siena už spintelės", as the drawings program has it: db/drawings/db_drawings/wallview.js,
 #   copied here as wallview.js, and its places in drawings.js, drawlib_wallview.json): the model's sockets / pipes / drains (layout.stepObjs,
 #   step-cab.js wallThings), the room's points, windows and doors, ±100 mm round the cabinet, and whether its boards need a cut-out
