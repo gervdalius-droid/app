@@ -133,7 +133,10 @@ const STACK = (() => {
       }
     }
     // cut layers in half (alternating direction, or one direction with staggered joints) or in quarters (a cross)
+    // the top and bottom layers stay whole (they are the faces you see) unless asked otherwise
+    const keepWhole = (L) => P.splitWhole !== false && layers.length > 2 && (L === layers[0] || L === layers[layers.length - 1]);
     if (P.split && P.split !== 'none') for (const L of layers) {
+      if (keepWhole(L)) continue;
       const cs = cutOf(L.k, layers, P), B = 1e5;
       let cells = [[[-B, -B], [B, -B], [B, B], [-B, B]]];
       for (const c of cs) cells = cells.flatMap(([a, , b2]) => {
