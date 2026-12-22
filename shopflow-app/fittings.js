@@ -345,6 +345,7 @@ var Fittings = {
     }
     var note = this.noteHtml(g.key, g.st.memo, g.st.memoBy, g.st.memoAt);
     return `<div class="fit-row s-${g.state}${fl}" data-key="${esc(g.key)}">
+      ${this.thumbHtml(g)}
       <div class="fit-main"><div class="fit-name"><b>${esc(g.name)}</b>${stock}</div>${sub ? `<div class="fit-sub">${sub}</div>` : ""}</div>
       ${qty}
       ${note ? `<div class="fit-notewrap">${note}</div>` : ""}
@@ -400,6 +401,7 @@ var Fittings = {
     on("[data-fit-print]", () => this.print(o.id));
     on("[data-fit-cam]", () => { this.camera ? this.stopCamera() : this.startCamera(); });
     on("[data-fit-filter]", b => { this.filter = b.dataset.fitFilter; this.form = null; rerender(); });
+    on("[data-fit-pic]", b => { var g = this.lines(o).find(x => x.key === b.dataset.fitPic); if (g) this.picView(o, g); });
     on("[data-fit-showskip]", () => { this.showSkipped = !this.showSkipped; rerender(); });
     on("[data-fit-note]", b => { this.noteEdit = b.dataset.fitNote; this.form = null; rerender(); setTimeout(() => { var t = document.getElementById("fit-note-t"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 40); });
     on("[data-fit-note-cancel]", () => { this.noteEdit = null; rerender(); });
@@ -508,13 +510,20 @@ var Fittings = {
     var w = window.open("", "_blank");
     if (!w) { Toast.show(this.L("Naršyklė neleido atidaryti spausdinimo lango", "The browser blocked the print window"), { emoji: "🚫" }); return; }
     w.document.write("<p style='font:14px system-ui;padding:20px'>…</p>");
-    this.qrLib().then(q => {
+    var lines0 = this.lines(o).filter(g => !g.skip);
+    var waitPics = Promise.all(lines0.map(g => new Promise(res => {
+      if (!this.picOf(g.key)) return res();
+      var t0 = Date.now(), tick = () => { var u = this.picUrl(g.key), c = this._pics[this.picOf(g.key).id]; if (u || c === "none" || Date.now() - t0 > 4000) return res(); setTimeout(tick, 100); };
+      tick();
+    })));
+    Promise.all([this.qrLib(), waitPics]).then(([q]) => {
       var L = this.L.bind(this);
-      var ls = this.lines(o).filter(g => !g.skip);
+      var ls = lines0;
       ls.sort((a, b) => { var la = a.mat && a.mat.location || "~", lb = b.mat && b.mat.location || "~"; return la.localeCompare(lb, undefined, { numeric: true }) || a.name.localeCompare(b.name); });
       var due = o.due ? new Date(o.due).toLocaleDateString("lt-LT") : "";
       var rows = ls.map((g, i) => `<tr class="${g.state === "done" ? "done" : ""}">
         <td class="qr">${this.qrSvg(q, g.code)}<div class="code">${esc(g.code)}</div></td>
+        <td class="ph">${this.picUrl(g.key) ? `<img src="${esc(this.picUrl(g.key))}" alt="">` : `<span class="gl">${this.glyph(this.kind(g.name))}</span>`}</td>
         <td class="nm"><b>${esc(g.name)}</b>${g.cabs.length ? `<div class="sm">${L("Spintelės", "Cabinets")}: ${esc(g.cabs.join(", "))}</div>` : ""}${g.raws.length ? `<div class="sm raw">${esc(g.raws.join(" · "))}</div>` : ""}${g.st.memo ? `<div class="memo">✎ ${esc(g.st.memo)}</div>` : ""}</td>
         <td class="loc">${g.mat && g.mat.location ? esc(g.mat.location) : ""}</td>
         <td class="q"><b>${esc(String(g.qty))}</b> ${esc(g.unit)}</td>
@@ -533,6 +542,7 @@ var Fittings = {
         table { width: 100%; border-collapse: collapse; } th { text-align: left; font-size: 10px; text-transform: uppercase; color: #555; border-bottom: 1px solid #999; padding: 3px 4px; }
         td { border-bottom: 1px solid #ccc; padding: 4px; vertical-align: middle; } tr { page-break-inside: avoid; }
         td.qr { width: 20mm; text-align: center; } td.qr svg { width: 17mm; height: 17mm; display: block; margin: 0 auto; } td.qr .code { font-size: 7px; color: #666; margin-top: 1px; letter-spacing: .2px; }
+        td.ph { width: 18mm; text-align: center; } td.ph img { width: 17mm; height: 17mm; object-fit: cover; border-radius: 2mm; display: block; margin: 0 auto; } td.ph .gl svg { width: 11mm; height: 11mm; color: #666; }
         td.nm b { font-size: 13px; } .sm { font-size: 9.5px; color: #555; margin-top: 1px; } .raw { color: #888; word-break: break-all; }
         td.loc { width: 16mm; font-weight: 700; font-size: 13px; } td.q { width: 20mm; font-size: 12px; white-space: nowrap; } td.q b { font-size: 16px; }
         td.chk { width: 10mm; font-size: 20px; text-align: center; } td.miss { width: 26mm; border-left: 1px dashed #bbb; }
@@ -551,12 +561,138 @@ var Fittings = {
         <div class="sig">${L("Surinko", "Picked by")}: ____________<br>${L("Data", "Date")}: ____________</div>
       </div>
       ${o.fitNote ? `<div class="lnote">✎ ${esc(o.fitNote)}</div>` : ""}
-      <table><thead><tr><th>${L("Kodas", "Code")}</th><th>${L("Furnitūra", "Fitting")}</th><th>${L("Vieta", "Shelf")}</th><th>${L("Kiekis", "Qty")}</th><th>✓</th><th>${L("Trūksta", "Missing")}</th></tr></thead><tbody>${rows}</tbody></table>
+      <table><thead><tr><th>${L("Kodas", "Code")}</th><th></th><th>${L("Furnitūra", "Fitting")}</th><th>${L("Vieta", "Shelf")}</th><th>${L("Kiekis", "Qty")}</th><th>✓</th><th>${L("Trūksta", "Missing")}</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="foot">${esc(Store.state.shopName || "")} · ShopFlow · ${new Date().toLocaleString("lt-LT")}</div>
       </body></html>`;
       w.document.open(); w.document.write(html); w.document.close();
       setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
     }).catch(() => { try { w.close(); } catch (e) {} Toast.show(this.L("Nepavyko įkelti QR kodų", "Could not load the QR codes"), { emoji: "🚫" }); });
+  },
+
+  /* ---------- pictures ----------
+     A fitting's photo is taken once and every project with that fitting shows it:
+     Store.state.fitPics[key] = { id, by, at }. The picture itself (a ~480 px JPEG)
+     lives where attachments do — this device's IndexedDB and the shop's storage
+     bucket — so the shared record stays a few bytes. Until a photo exists, a drawn
+     icon of the fitting's kind (hinge, plate, screw, dowel, leg, drawer…). */
+  _pics: {},   // key → object URL | "loading" | "none"
+  picOf(key) { var P = Store.state.fitPics; return P && P[key] && P[key].id ? P[key] : null; },
+  picUrl(key) {
+    var rec = this.picOf(key); if (!rec) return null;
+    var c = this._pics[rec.id];
+    if (c && c !== "loading" && c !== "none") return c;
+    if (!c) this._loadPic(rec.id);
+    return null;
+  },
+  _loadPic(id) {
+    this._pics[id] = "loading";
+    var done = u => { this._pics[id] = u || "none"; if (u) { this._html = null; this.paint(); } };
+    Files.getBlob(id).catch(() => null).then(blob => {
+      if (blob) return done(URL.createObjectURL(blob));
+      var st = Files.storage(); if (!st) return done(null);
+      return st.download(Files.path(id)).then(r => {
+        if (!r || r.error || !r.data) return done(null);
+        Files.putBlob(id, r.data).catch(() => {});
+        done(URL.createObjectURL(r.data));
+      });
+    }).catch(() => done(null));
+  },
+  _shrink(file, max) {
+    return createImageBitmap(file).then(bmp => {
+      var k = Math.min(1, max / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+      var g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+      return new Promise(res => cv.toBlob(b => res(b), "image/jpeg", 0.82));
+    });
+  },
+  setPic(key, file) {
+    return this._shrink(file, 480).then(blob => {
+      if (!blob) throw new Error("image");
+      var id = uid("fp");
+      return Files.putBlob(id, blob).then(() => {
+        Store.state.fitPics = Store.state.fitPics || {};
+        Store.state.fitPics[key] = { id, by: this.me(), at: Date.now() };
+        this._pics[id] = URL.createObjectURL(blob);
+        M.log(this.me(), `pridėjo furnitūros nuotrauką **${esc0(key)}**`, {});
+        Store.save();
+        var st = Files.storage();
+        if (st) st.upload(Files.path(id), blob, { upsert: true, contentType: "image/jpeg" }).then(r => { if (r && r.error) console.warn("[fittings] photo upload", r.error); }).catch(e => console.warn("[fittings] photo upload", e));
+      });
+    });
+  },
+  delPic(key) {
+    var P = Store.state.fitPics; if (!P || !P[key]) return;
+    delete P[key];
+    M.log(this.me(), `ištrynė furnitūros nuotrauką **${esc0(key)}**`, {});
+    Store.save();
+  },
+  KINDS: [
+    ["hinge", /CLIP|LANKST|HINGE|^15_\d|^DU2|^SENSYS|^INTERMAT/i],
+    ["plate", /PLOKSTEL|PLOKŠTEL|173H|^DU23|MOUNTING PLATE|PLATE/i],
+    ["drawer", /TANDEM|MERIVO|LEGRABOX|MOVENTO|STALC|STALČ|DRAWER|GALERIJ|ANTARO|ANTARA/i],
+    ["lift", /AVENTOS|KELTUV|LIFT/i],
+    ["push", /TIP-?ON|SERVO|PUSH/i],
+    ["leg", /KOJ|LEG\b|PADAS/i],
+    ["dowel", /DIGIU|DOWEL|KAIST|KAIŠT|SMEIG/i],
+    ["confirmat", /KONFIRM|CONFIRM|EKSCENTR|MINIFIX|RAFIX/i],
+    ["screw", /SRAIG|VARZT|VARŽT|SCREW|SPAX/i],
+    ["shelf", /LAIKIKL|LENTYN.*LAIK|SHELF/i],
+    ["handle", /RANKEN|HANDLE|PROFIL/i],
+    ["led", /LED|SVIEST|ŠVIES/i]
+  ],
+  kind(name) { var n = String(name || ""); for (var i = 0; i < this.KINDS.length; i++) if (this.KINDS[i][1].test(n)) return this.KINDS[i][0]; return "box"; },
+  glyph(kind) {
+    var a = 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+    var G = {
+      hinge: `<circle cx="17" cy="24" r="9" ${a}/><circle cx="17" cy="24" r="4" ${a}/><path d="M26 21h10a3 3 0 0 1 3 3v0a3 3 0 0 1-3 3H26" ${a}/><path d="M33 18v12" ${a}/>`,
+      plate: `<rect x="8" y="17" width="32" height="14" rx="3" ${a}/><circle cx="14" cy="24" r="2" ${a}/><circle cx="34" cy="24" r="2" ${a}/><path d="M20 24h8" ${a}/>`,
+      drawer: `<rect x="7" y="14" width="34" height="22" rx="2" ${a}/><path d="M7 25h34M20 30h8" ${a}/><path d="M4 39h40" ${a}/>`,
+      lift: `<path d="M8 38h32M12 38V18l20-8" ${a}/><path d="M12 26l14-6" ${a}/><circle cx="12" cy="26" r="2.5" ${a}/>`,
+      push: `<rect x="10" y="10" width="20" height="28" rx="2" ${a}/><path d="M36 20l-6 4 6 4M30 24h12" ${a}/>`,
+      leg: `<path d="M16 8h16v6H16zM20 14v18M28 14v18M14 32h20l-2 8H16z" ${a}/>`,
+      dowel: `<rect x="8" y="19" width="32" height="10" rx="5" ${a}/><path d="M15 19v10M21 19v10M27 19v10M33 19v10" ${a}/>`,
+      confirmat: `<path d="M10 20h8v8h-8z" ${a}/><path d="M18 22h22M18 26h22M24 22l-2 4M30 22l-2 4M36 22l-2 4" ${a}/>`,
+      screw: `<path d="M8 18h8l2 6-2 6H8z" ${a}/><path d="M18 24h20l4 0M22 20l-3 8M27 20l-3 8M32 20l-3 8M37 21l-2 6" ${a}/>`,
+      shelf: `<path d="M8 16v20M8 24h16v6H8" ${a}/><path d="M24 30h16" ${a}/>`,
+      handle: `<path d="M8 30h32M12 30v-8h24v8" ${a}/>`,
+      led: `<path d="M8 22h32v6H8z" ${a}/><path d="M14 34l-2 4M24 34v5M34 34l2 4" ${a}/>`,
+      box: `<path d="M8 16l16-7 16 7v18l-16 7-16-7z" ${a}/><path d="M8 16l16 7 16-7M24 23v18" ${a}/>`
+    };
+    return `<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">${G[kind] || G.box}</svg>`;
+  },
+  thumbHtml(g) {
+    var L = this.L.bind(this), u = this.picUrl(g.key);
+    if (u) return `<button type="button" class="fit-thumb pic" data-fit-pic="${esc(g.key)}" title="${L("Nuotrauka", "Photo")}"><img src="${esc(u)}" alt=""></button>`;
+    var has = !!this.picOf(g.key);
+    return `<button type="button" class="fit-thumb k-${this.kind(g.name)}" data-fit-pic="${esc(g.key)}" title="${has ? L("Nuotrauka kraunasi…", "Loading the photo…") : L("Pridėti nuotrauką — visi projektai su šia furnitūra ją matys", "Add a photo — every project with this fitting shows it")}">${this.glyph(this.kind(g.name))}${has ? "" : `<span class="fit-thumb-add">${icon("camera", 11)}</span>`}</button>`;
+  },
+  /* the photo, big: what it looks like at the shelf; change or remove it */
+  picView(o, g) {
+    var L = this.L.bind(this), rec = this.picOf(g.key), u = this.picUrl(g.key);
+    var m = rec && rec.by && D.member(rec.by);
+    var root = document.getElementById("fit-pic-root");
+    if (!root) { root = document.createElement("div"); root.id = "fit-pic-root"; document.body.appendChild(root); }
+    root.innerHTML = `<div class="fit-pv-scrim"><div class="fit-pv">
+      <header><b>${esc(g.name)}</b><button type="button" class="icon-btn" data-pv-x>${icon("x", 16)}</button></header>
+      <div class="fit-pv-img">${u ? `<img src="${esc(u)}" alt="">` : `<div class="fit-pv-none k-${this.kind(g.name)}">${this.glyph(this.kind(g.name))}<span>${rec ? L("Nuotrauka kraunasi…", "Loading…") : L("Nuotraukos dar nėra. Nufotografuokite furnitūrą — ją matys visi projektai su šia furnitūra.", "No photo yet. Take one — every project with this fitting will show it.")}</span></div>`}</div>
+      ${rec ? `<div class="fit-pv-who">${m ? esc(m.name) + " · " : ""}${new Date(rec.at).toLocaleDateString("lt-LT")}</div>` : ""}
+      <footer>${rec ? `<button type="button" class="link red" data-pv-del>${L("Ištrinti nuotrauką", "Delete photo")}</button><span class="grow"></span>` : ""}
+        <label class="btn primary">${icon("camera", 15)} ${rec ? L("Keisti nuotrauką", "Change photo") : L("Fotografuoti / įkelti", "Take / upload a photo")}<input type="file" accept="image/*" capture="environment" hidden data-pv-file></label></footer>
+    </div></div>`;
+    var close = () => { root.innerHTML = ""; };
+    root.querySelector("[data-pv-x]").onclick = close;
+    root.querySelector(".fit-pv-scrim").onclick = e => { if (e.target.classList.contains("fit-pv-scrim")) close(); };
+    var del = root.querySelector("[data-pv-del]");
+    if (del) del.onclick = () => Confirm.ask({ title: L("Ištrinti nuotrauką?", "Delete the photo?"), name: g.name, note: L("Ji dings visuose projektuose su šia furnitūra.", "It goes from every project with this fitting."), ok: L("Ištrinti", "Delete"), cancel: L("Atšaukti", "Cancel") }).then(y => { if (!y) return; this.delPic(g.key); close(); this._html = null; this.paint(); });
+    var fi = root.querySelector("[data-pv-file]");
+    fi.onchange = () => {
+      var f = fi.files && fi.files[0]; if (!f) return;
+      Toast.show(L("Įkeliama…", "Uploading…"), { emoji: "⏳", ms: 1500 });
+      this.setPic(g.key, f).then(() => { close(); this._html = null; this.paint(); Toast.show(L("Nuotrauka pridėta — matys visi projektai su šia furnitūra", "Photo added — every project with this fitting shows it"), { emoji: "✅" }); })
+        .catch(() => Toast.show(L("Nepavyko nuskaityti nuotraukos", "Could not read that picture"), { emoji: "🚫" }));
+    };
+    /* no photo yet: straight to the camera */
+    if (!rec) setTimeout(() => { try { fi.click(); } catch (e) {} }, 60);
   },
 
   /* ---------- in the project panel ---------- */
@@ -698,7 +834,7 @@ var Fittings = {
 .fit-filters button{border:1px solid var(--line,#d9dce2);background:var(--surface,#fff);border-radius:999px;padding:7px 14px;font:600 13px inherit;color:inherit;white-space:nowrap;cursor:pointer}
 .fit-filters button span{opacity:.6;margin-left:2px}.fit-filters button.on{background:var(--ink,#1d2433);color:#fff;border-color:transparent}
 .fit-list{flex:1;overflow-y:auto;padding:6px 12px 30px;-webkit-overflow-scrolling:touch}
-.fit-row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;background:var(--surface,#fff);border:1px solid var(--line,#e3e5ea);border-left:4px solid #9aa3b2;border-radius:12px;padding:12px;margin:8px 0}
+.fit-row{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;background:var(--surface,#fff);border:1px solid var(--line,#e3e5ea);border-left:4px solid #9aa3b2;border-radius:12px;padding:12px;margin:8px 0}
 .fit-row.s-done{border-left-color:#22a06b;opacity:.72}.fit-row.s-miss{border-left-color:#d33;background:#fff7f7}.fit-row.s-part{border-left-color:#d6a400}.fit-row.s-skip{opacity:.55}
 .fit-row.flash{box-shadow:0 0 0 3px rgba(34,160,107,.35)}
 .fit-main{min-width:0}.fit-name{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.fit-name b{font-size:16px;line-height:1.25}
@@ -720,6 +856,19 @@ var Fittings = {
 .fit-form-acts{display:flex;gap:8px;justify-content:flex-end}.fit-form-acts .btn{min-height:44px}
 .fit-empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:40px 16px;color:var(--muted,#667)}.fit-empty b{color:var(--ink,#223);font-size:15px}
 .fit-skipped{display:block;margin:14px auto 0}
+.fit-thumb{position:relative;width:60px;height:60px;border-radius:10px;border:1px solid var(--line,#e3e5ea);background:#f3f5f8;color:#5b6475;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;overflow:hidden;align-self:start}
+.fit-thumb.pic{background:#fff}.fit-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.fit-thumb-add{position:absolute;right:3px;bottom:3px;width:18px;height:18px;border-radius:50%;background:var(--accent,#2563eb);color:#fff;display:flex;align-items:center;justify-content:center}
+.fit-thumb.k-hinge,.fit-thumb.k-plate{color:#1a4fb4;background:#eaf1fe}.fit-thumb.k-drawer,.fit-thumb.k-lift,.fit-thumb.k-push{color:#7a3fb0;background:#f3ecfb}
+.fit-thumb.k-screw,.fit-thumb.k-confirmat,.fit-thumb.k-dowel{color:#7a4d12;background:#fbf1e3}.fit-thumb.k-leg,.fit-thumb.k-shelf{color:#0d6b4a;background:#e6f6ef}
+#fit-pic-root .fit-pv-scrim{position:fixed;inset:0;z-index:140;background:rgba(10,12,16,.6);display:flex;align-items:center;justify-content:center;padding:12px}
+.fit-pv{background:var(--surface,#fff);border-radius:14px;width:100%;max-width:560px;max-height:96vh;display:flex;flex-direction:column;overflow:hidden}
+.fit-pv header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line,#e3e5ea)}.fit-pv header b{flex:1;font-size:15px}
+.fit-pv-img{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#f3f5f8}.fit-pv-img img{max-width:100%;max-height:70vh;display:block}
+.fit-pv-none{display:flex;flex-direction:column;align-items:center;gap:10px;padding:36px 20px;text-align:center;color:#5b6475;font-size:14px}.fit-pv-none svg{width:72px;height:72px}
+.fit-pv-who{font-size:12px;color:var(--muted,#778);padding:6px 12px 0}
+.fit-pv footer{display:flex;align-items:center;gap:8px;padding:10px 12px}.fit-pv footer .grow{flex:1}.fit-pv footer .btn{min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}.fit-pv .link.red{color:#b42318}
+html[data-theme=dark] .fit-thumb{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1)}
 .fit-notewrap{grid-column:1/-1}
 .fit-note{display:flex;align-items:flex-start;gap:6px;width:100%;text-align:left;background:#fff8db;border:1px solid #f0dc8c;color:#4d3c00;border-radius:8px;padding:7px 9px;font:13px/1.35 inherit;cursor:pointer;margin-top:4px;white-space:pre-wrap;word-break:break-word}
 .fit-note .grow{flex:1}.fit-note-who{font-size:11px;opacity:.65;white-space:nowrap}
