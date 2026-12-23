@@ -52,7 +52,15 @@
   const keptFile = name => idbDo('readonly', os => os.get(name)).then(o => o && o.buf ? new File([o.buf], o.name) : null).catch(() => null);
   /* "Medžiagos (STEP)": the materials window of the model already open; else the project's STEP files kept in this browser (with
      their panels.txt); else the upload window, asking for the same STEP */
+  /* the model open here belongs to another project (a new project was started, another one opened): forgotten */
+  const mine = () => !!(S.bld && S.bld.step && (S.bld.files || []).some(f => f.file === ST.file));
+  function forget() {
+    if (!ST.cls || mine()) return;
+    try { dispose3D(); } catch (e) {}
+    Object.assign(ST, { file: '', key: '', model: null, cls: null, picks: new Map(), sel: new Set(), last: null, filter: '', open: {}, queue: [], lists: [], done: [], busy: '' });
+  }
   function reopen() {
+    forget();
     if (ST.cls) { ST.pick = false; ST.busy = ''; render(); return Promise.resolve(); }
     const names = ((S.bld && S.bld.files) || []).map(f => f.file).filter(n => /\.(step|stp)$/i.test(n || ''));
     if (!names.length) { ST.pick = true; render(); return Promise.resolve(); }
@@ -101,6 +109,7 @@
     render();
     return p.then(() => { ST.busy = ''; render(); });
   };
+  API.fresh = function () { forget(); API.pick(); };   // "🧊 STEP failas": the upload window, nothing from another project in it
   API.pick = function () { ensureModal(); document.getElementById('stepModal').classList.add('on'); ST.pick = true; render(); };
   API.pickRaw = function () {
     let inp = document.getElementById('stepFile');
@@ -803,12 +812,12 @@
   function addButtons() {
     const head = document.querySelector('#p-cabinets .card > .head');
     if (head && !document.getElementById('stepBtn')) {
-      const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'stepBtn'; b.onclick = () => API.open();
+      const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'stepBtn'; b.onclick = () => API.fresh();
       b.innerHTML = '🧊 ' + L2('STEP failas', 'STEP file'); b.title = L2('SolidWorks STEP: medžiagos detalėms ir kaina pagal tikras detales (be SolidWorks)', 'SolidWorks STEP: materials for the parts and a price from the real parts (no SolidWorks)');
       const anchor = head.querySelector('.hspace'); head.insertBefore(b, anchor ? anchor.nextSibling : head.firstChild);
     }
     const eqb = document.querySelector('#cabEmpty .eqb');
-    if (eqb && !document.getElementById('stepBtn2')) { const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'stepBtn2'; b.onclick = () => API.open(); b.innerHTML = '🧊 ' + L2('STEP failas', 'STEP file'); eqb.insertBefore(b, eqb.firstChild); }
+    if (eqb && !document.getElementById('stepBtn2')) { const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'stepBtn2'; b.onclick = () => API.fresh(); b.innerHTML = '🧊 ' + L2('STEP failas', 'STEP file'); eqb.insertBefore(b, eqb.firstChild); }
   }
   const _render = root.renderCabinets;
   if (typeof _render === 'function') root.renderCabinets = function () { const r = _render.apply(this, arguments); addButtons(); return r; };
