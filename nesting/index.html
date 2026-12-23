@@ -14619,15 +14619,24 @@ function draw(lay){
     if(isSel&&!p.nestPoly)[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].forEach(function(pt){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(pt[0],pt[1],3.5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#333';ctx.lineWidth=1;ctx.stroke();});
     // A just-pasted part wears a halo for a couple of seconds — on a sheet of
     // identical shapes it is the only thing that says "here is your copy".
-    if(p.__pastedAt && (Date.now()-p.__pastedAt)<PASTE_HALO_MS){
+    if(p.__pastedAt && ((Date.now()-p.__pastedAt)<PASTE_HALO_MS || (_pasteCarry && dragP===p))){
+      // Bright orange, pulsing, with a name tag: it has to stand out on a
+      // sheet full of identical blue parts, also after scrolling to it.
+      var _ph=(Math.sin(Date.now()/180)+1)/2;
       ctx.save();
-      ctx.strokeStyle='#2f54eb'; ctx.lineWidth=3; ctx.setLineDash([7,4]);
-      if(p.nestPoly){ ctx.beginPath(); traceRawPoly(ctx,p.nestPoly,x,y,SC); ctx.stroke(); }
-      else ctx.strokeRect(x-2.5,y-2.5,w+5,h+5);
-      ctx.setLineDash([]);
-      ctx.fillStyle='rgba(47,84,235,.16)';
+      ctx.fillStyle='rgba(249,115,22,'+(0.22+0.22*_ph).toFixed(3)+')';
       if(p.nestPoly){ ctx.beginPath(); traceRawPoly(ctx,p.nestPoly,x,y,SC); ctx.fill(); }
       else ctx.fillRect(x,y,w,h);
+      ctx.strokeStyle='#ea580c'; ctx.lineWidth=4;
+      if(p.nestPoly){ ctx.beginPath(); traceRawPoly(ctx,p.nestPoly,x,y,SC); ctx.stroke(); }
+      else ctx.strokeRect(x-2,y-2,w+4,h+4);
+      ctx.globalAlpha=0.35+0.4*_ph; ctx.lineWidth=2; ctx.setLineDash([8,5]);
+      var _o=7+4*_ph; ctx.strokeRect(x-_o,y-_o,w+2*_o,h+2*_o); ctx.setLineDash([]); ctx.globalAlpha=1;
+      var _tag='⤓ '+((p.part&&(p.part.name||p.part.origName))||'');
+      ctx.font='bold 12px Inter, system-ui, sans-serif'; ctx.textAlign='left'; ctx.textBaseline='middle';
+      var _tw=Math.min(ctx.measureText(_tag).width+12, 320), _ty=(y>24)?y-20:y+h+4;
+      ctx.fillStyle='#ea580c'; ctx.fillRect(x-2,_ty,_tw,17);
+      ctx.fillStyle='#fff'; ctx.fillText(_tag,x+4,_ty+9,_tw-8);
       ctx.restore();
     }
     if(isSel && p.nestPoly){ var _rhx=x+w,_rhy=y,_rhr=9; ctx.beginPath(); ctx.arc(_rhx,_rhy,_rhr,0,Math.PI*2); ctx.fillStyle='#2f54eb'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='#fff'; ctx.stroke(); ctx.fillStyle='#fff'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('↻',_rhx,_rhy+0.5); _rotHandle={x:_rhx,y:_rhy,r:_rhr+7}; }
@@ -14847,6 +14856,7 @@ function bindCanvas(lay){
       if(_dragMoved || _pasteCarry){
         var resolved=resolveCollision(lay,dragP,dragP.x,dragP.y);
         dragP.x=resolved.x;dragP.y=resolved.y;
+        if(_pasteCarry && dragP.__pastedAt){ dragP.__pastedAt=Date.now(); _clearHaloSoon(lay); }   // keep it lit a while after the drop
         dragging=false;dragP=null;_pasteCarry=false;  // clear drag state BEFORE save so scheduleSave doesn't skip
         draw(lay);scheduleExportRebuild();scheduleSave();renderVersionBar();
       } else {
@@ -15143,13 +15153,16 @@ function pasteClip(){
 // The halo is only worth a redraw while it is still showing.
 var _pasteCarry=false, _haloTimer=null;
 function _clearHaloSoon(lay){
-  if(_haloTimer) clearTimeout(_haloTimer);
-  _haloTimer=setTimeout(function(){
-    _haloTimer=null;
-    if(layouts[curSheet]===lay) draw(lay);
-  }, PASTE_HALO_MS+60);
+  // Redraw a few times a second so the highlight pulses, then once more to clear it.
+  if(_haloTimer) clearInterval(_haloTimer);
+  var t0=Date.now();
+  _haloTimer=setInterval(function(){
+    if(layouts[curSheet]!==lay){ clearInterval(_haloTimer); _haloTimer=null; return; }
+    if(Date.now()-t0>PASTE_HALO_MS+60 && !_pasteCarry){ clearInterval(_haloTimer); _haloTimer=null; }
+    if(!dragging || _pasteCarry) draw(lay);
+  }, 90);
 }
-var PASTE_HALO_MS=2000;
+var PASTE_HALO_MS=6000;
 
 // Escape while a copy is riding the cursor: take it back off the sheet, and
 // remove the part it added unless it was one the nester had left over.
@@ -15214,6 +15227,10 @@ function placeUnfitByHand(key){
   if(okDone && layouts[curSheet].placements.length>before){
     _unfitRowsCache=(_unfitRowsCache||[]).filter(function(r){ return r!==row; });
     renderUnfitTable(_unfitRowsCache);
+    // The button sits above the sheet: bring the sheet into view so the
+    // highlighted part is right in front of you.
+    var cvEl=document.getElementById('cv');
+    if(cvEl && cvEl.scrollIntoView) cvEl.scrollIntoView({block:'center', behavior:'smooth'});
   }
 }
 function _unfitKey(r){
