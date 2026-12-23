@@ -4013,6 +4013,7 @@ var I18N={
     pasteNoSheet:'Open a sheet first',
     pasteSourceGone:'The copied part is no longer in the job',
     pasteWrongMaterial:'This sheet is {sheet}, the copied part is {part}.\n\nOpen a {part} sheet and paste there.',
+    pasteTurned:'Turned 90° to fit the sheet — check the grain direction.',
     pasteTooBig:'The copy is {pw}×{ph} mm and this sheet only has {uw}×{uh} mm of usable area.',
     pastedUnplaced:'⧉ Placed {name} that did not fit — drag it where you want it',
     pastedNew:'⧉ Pasted a copy of {name} — quantity is now {n} · drag it where you want it',
@@ -4381,6 +4382,7 @@ var I18N={
     pasteNoSheet:'Pirma atidarykite plokštę',
     pasteSourceGone:'Nukopijuotos detalės projekte nebėra',
     pasteWrongMaterial:'Ši plokštė yra {sheet}, o nukopijuota detalė — {part}.\n\nAtidarykite {part} plokštę ir įklijuokite ten.',
+    pasteTurned:'Pasukta 90°, kad tilptų plokštėje — patikrinkite rievės kryptį.',
     pasteTooBig:'Kopija yra {pw}×{ph} mm, o šioje plokštėje telpa tik {uw}×{uh} mm.',
     pastedUnplaced:'⧉ Padėta {name}, kuri netilpo — nutempkite kur norite',
     pastedNew:'⧉ Įklijuota {name} kopija — kiekis dabar {n} · nutempkite kur norite',
@@ -15085,6 +15087,14 @@ function pasteClip(){
     alert(t('pasteWrongMaterial', {sheet:lay.matName, part:src.mat}));
     return false;
   }
+  // Doesn't fit as it is, but fits turned 90° (typically a grain-locked part
+  // the optimizer refused to turn): placing it by hand is the person's call,
+  // so turn it for them instead of refusing.
+  var turned=false;
+  if((_clip.pw>lay.uw || _clip.ph>lay.uh) && !_clip.nestPoly && _clip.ph<=lay.uw && _clip.pw<=lay.uh){
+    _clip=Object.assign({}, _clip, {pw:_clip.ph, ph:_clip.pw, rot:!_clip.rot});
+    turned=true;
+  }
   if(_clip.pw>lay.uw || _clip.ph>lay.uh){
     alert(t('pasteTooBig', {pw:_clip.pw, ph:_clip.ph, uw:lay.uw, uh:lay.uh}));
     return false;
@@ -15124,6 +15134,7 @@ function pasteClip(){
   renderVersionBar();
   var nm=src.origName||src.name||'part';
   var base = reused ? t('pastedUnplaced',{name:nm}) : t('pastedNew',{name:nm, n:countGroupOf(target)});
+  if(turned) base+=' '+t('pasteTurned');
   setStatus('ok', carried ? base+' '+t('pasteCarrying') : base);
   _clearHaloSoon(lay);
   return true;
