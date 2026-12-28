@@ -1,0 +1,106 @@
+/* CNC Studio — box built from flat panels with printed rounded corners between them. Needs STACK (stack.js).
+   Units mm. The outline of a body (seen from above) becomes straight wall panels, shortened at both ends to make
+   room for a rounded corner piece, plus a full top and bottom. Every panel comes back as a flat part in the same
+   form as a layer of the 3D stack, so nesting, DXF and toolpaths work the same way. */
+const PANELS = (() => {
+  const ST = typeof STACK !== 'undefined' ? STACK : require('./stack.js');
+  const DEF = { R: null, leg: 0, gap: 0, off: {}, print: 200, per: 2, from: 'inside', sx: 15, pilot: 5, pdepth: 12, thr: 5, topScrew: true, botScrew: true, capSp: 200 };
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = (v) => Math.hypot(v[0], v[1]), deg = 180 / Math.PI;
+  const cross = (a, b) => a[0] * b[1] - a[1] * b[0], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const at = (p, v, d) => [p[0] + v[0] * d, p[1] + v[1] * d], r1 = (v) => Math.round(v * 10) / 10;
+
+  // the straight sides of an outline; runs of short segments between them are rounded corners
+  function sides(outline) {
+    let p = (ST.area(outline) < 0 ? outline.slice().reverse() : outline).filter((q, i, a) => len(sub(q, a[(i + 1) % a.length])) > 1e-6);
+    const turn = (a, b, c) => { const u = sub(b, a), v = sub(c, b); return Math.atan2(cross(u, v), dot(u, v)) * deg; };
+    p = p.filter((q, i, a) => Math.abs(turn(a[(i - 1 + a.length) % a.length], q, a[(i + 1) % a.length])) > 0.02); // points on a straight line
+    const n = p.length, L = p.map((q, i) => len(sub(p[(i + 1) % n], q))), T = p.map((q, i) => turn(p[(i - 1 + n) % n], q, p[(i + 1) % n])), out = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, sharp = Math.abs(T[i]) >= 20 && Math.abs(T[j]) >= 20, longer = L[i] > 3 * Math.min(L[(i - 1 + n) % n], L[j]);
+      if (L[i] >= 25 && (sharp || longer)) { const u = sub(p[j], p[i]); out.push({ a: p[i], b: p[j], u: [u[0] / L[i], u[1] / L[i]] }); }
+    }
+    return out;
+  }
+  // corners between neighbouring sides, as if they were sharp; null when the shape can't be made from panels
+  function corners(sd) {
+    const n = sd.length; if (n < 3) return null; let sum = 0; const out = [];
+    for (let i = 0; i < n; i++) {
+      const s = sd[i], q = sd[(i + 1) % n], a = Math.atan2(cross(s.u, q.u), dot(s.u, q.u)) * deg; if (a < 10 || a > 150) return null; sum += a;
+      const t = cross(sub(q.a, s.a), q.u) / cross(s.u, q.u), c = at(s.a, s.u, t), k = Math.tan(a / 2 / deg);
+      out.push({ c, turn: a, k, u0: s.u, u1: q.u, bodyR: Math.max(0, len(sub(c, s.b)) / k) });
+    }
+    return Math.abs(sum - 360) < 1 ? out : null;
+  }
+  // rounded outline points of one corner, from the side before it to the side after it
+  function arc(c, R) {
+    if (R < 0.01) return [c.c]; const s = at(c.c, c.u0, -R * c.k), m = [-c.u0[1], c.u0[0]], o = at(s, m, R), n = Math.max(4, Math.ceil(c.turn / deg / (2 * Math.acos(Math.max(0, 1 - 0.03 / R))))), out = [];
+    for (let i = 0; i <= n; i++) { const a = (c.turn / deg) * (i / n), v = [-m[0] * R, -m[1] * R]; out.push([o[0] + v[0] * Math.cos(a) - v[1] * Math.sin(a), o[1] + v[0] * Math.sin(a) + v[1] * Math.cos(a)]); }
+    return out;
+  }
+  // Front = the side nearest to you in the plan (lowest Y)
+  function names(sd) {
+    const by = sd.map((s) => { const nx = s.u[1], ny = -s.u[0]; return Math.abs(ny) >= Math.abs(nx) ? (ny < 0 ? 'Front' : 'Back') : nx > 0 ? 'Right' : 'Left'; });
+    return new Set(by).size === sd.length ? by : sd.map((s, i) => `Side ${i + 1}`);
+  }
+
+  function build(P) {
+    const Q = { ...DEF, ...(P.panel || {}) }; for (const [k, lo] of [['leg', 0], ['gap', 0], ['sx', 5], ['pilot', 1], ['pdepth', 1], ['thr', 1]]) Q[k] = Math.max(lo, +Q[k] || 0);
+    const t = P.t, H = P.H, warn = [], edgeNotes = [], none = (w) => ({ panels: null, layers: [], warn: [w], edgeNotes: [], bom: [], n: 0, H, all: [], corner: null, screws: { corner: 0, cap: 0 } });
+    if (!(t > 0) || !(H > 0)) return none('Height and material thickness must be above 0.');
+    const base = ST.plan(P), sd = sides(base), cs = corners(sd);
+    if (!cs) return none('This shape can’t be built from flat panels: it needs straight sides with corners that all point outwards. Slice it into layers instead.');
+    const n = sd.length, nm = names(sd), off = Q.off || {}, all = ['Bottom', ...nm, 'Top'], on = (x) => !off[x];
+    const own = Math.min(...cs.map((c) => c.bodyR)), autoR = own > 1 ? r1(own) : 30, R = Q.R > 0 ? Q.R : autoR;
+    if (P.side && P.side !== 'straight') warn.push('The body has shaped sides. Panels are flat, so the sides are made straight, at the size of the outline.');
+    if (cs.some((c) => c.bodyR > 1 && Math.abs(c.bodyR - R) > 0.5)) warn.push(`The body has corners of R${r1(own)}. Top and bottom follow the corner piece instead: R${r1(R)}.`);
+    if (cs.some((c) => Math.abs(c.turn - 90) > 0.5)) warn.push(`Not every corner is square (${[...new Set(cs.map((c) => Math.round(180 - c.turn) + '°'))].join(', ')}). Each angle needs its own corner piece.`);
+    const zb = on('Bottom') ? t : 0, zt = on('Top') ? t : 0, h = H - zb - zt;
+    if (h < 20) return none('The body is too low for walls between the top and bottom.');
+    // how much each side gives up at a corner, measured from the sharp corner point
+    const need = R * Math.max(...cs.map((c) => c.k)) + (Q.leg || 0);
+    if (cs.some((c) => R * c.k + (Q.leg || 0) < t * c.k - 1e-9)) warn.push(`A corner piece of ${r1(need)} mm is smaller than the ${t} mm panel, so the walls would run into each other. They are shortened to clear each other; use a radius of at least ${t} mm.`);
+    const cut = cs.map((c) => Math.max(R * c.k + (Q.leg || 0), t * c.k));
+    const pieces = Math.max(1, Math.ceil(h / Math.max(20, Q.print || 200) - 1e-9)), ph = h / pieces, per = Math.max(1, Math.round(Q.per || 1));
+    const inside = Q.from !== 'through', wallHole = inside ? { d: Q.pilot, r: Q.pilot / 2, blind: true } : { d: Q.thr, r: Q.thr / 2, blind: false }, capHole = { d: Q.thr, r: Q.thr / 2, blind: false };
+    if (inside && Q.pdepth > t - 3) warn.push(`Screw holes ${Q.pdepth} mm deep are too deep for a ${t} mm panel. They are drilled ${Math.max(1, t - 3)} mm.`);
+    const walls = [], capPts = []; let short = [];
+    for (let i = 0; i < n; i++) {
+      const c0 = cs[(i - 1 + n) % n], c1 = cs[i], s = sd[i], full = len(sub(c1.c, c0.c)), g = Q.gap || 0, a = at(c0.c, s.u, cut[(i - 1 + n) % n] + g), L = full - cut[(i - 1 + n) % n] - cut[i] - 2 * g;
+      if (L < 2 * Q.sx + 20) { short.push(nm[i]); continue; }
+      const holes = []; for (const x of [Q.sx, L - Q.sx]) for (let k = 0; k < pieces; k++) for (let j = 0; j < per; j++) holes.push({ p: [x, ph * (k + (j + 0.5) / per)], ...wallHole });
+      // long screws through the top and bottom into the middle of this wall's edge, clear of the corner screws
+      const m = Math.min(Math.max(50, Q.sx + 25), L / 2 - 1), cnt = Math.max(L < 120 ? 1 : 2, Math.ceil((L - 2 * m) / Math.max(40, Q.capSp || 200) - 1e-9) + 1), xs = cnt === 1 ? [L / 2] : Array.from({ length: cnt }, (_, k) => m + ((L - 2 * m) * k) / (cnt - 1));
+      const w = { name: nm[i], i, a, u: s.u, m: [-s.u[1], s.u[0]], L, full, holes, on: on(nm[i]) }; walls.push(w);
+      if (w.on) for (const x of xs) capPts.push(at(at(a, s.u, x), w.m, t / 2));
+    }
+    if (short.length) return none(`${short.join(', ')}: too short for a panel between two corner pieces. Use a smaller corner radius or a bigger body.`);
+    const outline = cs.flatMap((c) => arc(c, R)), kind = (k) => (k === 'chamfer' ? 'chamfer' : 'round-over'), layers = [];
+    const rect = (w, hh) => [[0, 0], [w, 0], [w, hh], [0, hh]];
+    const push = (name, outer, holes, edges, z0, z1) => layers.push({ k: layers.length, name, outer: [outer], inner: [], region: [outer], solid: true, holes, edges, z0, z1, inset: 0, forced: null });
+    const capEdge = (face, r, k) => {
+      if (!(r > 0)) return []; const has = face === 'top' ? on('Top') : on('Bottom'), F = face === 'top' ? 'Top' : 'Bottom';
+      if (!has) { edgeNotes.push(`${F} ${kind(k)} ${r} mm: left out, because there is no ${face} panel.`); return []; }
+      const rr = Math.min(r, t); if (r > t) warn.push(`${F} ${kind(k)} ${r} mm is bigger than the panel. It is cut at ${t} mm.`);
+      if ((face === 'top' ? Q.topScrew : Q.botScrew) && rr + Q.thr / 2 > t / 2) warn.push(`The ${face} edge ${kind(k)} of ${rr} mm reaches the screw holes, which sit ${t / 2} mm from the edge. Use a smaller edge or turn the ${face} screw holes off.`);
+      edgeNotes.push(`${F} ${kind(k)} ${rr} mm: cut on the CNC on the ${face} panel${face === 'bottom' ? ', which lies face down' : ''}.`);
+      return [{ face, kind: k || 'round', r: rr, cnc: true }];
+    };
+    const eTop = capEdge('top', P.rTop, P.topKind), eBot = capEdge('bottom', P.rBot, P.botKind), caps = (x) => (x ? capPts.map((p) => ({ p, ...capHole })) : []);
+    if (on('Bottom')) push('Bottom', outline, caps(Q.botScrew), eBot, 0, t);
+    for (const w of walls) if (w.on) push(w.name, rect(w.L, h), w.holes, [], zb, zb + h);
+    if (on('Top')) push('Top', outline, caps(Q.topScrew), eTop, H - t, H);
+    const nCaps = (on('Top') && Q.topScrew ? 1 : 0) + (on('Bottom') && Q.botScrew ? 1 : 0);
+    return { panels: { walls, corners: cs, cut, R, h, zb, pieces, ph, Q, inside, hasTop: on('Top'), hasBottom: on('Bottom') }, layers, warn, edgeNotes, bom: [], n: layers.length, H, all, base, bb: ST.bbox([outline]), autoR,
+      corner: { R, places: n, pieces, h: ph, count: n * pieces }, screws: { corner: walls.reduce((s, w) => s + (w.on ? w.holes.length : 0), 0), cap: capPts.length * nCaps } };
+  }
+  // plan outline of the corner piece at corner i (as thick as the panels) and its two screw wings behind the walls
+  function post(p, i, t) {
+    const c = p.corners[i], m0 = [-c.u0[1], c.u0[0]], m1 = [-c.u1[1], c.u1[0]], a = at(c.c, c.u0, -p.cut[i]), b = at(c.c, c.u1, p.cut[i]), out = [a, ...arc(c, p.R), b].filter((q, k, l) => !k || len(sub(q, l[k - 1])) > 1e-3);
+    const ci = at(at(c.c, c.u0, -t * c.k), m0, t), inn = p.R > t + 0.5 ? arc({ ...c, c: ci }, p.R - t) : [ci];
+    const poly = [...out, at(b, m1, t), ...inn.reverse(), at(a, m0, t)].filter((q, k, l) => len(sub(q, l[(k + 1) % l.length])) > 1e-3), wl = 2 * p.Q.sx, th = 4;
+    const wing = (o, u, m) => { const q = at(o, m, t), e = at(q, u, wl); const w = [q, e, at(e, m, th), at(q, m, th)]; return ST.area(w) < 0 ? w.reverse() : w; };
+    return { poly, before: wing(a, [-c.u0[0], -c.u0[1]], m0), after: wing(b, c.u1, m1) };
+  }
+  return { build, post, sides, corners, DEF };
+})();
+if (typeof module !== 'undefined') module.exports = PANELS;
