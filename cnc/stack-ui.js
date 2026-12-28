@@ -51,7 +51,7 @@
   function open(opts = {}) {
     const S = CNC.S, old = S.job.stack || {};
     P = JSON.parse(JSON.stringify({ ...DEF, ...old, dowel: { ...DEF.dowel, ...(old.dowel || {}) }, panel: { ...DEF.panel, ...(old.panel || {}) }, sheet: { ...DEF.sheet, W: S.job.W, H: S.job.H, ...(old.sheet || {}) } }));
-    { const n = STACK.splitN(P.split); P.split = n > 1 ? n : 'none'; delete P.splitStagger; if (old.dowel && !old.dowel.v) { if (P.dowel.spacing === 200) P.dowel.spacing = 300; P.dowel.v = 2; } } // older jobs: halves / quarters → number of parts
+    { const n = STACK.splitN(P.split); P.split = n > 1 ? n : 'none'; delete P.splitStagger; if (old.panel && !old.panel.v) { Object.assign(P.panel, { v: PANELS.DEF.v, leg: PANELS.DEF.leg, sx: PANELS.DEF.sx }); } if (old.dowel && !old.dowel.v) { if (P.dowel.spacing === 200) P.dowel.spacing = 300; P.dowel.v = 2; } } // older jobs: halves / quarters → number of parts
     if (opts.method) P.method = opts.method;
     if (!old.fill && old.wall !== undefined) P.fill = old.wall > 0 ? 'contour' : 'full';
     // the 3D stack slices a body made in the drawing (Extrude); its shape, height, sides and edges come from the body
@@ -109,15 +109,15 @@
   }
   // settings of the panel construction: the corner piece, which panels to make, screw holes
   function panelCards() {
-    const q = P.panel, b = PANELS.build(panelInput()), R0 = q.R > 0 ? q.R : b.autoR || 30, off = q.off || {};
+    const q = P.panel, b = PANELS.build(panelInput()), R0 = q.R > 0 ? q.R : b.autoR || 25, off = q.off || {};
     return `<section class="card"><h2>Rounded corner piece</h2>
-      <div class="g2">${num('panel.R', 'Outer radius', R0, 'min="1"')}${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
-      <p class="hint">Each side gets shorter by the radius plus the straight part and the gap, at both ends.</p></section>
+      <div class="g2">${num('panel.R', 'Outer radius', R0, 'min="1"')}${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.arm', 'Arm behind the panel', q.arm, 'min="10"')}${num('panel.armT', 'Arm thickness', q.armT, 'min="2"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
+      <p class="hint">Your corner DB kampas R25, v3: solid between the panels, with an arm behind each panel for the screws. Each side gets shorter by the radius plus the straight part and the gap, at both ends.</p></section>
     <section class="card"><h2>Panels to make</h2><div class="g2">${(b.all || []).slice().reverse().map((x) => `<label class="chk"><input type="checkbox" data-pn="${x}" ${off[x] ? '' : 'checked'}>${x}</label>`).join('')}</div></section>
     <section class="card"><h2>Screw holes</h2>
       <h3 style="margin-top:0">Corner piece to panel</h3>${seg('panel.from', [['inside', 'From inside'], ['through', 'Through the panel']], q.from)}
       <div class="g3" style="margin-top:8px">${q.from === 'through' ? '' : num('panel.pilot', 'Hole Ø', q.pilot, 'min="1"') + num('panel.pdepth', 'Hole depth', q.pdepth, 'min="1"')}${num('panel.sx', 'From panel end', q.sx, 'min="5"')}${num('panel.per', 'Screws per piece, each panel', q.per, 'min="1" step="1"')}</div>
-      <p class="hint">${q.from === 'through' ? 'The screw goes through the panel into the corner piece, so its head shows outside.' : 'The screw goes through the corner piece into a blind hole on the inside of the panel. Nothing shows outside.'}</p>
+      <p class="hint">${q.from === 'through' ? 'The screw goes through the panel into the corner piece, so its head shows outside.' : 'The screw goes through the corner piece into a blind hole on the inside of the panel. Nothing shows outside.'} Screw length: up to ${r1(q.from === 'through' ? P.t + +q.armT : +q.armT + Math.min(+q.pdepth, P.t - 3))} mm.</p>
       <h3>Top and bottom to the sides</h3>
       <label class="chk"><input type="checkbox" data-s="panel.topScrew" ${q.topScrew ? 'checked' : ''}>Holes through the top</label>
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-s="panel.botScrew" ${q.botScrew ? 'checked' : ''}>Holes through the bottom</label>
@@ -346,16 +346,16 @@
       const bot = R.layers.find((L) => L.name === 'Bottom'), topL = R.layers.find((L) => L.name === 'Top');
       if (bot) cap(bot, 0);
       const z0 = pan.zb + e, t = P.t, items = [], n = pan.corners.length;
-      const posts = pan.corners.map((c, i) => { const m = [c.u0[1] + c.u1[1], -c.u0[0] - c.u1[0]], l = Math.hypot(m[0], m[1]) || 1; return { ...PANELS.post(pan, i, t), off: [(m[0] / l) * e * 0.7, (m[1] / l) * e * 0.7] }; });
+      const posts = pan.corners.map((c, i) => { const m = [c.u0[1] + c.u1[1], -c.u0[0] - c.u1[0]], l = Math.hypot(m[0], m[1]) || 1; return { ...PANELS.post(pan, i, t), off: [(m[0] / l) * e * 0.7, (m[1] / l) * e * 0.7] }; }), armT = pan.Q.armT;
       const stackOf = (poly, tint, ct = lt, cs = dk) => { for (let k = 0; k < pan.pieces; k++) slab(poly, z0 + k * pan.ph, z0 + (k + 1) * pan.ph, tint, cs, ct); };
-      posts.forEach((p) => { const poly = mv(p.poly, p.off), b = STACK.bbox([poly]); items.push({ d: pr((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0)[2], f: () => stackOf(poly, 1) }); });
+      posts.forEach((p) => { const poly = mv(p.poly, p.off), b = STACK.bbox([poly]); items.push({ d: pr((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0)[2], f: () => { stackOf(poly, 1); for (const hl of p.holes) dot([hl.p[0] + p.off[0], hl.p[1] + p.off[1], z0 + pan.h], [1, 0, 0], [0, 1, 0], hl.r); } }); });
       for (const wl of pan.walls) {
         const o = [-wl.m[0] * e, -wl.m[1] * e], a = [wl.a[0] + o[0], wl.a[1] + o[1]], at = (x, y) => [a[0] + wl.u[0] * x + wl.m[0] * y, a[1] + wl.u[1] * x + wl.m[1] * y], mid = at(wl.L / 2, t / 2);
         const inner = wl.m[0] * toMe[0] + wl.m[1] * toMe[1] > 0, prev = posts[(wl.i - 1 + n) % n], next = posts[wl.i], wings = [[prev.after, prev.off], [next.before, next.off]];
         const U = [wl.u[0], wl.u[1], 0], V = [0, 0, 1];
         const panel = () => { if (!wl.on) return; slab([at(0, 0), at(wl.L, 0), at(wl.L, t), at(0, t)], z0, z0 + pan.h, wl.i % 2 ? 0.94 : 1, sideC, topC); if (inner || !pan.inside) for (const hl of wl.holes) { const q = at(hl.p[0], inner ? t : 0); dot([q[0], q[1], z0 + hl.p[1]], U, V, hl.r); } };
-        // the screw wings sit on the inside of the panel; the screws go through them
-        const wing = () => { wings.forEach(([poly, off], k) => { stackOf(mv(poly, off), 0.92); if (!inner || !wl.on) return; for (const hl of wl.holes.filter((x) => (x.p[0] > wl.L / 2 ? 1 : 0) === k)) { const q = [wl.a[0] + wl.u[0] * hl.p[0] + wl.m[0] * (t + 4) + off[0], wl.a[1] + wl.u[1] * hl.p[0] + wl.m[1] * (t + 4) + off[1]]; dot([q[0], q[1], z0 + hl.p[1]], U, V, 3.5); } }); };
+        // the arms of the corner pieces sit on the inside of the panel; the screws go through them
+        const wing = () => { wings.forEach(([poly, off], k) => { stackOf(mv(poly, off), 0.92); if (!inner || !wl.on) return; for (const hl of wl.holes.filter((x) => (x.p[0] > wl.L / 2 ? 1 : 0) === k)) { const q = [wl.a[0] + wl.u[0] * hl.p[0] + wl.m[0] * (t + armT) + off[0], wl.a[1] + wl.u[1] * hl.p[0] + wl.m[1] * (t + armT) + off[1]]; dot([q[0], q[1], z0 + hl.p[1]], U, V, 3.5); } }); };
         items.push({ d: pr(mid[0], mid[1], 0)[2], f: () => { if (inner) { panel(); wing(); } else { wing(); panel(); } } });
       }
       items.sort((p, q) => q.d - p.d).forEach((it) => it.f());
