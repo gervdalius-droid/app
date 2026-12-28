@@ -41,4 +41,7 @@ Default post matches a VCarve file for the Volter: `N10` line numbers, no spaces
 - `engine.js` – geometry and CAM: DXF parser, offsets, toolpaths, post-processor, height-map simulation. Internal Z: 0 = material top, depths negative.
 - `clipper.min.js` – Clipper 6.4.2 (polygon offsets), minified.
 
-Tool library, post settings and the current job are kept in the browser (`localStorage`); jobs can be saved/opened as `.cncjob` files.
+- `cloud.js` – jobs and exported files in the workshop cloud (with `workshop-auth.js`, copied from the other apps, and `/hub/shared/project-lock.js`).
+
+## Saving
+*Save* (Ctrl+S) puts the job in the workshop database (table `cnc_files`, `db/workshop/0023_cnc_files.sql`), signed in with name + PIN as in the other apps; *Open Job* (Ctrl+O) lists the jobs of everyone. The state is shown next to the job's name (Saved / Not saved / Not in cloud / View only). `.nc` and `.dxf` files and the 3D stack's sheets can be saved to the cloud too (*Files in Cloud*). Downloading (`.cncjob`, `.nc`, `.dxf`) is a separate choice. One person edits a job at a time; a save over a newer version asks first; deleting only marks the row. The working copy, tool library and post settings are kept in the browser (`localStorage`), also without internet or sign-in.
