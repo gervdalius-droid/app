@@ -142,7 +142,7 @@
       <div class="stat"><b>${R.bom.reduce((s, b) => s + b.cnt, 0)}</b><span>dowels${dw ? ': ' + esc(dw) : ''}</span></div>
       <span style="flex:1"></span>
       ${N.sheets.length ? (false ? `<span class="hint" style="margin:0">This replaces the shapes and toolpaths in the current job.</span><button class="pri" id="stSendGo">Replace with sheet ${sheetI + 1}</button><button id="stSendNo">Cancel</button>`
-        : `<button id="stDxfOpen" title="Pick layer parts and save them as DXF">Export DXF parts…</button><button id="stSaveAll" title="One CNC Studio job file per sheet">Save sheets as job files</button><button id="stSend" title="Opens this sheet's parts with their toolpaths in CNC Studio (replaces the current job; Undo brings it back)">Open sheet ${sheetI + 1} here</button><button class="pri" id="stNest" title="Sends every layer as a real shape to the Nesting app">True-shape nest in Nesting app ↗</button>`) : ''}
+        : `<button id="stDxfOpen" title="Pick layer parts and save them as DXF">Export DXF parts…</button>${window.CNCCLOUD ? '<button id="stSheetsCloud" title="One job per sheet in the cloud, with its toolpaths">Save sheets to cloud</button>' : ''}<button id="stSaveAll" title="One CNC Studio job file per sheet">Download sheets</button><button id="stSend" title="Opens this sheet's parts with their toolpaths in CNC Studio (replaces the current job; Undo brings it back)">Open sheet ${sheetI + 1} here</button><button class="pri" id="stNest" title="Sends every layer as a real shape to the Nesting app">True-shape nest in Nesting app ↗</button>`) : ''}
       ${warn.length ? `<ul class="msgs" style="flex-basis:100%">${warn.slice(0, 3).map((w) => `<li>${esc(w)}</li>`).join('')}${warn.length > 3 ? `<li><details><summary style="cursor:pointer">${warn.length - 3} more</summary>${warn.slice(3).map((w) => `<div>${esc(w)}</div>`).join('')}</details></li>` : ''}</ul>` : ''}`;
   }
   function renderTabs() {
@@ -178,9 +178,9 @@
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-dxo="holes" ${dxfOpt.holes ? 'checked' : ''}>Include dowel holes</label>
       <label class="chk"><input type="checkbox" data-dxo="faceDown" ${dxfOpt.faceDown ? 'checked' : ''}>Mirror the parts that are cut face down (as they lie on the CNC)</label>
       <label class="chk"><input type="checkbox" data-dxo="same" ${dxfOpt.same ? 'checked' : ''}>Save identical parts once (the name says how many)</label>
-      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="pri" id="stDxfGo" ${n ? '' : 'disabled'}>Save ${n} part${n === 1 ? '' : 's'} as DXF</button></div></section>`;
+      <div class="row" style="justify-content:flex-end;margin-top:6px">${window.CNCCLOUD ? `<button class="pri" id="stDxfCloud" ${n ? '' : 'disabled'}>Save ${n} part${n === 1 ? '' : 's'} to cloud</button>` : ''}<button ${window.CNCCLOUD ? '' : 'class="pri"'} id="stDxfGo" ${n ? '' : 'disabled'}>Download DXF</button></div></section>`;
   }
-  async function exportDxf() {
+  async function exportDxf(cloud) {
     const top = R.layers.length - 1, hd = P.dowel.d + (P.dowel.clear || 0), safe = (x) => String(x).replace(/[^\w.-]+/g, '_');
     let parts = pieceList().filter((x) => dxfSel.has(x.key)).map(({ key, L, pc }) => {
       const mirror = dxfOpt.faceDown && ((P.sheet.mirrorTop !== false && L.k === top && pc.holes.some((h) => h.blind)) || (pc.edges || L.edges || []).some((e) => e.face === 'bottom' && e.cnc));
@@ -192,12 +192,16 @@
     if (dxfOpt.same) { const m = new Map(); for (const p of parts) { const k = sig(p) + (p.mirror ? 'm' : ''); if (m.has(k)) { const q = m.get(k); q.cnt++; q.also.push(p.key); } else { p.also = []; m.set(k, p); } } parts = [...m.values()]; parts.forEach((p) => { if (p.cnt > 1) p.name += ` x${p.cnt} (also ${p.also.map((k) => 'L' + k).join(', ')})`; }); }
     const base = safe(P.name || 'stack');
     if (dxfOpt.mode === 'each') {
-      for (const p of parts) await CNC.saveFile(`${base}_${safe(p.name.split(' (')[0].replace(' x', '_x'))}.dxf`, STACK.dxf([p], { hd, labels: false }));
+      const fs = parts.map((p) => ({ kind: 'dxf', name: `${base}_${safe(p.name.split(' (')[0].replace(' x', '_x'))}.dxf`, text: STACK.dxf([p], { hd, labels: false }) }));
+      if (cloud) { await CNCCLOUD.saveFiles(fs); return; }
+      for (const f of fs) await CNC.saveFile(f.name, f.text);
       CNC.toast(`${parts.length} DXF file${parts.length === 1 ? '' : 's'} saved`); return;
     }
     // one file: parts side by side with a 50 mm gap, a label above each (layer LABEL)
     let x = 0; const placed = parts.map((p) => { const dx = x; x += p.w + 50; const tf = (q) => [q[0] + dx, q[1]]; return { ...p, outer: p.outer.map((l) => l.map(tf)), inner: p.inner.map((l) => l.map(tf)), holes: p.holes.map((h) => ({ ...h, p: tf(h.p) })) }; });
-    await CNC.saveFile(`${base}_parts.dxf`, STACK.dxf(placed, { hd, labels: true }));
+    const text = STACK.dxf(placed, { hd, labels: true });
+    if (cloud) { await CNCCLOUD.saveFiles([{ kind: 'dxf', name: `${base}_parts.dxf`, text }]); return; }
+    await CNC.saveFile(`${base}_parts.dxf`, text);
     CNC.toast(`${parts.length} part${parts.length === 1 ? '' : 's'} saved in one DXF`);
   }
 
@@ -327,7 +331,7 @@
     const s = N.sheets[i], hd = P.dowel.d + (P.dowel.clear || 0);
     const parts = s.parts.map((p) => ({ name: `${p.k + 1}${p.tag || ''}`, tag: p.tag, outer: p.outer, inner: p.inner, holes: p.holes, edges: p.edges }));
     const { vecs, tps } = jobFromParts(parts, { hd, t: P.t, blind: P.dowel.blind });
-    const job = { ...CNC.S.job, W: P.sheet.W, H: P.sheet.H, T: P.t, name: `${P.name} – sheet ${i + 1} of ${N.sheets.length}`, stack: P };
+    const job = { ...CNC.S.job, jid: window.CNCCLOUD ? CNCCLOUD.newId() : undefined, W: P.sheet.W, H: P.sheet.H, T: P.t, name: `${P.name} – sheet ${i + 1} of ${N.sheets.length}`, stack: P };
     return { job, vecs, tps };
   }
   // every layer as a real shape → the Nesting app (true-shape nesting); its sheets come back with “→ CNC Studio”
@@ -362,7 +366,7 @@
   }
   async function saveAll() {
     for (let i = 0; i < N.sheets.length; i++) {
-      const j = sheetJob(i), data = JSON.stringify({ app: 'cnc-studio', v: 1, job: j.job, vecs: j.vecs, tps: j.tps, tools: CNC.S.tools }, null, 1);
+      const j = sheetJob(i), data = JSON.stringify({ app: 'cnc-studio', v: 1, job: { ...j.job, jid: undefined }, vecs: j.vecs, tps: j.tps, tools: CNC.S.tools }, null, 1);
       await CNC.saveFile(`${(P.name || 'stack').replace(/[^\w.-]+/g, '_')}_sheet${i + 1}of${N.sheets.length}.cncjob`, data);
     }
   }
@@ -395,6 +399,8 @@
     if (b.id === 'stSaveAll') { saveAll(); return; }
     if (b.id === 'stDxfOpen') { tab = 'layers'; renderTabs(); $('stList').scrollTop = 0; return; }
     if (b.id === 'stDxfGo') { exportDxf(); return; }
+    if (b.id === 'stDxfCloud') { exportDxf(true); return; }
+    if (b.id === 'stSheetsCloud') { CNCCLOUD.saveSheets(N.sheets.map((_, i) => sheetJob(i))); return; }
     if (b.id === 'stViewReset') { Object.assign(view, { yaw: -0.65, pitch: 0.62, zoom: 1, px: 0, py: 0, explode: 0, upto: null }); $('stExplode').value = 0; draw(); return; }
     if (b.dataset.dxall !== undefined) { dxfSel = new Set(b.dataset.dxall === '1' ? pieceList().map((x) => x.key) : []); renderTabs(); return; }
     if (b.dataset.dxl !== undefined) { const ks = pieceList().filter((x) => x.L.k === +b.dataset.dxl).map((x) => x.key), on = ks.every((k) => dxfSel.has(k)); ks.forEach((k) => (on ? dxfSel.delete(k) : dxfSel.add(k))); renderTabs(); return; }
