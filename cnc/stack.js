@@ -179,24 +179,32 @@ const STACK = (() => {
     });
   }
 
-  // dowels of a split stack: for each joint between two layers, every area where a part lies on a part gets its own dowels,
+  // dowels of a split stack: for each joint between two layers, dowels go only into areas where a part lies on a part,
   // at least `edge` of wood away from every edge and every cut of both layers
   function bondDowels(layers, D, warn) {
-    const d = D.d || 8, r = d / 2 + (D.clear || 0) / 2, margin = r + (D.edge || 6), sp = Math.max(D.spacing || 200, 3 * d), pitch = 3 * d, joints = [];
+    const d = D.d || 8, r = d / 2 + (D.clear || 0) / 2, margin = r + (D.edge || 6), sp = Math.max(D.spacing || 300, 3 * d), pitch = 3 * d, joints = [];
     let prev = []; const thin = new Set(), none = new Set();
     for (let j = 0; j < layers.length - 1; j++) {
       const A = layers[j], B = layers[j + 1], pa = A.pieces || [A], pb = B.pieces || [B];
       const key = `D${[A, B].map((L) => sigOf(L.region) + (L.cutId || 'w') + (L.cuts || []).length).join('|')}|${j % 2}|${[d, r, margin, sp, D.inset].join()}|${prev.map((p) => p.map(Math.round).join()).join(' ')}`;
       const res = memo(key, () => {
-        const c = inter(A.region, B.region), mine = [], cnt = [pa.map(() => 0), pb.map(() => 0)];
-        const areas = islands(diff(c, [...(A.cuts || []), ...(B.cuts || [])])).map((reg) => { const m = innerPt(reg); return { reg, a: pa.findIndex((x) => inside(x.region, m)), b: pb.findIndex((x) => inside(x.region, m)), size: area(reg[0]) }; });
+        const c = inter(A.region, B.region), mine = [], cnt = [pa.map(() => 0), pb.map(() => 0)], tied = [pa.map(() => new Set()), pb.map(() => new Set())];
+        const areas = islands(diff(c, [...(A.cuts || []), ...(B.cuts || [])])).map((reg) => { const m = innerPt(reg); return { reg, a: pa.findIndex((x) => inside(x.region, m)), b: pb.findIndex((x) => inside(x.region, m)), size: area(reg[0]), m }; });
         const ring = c.some((p) => area(p) < 0), lines = ring ? centreLoops(offset(light(c), -margin), true, D) : [];
         const free = (p) => prev.every((q) => dist(p, q) >= pitch) && mine.every((h) => dist(p, h.p) >= pitch);
-        const put = (ar, p) => { mine.push({ p }); cnt[0][ar.a]++; cnt[1][ar.b]++; };
+        const put = (ar, p) => { mine.push({ p }); cnt[0][ar.a]++; cnt[1][ar.b]++; tied[0][ar.a].add(ar.b); tied[1][ar.b].add(ar.a); };
         // nearest free spot to s on a line (between lo and hi, or all the way round a loop)
         const slide = (ar, L, s, lo, hi, step = 4) => { const len = perim(L), max = hi === undefined ? len / 2 : hi - lo; for (let e = 0; e <= max; e += step) for (const g of e ? [s + e, s - e] : [s]) { if (hi !== undefined && (g < lo - 1e-6 || g > hi + 1e-6)) continue; const p = along(L, ((g % len) + len) % len); if (inside(ar.safe, p) && free(p)) { put(ar, p); return true; } } return false; };
-        for (const ar of areas) {
-          ar.safe = offset(ar.reg, -margin); if (!ar.safe.length || ar.a < 0 || ar.b < 0) { ar.safe = []; continue; }
+        for (const ar of areas) { ar.safe = ar.a < 0 || ar.b < 0 ? [] : offset(ar.reg, -margin); ar.runs = []; }
+        // as few dowels as hold the stack: first the overlaps whose parts still need a dowel (two per part, into two different parts), the farthest from the
+        // others first; after that only overlaps with no dowel of this joint within the spacing
+        const left = new Set(areas.filter((x) => x.safe.length)), lone = (ar) => (pa.length > 1 && areas.filter((x) => x.a === ar.a && x.safe.length).length < 2) || (pb.length > 1 && areas.filter((x) => x.b === ar.b && x.safe.length).length < 2);
+        // a part still needs a dowel here if it has fewer than two, or holds on to one neighbour only and this is another one
+        const wants = (k, i, o) => Math.max(0, 2 - cnt[k][i], tied[k][i].size === 1 && !tied[k][i].has(o) ? 1 : 0);
+        while (left.size) {
+          let ar = null, top = null; for (const x of left) { const need = wants(0, x.a, x.b) + wants(1, x.b, x.a), far = mine.length ? Math.min(...mine.map((h) => dist(h.p, x.m))) : x.size / 1e6, v = [need, far]; if (!top || v[0] > top[0] || (v[0] === top[0] && v[1] > top[1] + 1e-6)) { top = v; ar = x; } }
+          left.delete(ar); if (!top[0] && top[1] < sp) continue;
+          const least = lone(ar) ? 2 : 1;
           // where the middle line of the band runs through this overlap
           const runs = [];
           for (const L of lines) {
@@ -208,13 +216,13 @@ const STACK = (() => {
           for (const q of ar.runs) {
             const l = q.hi - q.lo;
             if (q.loop) { const n = Math.max(4, 2 * Math.round(l / sp / 2)); for (let i = j % 2; i < n; i += 2) slide(ar, q.L, ((i + 0.5) * l) / n); continue; }
-            const m = l < 0.9 * sp ? 1 : Math.max(2, Math.round(l / (2 * sp))), slots = 2 * m, tr = Math.min(l * 0.12, 40);
-            for (let i = 0; i < slots; i++) { const set = m === 2 ? [0, 1, 1, 0][i] : i % 2; if (set === j % 2) slide(ar, q.L, q.lo + (m === 1 ? l * (i ? 0.72 : 0.28) : tr + ((l - 2 * tr) * i) / (slots - 1)), q.lo, q.hi); }
+            const m = Math.max(l > 3 * pitch ? least : 1, Math.round((l + 2 * margin) / (2 * sp))), slots = 2 * m, tr = Math.min(l * 0.12, 40);
+            for (let i = 0; i < slots; i++) { const set = m === 2 ? [0, 1, 1, 0][i] : i % 2; if (set === j % 2) slide(ar, q.L, q.lo + (m === 1 ? l * (i ? 0.75 : 0.25) : tr + ((l - 2 * tr) * i) / (slots - 1)), q.lo, q.hi); }
           }
           if (!ar.runs.length) {
             // full on full: holes round the inside of the overlap, the two sets on opposite corners
             ar.loops = centreLoops(ar.safe, false, D);
-            for (const L of ar.loops) { const len = perim(L), n = len < 3.6 * sp ? 2 : Math.max(4, Math.round(len / sp / 4) * 4), s0 = bottomMid(L); for (let i = j % 2; i < n; i += 2) slide(ar, L, s0 + ((i + 0.5) * len) / n); }
+            for (const L of ar.loops) { const len = perim(L), n = 2 * Math.max(least, Math.round(ar.size / (1.5 * sp * sp))), s0 = bottomMid(L); for (let i = j % 2; i < n; i += 2) slide(ar, L, s0 + ((i + 0.5) * len) / n); }
           }
         }
         // a part held by fewer than two dowels gets more where there is room
@@ -284,7 +292,7 @@ const STACK = (() => {
       else {
         // contour layers: holes on the centre line of the band; full layers: a set distance in from the edge
         const loops = centreLoops(Cr, common.some((p) => area(p) < 0), D);
-        const sp = Math.max(D.spacing || 200, 3 * (D.d || 8)), dd = D.d || 8;
+        const sp = Math.max(D.spacing || 300, 3 * (D.d || 8)), dd = D.d || 8;
         for (const L of loops) {
           // a multiple of 4 holes, started half a step from the middle of the bottom side: symmetric left/right and front/back
           const len = perim(L), s0 = bottomMid(L); let cnt = Math.max(4, Math.round(len / sp / 4) * 4);

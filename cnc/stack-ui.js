@@ -4,7 +4,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r1 = (v) => Math.round(v * 10) / 10;
   const DEF = { name: 'Coffee table', shape: 'rrect', W: 800, D: 800, R: 80, H: 400, rTop: 30, topKind: 'round', rBot: 30, botKind: 'round', wall: 120, solidTop: 2, solidBot: 0, t: 18, steps: 'out', fill: 'contour', layerFill: {}, side: 'straight', sideAmt: 40, customPts: null, split: 'none', splitWhole: true,
-    dowel: { on: true, d: 8, clear: 0, spacing: 200, edge: 6, blind: 10, inset: 30 }, sheet: { W: 2800, H: 2070, gap: 15, margin: 10, rot: true, mirrorTop: true } };
+    dowel: { on: true, d: 8, clear: 0, spacing: 300, v: 2, edge: 6, blind: 10, inset: 30 }, sheet: { W: 2800, H: 2070, gap: 15, margin: 10, rot: true, mirrorTop: true } };
   let body = null;
   // take shape, height, sides and edges from the body; returns false when the body has no outline
   function fromBody(b) {
@@ -45,7 +45,7 @@
   function open(opts = {}) {
     const S = CNC.S, old = S.job.stack || {};
     P = JSON.parse(JSON.stringify({ ...DEF, ...old, dowel: { ...DEF.dowel, ...(old.dowel || {}) }, sheet: { ...DEF.sheet, W: S.job.W, H: S.job.H, ...(old.sheet || {}) } }));
-    { const n = STACK.splitN(P.split); P.split = n > 1 ? n : 'none'; delete P.splitStagger; } // older jobs: halves / quarters → number of parts
+    { const n = STACK.splitN(P.split); P.split = n > 1 ? n : 'none'; delete P.splitStagger; if (old.dowel && !old.dowel.v) { if (P.dowel.spacing === 200) P.dowel.spacing = 300; P.dowel.v = 2; } } // older jobs: halves / quarters → number of parts
     if (!old.fill && old.wall !== undefined) P.fill = old.wall > 0 ? 'contour' : 'full';
     // the 3D stack slices a body made in the drawing (Extrude); its shape, height, sides and edges come from the body
     const bodies = (S.bodies || []).filter((b) => !b.cut);
@@ -88,7 +88,7 @@
     <section class="card"><h2>Dowels</h2>
       <label class="chk"><input type="checkbox" data-s="dowel.on" ${P.dowel.on ? 'checked' : ''}>Dowel holes to align and hold the layers</label>
       ${P.dowel.on ? `<div class="g3" style="margin-top:8px">${num('dowel.d', 'Dowel Ø', P.dowel.d)}${num('dowel.clear', 'Hole extra', P.dowel.clear)}${num('dowel.spacing', 'Spacing', P.dowel.spacing)}${num('dowel.edge', 'Min wall', P.dowel.edge)}${num('dowel.inset', 'In from edge', P.dowel.inset)}${num('dowel.blind', 'Top: blind depth', P.dowel.blind)}</div>
-      <p class="hint">Each dowel joins two layers, and the next pair of layers uses other places, so every layer is pinned to the next.${STACK.splitN(P.split) > 1 ? ' In cut layers dowels sit only where two parts overlap.' : ''} Holes go through, except the top layer: blind from below, so the top stays clean.</p>` : ''}</section>
+      <p class="hint">Each dowel joins two layers, and the next pair of layers uses other places, so every layer is pinned to the next.${STACK.splitN(P.split) > 1 ? ' In cut layers dowels sit only where two parts overlap, at least two per part where they fit.' : ''} Holes go through, except the top layer: blind from below, so the top stays clean.</p>` : ''}</section>
     <section class="card"><h2>Sheets</h2>
       <div class="g2">${num('sheet.W', 'Sheet X', P.sheet.W)}${num('sheet.H', 'Sheet Y', P.sheet.H)}${num('sheet.gap', 'Gap between parts', P.sheet.gap)}${num('sheet.margin', 'Sheet edge margin', P.sheet.margin)}</div>
       <h3>Cut each layer into parts (better nesting)</h3><div id="stSplit"></div>
