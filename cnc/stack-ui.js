@@ -111,8 +111,11 @@
   function panelCards() {
     const q = P.panel, b = PANELS.build(panelInput()), R0 = q.R > 0 ? q.R : b.autoR || 25, off = q.off || {};
     return `<section class="card"><h2>Rounded corner piece</h2>
-      <div class="g2">${num('panel.R', 'Outer radius', R0, 'min="1"')}${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.arm', 'Arm behind the panel', q.arm, 'min="10"')}${num('panel.armT', 'Arm thickness', q.armT, 'min="2"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
-      <p class="hint">Your corner DB kampas R25, v3: solid between the panels, with an arm behind each panel for the screws. Each side gets shorter by the radius plus the straight part and the gap, at both ends.</p></section>
+      <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;align-items:end">${num('panel.R', 'Radius R', R0, 'min="1"')}<div><input type="range" id="stR" aria-label="Radius R" min="1" max="${Math.max(R0, 100)}" step="1" value="${R0}" style="width:100%"><div class="hint" style="display:flex;justify-content:space-between;margin:0"><span id="stRlo"></span><span id="stRhi"></span></div></div></div>
+      <button type="button" class="sm" id="stRback" style="margin-top:6px" hidden></button>
+      <div id="stPanSize" style="margin:10px 0"></div>
+      <div class="g2">${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.arm', 'Arm behind the panel', q.arm, 'min="10"')}${num('panel.armT', 'Arm thickness', q.armT, 'min="2"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
+      <p class="hint">Made after your corner DB kampas R25, v3: solid between the panels, with an arm behind each panel for the screws. Print the corner with the same radius as here.</p></section>
     <section class="card"><h2>Panels to make</h2><div class="g2">${(b.all || []).slice().reverse().map((x) => `<label class="chk"><input type="checkbox" data-pn="${x}" ${off[x] ? '' : 'checked'}>${x}</label>`).join('')}</div></section>
     <section class="card"><h2>Screw holes</h2>
       <h3 style="margin-top:0">Corner piece to panel</h3>${seg('panel.from', [['inside', 'From inside'], ['through', 'Through the panel']], q.from)}
@@ -143,7 +146,20 @@
     };
     setTimeout(next, 150);
     const en = $('stEdgeNotes'); if (en) en.innerHTML = R.edgeNotes && R.edgeNotes.length ? `<ul class="msgs" style="margin-top:8px">${R.edgeNotes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
-    renderSplit(); renderFoot(); renderTabs(); draw();
+    renderSizes(); renderSplit(); renderFoot(); renderTabs(); draw();
+  }
+  // panel sizes next to the radius, so they can be seen changing with it; equal panels share a line
+  function renderSizes() {
+    const el = $('stPanSize'); if (!el) return;
+    // the slider runs from the panel thickness to the biggest radius that fits this body
+    const s = $('stR'), now = P.panel.R > 0 ? P.panel.R : R.autoR || 25, lo = Math.min(P.t, now), hi = Math.max(P.t, now, R.maxR || 0), bk = $('stRback');
+    s.min = lo; s.max = hi; s.value = now; $('stRlo').textContent = `R${r1(lo)}`; $('stRhi').textContent = `R${r1(hi)}`;
+    bk.hidden = !R.autoR || r1(now) === R.autoR; bk.textContent = `Back to R${R.autoR}`;
+    if (!R.panels) { el.innerHTML = `<ul class="msgs">${R.warn.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`; return; }
+    const by = new Map(), p = R.panels;
+    for (const L of R.layers) { const b = STACK.bbox(L.outer), k = `${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)}${/^(Top|Bottom)$/.test(L.name) ? `, R${r1(p.R)}` : ''}`; by.set(k, [...(by.get(k) || []), L.name]); }
+    const cuts = [...new Set(p.cut.map((c) => r1(c + (p.Q.gap || 0))))];
+    el.innerHTML = `<table style="width:100%"><tbody>${[...by].map(([k, ns]) => `<tr><td>${ns.map(esc).join(', ')}</td><td style="text-align:right"><b>${k}</b></td></tr>`).join('')}</tbody></table><p class="hint" style="margin:6px 0 0">Each side is ${cuts.join(' or ')} mm shorter at each end.</p>`;
   }
   const OPTS = [1, 2, 3, 4, 6, 8]; let variants = {}, variantRun = 0;
   function renderSplit() {
@@ -470,8 +486,15 @@
     if (e.target.type === 'number' && !Number.isFinite(v)) return;
     set(P, k, v); clearTimeout(t0); t0 = setTimeout(() => { confirmSend = false; calc(); if (e.target.type === 'checkbox') renderSide(); }, e.target.type === 'checkbox' ? 0 : 250);
   });
+  // the radius slider: the number box, panel sizes and 3D view follow while it moves
+  dlg.addEventListener('input', (e) => {
+    const n = dlg.querySelector('[data-s="panel.R"]'), s = $('stR'); if (!n || !s) return;
+    if (e.target === n) { if (+n.value > 0) s.value = n.value; return; }
+    if (e.target !== s) return; P.panel.R = +s.value; n.value = s.value; confirmSend = false; clearTimeout(t0); t0 = setTimeout(calc, 30);
+  });
   dlg.addEventListener('click', (e) => {
     const b = e.target.closest('button, input[type=range]'); if (!b) return;
+    if (b.id === 'stRback') { P.panel.R = null; renderSide(); calc(); return; }
     if (b.id === 'stClose') { dlg.close(); return; }
     if (b.id === 'stExtrude') { dlg.close(); document.querySelector('[data-cmd="extrude"]') ? document.querySelector('[data-cmd="extrude"]').click() : null; return; }
     if (b.id === 'stEditBody') { CNC.S.job.stack = P; CNC.persist(); dlg.close(); CNC.selectBody(body.id); return; }

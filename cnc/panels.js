@@ -61,6 +61,8 @@ const PANELS = (() => {
     // how much each side gives up at a corner, measured from the sharp corner point
     const need = R * Math.max(...cs.map((c) => c.k)) + (Q.leg || 0);
     if (cs.some((c) => R * c.k + (Q.leg || 0) < t * c.k - 1e-9)) warn.push(`A corner piece of ${r1(need)} mm is smaller than the ${t} mm panel, so the walls would run into each other. They are shortened to clear each other; use a radius of at least ${t} mm.`);
+    // biggest radius that still leaves a usable panel on every side
+    const maxR = Math.floor(Math.min(...sd.map((s, i) => { const c0 = cs[(i - 1 + n) % n], c1 = cs[i]; return (len(sub(c1.c, c0.c)) - 2 * ((Q.leg || 0) + (Q.gap || 0) + Q.sx + 10)) / (c0.k + c1.k); })) + 1e-6);
     const cut = cs.map((c) => Math.max(R * c.k + (Q.leg || 0), t * c.k));
     const pieces = Math.max(1, Math.ceil(h / Math.max(20, Q.print || 200) - 1e-9)), ph = h / pieces, per = Math.max(1, Math.round(Q.per || 1));
     const inside = Q.from !== 'through', wallHole = inside ? { d: Q.pilot, r: Q.pilot / 2, blind: true } : { d: Q.thr, r: Q.thr / 2, blind: false }, capHole = { d: Q.thr, r: Q.thr / 2, blind: false };
@@ -77,7 +79,7 @@ const PANELS = (() => {
       const w = { name: nm[i], i, a, u: s.u, m: [-s.u[1], s.u[0]], L, full, holes, on: on(nm[i]) }; walls.push(w);
       if (w.on) for (const x of xs) capPts.push(at(at(a, s.u, x), w.m, t / 2));
     }
-    if (short.length) return none(`${short.join(', ')}: too short for a panel between two corner pieces. Use a smaller corner radius, a shorter straight part or a bigger body.`);
+    if (short.length) return { ...none(`${short.join(', ')}: too short for a panel between two corner pieces. ${maxR >= t ? `The biggest radius that fits is R${maxR}.` : 'Use a shorter straight part or a bigger body.'}`), maxR, autoR, all };
     if (meet.length) warn.push(`${meet.map((x) => x[0]).join(', ')}: the arms of the two corner pieces run into each other. Make the arms ${Math.floor(Math.min(...meet.map((x) => x[1])) / 2)} mm or shorter.`);
     const outline = cs.flatMap((c) => arc(c, R)), kind = (k) => (k === 'chamfer' ? 'chamfer' : 'round-over'), layers = [];
     const rect = (w, hh) => [[0, 0], [w, 0], [w, hh], [0, hh]];
@@ -95,7 +97,7 @@ const PANELS = (() => {
     for (const w of walls) if (w.on) push(w.name, rect(w.L, h), w.holes, [], zb, zb + h);
     if (on('Top')) push('Top', outline, caps(Q.topScrew), eTop, H - t, H);
     const nCaps = (on('Top') && Q.topScrew ? 1 : 0) + (on('Bottom') && Q.botScrew ? 1 : 0);
-    return { panels: { walls, corners: cs, cut, R, h, zb, pieces, ph, Q, inside, hasTop: on('Top'), hasBottom: on('Bottom') }, layers, warn, edgeNotes, bom: [], n: layers.length, H, all, base, bb: ST.bbox([outline]), autoR,
+    return { panels: { walls, corners: cs, cut, R, h, zb, pieces, ph, Q, inside, hasTop: on('Top'), hasBottom: on('Bottom') }, layers, warn, edgeNotes, bom: [], n: layers.length, H, all, base, bb: ST.bbox([outline]), autoR, maxR,
       corner: { R, places: n, pieces, h: ph, count: n * pieces }, screws: { corner: walls.reduce((s, w) => s + (w.on ? w.holes.length : 0), 0), cap: capPts.length * nCaps } };
   }
   // plan of the corner piece at corner i: its whole outline, the same split into the solid part between the panels
