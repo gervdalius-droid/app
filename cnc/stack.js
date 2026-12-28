@@ -44,6 +44,204 @@ const STACK = (() => {
     return Math.max(0, s);
   }
 
+  // lines for dowels inside a region that is already set in from its edges:
+  // ring = the middle of the band; otherwise a set distance further in
+  function centreLoops(Cr, ring, D) {
+    if (!Cr.length) return [];
+    // deepest inset that still leaves something (to ~0.2 mm); a square-joint offset is enough for the yes/no test and far quicker
+    const cb = bbox(Cr); let lo = 0, hi = Math.min(cb.x1 - cb.x0, cb.y1 - cb.y0) / 2 + 1;
+    const leaves = (m) => { const co = new C.ClipperOffset(2, 0.5 * SC), out = new C.Paths(); co.AddPaths(Cr.map(toC), C.JoinType.jtSquare, C.EndType.etClosedPolygon); co.Execute(out, -m * SC); return out.some((q) => Math.abs(C.Clipper.Area(q)) > 0.01 * SC * SC); };
+    // band of constant width w: area = w × (outer + inner length) / 2, so the centre line is area / (outer + inner) in
+    const bandHalf = ring ? Math.abs(Cr.reduce((a, p) => a + area(p), 0)) / Cr.reduce((a, p) => a + perim(p), 0) : 0;
+    const want = (ring ? bandHalf : D.inset ?? 30) / (ring ? 0.99 : 0.95); // usually there is room for the wanted line: one test instead of a search
+    if (leaves(want)) lo = want; else while (hi - lo > 0.2) { const m = (lo + hi) / 2; if (leaves(m)) lo = m; else hi = m; }
+    const delta = ring ? Math.min(bandHalf, lo * 0.99) : Math.min(lo * 0.95, D.inset ?? 30);
+    return offset(Cr.filter((p) => area(p) > 0), -delta).filter((p) => area(p) > 0); // a line at this distance in from the outside
+  }
+  // where the vertical centre line crosses the bottom of a loop, as a length along it
+  function bottomMid(L) {
+    const b = bbox([L]), mx = (b.x0 + b.x1) / 2; let s0 = 0, by = Infinity, acc = 0;
+    for (let i = 0; i < L.length; i++) { const a = L[i], c = L[(i + 1) % L.length], l = dist(a, c); if ((a[0] - mx) * (c[0] - mx) <= 0 && Math.abs(c[0] - a[0]) > 1e-12) { const t = (mx - a[0]) / (c[0] - a[0]), y = a[1] + (c[1] - a[1]) * t; if (y < by) { by = y; s0 = acc + t * l; } } acc += l; }
+    return s0;
+  }
+
+  /* ---------- brick bond: how split layers are cut, and dowels inside the overlaps ----------
+     Every layer is cut into N parts so that each joint sits over the middle of a part in the layers above and below.
+     Rings: N cuts straight across the band, half a part further round on every other layer.
+     Full layers: rows of bricks or planks; the cut pattern is chosen so neighbouring layers cross or shift by half a part. */
+  const splitN = (s) => { if (!s || s === 'none') return 1; if (s === 'alt' || s === 'x' || s === 'y') return 2; if (s === 'cross') return 4; const n = Math.round(+s); return n > 1 ? Math.min(24, n) : 1; };
+  const KERF = 0.01; // cuts are drawn as a 0.01 mm slit, so they work on any outline
+  const slit = (a, b) => { const l = dist(a, b) || 1, nx = (-(b[1] - a[1]) / l) * KERF / 2, ny = ((b[0] - a[0]) / l) * KERF / 2; return ccw([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]]); };
+  const inside = (paths, p) => { let w = 0; for (const q of paths) for (let i = 0, n = q.length; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; if (a[1] <= p[1] ? b[1] > p[1] : b[1] <= p[1]) { const c = (b[0] - a[0]) * (p[1] - a[1]) - (p[0] - a[0]) * (b[1] - a[1]); if (b[1] > a[1] ? c > 0 : c < 0) w += b[1] > a[1] ? 1 : -1; } } return w > 0; };
+  // loose pieces of a region: each outside loop with the holes that lie in it
+  function islands(reg) { const outs = reg.filter((p) => area(p) > 1), ins = reg.filter((p) => area(p) < -1); return outs.map((o) => [o, ...ins.filter((h) => inside([o], h[0]))]); }
+  // a point well inside a piece: the middle of the widest gap on a few scan lines
+  function innerPt(reg) {
+    const b = bbox(reg); let best = null;
+    for (const f of [0.5, 0.31, 0.69, 0.13, 0.87]) {
+      const y = b.y0 + (b.y1 - b.y0) * f + 0.00037, xs = [];
+      for (const q of reg) for (let i = 0; i < q.length; i++) { const a = q[i], c = q[(i + 1) % q.length]; if ((a[1] > y) !== (c[1] > y)) xs.push(a[0] + ((c[0] - a[0]) * (y - a[1])) / (c[1] - a[1])); }
+      xs.sort((u, v) => u - v);
+      for (let i = 0; i + 1 < xs.length; i += 2) if (!best || xs[i + 1] - xs[i] > best.w) best = { w: xs[i + 1] - xs[i], p: [(xs[i] + xs[i + 1]) / 2, y] };
+    }
+    return best ? best.p : reg[0][0];
+  }
+  const light = (reg) => reg.map((p) => fromC(C.Clipper.CleanPolygon(toC(p), 0.15 * SC))).filter((p) => p.length > 2); // fewer points on curves, to 0.15 mm
+  const sigOf = (reg) => reg.map((p) => { const b = bbox([p]); return [p.length, area(p), b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 50)).join(','); }).join(';');
+
+  // 2N points round the middle of the band, evenly spaced and kept away from the corners; odd / even layers take turns
+  function ringJoints(base, wall, N) {
+    const L = offset([base], -wall / 2).filter((p) => area(p) > 0).sort((a, b) => area(b) - area(a))[0]; if (!L) return null;
+    const len = perim(L), at = (s) => along(L, ((s % len) + len) % len), half = len / (2 * N);
+    const corners = []; { let acc = 0; for (let i = 0; i < L.length; i++) { const o = L[(i - 1 + L.length) % L.length], a = L[i], b = L[(i + 1) % L.length], t = Math.atan2((a[0] - o[0]) * (b[1] - a[1]) - (a[1] - o[1]) * (b[0] - a[0]), (a[0] - o[0]) * (b[0] - a[0]) + (a[1] - o[1]) * (b[1] - a[1])); if (Math.abs(t) > 1e-4) corners.push([acc, Math.abs(t)]); acc += dist(a, b); } }
+    const bend = (s, w) => { let k = 0; for (const [c, t] of corners) { let d = Math.abs(((s - c) % len + len) % len); d = Math.min(d, len - d); if (d < 3 * w) k += t * Math.exp(-((d / w) ** 2)); } return k; };
+    // the best start: every joint as far from the corners as it can be
+    const bx = bbox([L]), mid = (bx.x0 + bx.x1) / 2; let s0 = 0, by = Infinity; for (let s = 0, st = len / 720; s < len; s += st) { const p = at(s); if (Math.abs(p[0] - mid) <= st && p[1] < by) { by = p[1]; s0 = s; } }
+    let best = null; const w1 = half / 2;
+    for (let i = 0; i <= 40; i++) { const f = (half * i) / 40; let k = 0; for (let j = 0; j < 2 * N; j++) k += bend(s0 + f + j * half, w1); if (!best || k < best.k - 1e-3) best = { k, f }; }
+    const w2 = Math.min(wall / 2 + 10, half / 2), out = [];
+    for (let j = 0; j < 2 * N; j++) {
+      const s = s0 + best.f + j * half; let g = null;
+      for (let i = -20; i <= 20; i++) { const d = (i / 20) * half * 0.22, k = bend(s + d, w2) + Math.abs(i / 20) * 0.12; if (!g || k < g.k - 1e-6) g = { k, s: s + d }; }
+      const p = at(g.s), a = at(g.s - 4), b = at(g.s + 4), l = dist(a, b) || 1; out.push({ p, n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] });
+    }
+    return out;
+  }
+  // a cut straight across the band at p, from edge to edge of this layer
+  function acrossBand(region, j) {
+    const ts = [];
+    for (const q of region) for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], ex = b[0] - a[0], ey = b[1] - a[1], d = j.n[0] * ey - j.n[1] * ex; if (Math.abs(d) < 1e-12) continue; const wx = a[0] - j.p[0], wy = a[1] - j.p[1], t = (wx * ey - wy * ex) / d, u = (wx * j.n[1] - wy * j.n[0]) / d; if (u >= 0 && u < 1) ts.push(t); }
+    ts.sort((a, b) => a - b); let best = null;
+    for (let i = 0; i + 1 < ts.length; i++) { const m = (ts[i] + ts[i + 1]) / 2; if (ts[i + 1] - ts[i] < 0.01 || !inside(region, [j.p[0] + j.n[0] * m, j.p[1] + j.n[1] * m])) continue; const d = ts[i] <= 0 && ts[i + 1] >= 0 ? 0 : Math.min(Math.abs(ts[i]), Math.abs(ts[i + 1])); if (!best || d < best.d) best = { d, a: ts[i] - 0.5, b: ts[i + 1] + 0.5 }; }
+    return best ? slit([j.p[0] + j.n[0] * best.a, j.p[1] + j.n[1] * best.a], [j.p[0] + j.n[0] * best.b, j.p[1] + j.n[1] * best.b]) : null;
+  }
+  // ways to cut a full layer into N: planks (one row) or two rows of bricks, in both directions, moved a quarter part either way
+  function plateCuts(b, N) {
+    const out = [], W = b.x1 - b.x0, D = b.y1 - b.y0, far = Math.max(W, D) + 1000;
+    for (const rows of N >= 4 && N % 2 === 0 ? [1, 2] : [1]) for (const ax of ['x', 'y']) for (const sh of rows === 1 ? [0, -1, 1] : [-1, 1]) {
+      const n = N / rows, A = ax === 'x' ? W : D, B = ax === 'x' ? D : W, a0 = ax === 'x' ? b.x0 : b.y0, b0 = ax === 'x' ? b.y0 : b.x0, pt = (u, v) => (ax === 'x' ? [u, v] : [v, u]), cuts = [];
+      for (let r = 0; r < rows; r++) {
+        const v0 = r ? b0 + (B * r) / rows : b0 - far, v1 = r < rows - 1 ? b0 + (B * (r + 1)) / rows : b0 + B + far;
+        for (let i = 1; i < n; i++) { const u = a0 + (A / n) * (i + (r % 2 ? -sh : sh) / 4); cuts.push(slit(pt(u, v0), pt(u, v1))); }
+        if (r) cuts.push(slit(pt(a0 - far, b0 + (B * r) / rows), pt(a0 + A + far, b0 + (B * r) / rows)));
+      }
+      out.push({ id: `${rows}${ax}${sh}`, cuts });
+    }
+    return out;
+  }
+  // how much of the joints in one layer runs along (within 25 mm of) a joint in the other layer: 0 = none, 1 = all
+  function alignedPart(region, cuts, other) {
+    const ends = (c) => [[(c[0][0] + c[3][0]) / 2, (c[0][1] + c[3][1]) / 2], [(c[1][0] + c[2][0]) / 2, (c[1][1] + c[2][1]) / 2]], o = other.map(ends); let n = 0, k = 0;
+    for (const [a, b] of cuts.map(ends)) {
+      const l = dist(a, b), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      for (let s = 5; s < l; s += 10) { const p = [a[0] + u[0] * s, a[1] + u[1] * s]; if (!inside(region, p)) continue; n++;
+        if (o.some(([c, d]) => { const m = dist(c, d), v = [(d[0] - c[0]) / m, (d[1] - c[1]) / m], w = [p[0] - c[0], p[1] - c[1]], t = w[0] * v[0] + w[1] * v[1]; return Math.abs(u[0] * v[0] + u[1] * v[1]) > 0.8 && t > -25 && t < m + 25 && Math.abs(w[0] * v[1] - w[1] * v[0]) < 25; })) k++; }
+    }
+    return n ? k / n : 0;
+  }
+  const minis = new Map(), memo = (k, f) => { if (minis.has(k)) return minis.get(k); if (minis.size > 4000) minis.clear(); const v = f(); minis.set(k, v); return v; };
+
+  // choose the cuts of every layer → L.cuts (slits), L.pieces
+  function brickCut(layers, P, base, warn) {
+    const N = splitN(P.split); if (N < 2) return;
+    const last = layers.length - 1, whole = (i) => P.splitWhole !== false && layers.length > 2 && (i === 0 || i === last);
+    const bs = `${sigOf([base])}|${N}|${P.wall}`, joints = layers.some((L) => L.inner.length) ? memo('J' + bs, () => ringJoints(base, P.wall, N)) : null;
+    const plates = memo('C' + bs, () => plateCuts(bbox([base]), N));
+    const cutUp = (L, cuts) => islands(diff(L.region, cuts));
+    const states = layers.map((L, i) => {
+      if (whole(i)) return [{ id: 'w', cuts: [] }];
+      L.sig = sigOf(L.region);
+      if (L.inner.length && joints) { const cuts = joints.filter((_, j) => j % 2 === i % 2).map((j) => acrossBand(L.region, j)).filter(Boolean); if (cuts.length === N && cutUp(L, cuts).length === N) return [{ id: `r${i % 2}`, cuts }]; }
+      return plates;
+    });
+    // how well two neighbouring layers bond: no slivers, and every part lies over a joint of the other layer
+    const pair = (i, p, q) => (!p.cuts.length || !q.cuts.length ? 0 : memo(`P${bs}|${layers[i].sig}|${layers[i + 1].sig}|${p.id}|${q.id}`, () => {
+      const c = inter(layers[i].region, layers[i + 1].region), A = cutUp(layers[i], p.cuts), B = cutUp(layers[i + 1], q.cuts), na = A.map(() => new Set()), nb = B.map(() => new Set()); let k = 0, wide = 300;
+      for (const r of islands(diff(c, [...p.cuts, ...q.cuts]))) { const w = (2 * r.reduce((s, l) => s + area(l), 0)) / r.reduce((s, l) => s + perim(l), 0), m = innerPt(r), a = A.findIndex((x) => inside(x, m)), b = B.findIndex((x) => inside(x, m)); k += Math.max(0, 1 - w / 40); wide = Math.min(wide, w); if (a >= 0 && b >= 0 && w > 8) { na[a].add(b); nb[b].add(a); } }
+      return k + 4 * alignedPart(c, p.cuts, q.cuts) + 0.3 * (1 - wide / 300) + 0.5 * [...na, ...nb].filter((s) => s.size < 2).length;
+    }));
+    const alone = (i, p) => (!p.cuts.length || p.id[0] === 'r' ? 0 : memo(`A${bs}|${layers[i].sig}|${p.id}`, () => {
+      const A = cutUp(layers[i], p.cuts), ar = Math.max(...A.map((x) => { const b = bbox(x), w = b.x1 - b.x0, h = b.y1 - b.y0; return Math.max(w, h) / Math.max(1, Math.min(w, h)); }));
+      const len = A.reduce((s, x) => s + x.reduce((t, l) => t + perim(l), 0), 0) / perim(base); return Math.max(0, ar - 4) * 0.5 + Math.abs(A.length - N) * 2 + len * 0.05;
+    }));
+    // best chain of patterns from the bottom layer to the top one; all full layers use one style (planks, or two rows of bricks)
+    const chain = (style) => {
+      const st = states.map((l) => l.filter((p) => !/^\d/.test(p.id) || p.id[0] === style));
+      let row = st[0].map((p) => ({ k: alone(0, p), way: [p] }));
+      for (let i = 1; i <= last; i++) row = st[i].map((q) => { let b = null; for (const s of row) { const k = s.k + pair(i - 1, s.way[i - 1], q); if (!b || k < b.k - 1e-9) b = { k, s }; } return { k: b.k + alone(i, q), way: [...b.s.way, q] }; });
+      return row.sort((a, b) => a.k - b.k)[0];
+    };
+    const way = [...new Set(plates.map((p) => p.id[0]))].map(chain).sort((a, b) => a.k - b.k)[0].way, bb = bbox([base]), cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+    layers.forEach((L, i) => {
+      L.cuts = way[i].cuts; L.cutId = way[i].id; if (!L.cuts.length) return;
+      const ang = (r) => { const b = bbox(r); return (Math.atan2((b.y0 + b.y1) / 2 - cy, (b.x0 + b.x1) / 2 - cx) + 2 * Math.PI + 0.01) % (2 * Math.PI); };
+      L.pieces = cutUp(L, L.cuts).sort((a, b) => ang(a) - ang(b)).map((reg, j) => ({ k: L.k, solid: L.solid, edges: L.edges, region: reg, outer: [reg[0]], inner: reg.slice(1).map((p) => p.slice().reverse()), holes: [], tag: j < 26 ? 'abcdefghijklmnopqrstuvwxyz'[j] : `p${j + 1}` }));
+    });
+  }
+
+  // dowels of a split stack: for each joint between two layers, dowels go only into areas where a part lies on a part,
+  // at least `edge` of wood away from every edge and every cut of both layers
+  function bondDowels(layers, D, warn) {
+    const d = D.d || 8, r = d / 2 + (D.clear || 0) / 2, margin = r + (D.edge || 6), sp = Math.max(D.spacing || 300, 3 * d), pitch = 3 * d, joints = [];
+    let prev = []; const thin = new Set(), none = new Set();
+    for (let j = 0; j < layers.length - 1; j++) {
+      const A = layers[j], B = layers[j + 1], pa = A.pieces || [A], pb = B.pieces || [B];
+      const key = `D${[A, B].map((L) => sigOf(L.region) + (L.cutId || 'w') + (L.cuts || []).length).join('|')}|${j % 2}|${[d, r, margin, sp, D.inset].join()}|${prev.map((p) => p.map(Math.round).join()).join(' ')}`;
+      const res = memo(key, () => {
+        const c = inter(A.region, B.region), mine = [], cnt = [pa.map(() => 0), pb.map(() => 0)], tied = [pa.map(() => new Set()), pb.map(() => new Set())];
+        const areas = islands(diff(c, [...(A.cuts || []), ...(B.cuts || [])])).map((reg) => { const m = innerPt(reg); return { reg, a: pa.findIndex((x) => inside(x.region, m)), b: pb.findIndex((x) => inside(x.region, m)), size: area(reg[0]), m }; });
+        const ring = c.some((p) => area(p) < 0), lines = ring ? centreLoops(offset(light(c), -margin), true, D) : [];
+        const free = (p) => prev.every((q) => dist(p, q) >= pitch) && mine.every((h) => dist(p, h.p) >= pitch);
+        const put = (ar, p) => { mine.push({ p }); cnt[0][ar.a]++; cnt[1][ar.b]++; tied[0][ar.a].add(ar.b); tied[1][ar.b].add(ar.a); };
+        // nearest free spot to s on a line (between lo and hi, or all the way round a loop)
+        const slide = (ar, L, s, lo, hi, step = 4) => { const len = perim(L), max = hi === undefined ? len / 2 : hi - lo; for (let e = 0; e <= max; e += step) for (const g of e ? [s + e, s - e] : [s]) { if (hi !== undefined && (g < lo - 1e-6 || g > hi + 1e-6)) continue; const p = along(L, ((g % len) + len) % len); if (inside(ar.safe, p) && free(p)) { put(ar, p); return true; } } return false; };
+        for (const ar of areas) { ar.safe = ar.a < 0 || ar.b < 0 ? [] : offset(ar.reg, -margin); ar.runs = []; }
+        // as few dowels as hold the stack: first the overlaps whose parts still need a dowel (two per part, into two different parts), the farthest from the
+        // others first; after that only overlaps with no dowel of this joint within the spacing
+        const left = new Set(areas.filter((x) => x.safe.length)), lone = (ar) => (pa.length > 1 && areas.filter((x) => x.a === ar.a && x.safe.length).length < 2) || (pb.length > 1 && areas.filter((x) => x.b === ar.b && x.safe.length).length < 2);
+        // a part still needs a dowel here if it has fewer than two, or holds on to one neighbour only and this is another one
+        const wants = (k, i, o) => Math.max(0, 2 - cnt[k][i], tied[k][i].size === 1 && !tied[k][i].has(o) ? 1 : 0);
+        while (left.size) {
+          let ar = null, top = null; for (const x of left) { const need = wants(0, x.a, x.b) + wants(1, x.b, x.a), far = mine.length ? Math.min(...mine.map((h) => dist(h.p, x.m))) : x.size / 1e6, v = [need, far]; if (!top || v[0] > top[0] || (v[0] === top[0] && v[1] > top[1] + 1e-6)) { top = v; ar = x; } }
+          left.delete(ar); if (!top[0] && top[1] < sp) continue;
+          const least = lone(ar) ? 2 : 1;
+          // where the middle line of the band runs through this overlap
+          const runs = [];
+          for (const L of lines) {
+            const len = perim(L), n = Math.max(24, Math.ceil(len / 3)), st = len / n, on = []; for (let i = 0; i < n; i++) on.push(inside(ar.safe, along(L, i * st)));
+            if (on.every(Boolean)) { runs.push({ L, lo: 0, hi: len, loop: true }); continue; }
+            const z = on.indexOf(false); for (let i = 1, a = -1; i <= n; i++) { const k = on[(z + i) % n]; if (k && a < 0) a = z + i; if (!k && a >= 0) { runs.push({ L, lo: a * st, hi: (z + i - 1) * st }); a = -1; } }
+          }
+          ar.runs = runs.filter((q) => q.hi - q.lo > pitch); if (!ar.runs.length && runs.length) ar.runs = [runs.sort((a, b) => b.hi - b.lo - a.hi + a.lo)[0]];
+          for (const q of ar.runs) {
+            const l = q.hi - q.lo;
+            if (q.loop) { const n = Math.max(4, 2 * Math.round(l / sp / 2)); for (let i = j % 2; i < n; i += 2) slide(ar, q.L, ((i + 0.5) * l) / n); continue; }
+            const m = Math.max(l > 3 * pitch ? least : 1, Math.round((l + 2 * margin) / (2 * sp))), slots = 2 * m, tr = Math.min(l * 0.12, 40);
+            for (let i = 0; i < slots; i++) { const set = m === 2 ? [0, 1, 1, 0][i] : i % 2; if (set === j % 2) slide(ar, q.L, q.lo + (m === 1 ? l * (i ? 0.75 : 0.25) : tr + ((l - 2 * tr) * i) / (slots - 1)), q.lo, q.hi); }
+          }
+          if (!ar.runs.length) {
+            // full on full: holes round the inside of the overlap, the two sets on opposite corners
+            ar.loops = centreLoops(ar.safe, false, D);
+            for (const L of ar.loops) { const len = perim(L), n = 2 * Math.max(least, Math.round(ar.size / (1.5 * sp * sp))), s0 = bottomMid(L); for (let i = j % 2; i < n; i += 2) slide(ar, L, s0 + ((i + 0.5) * len) / n); }
+          }
+        }
+        // a part held by fewer than two dowels gets more where there is room
+        for (const [side, k] of [['a', 0], ['b', 1]]) cnt[k].forEach((v, i) => { for (const ar of areas.filter((x) => x[side] === i && x.safe.length).sort((x, y) => y.size - x.size)) { if (cnt[k][i] >= 2) break; for (const q of ar.runs) if (cnt[k][i] < 2) slide(ar, q.L, (q.lo + q.hi) / 2, q.lo, q.hi); for (const L of ar.loops || (ar.runs.length ? centreLoops(ar.safe, false, D) : [])) if (cnt[k][i] < 2) slide(ar, L, 0); } });
+        return { holes: mine.map((h) => h.p), few: [cnt[0].map((v, i) => [v, i]).filter((x) => x[0] < 2), cnt[1].map((v, i) => [v, i]).filter((x) => x[0] < 2)] };
+      });
+      res.few.forEach((f, k) => f.forEach(([v, i]) => { const L = k ? B : A, pc = (L.pieces || [L])[i]; (v ? thin : none).add(`${L.k + 1}${pc.tag || ''}`); }));
+      const topBlind = j + 1 === layers.length - 1;
+      for (const p of res.holes) { const add = (L, blind) => { const h = { p, set: j % 2, joint: j, blind, r }; L.holes.push(h); if (L.pieces) { const pc = L.pieces.find((x) => inside(x.region, p)); if (pc) pc.holes.push(h); } }; add(A, false); add(B, topBlind); }
+      joints.push(res.holes); prev = res.holes;
+    }
+    const list = (s) => { const a = [...s]; return a.slice(0, 8).join(', ') + (a.length > 8 ? ` and ${a.length - 8} more` : ''); };
+    none.forEach((x) => thin.delete(x));
+    if (none.size) warn.push(`No room for dowels between some layers in part${none.size > 1 ? 's' : ''} ${list(none)}: use fewer parts, wider contours or a smaller dowel.`);
+    if (thin.size) warn.push(`Only one dowel fits between some layers in part${thin.size > 1 ? 's' : ''} ${list(thin)}: use fewer parts to hold them better.`);
+    return joints;
+  }
+
+
   /* ---------- slicing + dowels ---------- */
   function build(P) {
     const warn = [], t = P.t;
@@ -79,36 +277,28 @@ const STACK = (() => {
       const region = inner.length ? diff(outer, inner) : outer;
       layers.push({ k, z0, z1, inset: tot, outer, inner, region, solid, holes: [], forced: over[k] || null });
     }
+    brickCut(layers, P, base, warn);
     // dowels: two staggered sets so every joint is pinned; through holes, top layer blind from below
-    const D = P.dowel || {}, positions = [];
-    if (D.on && layers.length >= 2) {
+    const D = P.dowel || {}, positions = [], isSplit = layers.some((L) => L.pieces); let perJoint = [];
+    if (D.on && layers.length >= 2 && isSplit) {
+      perJoint = bondDowels(layers, D, warn);
+      perJoint.forEach((l, j) => l.forEach((p) => positions.push({ p, set: j % 2, joint: j })));
+      if (!positions.length) warn.push('Could not place dowels.');
+    } else if (D.on && layers.length >= 2) {
       const r = (D.d || 8) / 2 + (D.clear || 0) / 2, margin = r + (D.edge || 6);
       let common = layers[0].region; for (const L of layers.slice(1)) common = inter(common, L.region);
       const Cr = offset(common, -margin);
       if (!Cr.length) warn.push('No room for dowels: the walls are too thin for the dowel size.');
       else {
-        // deepest inset that still leaves something (to ~0.2 mm); a square-joint offset is enough for the yes/no test and far quicker
-        const cb = bbox(Cr); let lo = 0, hi = Math.min(cb.x1 - cb.x0, cb.y1 - cb.y0) / 2 + 1;
-        const leaves = (m) => { const co = new C.ClipperOffset(2, 0.5 * SC), out = new C.Paths(); co.AddPaths(Cr.map(toC), C.JoinType.jtSquare, C.EndType.etClosedPolygon); co.Execute(out, -m * SC); return out.some((q) => Math.abs(C.Clipper.Area(q)) > 0.01 * SC * SC); };
-        while (hi - lo > 0.2) { const m = (lo + hi) / 2; if (leaves(m)) lo = m; else hi = m; }
         // contour layers: holes on the centre line of the band; full layers: a set distance in from the edge
-        const ring = common.some((p) => area(p) < 0);
-        // band of constant width w: area = w × (outer + inner length) / 2, so the centre line is area / (outer + inner) in
-        const bandHalf = ring ? Math.abs(Cr.reduce((a, p) => a + area(p), 0)) / Cr.reduce((a, p) => a + perim(p), 0) : 0;
-        const delta = ring ? Math.min(bandHalf, lo * 0.99) : Math.min(lo * 0.95, D.inset ?? 30), loops = offset(Cr.filter((p) => area(p) > 0), -delta).filter((p) => area(p) > 0); // a line at this distance in from the outside
-        const sp = Math.max(D.spacing || 200, 3 * (D.d || 8)), dd = D.d || 8;
+        const loops = centreLoops(Cr, common.some((p) => area(p) < 0), D);
+        const sp = Math.max(D.spacing || 300, 3 * (D.d || 8)), dd = D.d || 8;
         for (const L of loops) {
           // a multiple of 4 holes, started half a step from the middle of the bottom side: symmetric left/right and front/back
-          const len = perim(L), b = bbox([L]); let cnt = Math.max(4, Math.round(len / sp / 4) * 4);
+          const len = perim(L), s0 = bottomMid(L); let cnt = Math.max(4, Math.round(len / sp / 4) * 4);
           while (cnt > 4 && len / cnt < 3 * dd) cnt -= 4;
-          // exact start: where the vertical centre line crosses the bottom of the loop
-          const mx = (b.x0 + b.x1) / 2; let s0 = 0, by = Infinity, acc = 0;
-          for (let i = 0; i < L.length; i++) { const a = L[i], c = L[(i + 1) % L.length], l = dist(a, c); if ((a[0] - mx) * (c[0] - mx) <= 0 && Math.abs(c[0] - a[0]) > 1e-12) { const t = (mx - a[0]) / (c[0] - a[0]), y = a[1] + (c[1] - a[1]) * t; if (y < by) { by = y; s0 = acc + t * l; } } acc += l; }
           for (let i = 0; i < cnt; i++) { const p = along(L, (s0 + ((i + 0.5) * len) / cnt) % len); if (inRegion(Cr, p)) positions.push({ p, set: i % 2 }); }
         }
-        // keep holes off the lines where layers are cut in half
-        const cuts = cutLines(layers, P);
-        for (let i = positions.length - 1; i >= 0; i--) { const p = positions[i].p; if (cuts.some((c) => Math.abs((c.ax === 'x' ? p[0] : p[1]) - c.v) < r + 5)) positions.splice(i, 1); }
         if (!positions.length) warn.push('Could not place dowels.');
       }
       const nL = layers.length;
@@ -117,6 +307,8 @@ const STACK = (() => {
         const blind = i === nL - 1;
         for (const q of positions) if (sets.has(q.set)) L.holes.push({ p: q.p, set: q.set, blind, r });
       });
+      const per = [0, 1].map((k) => positions.filter((q) => q.set === k).map((q) => q.p));
+      for (let j = 0; j < nL - 1; j++) perJoint.push(per[j % 2]);
     }
     // the edge each outer layer carries
     if (layers.length) {
@@ -132,45 +324,15 @@ const STACK = (() => {
         else { (bot.edges = bot.edges || []).push({ face: 'bottom', kind: P.botKind, r: P.rBot, cnc: true }); edgeNotes.push(`Bottom ${kind(P.botKind)} ${P.rBot} mm: the bottom layer is cut face down and gets an Edge round toolpath.`); }
       }
     }
-    // cut layers in half (alternating direction, or one direction with staggered joints) or in quarters (a cross)
-    // the top and bottom layers stay whole (they are the faces you see) unless asked otherwise
-    const keepWhole = (L) => P.splitWhole !== false && layers.length > 2 && (L === layers[0] || L === layers[layers.length - 1]);
-    if (P.split && P.split !== 'none') for (const L of layers) {
-      if (keepWhole(L)) continue;
-      const cs = cutOf(L.k, layers, P), B = 1e5;
-      let cells = [[[-B, -B], [B, -B], [B, B], [-B, B]]];
-      for (const c of cs) cells = cells.flatMap(([a, , b2]) => {
-        const [x0, y0] = a, [x1, y1] = b2;
-        return c.ax === 'x' ? [[[x0, y0], [c.v, y0], [c.v, y1], [x0, y1]], [[c.v, y0], [x1, y0], [x1, y1], [c.v, y1]]]
-          : [[[x0, y0], [x1, y0], [x1, c.v], [x0, c.v]], [[x0, c.v], [x1, c.v], [x1, y1], [x0, y1]]];
-      });
-      L.pieces = cells.map((hp) => {
-        const reg = inter(L.region, [hp]); if (!reg.length) return null;
-        return { k: L.k, solid: L.solid, edges: L.edges, region: reg, outer: reg.filter((p) => area(p) > 0), inner: reg.filter((p) => area(p) < 0).map((p) => p.slice().reverse()), holes: L.holes.filter((h) => inRegion(reg, h.p)) };
-      }).filter((x) => x && x.outer.length);
-      L.pieces.forEach((pc, j) => (pc.tag = 'abcdefgh'[j]));
-    }
-    // dowel list: each joint j (between layer j and j+1) gets the dowels of set j%2
+    for (const L of layers) for (const pc of L.pieces || []) pc.edges = L.edges;
+    // dowel list, joint by joint (joint j is between layer j and j+1)
     const bom = [];
-    if (positions.length && layers.length >= 2) {
-      const nL = layers.length, per = [0, 0]; positions.forEach((q) => per[q.set]++);
-      const blind = Math.min(D.blind || 10, t - 3), add = (len, cnt) => { const f = bom.find((x) => x.len === len); if (f) f.cnt += cnt; else bom.push({ len, cnt }); };
-      for (let j = 0; j < nL - 1; j++) add(j + 1 === nL - 1 ? Math.round(t + blind - 2) : Math.round(2 * t - 2), per[j % 2]);
+    if (positions.length) {
+      const nL = layers.length, blind = Math.min(D.blind || 10, t - 3), add = (len, cnt) => { const f = bom.find((x) => x.len === len); if (f) f.cnt += cnt; else if (cnt) bom.push({ len, cnt }); };
+      perJoint.forEach((l, j) => add(j + 1 === nL - 1 ? Math.round(t + blind - 2) : Math.round(2 * t - 2), l.length));
     }
     return { layers, n, H, warn, edgeNotes, positions, bom, base, bb: layers.length ? bbox(layers.flatMap((L) => L.outer)) : b0 };
   }
-
-  // where each layer is cut: halves (one line) or quarters (a cross of two lines)
-  function cutOf(k, layers, P) {
-    const b = bbox(layers.flatMap((L) => L.outer)), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, st = P.splitStagger ?? 40;
-    if (P.split === 'alt') return [k % 2 ? { ax: 'y', v: cy } : { ax: 'x', v: cx }];
-    if (P.split === 'x') return [{ ax: 'x', v: cx + (k % 2 ? st : -st) }];
-    if (P.split === 'y') return [{ ax: 'y', v: cy + (k % 2 ? st : -st) }];
-    // cross: four quarters; the cross moves diagonally from layer to layer so no joint lines up with the one above
-    if (P.split === 'cross') { const s = k % 2 ? st : -st; return [{ ax: 'x', v: cx + s }, { ax: 'y', v: cy + s }]; }
-    return [];
-  }
-  function cutLines(layers, P) { if (!P.split || P.split === 'none') return []; const out = []; for (const L of layers) for (const c of cutOf(L.k, layers, P)) { if (!out.some((o) => o.ax === c.ax && Math.abs(o.v - c.v) < 1e-6)) out.push(c); } return out; }
 
   /* ---------- DXF (R12, mm) of loose parts: outlines, ring insides, dowel holes ---------- */
   // parts: [{ name, outer:[loop], inner:[loop], holes:[{p,r,blind}] }], already placed where they should be in the file
@@ -244,6 +406,6 @@ const STACK = (() => {
     return { sheets, fail };
   }
 
-  return { build, nest, plan, insetAt, offset, area, bbox, inRegion, dxf, partOf };
+  return { build, nest, plan, insetAt, offset, area, bbox, inRegion, dxf, partOf, splitN, alignedPart, inside };
 })();
 if (typeof module !== 'undefined') module.exports = STACK;

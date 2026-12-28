@@ -44,7 +44,7 @@ var EngFlow = {
         okStatus: "sent",
         submit: (id, res) => M.submitDraft(id, res, App.me.id),
         review: (id, rid, ok, res) => M.reviewDraft(id, rid, ok, res, App.me.id),
-        title: { pending: L("Design draft waiting for vadyba", "Eskizas laukia vadybos peržiūros"), sent: L("Design draft sent to the client", "Eskizas išsiųstas klientui"), remarks: L("Design draft returned with remarks", "Eskizas grąžintas su pastabomis") },
+        title: { pending: L("Design draft waiting for vadyba", "Eskizas laukia vadybos peržiūros"), sent: L("Design draft sent to the client", "Eskizas išsiųstas klientui"), remarks: L("Design draft returned with remarks", "Eskizas grąžintas su pastabomis"), replaced: L("Replaced by a newer version before the check", "Pakeista naujesne versija dar prieš patikrą") },
         okBy: L("Sent to the client by", "Klientui išsiuntė"),
         okBtn: L("Checked — sent to the client", "Peržiūrėta — išsiųsta klientui"),
         okToast: L("Marked as sent to the client — the engineer is told", "Pažymėta: išsiųsta klientui — inžinieriui pranešta"),
@@ -116,7 +116,7 @@ var EngFlow = {
     var out = "";
     if (last && !quiet) out += this.roundHtml(o, kind, last, true);
     if (!quiet && this.canSubmit(o) && !o.archived) {
-      var label = st === "none" ? K.submitBtn : st === "remarks" ? K.resubmitBtn : st === K.okStatus ? K.againBtn : "";
+      var label = st === "none" ? K.submitBtn : st === "remarks" ? K.resubmitBtn : st === K.okStatus || st === "pending" ? K.againBtn : "";
       if (label) out += `<button class="btn ${st === "remarks" ? "primary" : "ghost"} project-link-btn" data-ef-submit="${kind}">${icon(kind === "draft" ? "pencil" : "send", 15)} ${esc(label)}</button>`;
     }
     var older = (quiet ? all : all.slice(0, -1)).slice().reverse();
@@ -135,6 +135,7 @@ var EngFlow = {
       acts = `<div class="rev-acts">
         <button class="btn primary sm" data-ef-ok="${kind}:${r.id}">${icon(kind === "draft" ? "send" : "check", 13)} ${esc(K.okBtn)}</button>
         <button class="btn ghost sm" data-ef-back="${kind}:${r.id}">${icon("pencil", 13)} ${esc(this._lt("Return with remarks…", "Grąžinti su pastabomis…"))}</button>
+        ${kind === "draw" && M.canSendDrawingsAsDraft(o) ? `<button class="btn ghost sm" data-ef-client="${r.id}">${icon("send", 13)} ${esc(this._lt("It's a sketch — sent to the client", "Tai eskizas — išsiųsta klientui"))}</button>` : ""}
       </div>`;
     }
     if (current && r.status === K.okStatus && !o.archived) acts = `<div class="rev-acts"><span class="t-caption">${esc(K.next)}</span></div>`;
@@ -144,7 +145,7 @@ var EngFlow = {
       </div>
       ${r.note ? `<div class="rev-note">${esc(r.note)}</div>` : ""}
       ${fs.length ? Files.chipsHtml(fs, { canEdit: false }) : ""}
-      ${r.status !== "pending" ? `<div class="ef-answer">
+      ${r.status !== "pending" && r.status !== "replaced" ? `<div class="ef-answer">
         <div class="t-caption">${esc(r.status === K.okStatus ? K.okBy : this._lt("Remarks from", "Pastabos nuo"))} ${esc(rv ? rv.name : "")} · ${fmtAgo(r.reviewAt)}</div>
         ${r.reviewNote ? `<div class="rev-note">${esc(r.reviewNote)}</div>` : ""}
         ${rfs.length ? Files.chipsHtml(rfs, { canEdit: false }) : ""}
@@ -181,6 +182,10 @@ var EngFlow = {
       var k = b.dataset.efOk.split(":");
       kinds[k[0]].review(o.id, k[1], true, {});
       Toast.show(kinds[k[0]].okToast, { emoji: "check" });
+      redraw();
+    });
+    $$("[data-ef-client]", el).forEach(b => b.onclick = () => {
+      if (M.sendDrawingsAsDraft(o.id, b.dataset.efClient, App.me.id)) Toast.show(kinds.draft.okToast, { emoji: "check" });
       redraw();
     });
     $$("[data-ef-back]", el).forEach(b => b.onclick = () => {

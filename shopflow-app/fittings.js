@@ -653,7 +653,16 @@ ${noteBtn}
     var hit = this.CAT.find(c => c[0].test(flat));
     var img = hit ? hit[1] : null, desc = hit ? hit[2] : "";
     /* SWOOD's Blum names carry the details: "… | Hinge | 110 | …", "…_KRYZMINE_+0mm" */
-    if (img === "clip-hinge") { var ang = hay.match(/Hinge \| (\d{2,3}) \|/i); if (ang) desc += " " + ang[1] + "°"; }
+    if (img === "clip-hinge") {
+      /* "… | Hinge | 110 | S | CTB | S | O | …": angle, CTB/S = spring (soft close), CT_/U = no spring (for TIP-ON), O/D/I = door position */
+      var hf = hay.match(/Hinge \| (\d{2,3}) \| \w* \| (\w+) \| (\w) \| (\w) \|/i);
+      if (hf) {
+        var free = /_$/.test(hf[2]) || hf[3].toUpperCase() === "U";
+        desc = "Blum lankstas " + (free ? "TIP-ON, be spyruoklės" : "su pritraukimu") + ", " + hf[1] + "°";
+        var pos = { O: "išorinis", D: "pusinis", I: "įleidžiamas" }[hf[4].toUpperCase()];
+        if (pos) desc += ", " + pos;
+      } else { var ang = hay.match(/Hinge \| (\d{2,3}) \|/i); if (ang) desc += " " + ang[1] + "°"; }
+    }
     if (img === "dowel8x30") { var dz = hay.match(/(\d+) ?[xX×] ?(\d+)/); if (dz && !/\d ?[xX×] ?\d/.test(g.name)) desc += " " + dz[1] + "×" + dz[2]; }
     if (img === "clip-plate") { if (/KRYZMIN/i.test(hay)) desc += ", kryžminė"; var mm = hay.match(/([+-]\d+(?:[.,]\d+)?) ?mm/i); if (mm) desc += " " + mm[1].replace(/^\+0$/, "0") + " mm"; }
     /* the name people read: without SWOOD's noise; the brackets say what it is */

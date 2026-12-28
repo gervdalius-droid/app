@@ -8552,6 +8552,7 @@ var M = {
     var o = D.order(orderId);
     if (!o) return null;
     if (!o.draftReviews) o.draftReviews = [];
+    this._supersedeDrafts(o);
     var r = { id: uid("df"), n: o.draftReviews.length + 1, at: Date.now(), by: byId, note: String(note || "").trim(), files: (fileIds || []).slice(), status: "pending" };
     o.draftReviews.push(r);
     r.files.forEach(id => { var f = D.file(id); if (f) f.draftId = r.id; });
@@ -8566,6 +8567,35 @@ var M = {
     this.log(byId, `added a design draft for ${o.num} (v${r.n})`, { orderId: o.id });
     Store.save();
     return r;
+  },
+  /* a newer version is there before vadyba looked: only the newest one waits for an answer */
+  _supersedeDrafts(o) {
+    this.draftReviews(o).forEach(x => { if (x.status === "pending") { x.status = "replaced"; x.replacedAt = Date.now(); } });
+  },
+  /* the engineer sent a sketch through the drawings check. Until some drawings are confirmed,
+     those rounds are versions of the sketch: they move there, and the newest one is marked
+     as sent to the client. The project is then back in the client stage. */
+  canSendDrawingsAsDraft(o) {
+    return !!o && this.drawState(o) === "pending" && !this.drawReviews(o).some(r => r.status === "ok");
+  },
+  sendDrawingsAsDraft(orderId, revId, byId) {
+    var o = D.order(orderId);
+    var rounds = this.drawReviews(o);
+    var r = rounds[rounds.length - 1];
+    if (!r || r.id !== revId || !this.canSendDrawingsAsDraft(o)) return null;
+    if (!o.draftReviews) o.draftReviews = [];
+    this._supersedeDrafts(o);
+    rounds.forEach(x => {
+      x.n = o.draftReviews.length + 1;
+      o.draftReviews.push(x);
+      (x.files || []).concat(x.reviewFiles || []).forEach(id => {
+        var f = D.file(id);
+        if (f) { f.draftId = x.id; f.drawId = null; }
+      });
+    });
+    o.drawReviews = [];
+    this._reopenOp(o.ops.find(x => x.stationId === "eg-design"));
+    return this.reviewDraft(orderId, revId, true, {}, byId);
   },
   /* sent = checked and sent to the client; otherwise back with remarks */
   reviewDraft(orderId, revId, sent, { note, fileIds }, byId) {

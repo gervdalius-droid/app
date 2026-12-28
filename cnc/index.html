@@ -234,11 +234,11 @@ td input,td select{height:26px}
   <a class="ib" href="https://app.dedesbaldai.lt/hub/shopfloor/" title="All apps (hub)" aria-label="All apps" style="display:inline-grid;place-items:center;text-decoration:none"><svg viewBox="0 0 20 20"><path d="M3 9.5 10 3.5l7 6M5 8.5V16h4v-4h2v4h4V8.5"/></svg></a>
   <span class="tsep"></span>
   <button class="menuBtn" id="fileBtn" aria-haspopup="true" aria-expanded="false">File</button>
-  <button class="ib" id="saveJob" title="Save job (Ctrl+S)" aria-label="Save job"><svg viewBox="0 0 20 20"><path d="M4 3h10l3 3v11H4z"/><path d="M7 3v5h6V3M7 17v-5h7v5"/></svg></button>
+  <button class="ib" id="saveJob" title="Save to cloud (Ctrl+S)" aria-label="Save job"><svg viewBox="0 0 20 20"><path d="M4 3h10l3 3v11H4z"/><path d="M7 3v5h6V3M7 17v-5h7v5"/></svg></button>
   <button class="ib" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7 5 3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10h-2"/></svg></button>
   <button class="ib" id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 20 20"><path d="m13 5 4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h2"/></svg></button>
   <span class="tsep"></span>
-  <div class="doctab" id="docTab" title="Job — click for job settings"><span id="docName">New job</span><i aria-hidden="true"></i></div>
+  <div class="doctab" id="docTab" title="Job — click for job settings"><span id="docName">New job</span><small id="cloudState" role="status"></small><i aria-hidden="true"></i></div>
   <span class="grow"></span>
   <button class="ib" id="theme" title="Dark / light" aria-label="Dark or light theme"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 0 0 0-13z" fill="currentColor"/></svg></button>
   <button class="ib" id="tools" title="Tool library" aria-label="Tool library"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg></button>
@@ -348,7 +348,7 @@ const hist = [];
 const snap = () => { hist.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies })); if (hist.length > 100) hist.shift(); if (typeof CAD !== 'undefined') CAD.redo = []; };
 function undo() { const h = hist.pop(); if (!h) { toast('Nothing to undo'); return; } if (typeof CAD !== 'undefined') CAD.redo.push(JSON.stringify({ job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies })); const o = JSON.parse(h); S.job = o.job; S.vecs = o.vecs; S.tps = o.tps; S.dims = o.dims || []; S.bodies = o.bodies || []; S.sel = new Set([...S.sel].filter((id) => S.vecs.some((v) => v.id === id))); changed({ now: true }); if (typeof refreshCad === 'function') refreshCad(); }
 let saveT = 0;
-const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies, step: S.step }), 300); };
+const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { store.set('cnc.job', { job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies, step: S.step }); window.CNCCLOUD && CNCCLOUD.touched(); }, 300); };
 
 /* ================= compute ================= */
 let compT = 0, simCache = null;
@@ -641,7 +641,7 @@ function sideOut() {
   return `<section class="card"><h2>Files</h2>
     ${seg2('post.split', [['one', 'One file'], ['tool', 'Per tool'], ['tp', 'Per toolpath']], P.split)}
     <p class="hint">One file uses tool changes (T… M6), like your VCarve file. Total machining ≈ <b>${fmtMin(tot)}</b>.</p>
-    <div class="list" style="margin-top:8px;max-height:none">${fs.length ? fs.map((f, i) => `<div class="item"><span class="grow">${esc(f.name)}<br><small>${f.ops.length} operation${f.ops.length > 1 ? 's' : ''} · tools ${[...new Set(f.ops.map((o) => 'T' + o.tool.number))].join(', ')}</small></span><button class="sm pri" data-dl="${i}">Download</button><button class="sm" data-cp="${i}">Copy</button></div>`).join('') : '<div class="empty">Nothing to export — add toolpaths in step 3.</div>'}</div>
+    <div class="list" style="margin-top:8px;max-height:none">${fs.length ? fs.map((f, i) => `<div class="item"><span class="grow">${esc(f.name)}<br><small>${f.ops.length} operation${f.ops.length > 1 ? 's' : ''} · tools ${[...new Set(f.ops.map((o) => 'T' + o.tool.number))].join(', ')}</small></span>${window.CNCCLOUD ? `<button class="sm pri" data-cl="${i}" title="Save this file to the cloud">To cloud</button>` : ''}<button class="sm" data-dl="${i}">Download</button><button class="sm" data-cp="${i}">Copy</button></div>`).join('') : '<div class="empty">Nothing to export — add toolpaths in step 3.</div>'}</div>
     ${warns.length ? `<h3>Check before running</h3><ul class="msgs">${warns.map(([n, w, b]) => `<li class="${b ? 'bad' : ''}"><b>${esc(n)}:</b> ${esc(w)}</li>`).join('')}</ul>` : ''}
     ${first ? `<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Preview ${esc(fs[0].name)}</summary><pre>${esc(first.split(/\r?\n/).slice(0, 80).join('\n'))}${first.split(/\r?\n/).length > 80 ? '\n…' : ''}</pre></details>` : ''}</section>
   <section class="card"><details><summary style="cursor:pointer;font-weight:600">Machine format (post-processor)</summary>
@@ -758,6 +758,7 @@ side.addEventListener('click', (e) => {
   if (b.id === 'edDup') { snap(); const c = JSON.parse(JSON.stringify(S.editing)); c.id = uid(); c.name += ' copy'; S.tps.push(c); S.editing = null; changed({ now: true }); return; }
   if (b.id === 'edDel') { snap(); S.tps = S.tps.filter((t) => t.id !== S.editing.id); S.editing = null; changed({ now: true }); return; }
   if (b.id === 'postReset') { S.post = { ...DEF_POST, split: S.post.split }; store.set('cnc.post', S.post); renderSide(); return; }
+  if (d.cl) { const l = ncFiles(); if (l && l[+d.cl]) CNCCLOUD.saveFiles([l[+d.cl]]); return; }
   if (d.dl || d.cp) { exportFile(+(d.dl || d.cp), !!d.cp); return; }
 });
 // the edited toolpath is the same object as in S.tps once saved; keep edits live
@@ -802,19 +803,25 @@ const view = $('view');
 view.addEventListener('dragover', (e) => { e.preventDefault(); view.classList.add('drag'); });
 view.addEventListener('dragleave', () => view.classList.remove('drag'));
 view.addEventListener('drop', async (e) => { e.preventDefault(); view.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f) importFile(f); });
-$('saveJob').addEventListener('click', async () => {
-  const data = JSON.stringify({ app: 'cnc-studio', v: 1, job: S.job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies, tools: S.tools }, null, 1);
-  const name = (S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob';
-  await saveFile(name, data);
-});
+// Save = the workshop cloud (cloud.js); a .cncjob file on this computer is a separate choice
+$('saveJob').addEventListener('click', () => (window.CNCCLOUD ? CNCCLOUD.save() : downloadJob()));
+async function downloadJob() {
+  const { jid, ...job } = S.job, data = JSON.stringify({ app: 'cnc-studio', v: 1, job, vecs: S.vecs, tps: S.tps, dims: S.dims, bodies: S.bodies, tools: S.tools }, null, 1);
+  await saveFile((S.job.name || 'job').replace(/[^\w.-]+/g, '_') + '.cncjob', data);
+}
 $('jobFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) openJob(await f.text()); e.target.value = ''; });
+// jid = the job's row in the cloud; a job from a file (or none given) is a new one
+const newJid = () => (window.CNCCLOUD ? CNCCLOUD.newId() : undefined);
+function loadJob(o, opt = {}) {
+  snap(); S.job = { ...DEF_JOB, ...o.job, jid: opt.jid || newJid() }; S.vecs = o.vecs; S.tps = o.tps || []; S.dims = o.dims || []; S.bodies = o.bodies || [];
+  const other = [];
+  if (Array.isArray(o.tools)) for (const t of o.tools) { const mine = S.tools.find((x) => x.id === t.id); if (!mine) S.tools.push(t); else if (S.tps.some((x) => x.toolId === t.id || (x.p && x.p.roughId === t.id)) && ['d', 'number', 'S', 'F', 'Fz', 'stepdown', 'stepover', 'angle'].some((k) => (mine[k] ?? '') !== (t[k] ?? ''))) other.push(t.name); }
+  store.set('cnc.tools', S.tools); S.sel = new Set(); S.editing = null; S.step = S.tps.length ? 'tp' : 'vec'; changed({ now: true }); if (V.mode === 'sim') setModeView('2d'); fitView();
+  if (other.length) setTimeout(() => toast(`Check the Tool library: ${other.join(', ')} has other settings here than in the saved job. This computer's settings are used`), 2600);
+}
 function openJob(text) {
-  try {
-    const o = JSON.parse(text); if (!o.job || !Array.isArray(o.vecs)) throw 0;
-    snap(); S.job = { ...DEF_JOB, ...o.job }; S.vecs = o.vecs; S.tps = o.tps || []; S.dims = o.dims || []; S.bodies = o.bodies || [];
-    if (Array.isArray(o.tools)) for (const t of o.tools) if (!S.tools.some((x) => x.id === t.id)) S.tools.push(t);
-    store.set('cnc.tools', S.tools); S.sel = new Set(); S.editing = null; S.step = 'tp'; changed({ now: true }); fitView(); toast('Job opened');
-  } catch (e) { toast('Not a CNC Studio job file'); }
+  let o; try { o = JSON.parse(text); if (!o.job || !Array.isArray(o.vecs)) throw 0; } catch (e) { toast('Not a CNC Studio job file'); return; }
+  loadJob(o); toast('Job opened');
 }
 
 /* ================= tool library ================= */
@@ -1714,7 +1721,7 @@ function cornersSel(cham) { const vs = selVecs(); const R = cham ? CAD.opts.C : 
 const KEYS = { v: 'select', l: 'line', p: 'line', r: 'rect', c: 'circle', a: 'arc', m: 'move', k: 'copy', q: 'rotate', s: 'scale', i: 'mirror', o: 'offset', t: 'trim', f: 'fillet', n: 'chamfer', d: 'dim' };
 document.addEventListener('keydown', (e) => {
   const el = document.activeElement, typing = el && (/TEXTAREA|SELECT/.test(el.tagName) || (el.tagName === 'INPUT' && !/checkbox|radio|button/.test(el.type)));
-  if (typing || $('dlgTools').open) return;
+  if (typing || $('dlgTools').open || document.querySelector('.wa,.pl-bg,#dlgAsk[open],#dlgCloud[open]')) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redoAct() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redoAct(); return; }
@@ -1781,6 +1788,7 @@ const RI = {
   cutx: '<path class="s" d="M8 12h8v5H8z"/><path d="M3 9l9 4 9-4M3 9v8l9 4 9-4V9l-9-4z"/><path class="a" d="M12 2v8"/><path class="f" d="M12 12l-3-4h6z"/>',
   stack: '<path class="s" d="M3 16l9 4 9-4-9-4z"/><path d="M3 12l9 4 9-4M3 16l9 4 9-4M3 8l9 4 9-4-9-4z"/>',
   newjob: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path class="a" d="M12 10v7M8.5 13.5h7"/>',
+  cloud: '<path class="s" d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10a4 4 0 0 1-.5 8z"/><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10a4 4 0 0 1-.5 8z"/><path class="a" d="M12 16v-5M9.8 13 12 10.8 14.2 13"/>',
   open: '<path class="s" d="M3 6h6l2 2h10v11H3z"/><path d="M3 6h6l2 2h10v11H3z"/>',
   save: '<path d="M5 3h11l3 3v15H5z"/><path class="s" d="M8 13h8v8H8z"/><path d="M8 3v5h7V3"/>',
   tools: '<path class="s" d="M9 2h6v7H9z"/><path d="M9 2h6v7H9zM10 9l-1 4 3 9 3-9-1-4"/><path class="a" d="M10.4 13.4l3.4 2M10.4 16.6l2.8 1.6"/>',
@@ -1822,18 +1830,28 @@ function newTpCmd(k) {
   goStep('tp'); S.editing = newTp(k); liveEdit(true); renderChrome();
 }
 function newJob() {
-  if ((S.vecs.length || S.tps.length) && !confirm('Start a new job? Shapes and toolpaths of this job are cleared (Undo brings them back).')) return;
-  snap(); S.vecs = []; S.tps = []; S.dims = []; S.sel = new Set(); S.editing = null; S.job.name = 'New job'; S.step = 'job'; changed({ now: true }); renderAll(); fitView();
+  if ((S.vecs.length || S.tps.length) && !(window.CNCCLOUD && CNCCLOUD.state === 'saved') && !confirm('Start a new job? Shapes and toolpaths of this job are cleared (Undo brings them back).')) return;
+  blankJob();
 }
+function blankJob() {
+  snap(); S.vecs = []; S.tps = []; S.dims = []; S.bodies = []; S.sel = new Set(); S.editing = null; S.job = { ...S.job, name: 'New job', jid: newJid() }; delete S.job.stack; S.step = 'job'; changed({ now: true }); renderAll(); fitView();
+}
+// every machine file as text, for the cloud
+function ncFiles() { const fs = files(); if (!fs.length) { goStep('out'); toast('Nothing to export yet — add toolpaths first'); return null; } return fs.map((f) => ({ kind: 'nc', name: f.name, text: ENG.post(S.job, S.post, f.ops, S.job.name) })); }
 async function saveAllNc() { const fs = files(); if (!fs.length) { goStep('out'); toast('Nothing to export yet — add toolpaths first'); return; } for (let i = 0; i < fs.length; i++) await exportFile(i); }
 addCmd('join', 'Join', 'join', () => joinSel(), { key: 'J' }); addCmd('explode', 'Explode', 'explode', () => explodeSel(), { key: 'X' }); addCmd('del', 'Delete', 'del', () => delSel(), { key: 'Del' });
 addCmd('import', 'Import DXF / 3D', 'import', () => $('dxfFile').click(), { tip: 'Import a DXF drawing or a 3D part (STL / OBJ)' });
 addCmd('stack', 'Slice', 'stack', () => window.STACKUI && STACKUI.open(), { tip: 'Slice a body into stacked sheet layers (3D stack)' });
-addCmd('newjob', 'New Job', 'newjob', newJob); addCmd('open', 'Open Job', 'open', () => $('jobFile').click(), { key: 'Ctrl O' }); addCmd('save', 'Save Job', 'save', () => $('saveJob').click(), { key: 'Ctrl S' });
+addCmd('newjob', 'New Job', 'newjob', newJob); addCmd('open', 'Open Job', 'open', () => (window.CNCCLOUD ? CNCCLOUD.open('job') : $('jobFile').click()), { key: 'Ctrl O', tip: 'Open a job from the cloud' }); addCmd('save', 'Save to Cloud', 'cloud', () => $('saveJob').click(), { key: 'Ctrl S', tip: 'Save the job to the cloud' });
+addCmd('savecopy', 'Save as Copy', 'copy', () => (window.CNCCLOUD ? CNCCLOUD.saveCopy() : downloadJob()), { tip: 'Save this job to the cloud as a new one' });
+addCmd('openfile', 'Open from Computer', 'open', () => $('jobFile').click(), { tip: 'Open a .cncjob file from this computer' });
+addCmd('dljob', 'Download Job File', 'save', downloadJob, { tip: 'Download the job as a .cncjob file' });
+addCmd('cloudfiles', 'Files in Cloud', 'folder', () => window.CNCCLOUD && CNCCLOUD.open('nc'), { tip: 'Machine and DXF files saved to the cloud' });
+addCmd('cloudnc', 'Save .nc to Cloud', 'cloud', () => { const l = ncFiles(); if (l) window.CNCCLOUD && CNCCLOUD.saveFiles(l); }, { tip: 'Save the machine files to the cloud' });
 addCmd('tools', 'Tool Library', 'tools', () => $('tools').click());
 for (const k of Object.keys(KINDS)) addCmd('tp_' + k, KINDS[k].name, { profile: 'profile', pocket: 'pocket', drill: 'drill', edge: 'edge', chamfer: 'vchamfer' }[k], () => newTpCmd(k), { tip: KINDS[k].sub, needSel: true });
 addCmd('sim', 'Simulate', 'sim', () => setMode('sim'), { mode: 'sim' });
-addCmd('export', 'Save .nc', 'export', saveAllNc, { tip: 'Save the machine files' });
+addCmd('export', 'Download .nc', 'export', saveAllNc, { tip: 'Download the machine files to this computer' });
 addCmd('format', 'Machine Format', 'format', () => { goStep('out'); requestAnimationFrame(() => { const d = [...side.querySelectorAll('details')].find((x) => /Machine format/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }); });
 addCmd('v2d', 'Design 2D', 'v2d', () => setMode('2d'), { mode: '2d' }); addCmd('v3d', '3D View', 'v3d', () => setMode('3d'), { mode: '3d' }); addCmd('vsim', 'Simulate', 'sim', () => setMode('sim'), { mode: 'sim' });
 addCmd('fit', 'Fit', 'fit', () => fitView(), { key: 'Z' }); addCmd('zin', 'Zoom In', 'zin', () => zoomBy(1.3)); addCmd('zout', 'Zoom Out', 'zout', () => zoomBy(1 / 1.3));
@@ -1925,10 +1943,10 @@ addCmd('cutx', 'Cut Extrude', 'cutx', () => extrudeCmd(true), { tip: 'Cut a pock
 
 // tabs: groups of [label, commands, more (in the group's ⌄ menu)]
 const TABS = {
-  job: [['File', ['newjob', 'open', 'save']], ['Setup', ['tools', 'format']], ['Design', ['import', 'extrude', 'stack']]],
+  job: [['File', ['newjob', 'open', 'save'], ['savecopy', 'openfile', 'dljob', 'cloudfiles']], ['Setup', ['tools', 'format']], ['Design', ['import', 'extrude', 'stack']]],
   vec: [['Select', ['select']], ['Sketch', ['line', 'rect', 'circle', 'arc']], ['Modify', ['move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'fillet'], ['chamfer', 'scale', 'join', 'explode', 'del']], ['Solid', ['extrude', 'cutx', 'stack']], ['Annotate', ['dim', 'measure']], ['Insert', ['import']]],
   tp: [['Create', ['tp_profile', 'tp_pocket', 'tp_drill', 'tp_edge', 'tp_chamfer']], ['Tools', ['tools']], ['Check', ['sim', 'v3d']]],
-  out: [['Export', ['export']], ['Machine', ['format', 'tools']], ['Check', ['sim', 'v3d']]],
+  out: [['Export', ['cloudnc', 'export', 'cloudfiles']], ['Machine', ['format', 'tools']], ['Check', ['sim', 'v3d']]],
   view: [['Workspace', ['v2d', 'v3d', 'vsim']], ['Zoom', ['fit', 'zin', 'zout']], ['Show', ['tpaths', 'rapid', 'dims', 'grid']], ['Theme', ['theme']]]
 };
 let RTAB = null; // null = follow the step
@@ -1954,7 +1972,7 @@ document.addEventListener('pointerdown', (e) => { if (openMenu && !openMenu.menu
 function runCmd(id) { const c = CMD[id]; if (!c) return; closeMenu(); $('searchMenu').hidden = true; c.run(); renderChrome(); }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && !b.closest('#side')) { runCmd(b.dataset.cmd); } });
 $('ribbon').addEventListener('click', (e) => { const m = e.target.closest('[data-more]'); if (!m) return; const [t, g] = m.dataset.more.split('|'), grp = TABS[t].find((x) => x[0] === g); showMenu($('fileMenu'), m, grp[2]); });
-$('fileBtn').addEventListener('click', (e) => { if (openMenu && openMenu.anchor === e.currentTarget) { closeMenu(); return; } showMenu($('fileMenu'), e.currentTarget, ['newjob', 'open', 'save', '-', 'import', 'stack', '-', 'export', 'format', 'tools']); });
+$('fileBtn').addEventListener('click', (e) => { if (openMenu && openMenu.anchor === e.currentTarget) { closeMenu(); return; } showMenu($('fileMenu'), e.currentTarget, ['newjob', 'open', 'save', 'savecopy', '-', 'openfile', 'dljob', '-', 'import', 'stack', '-', 'cloudnc', 'export', 'cloudfiles', '-', 'format', 'tools']); });
 const WS = { '2d': ['v2d', 'Design'], '3d': ['v3d', '3D View'], sim: ['sim', 'Simulate'] };
 document.querySelectorAll('#mode button').forEach((b) => { b.innerHTML = `${ric(WS[b.dataset.m][0])}<span>${WS[b.dataset.m][1]}</span>`; b.addEventListener('click', closeMenu); });
 $('wsBtn').addEventListener('click', (e) => { if (openMenu && openMenu.anchor === e.currentTarget) { closeMenu(); return; } showMenu($('mode'), e.currentTarget); });
@@ -1979,11 +1997,14 @@ $('cmdSearch').addEventListener('keydown', (e) => {
   else if (e.key === 'Enter') { const c = SR.list[SR.i]; if (c) { $('cmdSearch').value = ''; $('cmdSearch').blur(); runCmd(c.id); } }
   else if (e.key === 'Escape') { $('cmdSearch').value = ''; $('searchMenu').hidden = true; $('cmdSearch').blur(); }
 });
+// a question or the sign-in card is open: its keys are its own
+const covered = () => !!document.querySelector('.wa,.pl-bg,#dlgAsk[open],#dlgCloud[open]');
 document.addEventListener('keydown', (e) => {
+  if (covered()) { if ((e.ctrlKey || e.metaKey) && /^[so]$/i.test(e.key)) e.preventDefault(); return; }
   const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   if (!inField && (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) { e.preventDefault(); e.stopImmediatePropagation(); $('cmdSearch').focus(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); $('saveJob').click(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); e.stopImmediatePropagation(); $('jobFile').click(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); e.stopImmediatePropagation(); runCmd('open'); return; }
   if (e.key === 'Escape' && openMenu) closeMenu();
 }, true);
 
@@ -2050,7 +2071,7 @@ function renderChrome() {
 function importNestSheet(h) {
   const parts = h.parts.map((p) => ({ name: p.name, outer: [p.outer], inner: p.holes || [], holes: (p.drills || []).map((d) => ({ p: [d.x, d.y], blind: d.blind })), edges: p.edges || [] }));
   const r = STACKUI.jobFromParts(parts, { hd: h.dowelD || 8, t: h.T, blind: h.blind || 10 });
-  snap(); S.job = { ...S.job, name: h.name, W: Math.round(h.W), H: Math.round(h.H), T: h.T }; S.vecs = r.vecs; S.tps = r.tps; S.dims = []; S.bodies = []; S.sel = new Set(); S.editing = null; S.step = 'tp';
+  snap(); S.job = { ...S.job, jid: newJid(), name: h.name, W: Math.round(h.W), H: Math.round(h.H), T: h.T }; S.vecs = r.vecs; S.tps = r.tps; S.dims = []; S.bodies = []; S.sel = new Set(); S.editing = null; S.step = 'tp';
   changed({ now: true }); if (V.mode !== '2d') setModeView('2d'); fitView();
   toast(`${h.name}: ${parts.length} parts and ${r.tps.length} toolpaths from the Nesting app${r.notes.length ? ' · ' + r.notes.join(' · ') : ''} — check them, then Export`);
 }
@@ -2062,7 +2083,7 @@ if (/[?&]from=nesting\b/.test(location.search)) addEventListener('load', async (
 });
 window.__chromeReady = true; renderChrome(); requestAnimationFrame(fitView);
 window.__S = S; window.__cad = { CAD, tx, ty, ix, iy, setTool, GEO };
-window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView, toast, uid, saveFile,
+window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView, toast, uid, saveFile, loadJob, downloadJob, blank: () => blankJob(),
   get bodies() { return S.bodies; }, selectBody(id) { CAD.selBody = id; S.step = 'vec'; renderAll(); }, bodySolve: () => bodySolve(),
   startStackDraw() { S.stackDraw = true; S.step = 'vec'; S.editing = null; S.sel = new Set(); renderAll(); setTool('line'); toast('Draw a closed shape, then click “Use for 3D stack”'); } };
 
@@ -2073,6 +2094,9 @@ window.CNC = { get S() { return S; }, snap, changed, persist, renderAll, fitView
 <script src="bodies.js"></script>
 <script src="mesh.js"></script>
 <script src="mesh-ui.js"></script>
+<script src="workshop-auth.js"></script>
+<script src="/hub/shared/project-lock.js"></script>
+<script src="cloud.js"></script>
 <script src="/hub/shared/tutorial.js" defer></script>
 </body>
 </html>
