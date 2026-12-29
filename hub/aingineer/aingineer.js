@@ -58,6 +58,9 @@ const projects = () => Object.entries(hub.projects || {}).filter(([, p]) => !p.d
   .map(([id, p]) => ({ id, ...p, updated: Math.max(p.created || 0, (pc.projects[id] || {}).updated || 0) }))
   .sort((a, b) => b.updated - a.updated);
 const reqsOf = pid => (hub.requests || []).filter(q => q.pid === pid && q.kind !== 'stop');
+// tempimas 3D vaizde: užklausos be Claude, pokalbyje nerodomos
+const isRz = q => q.kind === 'resize' || q.kind === 'undo' || q.kind === 'quick';
+const canRz = () => !!(cur && pc.agents && pc.agents.resize && (((pc.projects[cur] || {}).design || {}).pieces || []).some(p => p.n && p.frame));
 const runningReq = pid => reqsOf(pid).find(q => { const j = pc.jobs[q.id]; return !j || j.status !== 'done'; });
 
 const ai = (inner, cls = '') => `<div class="msg ai${cls ? ' ' + cls : ''}"><span class="av" aria-hidden="true">AI</span><div class="bd">${inner}</div></div>`;
@@ -104,8 +107,9 @@ function render() {
 <button type="button" class="btn warn sm" id="fin" title="Paruošti galutinius failus: CAD, STEP, 3D, santrauką, virtuvėms — brėžinius ir CNC">Patvirtinti projektą</button></div></div></form></main>
 <aside class="right" aria-label="Rezultatai"><div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Keisti skydelio plotį" tabindex="0"></div>
 <div class="rtop"><div class="seg" role="group" aria-label="Rodinys" id="rtabs"><button type="button" data-v="live" aria-pressed="false">Gyvai</button><button type="button" data-v="3d" aria-pressed="true">3D vaizdas</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">Padidinti</button></div>
-<div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="Kameros kryptis" id="cams"><button type="button" data-cam="iso" title="Erdvinis vaizdas">3D</button><button type="button" data-cam="front" title="Iš priekio">Priekis</button><button type="button" data-cam="side" title="Iš šono">Šonas</button><button type="button" data-cam="top" title="Iš viršaus">Viršus</button></div><label class="tg"><input type="checkbox" id="vedges" checked> Briaunos</label><label class="tg"><input type="checkbox" id="vxray"> Peršviesti</label><details class="vlayers" id="vlayers" hidden><summary>Rodyti</summary><ul></ul></details><label class="tg ex">Išskleisti <input type="range" id="vexp" min="0" max="100" value="0" aria-label="Išskleisti detales"></label><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje"><span id="mname">Modelio dar nėra</span></button><span id="scinfo"></span></div>
+<div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="Kameros kryptis" id="cams"><button type="button" data-cam="iso" title="Erdvinis vaizdas">3D</button><button type="button" data-cam="front" title="Iš priekio">Priekis</button><button type="button" data-cam="side" title="Iš šono">Šonas</button><button type="button" data-cam="top" title="Iš viršaus">Viršus</button></div><label class="tg"><input type="checkbox" id="vedges" checked> Briaunos</label><label class="tg"><input type="checkbox" id="vxray"> Peršviesti</label><div class="seg sm vtg" role="group" aria-label="Kas matoma" id="vtg"><button type="button" data-tg="fasadai" aria-pressed="true" title="Rodyti arba paslėpti fasadus" hidden>Fasadai</button><button type="button" data-tg="prietaisai" aria-pressed="true" title="Rodyti arba paslėpti buitinę techniką: orkaitę, kaitlentę, plautuvę…" hidden>Technika</button><button type="button" data-tg="fit" aria-pressed="false" title="Plokštės permatomos, matosi bėgeliai, lankstai, ekscentrikai" hidden>Matyti furnitūrą</button></div><details class="vlayers" id="vlayers" hidden><summary>Rodyti</summary><ul></ul></details><label class="tg ex">Išskleisti <input type="range" id="vexp" min="0" max="100" value="0" aria-label="Išskleisti detales"></label><button type="button" class="mchip" id="mchip" disabled title="Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje"><span id="mname">Modelio dar nėra</span></button><span id="scinfo"></span></div>
 <div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">Dar nėra modelio</div><div class="vinfo" id="vinfo" hidden></div><div class="vsize" id="vsize"></div><div class="vhint">Sukti — pelė · Stumti — dešinys klavišas · Artinti — ratukas · Spustelėkite spintelę, dar kartą — detalę · Esc — atgal</div></div><div class="pane" id="vlive"><div class="shot"><div class="ph">Čia matysite, kaip biuro kompiuteris modeliuoja — vaizdas atsinaujina po kiekvieno pakeitimo</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="Rodyti kūrimo eigą"></button><input type="range" id="rpr" min="0" max="0" value="0" aria-label="Kūrimo žingsnis"><span id="rplab"></span></div><ul class="feed" id="feed"></ul></div></div>
+<div class="rzbar" id="rzbar" hidden><span class="rzmsg" id="rzmsg" role="status"></span><label class="tg"><input type="checkbox" id="rztog" checked> Kartu su gretimomis</label><button type="button" class="btn ghost sm" id="rzundo" disabled>Atgal</button></div>
 <section class="cab" id="cab" hidden aria-label="Pasirinkta spintelė"></section>
 <div class="dlall" id="dlall" hidden></div>
 <h2>Galutinės versijos</h2><div class="finals" id="finals"></div>
@@ -150,6 +154,7 @@ function drawProject() {
   }
   for (const q of reqsOf(cur)) {
     const j = pc.jobs[q.id], done = j && j.status === 'done';
+    if (isRz(q)) continue;
     if (q.kind === 'reset') { if (!done) h += ai('<div class="phase"><span class="spin"></span>Pradedamas naujas pokalbis…</div>', 'work'); continue; }
     if (done && !j.errorCode) continue;                                   // answered: it's in the history now
     if (done && chat.some(m => m.role === 'assistant' && m.errorCode && m.ts >= (j.started || q.ts) - 1000)) continue;   // the failure is in the history too
@@ -190,6 +195,7 @@ function drawRight(P) {
   const fk = cur + '|' + JSON.stringify(fins);
   if ($('#finals').dataset.k !== fk) ($('#finals').dataset.k = fk, $('#finals').innerHTML = fins.slice().reverse().map(f => `<div class="fin"><div class="fh"><b>v${esc(f.version)}</b> <small>${when(f.ts)}</small><button type="button" class="fall" data-all="${esc(f.version)}"><span class="t">Visi failai (ZIP)</span></button></div><ul>${f.files.map(x => `<li><button type="button" data-dl="${esc(x.path)}" data-name="${esc(x.name)}">${esc(label(x.name))}</button><small>${size(x.size || 0)}</small></li>`).join('')}</ul></div>`).join('') || '<p class="muted">Paspauskite „Patvirtinti projektą“, kai dizainas tinka.</p>');
   preview(P && P.preview);
+  rzBar();
   drawLive();
 }
 function label(n) {
@@ -295,13 +301,15 @@ async function preview(p) {
   } catch (e) { if (shownPrev === key) { shownPrev = undefined; ph('Nepavyko atidaryti 3D vaizdo'); } }   // try again on the next refresh
 }
 // what a part is, from its name
-const CATS = { korpusas: 'Korpusas', fasadai: 'Fasadai', stalciai: 'Stalčiai', lentynos: 'Lentynos', kojos: 'Kojos', furnitura: 'Furnitūra', stalvirsis: 'Stalviršis', prietaisai: 'Prietaisai', patalpa: 'Patalpa' };
+const CATS = { korpusas: 'Korpusas', fasadai: 'Fasadai', stalciai: 'Stalčiai', lentynos: 'Lentynos', kojos: 'Kojos', furnitura: 'Furnitūra', stalvirsis: 'Stalviršis', prietaisai: 'Buitinė technika', patalpa: 'Patalpa' };
 function catOf(part, comp) {
   if (/^room\b|^patalp/i.test(comp)) return 'patalpa';
   if (/stalvir/i.test(comp)) return 'stalvirsis';
   if (/prietais/i.test(comp)) return 'prietaisai';
   if (/furnit|blum|hettich/i.test(comp) || /(lankst|bėgel|begel|tandem|clip|rankenė|rankene|vyri|strypas|movento)/i.test(part)) return 'furnitura';
   const t = part.toLowerCase();
+  // appliances and what stands on the worktop: drawn as extras inside a cabinet's group
+  if (/(orkait|kaitlent|vir[yi]kl|plautuv|kriaukl|mai[šs]ytuv|[čc]iaup|[šs]aldytuv|[šs]aldikl|indaplov|skalbykl|d[žz]iovykl|mikrobang|garų|gartrauk|gaubt|oven|fridge|hob\b|sink|faucet|\btap\b)/.test(t) && !/(durys|fasad|lentyn|šon|kaire|desine|dugnas)/.test(t)) return 'prietaisai';
   if (/^(durys|fasad|front)/.test(t)) return 'fasadai';
   if (/^(stalč|stalc|st\d)/.test(t)) return 'stalciai';
   if (/^lentyn/.test(t)) return 'lentynos';
@@ -312,8 +320,8 @@ let threeP = null;
 const initThree = () => threeP || (threeP = makeThree());   // once, even when two previews arrive together
 async function makeThree() {
   const THREE = await import('three');
-  const [{ GLTFLoader }, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
-    import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/controls/OrbitControls.js'), import('three/examples/jsm/environments/RoomEnvironment.js')]);
+  const [{ GLTFLoader }, { OrbitControls }, { RoomEnvironment }, { makeResize }] = await Promise.all([
+    import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/controls/OrbitControls.js'), import('three/examples/jsm/environments/RoomEnvironment.js'), import('./resize3d.js')]);
   const view = $('#v3d');
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   r.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -331,24 +339,29 @@ async function makeThree() {
   // geometries, per-part materials and textures of a model that leaves the screen (the shared edge materials stay)
   const freeModel = o => o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.isMesh && x.material) [].concat(x.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x23261f, transparent: true, opacity: 0.55 });
+  const faintEdge = new THREE.LineBasicMaterial({ color: 0x23261f, transparent: true, opacity: 0.16 });
   const cabEdge = new THREE.LineBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 0.7 });
   const hiEdge = new THREE.LineBasicMaterial({ color: 0xff5a1f });
-  const hiColor = new THREE.Color(0xff5a1f), black = new THREE.Color(0);
+  const hiColor = new THREE.Color(0xff5a1f), black = new THREE.Color(0), hwColor = new THREE.Color(0x1769c2);
   let root = null, parts = [], cabs = new Map(), center = new THREE.Vector3(), R = 1, hover = null;
   // selection: a cabinet, and maybe one part in it
-  const st = { edges: true, xray: false, exp: 0, cab: null, part: null, solo: false, off: new Set(), cabOff: new Set(), hidden: new Set() };
+  const st = { edges: true, xray: false, fit: false, exp: 0, cab: null, part: null, solo: false, off: new Set(), cabOff: new Set(), hidden: new Set() };
 
   let dirty = true;
   const want = () => { dirty = true; };
   ctl.addEventListener('change', want);
   const size = () => { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); want(); };
   new ResizeObserver(size).observe(view); size();
+  const tipEl = document.createElement('div'); tipEl.className = 'rztip'; tipEl.hidden = true; view.append(tipEl);
+  const rz = makeResize({ THREE, scene, cam, ctl, canvas: r.domElement, el: view, tip: tipEl, parts: () => parts, want, together: () => $('#rztog').checked, exploded: () => st.exp > 0, onChange: ch => rzSend('resize', ch) });
+  const cabN = () => { const m = st.cab && /^SP(\d+)$/.exec(st.cab); return m ? +m[1] : null; };
+  const rzSync = () => rz.sync(canRz() ? pc.projects[cur].design.pieces : [], cabN());
   let tween = null;
   (function loop(t) {
     requestAnimationFrame(loop);
     if (tween) { const k = Math.min(1, (t - tween.t0) / 420), e = 1 - Math.pow(1 - k, 3); cam.position.lerpVectors(tween.p0, tween.p1, e); ctl.target.lerpVectors(tween.c0, tween.c1, e); if (k >= 1) tween = null; dirty = true; }
     ctl.update();
-    if (dirty) { dirty = false; r.render(scene, cam); }
+    if (dirty) { dirty = false; rz.frame(); r.render(scene, cam); }
   })(0);
 
   const boxOf = ms => { const b = new THREE.Box3(); ms.forEach(m => { if (m.visible) b.expandByObject(m); }); if (b.isEmpty()) ms.forEach(m => b.expandByObject(m)); return b; };
@@ -372,18 +385,20 @@ async function makeThree() {
   };
   const paint = () => {
     for (const m of parts) {
-      const u = m.userData, inCab = st.cab && u.cab === st.cab, isPart = st.part === u.name, hov = hover === m;
+      const u = m.userData, inCab = st.cab && u.cab === st.cab, isPart = st.part === u.name, hov = hover === m, hw = u.cat === 'furnitura', xr = st.xray || st.fit;
       m.visible = shown(m);
       m.material.emissive.copy(isPart || inCab || hov ? hiColor : black);
+      // in the fittings view the hardware is one strong colour, whatever is selected
+      if (hw) { if (!u.col) u.col = m.material.color.clone(); m.material.color.copy(st.fit ? hwColor : u.col); if (st.fit && !isPart) m.material.emissive.copy(black); }
       m.material.emissiveIntensity = isPart ? 0.5 : inCab ? (st.part ? 0.04 : 0.12) : hov ? 0.12 : 0;
       // peršviečiant: pasirinkta detalė lieka kieta, redaguojama spintelė pusiau permatoma (matosi vidus), kitos — vos matomos
-      const see = st.xray && !isPart;
+      const see = xr && !isPart && !hw;   // the fittings stay solid
       // three.js perkompiliuoja šešėliuotoją tik pažymėjus needsUpdate (kitaip lieka OPAQUE ir dalis neperšviečiama)
       if (m.material.transparent !== see) { m.material.transparent = see; m.material.needsUpdate = true; }
-      m.material.opacity = !see ? 1 : inCab ? 0.4 : 0.14; m.material.depthWrite = !see;
-      m.castShadow = !st.xray;
-      u.edges.visible = st.edges || isPart || inCab;
-      u.edges.material = isPart ? hiEdge : inCab ? cabEdge : edgeMat;
+      m.material.opacity = !see ? 1 : st.fit ? (inCab ? 0.16 : 0.07) : inCab ? 0.4 : 0.14; m.material.depthWrite = !see;
+      m.castShadow = !xr;
+      u.edges.visible = (hw && st.xray && !st.fit && !isPart) || u.noEdge ? false : st.edges || isPart || inCab;
+      u.edges.material = isPart ? hiEdge : hw && st.fit ? edgeMat : inCab ? cabEdge : st.fit ? faintEdge : edgeMat;
     }
     want();
   };
@@ -406,10 +421,10 @@ async function makeThree() {
     el.innerHTML = st.part ? `<b>${esc(st.part)}</b><span>${esc(d.join(' × '))} mm</span>` : `<b>${esc(cabs.get(st.cab).title)}</b><span>${esc(d.join(' × '))} mm · spustelėkite dar kartą — detalė</span>`;
     el.hidden = false;
   };
-  const changed = () => { paint(); explode(); info(); cabCard(); };
+  const changed = () => { paint(); explode(); info(); cabCard(); rzSync(); rzBar(); };
   const select = (cab, part, frame) => {
     const was = st.cab; st.cab = cab; st.part = part;
-    if (cab !== was) { st.solo = false; st.cabOff.clear(); }
+    if (cab !== was) { st.solo = false; st.cabOff.clear(); if (!rzWait) rzNote = null; }
     changed();
     if (frame && cab) look(curDir(), part ? parts.filter(m => m.userData.name === part) : cabs.get(cab).meshes);
   };
@@ -451,8 +466,8 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
 <details class="cparts"${el.querySelector('.cparts[open]') ? ' open' : ''}><summary>Detalės (${names.length})</summary><ul>${names.map(n => { const ms = c.meshes.filter(m => m.userData.name === n), dd = dimsOf(ms).sort((a, b) => b - a); return `<li class="${st.part === n ? 'on' : ''}"><button type="button" data-part="${esc(n)}"><span>${esc(n.replace(c.key, '').trim() || n)}</span><small>${dd.join('×')}</small></button><button type="button" class="eye${st.hidden.has(n) ? ' off' : ''}" data-eye="${esc(n)}" aria-label="${st.hidden.has(n) ? 'Rodyti' : 'Slėpti'} ${esc(n)}">${st.hidden.has(n) ? '◌' : '●'}</button></li>`; }).join('')}</ul></details>`;
     if (form) el.appendChild(form);
     else el.insertAdjacentHTML('beforeend', `<form class="cedit"><h3>Keisti ${st.part ? 'detalę ar ' : ''}spintelę</h3>
-<div class="cdims"><label>Plotis<input type="number" name="w" value="${esc(dims[0])}" min="50" max="4000" step="1"></label><label>Aukštis<input type="number" name="h" value="${esc(dims[1])}" min="50" max="3000" step="1"></label><label>Gylis<input type="number" name="d" value="${esc(dims[2])}" min="50" max="1200" step="1"></label></div>
-<div class="cq">${['Pridėti lentyną', 'Durys → stalčiai', 'Stalčiai → durys', 'Kitas fasado dekoras', 'Push-to-open', 'Pašalinti spintelę'].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>
+<div class="cdims"><label>Plotis<input type="number" name="w" value="${esc(dims[0])}" min="50" max="4000" step="1"></label><label>Aukštis<input type="number" name="h" value="${esc(dims[1])}" min="50" max="3000" step="1"></label><label>Gylis<input type="number" name="d" value="${esc(dims[2])}" min="50" max="1200" step="1"></label>${canRz() && d && d.frame ? `<label>Nuo sienos<input type="number" name="x" value="${esc(d.x)}" min="0" max="20000" step="any"></label>${d.type === 'wall' ? `<label>Nuo grindų<input type="number" name="z" value="${esc(d.z)}" min="0" max="4000" step="any"></label>` : ''}` : ''}</div>
+${quickHtml(d)}<div class="cq">${['Pridėti lentyną', 'Durys → stalčiai', 'Stalčiai → durys', 'Kitas fasado dekoras', 'Push-to-open', 'Pašalinti spintelę'].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>
 <textarea name="t" rows="2" placeholder="Ką dar pakeisti? Pvz.: viena lentyna žemiau, rankenėlė kairėje"></textarea>
 <div class="crow2"><span class="cmsg"></span><button type="submit" class="btn warn sm">Siųsti pakeitimą</button></div></form>`);
     const f = el.querySelector('.cedit'); f.dataset.dims = dims.join(','); f.querySelector('h3').innerHTML = 'Keisti spintelę' + (st.part ? ` <small>· pažymėta ${esc(st.part)}</small>` : '');
@@ -465,6 +480,7 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
     else if (b.dataset.c === 'fit') look(curDir(), cabs.get(st.cab).meshes);
     else if (b.dataset.part) select(st.cab, st.part === b.dataset.part ? null : b.dataset.part, false);
     else if (b.dataset.eye) { const n = b.dataset.eye; st.hidden.has(n) ? st.hidden.delete(n) : st.hidden.add(n); if (st.part === n) st.part = null; changed(); }
+    else if (b.dataset.qk) { const p = rz.piece(cabN()); if (!p) return; const v = b.dataset.v; rzSend('quick', [{ n: p.n, [b.dataset.qk]: v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v, ...(b.dataset.sec ? { sec: +b.dataset.sec } : {}) }]); }
     else if (b.dataset.q) { const t = e.target.closest('form').t; t.value = (t.value.trim() ? t.value.trim() + '; ' : '') + b.dataset.q.toLowerCase(); t.focus(); }
   });
   $('#cab').addEventListener('change', e => { const ct = e.target.dataset.cat; if (!ct) return; const k = st.cab + '|' + ct; e.target.checked ? st.cabOff.delete(k) : st.cabOff.add(k); changed(); });
@@ -472,7 +488,14 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
     e.preventDefault(); const f = e.target, c = cabs.get(st.cab); if (!c) return;
     const old = f.dataset.dims.split(',').map(Number), nw = [f.w.value, f.h.value, f.d.value].map(Number), lab = ['plotis', 'aukštis', 'gylis'];
     const ch = nw.map((v, i) => v && v !== old[i] ? `${lab[i]} ${old[i]} → ${v} mm` : '').filter(Boolean);
-    const t = f.t.value.trim();
+    const t = f.t.value.trim(), rp = canRz() && rz.piece(cabN());
+    const mv = rp ? ['x', 'z'].filter(k => f[k] && f[k].value !== '' && Math.abs(+f[k].value - rp[k]) > 0.05) : [];
+    if (rp && !t && (ch.length || mv.length)) {   // tik skaičiai: perskaičiuoja Builder, be Claude
+      const list = rz.typed(cabN(), { W: nw[0] || rp.width, H: nw[1] || rp.height, D: nw[2] || rp.depth, x: mv.includes('x') ? +f.x.value : rp.x, z: mv.includes('z') ? +f.z.value : rp.z });
+      if (list.length) rzSend('resize', list); else rzSay((rp.fixed || []).includes('W') && nw[0] !== old[0] ? 'Plotis pagal prietaisą – nekeičiamas.' : RZ_ERR.range, true);
+      return;
+    }
+    if (rp) for (const k of mv) ch.push(`${k === 'x' ? 'nuo sienos' : 'nuo grindų'} ${rp[k]} → ${+f[k].value} mm`);
     if (!ch.length && !t) { f.querySelector('.cmsg').textContent = 'Įrašykite, ką pakeisti'; return; }
     const msg = `Spintelė ${c.title} (dabar ${old.join('×')} mm)${st.part ? `, detalė ${st.part}` : ''}: ${[...ch, t].filter(Boolean).join('; ')}.`;
     f.querySelector('button[type=submit]').disabled = true;
@@ -488,11 +511,21 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
     const have = [...new Set(parts.map(m => m.userData.cat))].filter(c => c !== 'korpusas');
     $('#vlayers').hidden = !have.length;
     $('#vlayers ul').innerHTML = have.map(c => `<li><label class="tg"><input type="checkbox" data-layer="${c}"${st.off.has(c) ? '' : ' checked'}> ${CATS[c]}</label></li>`).join('');
+    toggles();
   };
-  $('#vlayers').addEventListener('change', e => { const c = e.target.dataset.layer; if (!c) return; e.target.checked ? st.off.delete(c) : st.off.add(c); changed(); });
+  // the three everyday switches next to the camera buttons; fronts and appliances are the same layers as in the "Rodyti" list
+  const toggles = () => {
+    const have = new Set(parts.map(m => m.userData.cat));
+    for (const b of document.querySelectorAll('#vtg [data-tg]')) { const k = b.dataset.tg; b.hidden = !have.has(k === 'fit' ? 'furnitura' : k); b.setAttribute('aria-pressed', String(k === 'fit' ? st.fit : !st.off.has(k))); }
+    $('#vtg').hidden = !document.querySelector('#vtg [data-tg]:not([hidden])');
+  };
+  $('#vtg').onclick = e => { const b = e.target.closest('[data-tg]'); if (!b) return; const k = b.dataset.tg;
+    if (k === 'fit') { st.fit = !st.fit; if (st.fit) st.off.delete('furnitura'); } else st.off.has(k) ? st.off.delete(k) : st.off.add(k);
+    layers(); changed(); };
+  $('#vlayers').addEventListener('change', e => { const c = e.target.dataset.layer; if (!c) return; e.target.checked ? st.off.delete(c) : st.off.add(c); toggles(); changed(); });
 
   three = {
-    clear() { if (root) { scene.remove(root); freeModel(root); } root = null; parts = []; cabs = new Map(); st.cab = st.part = null; info(); cabCard(); $('#vsize').textContent = ''; want(); },
+    rz, cabN, clear() { if (root) { scene.remove(root); freeModel(root); } root = null; parts = []; cabs = new Map(); st.cab = st.part = null; info(); cabCard(); $('#vsize').textContent = ''; want(); },
     show(buf, keep, stale) {
       return new Promise((ok, bad) => new GLTFLoader().parse(buf, '', g => {
         if (stale && stale()) { freeModel(g.scene); return ok(false); }   // a newer model arrived while this one was read
@@ -523,21 +556,26 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
         parts = meshes;
         const box = new THREE.Box3().setFromObject(root); center = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3()); R = Math.max(s.x, s.y, s.z) || 1;
         const cbox = new Map([...cabs].map(([k, c]) => { const b = new THREE.Box3(); c.meshes.forEach(m => b.expandByObject(m)); return [k, b]; }));
+        const eds = [];
         info0.forEach(x => {
           const m = x.m, src = m.material;
           const mat = new THREE.MeshStandardMaterial({ color: src.color ? src.color.clone() : 0xcccccc, map: src.map || null });
           mat.roughness = 0.62; mat.metalness = 0; mat.envMapIntensity = 0.9; mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1;
           m.material = mat; m.castShadow = true; m.receiveShadow = true;
-          const ed = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), edgeMat); ed.raycast = () => {}; m.add(ed);
+          const ed = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), edgeMat); eds.push([m, ed]); ed.raycast = () => {}; m.add(ed);
           const mc = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
           const cb = cbox.get(x.key), cs = cb.getSize(new THREE.Vector3()), cc = cb.getCenter(new THREE.Vector3());
           const name = x.part.replace(/_/g, ' ').trim();
           const rest = name.startsWith(x.key) ? name.slice(x.key.length).replace(/^[\s_-]+/, '') : name;
-          m.userData = { edges: ed, p0: m.position.clone(), name, cab: x.key, cat: catOf(rest, x.comp),
+          m.userData = { edges: ed, p0: m.position.clone(), name, cab: x.key, cat: catOf(rest, x.comp), noEdge: /^(Ekscentrikai|Konfirmatai)$/.test(rest),
             dir: mc.clone().sub(center).divide(new THREE.Vector3(s.x || 1, s.y || 1, s.z || 1)),
             cdir: mc.clone().sub(cc).divide(new THREE.Vector3(cs.x || 1, cs.y || 1, cs.z || 1)), cR: Math.max(cs.x, cs.y, cs.z) || R };
           m.name = name;
         });
+        // drilled hinge cups showed through the fronts as small circles: a front keeps only its long edges
+        for (const [m, ed] of eds) if (m.userData.cat === 'fasadai') { const a = ed.geometry.getAttribute('position').array, keep = [];
+          for (let i = 0; i < a.length; i += 6) if (Math.hypot(a[i] - a[i + 3], a[i + 1] - a[i + 4], a[i + 2] - a[i + 5]) > 0.012) for (let k = 0; k < 6; k++) keep.push(a[i + k]);
+          ed.geometry.dispose(); ed.geometry = new THREE.BufferGeometry(); ed.geometry.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); }
         ground.position.set(center.x, box.min.y - 0.0005, center.z); ground.scale.setScalar(R * 6);
         sun.position.set(center.x + R * 1.2, box.max.y + R * 2.2, center.z + R * 1.6); sun.target.position.copy(center);
         const sc = sun.shadow.camera; sc.left = sc.bottom = -R * 1.5; sc.right = sc.top = R * 1.5; sc.near = 0.01; sc.far = R * 8; sc.updateProjectionMatrix();
@@ -550,12 +588,65 @@ ${cats.length > 1 ? `<div class="ccats">${cats.map(ct => `<label class="tg"><inp
         ok();
       }, bad));
     },
+    refit() { look(curDir(), st.solo && st.cab ? cabs.get(st.cab).meshes : null); },
     cam(v) { look(DIR[v], st.solo && st.cab ? cabs.get(st.cab).meshes : null); },
     set(k, v) { st[k] = v; if (k === 'exp') explode(); else paint(); },
     // from the parts list (T1, B2…): the cabinet whose name carries that id
     pick(id) { const c = [...cabs.values()].find(c => c.key === id || c.tokens.includes(id)); if (!c) return 0; select(c.key, null, true); return c.meshes.length; },
   };
   return three;
+}
+
+// greiti pakeitimai kortelėje: be Claude, per kelias sekundes (furniture-ai-3d/lib/resize.js quick)
+function quickHtml(d) {
+  const q = d && d.quick; if (!q || !d.n || !canRz() || !pc.agents.quick) return '';
+  const seg = (lab, k, opts, cur, sec) => `<div class="qr"><span>${lab}</span><div class="seg sm" role="group" aria-label="${lab}">${opts.map(([v, t]) => `<button type="button" data-qk="${k}" data-v="${v}"${sec != null ? ` data-sec="${sec}"` : ''} aria-pressed="${String(cur) === String(v)}">${t}</button>`).join('')}</div></div>`;
+  const step = (lab, k, n, lo, hi) => `<div class="qr"><span>${lab}</span><div class="seg sm" role="group" aria-label="${lab}"><button type="button" data-qk="${k}" data-v="${n - 1}"${n <= lo ? ' disabled' : ''} aria-label="Mažiau">−</button><b>${n}</b><button type="button" data-qk="${k}" data-v="${n + 1}"${n >= hi ? ' disabled' : ''} aria-label="Daugiau">+</button></div></div>`;
+  const ds = q.doors || [];
+  return '<div class="quick">' + ds.map((o, i) => seg('Lankstai' + (ds.length > 1 ? (i === 0 ? ' (apačia)' : i === ds.length - 1 ? ' (viršus)' : ' (vidurys)') : ''), 'hinge', [['left', 'Kairėje'], ['right', 'Dešinėje']], o.side, o.sec)).join('')
+    + (q.vis ? `<div class="qr"><span>Matomas šonas</span><div class="seg sm" role="group" aria-label="Matomas šonas"><button type="button" data-qk="visL" data-v="${!q.vis.L}" aria-pressed="${!!q.vis.L}">Kairys</button><button type="button" data-qk="visR" data-v="${!q.vis.R}" aria-pressed="${!!q.vis.R}">Dešinys</button></div></div>` : '')
+    + (ds.length || q.nDrawers || q.nDoors ? seg('Atidarymas', 'grip', [['bar', 'Rankena'], ['push', 'Paspaudus']], q.grip) : '')
+    + (q.shelves != null ? step('Lentynos', 'shelves', q.shelves, 0, 12) : '') + (q.nDoors ? seg('Durys', 'nDoors', [[1, '1'], [2, '2']], q.nDoors) : '') + (q.nDrawers ? step('Stalčiai', 'nDrawers', q.nDrawers, 1, 6) : '') + '</div>';
+}
+// ---------- dydžio keitimas tempiant (resize3d.js): užklausa kompiuteriui, atsakymas ir „Atgal“ ----------
+const RZ_ERR = { clash: 'Nepakeista – susikirstų: ', room: 'Nepakeista – netelpa patalpoje.', complex: 'Taip pakeisti nepavyko. Parašykite, ką keisti, pokalbyje.', build: 'Nepakeista – tokio dydžio pagaminti nepavyksta.', range: 'Nepakeista – netinkamas dydis.', same: 'Toks dydis jau yra.', busy: 'Palaukite, kol bus baigta dabartinė užduotis.', bad: 'Nepakeista – patikrinkite skaičius.', no_undo: 'Nebėra ko grąžinti.', no_door: 'Šios durys taip nekeičiamos.', two_doors: 'Dvi durys – lankstai abiejuose šonuose.', no_shelf: 'Čia lentynų nėra.', no_drawer: 'Čia stalčių nėra.', many: 'Kelios dalys – parašykite, kurią keisti.', no_cabinets: 'Šį projektą pirmiausia pakeiskite pokalbyje – tada bus galima tempti.', generic: 'Nepakeista. Pabandykite dar kartą.' };
+let rzWait = null, rzNote = null;   // laukiama užklausa; paskutinis pranešimas (projektas, tekstas)
+function rzSay(t, bad) { rzNote = { cur, t, bad }; rzBar(); }
+function rzBar() {
+  const b = $('#rzbar'); if (!b) return;
+  b.hidden = !canRz() || $('#view').dataset.v !== '3d'; if (b.hidden) return;
+  const P = pc.projects[cur], n = three && three.cabN ? three.cabN() : null, p = n && three.rz.piece(n), m = $('#rzmsg');
+  const note = rzNote && rzNote.cur === cur ? rzNote : null;
+  m.textContent = rzWait ? 'Perskaičiuojama…' : note ? note.t : !p ? 'Spustelėkite spintelę ir tempkite rodykles.' : 'Rodyklės keičia dydį, apskritimas – vietą.' + ((p.fixed || []).includes('W') ? ' Plotis pagal prietaisą – nekeičiamas.' : ' Alt – be pritraukimo.');
+  m.classList.toggle('bad', !rzWait && !!(note && note.bad));
+  $('#rzundo').disabled = !P.undo || !!rzWait || !!runningReq(cur);
+}
+// „SP3 × SP8“ → spintelių žymos iš detalių sąrašo (B2 × W1), kiekviena pora vieną kartą
+const rzNames = (pid, l) => { const ps = (((pc.projects[pid] || {}).design || {}).pieces || []); return [...new Set((l || []).map(x => String(x).split(' × ').map(n => { const m = /^SP(\d+)$/.exec(n), p = m && ps.find(q => q.n === +m[1]); return p ? p.id : n.replace(/^STALVIRSIS.*/, 'stalviršis'); }).sort().join(' × ')))].join(', '); };
+async function rzSend(kind, changes) {
+  const back = () => three && three.rz.cancel();
+  if (rzWait || sending || !canRz()) return back();
+  if (runningReq(cur)) { back(); return rzSay(RZ_ERR.busy, true); }
+  if (!online()) { back(); return rzSay('Biuro kompiuteris neprisijungęs.', true); }
+  const pid = cur, id = uid('q'); rzWait = id; rzNote = null; rzBar();
+  let res = null;
+  try {
+    // baigtos tempimo užklausos išmetamos: sąraše telpa 60, jame turi likti pokalbio failai
+    await mutateHub(d => { d.requests = d.requests.filter(q => !(isRz(q) && (pc.jobs[q.id] || {}).status === 'done')); d.requests.push({ id, pid, kind, ...(kind === 'quick' ? { ops: changes } : { changes }), ts: Date.now(), by: me.display_name }); });
+    for (const t0 = Date.now(); Date.now() - t0 < 120000;) {
+      await new Promise(r => setTimeout(r, 600));
+      try { await load(); } catch (e) { if (e.status === 401) location.reload(); continue; }
+      const j = pc.jobs[id]; if (j && j.status === 'done') { res = j.result || { code: 'generic' }; break; }
+    }
+  } catch { res = null; }
+  rzWait = null;
+  let msg = '', bad = !(res && res.ok);
+  if (!res) msg = 'Kompiuteris neatsakė. Patikrinkite, ar jis įjungtas.';
+  else if (!res.ok) msg = (RZ_ERR[res.code] || RZ_ERR.generic) + (res.code === 'clash' ? rzNames(pid, res.clashes) + '.' : '');
+  else msg = kind === 'undo' ? 'Grąžinta.' : 'Pakeista. Susikirtimų nėra.' + ((res.warnings || []).length ? ' ' + res.warnings.join(' ') : '');
+  rzNote = { cur: pid, t: msg, bad };
+  if (bad) back(); else $('#cab').dataset.k = '';   // kortelėje — nauji matmenys
+  render();
 }
 
 // ---------- actions ----------
@@ -632,13 +723,14 @@ function bind() {
   $('#log').addEventListener('click', e => { const a = e.target.closest('[data-pic]'); if (!a) return; e.preventDefault(); const u = picUrls.get(a.dataset.pic); if (u) window.open(u, '_blank'); });
   $('#log').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const t = $('#msg'); t.value = b.dataset.ex; t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
   $('#rtabs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
-  $('#big').onclick = () => { const on = $('.right').classList.toggle('fullmode'); $('#big').textContent = on ? 'Sumažinti' : 'Padidinti'; $('#big').setAttribute('aria-pressed', on); };
+  $('#big').onclick = () => { const on = $('.right').classList.toggle('fullmode'); $('#big').textContent = on ? 'Sumažinti' : 'Padidinti'; $('#big').setAttribute('aria-pressed', on); if (three) setTimeout(() => three.refit(), 80); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.right').classList.contains('fullmode')) $('#big').click(); });
   // a framed SolidCraft may not open a file picker, and Chrome won't hand it a file dragged from this page:
   // download the model, then drag the real file (downloads bubble / Finder) onto the editor
   $('#cams').onclick = e => { const b = e.target.closest('[data-cam]'); if (b && three) three.cam(b.dataset.cam); };
   $('#vedges').onchange = e => three && three.set('edges', e.target.checked);
   $('#vxray').onchange = e => three && three.set('xray', e.target.checked);
+  $('#rzundo').onclick = () => rzSend('undo');
   $('#vexp').oninput = e => three && three.set('exp', e.target.value / 100);
   $('#mchip').onclick = () => { if (scFile) { const a = document.createElement('a'); a.href = URL.createObjectURL(scFile); a.download = scFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } };
   splitter();
@@ -697,7 +789,7 @@ function bind() {
 let liveKey = null, liveUrl = null, autoJob = null;
 function liveJob() {
   // the running request of this project, else its latest one that has a picture
-  const qs = reqsOf(cur).filter(q => pc.jobs[q.id]);
+  const qs = reqsOf(cur).filter(q => pc.jobs[q.id] && !isRz(q));
   return (qs.find(q => pc.jobs[q.id].status !== 'done') || qs.slice().reverse().find(q => pc.jobs[q.id].live)) || null;
 }
 async function drawLive() {
@@ -767,12 +859,13 @@ function setView(v) {
   if (v !== 'live' && v !== '3d') v = '3d';
   $('#view').dataset.v = v;
   $('#rtabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
-  $('#vbar').hidden = v !== '3d';
+  $('#vbar').hidden = v !== '3d'; rzBar();
   try { localStorage.setItem('ain.view', v); } catch {}
 }
 let scFile = null, scKey = null;
 const fileName = () => ((hub.projects[cur] || {}).name || 'modelis').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_') + '.sc';
 async function scModel(m) {
+  $('#mchip').style.display = !m && pc.agents && pc.agents.resize ? 'none' : '';   // 3D versija CAD failo nedaro
   const key = m ? cur + '|' + m.path + '@' + m.mtime : null;
   if (key === scKey) return; scKey = key; scFile = null;
   const chip = $('#mchip');
