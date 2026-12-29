@@ -5,10 +5,11 @@
    The corner piece is the "DB kampas R25" design (v3): solid between the panels, with an arm behind each panel that
    takes the screws. v3 measures 75 mm from the sharp corner to the panel: R 25 + leg 50.
    It is cut from sheet as a stack of equal layers (make 'sheet', layer thickness ct) or 3D printed (make 'print').
-   Cut from sheet it gets wider arms (armS) and a filled inside corner (fill), so the vacuum holds the small pieces. */
+   Cut from sheet it gets a filled inside corner (fill), so the vacuum holds the small pieces, and two
+   layers are routed as one part, back to back (join), with a strip as wide as a saw cut (saw) between them. */
 const PANELS = (() => {
   const ST = typeof STACK !== 'undefined' ? STACK : require('./stack.js');
-  const DEF = { v: 3, R: null, leg: 50, arm: 60, armT: 12, rod: 8, gap: 0, off: {}, print: 200, per: 2, from: 'inside', sx: 30, pilot: 5, pdepth: 12, thr: 5, topScrew: true, botScrew: true, capSp: 200, make: 'sheet', ct: 18, armS: 25, fill: true, relief: true, cutter: 12 };
+  const DEF = { v: 3, R: null, leg: 50, arm: 60, armT: 12, rod: 8, gap: 0, off: {}, print: 200, per: 2, from: 'inside', sx: 30, pilot: 5, pdepth: 12, thr: 5, topScrew: true, botScrew: true, capSp: 200, make: 'sheet', ct: 18, armS: null, fill: true, join: true, saw: 3, relief: true, cutter: 12 };
   const CT = [15, 25]; // corner layers: thinnest and thickest sheet
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = (v) => Math.hypot(v[0], v[1]), deg = 180 / Math.PI;
   const cross = (a, b) => a[0] * b[1] - a[1] * b[0], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -56,8 +57,10 @@ const PANELS = (() => {
   };
 
   function build(P) {
-    const Q = { ...DEF, ...(P.panel || {}) }; for (const [k, lo] of [['leg', 0], ['arm', 10], ['armT', 2], ['armS', 2], ['rod', 0], ['gap', 0], ['sx', 5], ['pilot', 1], ['pdepth', 1], ['thr', 1]]) Q[k] = Math.max(lo, +Q[k] || 0);
-    if (Q.make !== 'print') Q.armT = Q.armS; else Q.fill = false;
+    const Q = { ...DEF, ...(P.panel || {}) }; for (const [k, lo] of [['leg', 0], ['arm', 10], ['armT', 2], ['saw', 0], ['rod', 0], ['gap', 0], ['sx', 5], ['pilot', 1], ['pdepth', 1], ['thr', 1]]) Q[k] = Math.max(lo, +Q[k] || 0);
+    // cut from sheet: arms as drawn when two pieces are joined (that part is big enough and takes less sheet), else wider
+    const pairs = Q.fill && Q.join && (Q.from === 'through' || Q.sx - 12 >= Q.arm);
+    if (Q.make !== 'print') Q.armT = Q.armS > 0 ? Math.max(2, +Q.armS) : pairs ? 12 : 25; else Q.fill = false;
     const t = P.t, H = P.H, warn = [], edgeNotes = [], none = (w) => ({ panels: null, layers: [], warn: [w], edgeNotes: [], bom: [], n: 0, H, all: [], corner: null, screws: { corner: 0, cap: 0 } });
     if (!(t > 0) || !(H > 0)) return none('Height and material thickness must be above 0.');
     const base = ST.plan(P), sd = sides(base), cs = corners(sd);
@@ -120,13 +123,17 @@ const PANELS = (() => {
       const by = new Map(); cs.forEach((c, i) => { const k = Math.round(c.turn * 10); by.set(k, [...(by.get(k) || []), i]); });
       for (const is of by.values()) {
         const c = cs[is[0]], q = post(panels, is[0], t), tf = (p) => { const d = sub(p, c.c); return [dot(d, c.u0), cross(c.u0, d)]; }, o = (Q.relief ? relieved(q, Q.cutter / 2 + 0.25) : q.full).map(tf);
-        const nm = by.size > 1 ? `Corner ${r1(180 - c.turn)}°` : 'Corner', add = (name, per, mill, z0) => {
-          push(name, o, q.holes.map((x) => ({ p: tf(x.p), r: x.r, d: 2 * x.r, blind: false, dowel: true })), [], z0, z0 + ct - mill);
-          Object.assign(layers[layers.length - 1], { t: ct, qty: is.length * per, places: is.length, per, corner: true, mill });
+        const nm = by.size > 1 ? `Corner ${r1(180 - c.turn)}°` : 'Corner', hs = q.holes.map((x) => ({ p: tf(x.p), r: x.r })), two = Q.join && q.back ? joined(o, hs, q.back.map(tf), Q.saw) : null;
+        const part = (name, shape, holes, qty, of, mill, z0) => {
+          if (!qty) return;
+          push(name, shape, holes.map((x) => ({ ...x, d: 2 * x.r, blind: false, dowel: true })), [], z0, z0 + ct - mill);
+          Object.assign(layers[layers.length - 1], { t: ct, qty, of, places: is.length, corner: true, mill, marks: of > 1 ? [two.cut] : [] });
         };
-        if (fit.n) add(nm, fit.n, 0, zb);
+        // pairs first; an odd layer that is left over is cut on its own
+        const add = (x, per, mill, z0) => { const all = is.length * per, pairs = two ? Math.floor(all / 2) : 0; part(`${nm} pair${x}`, two && two.outer, two ? two.holes : [], pairs, 2, mill, z0); part(nm + x, o, hs, all - 2 * pairs, 1, mill, z0); };
+        if (fit.n) add('', fit.n, 0, zb);
         // the same shape, milled down on the CNC before it is cut out
-        if (fit.thin.length) add(`${nm} top, mill to ${r1(fit.thin[0])} mm`, fit.thin.length, ct - fit.thin[0], zb + fit.n * ct);
+        if (fit.thin.length) add(` top, mill to ${r1(fit.thin[0])} mm`, fit.thin.length, ct - fit.thin[0], zb + fit.n * ct);
       }
     }
     const nCaps = (on('Top') && Q.topScrew ? 1 : 0) + (on('Bottom') && Q.botScrew ? 1 : 0);
@@ -149,7 +156,8 @@ const PANELS = (() => {
     const wing = (o, u, m) => { const q = at(o, m, t), e = at(q, u, arm), w = [q, e, at(e, m, armT), at(q, m, armT)]; return ST.area(w) < 0 ? w.reverse() : w; };
     const eb = at(at(b, m1, t), c.u1, arm), ea = at(at(a, m0, t), back, arm), d = (p.R * c.k + p.cut[i]) / 2, room = rod <= rodMax(p, i, t) + 1e-9;
     return { full: tidy([...out, at(b, m1, t), eb, at(eb, m1, armT), ...mid, at(ea, m0, armT), ea, at(a, m0, t)]), poly: tidy([...out, at(b, m1, D), ...inn, at(a, m0, D)]),
-      fill: filled ? tidy([f1, ...inn, f0]) : null, seats: [at(b, m1, t), at(a, m0, t)], before: wing(a, back, m0), after: wing(b, c.u1, m1), holes: rod > 0 && room ? [at(at(c.c, back, d), m0, D / 2), at(at(c.c, c.u1, d), m1, D / 2)].map((q) => ({ p: q, r: rod / 2 })) : [] };
+      // the back: one straight line from arm end to arm end, so two pieces can lie back to back
+      back: filled && reach > p.cut[i] + arm - 1e-6 ? [f1, f0] : null, fill: filled ? tidy([f1, ...inn, f0]) : null, seats: [at(b, m1, t), at(a, m0, t)], before: wing(a, back, m0), after: wing(b, c.u1, m1), holes: rod > 0 && room ? [at(at(c.c, back, d), m0, D / 2), at(at(c.c, c.u1, d), m1, D / 2)].map((q) => ({ p: q, r: rod / 2 })) : [] };
   }
   // outline with a round relief of radius r in the two inside corners where the panels sit: a round cutter can't
   // reach into them, and what it leaves would hold the panel's edge off the corner piece
@@ -163,6 +171,12 @@ const PANELS = (() => {
       for (let k = 0; k <= 24; k++) { const w = (dir * Math.PI * k) / 24; out.push([o[0] + v[0] * Math.cos(w) - v[1] * Math.sin(w), o[1] + v[0] * Math.sin(w) + v[1] * Math.cos(w)]); }
     });
     return out;
+  }
+  // two pieces as one part, back to back: the second is the first turned by 180°, a saw cut away from it
+  function joined(l, holes, [f1, f0], saw) {
+    const d = sub(f0, f1), L = len(d), n = [d[1] / L, -d[0] / L], m = at([(f1[0] + f0[0]) / 2, (f1[1] + f0[1]) / 2], n, saw / 2), turn = (p) => [2 * m[0] - p[0], 2 * m[1] - p[1]];
+    const i = l.findIndex((p) => len(sub(p, f0)) < 1e-6), run = [...l.slice(i), ...l.slice(0, i)]; // from f0 round to f1
+    return { outer: [...run, ...run.map(turn)].filter((p, k, a) => len(sub(p, a[(k + 1) % a.length])) > 1e-3), holes: [...holes, ...holes.map((h) => ({ ...h, p: turn(h.p) }))], cut: [at(f1, n, saw / 2), at(f0, n, saw / 2)] };
   }
   return { build, post, stackFit, CT, sides, corners, DEF };
 })();

@@ -340,6 +340,7 @@ const STACK = (() => {
     const out = [], f = (v) => (Math.round(v * 1e4) / 1e4).toString(), add = (...a) => { for (let i = 0; i < a.length; i += 2) out.push(String(a[i]), String(a[i + 1])); };
     const HOLE = o.holes || 'DOWEL', LAY = ['OUTSIDE', 'INSIDE', `${HOLE}_THROUGH`, `${HOLE}_BLIND`, 'LABEL'], COL = [7, 3, 1, 5, 8];
     const own = (h) => (h.dowel ? 'DOWEL_THROUGH' : LAY[2]); if (HOLE !== 'DOWEL' && parts.some((p) => (p.holes || []).some((h) => h.dowel))) { LAY.push('DOWEL_THROUGH'); COL.push(6); }
+    if (parts.some((p) => (p.marks || []).length)) { LAY.push('SAW'); COL.push(2); }
     add(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC');
     add(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER', 70, LAY.length);
     LAY.forEach((n, i) => add(0, 'LAYER', 2, n, 70, 0, 62, COL[i], 6, 'CONTINUOUS'));
@@ -349,6 +350,7 @@ const STACK = (() => {
       for (const l of p.outer) loop(l, 'OUTSIDE');
       for (const l of p.inner) loop(l, 'INSIDE');
       for (const h of p.holes || []) add(0, 'CIRCLE', 8, h.blind ? LAY[3] : own(h), 10, f(h.p[0]), 20, f(h.p[1]), 30, 0, 40, f(o.hd ? o.hd / 2 : h.r));
+      for (const l of p.marks || []) { add(0, 'LINE', 8, 'SAW', 10, f(l[0][0]), 20, f(l[0][1]), 30, 0, 11, f(l[1][0]), 21, f(l[1][1]), 31, 0); }
       if (o.labels && p.name) { const b = bbox(p.outer), th = Math.max(8, Math.min(40, (b.x1 - b.x0) * 0.06)); add(0, 'TEXT', 8, 'LABEL', 10, f(b.x0), 20, f(b.y1 + th * 0.6), 30, 0, 40, f(th), 1, p.name); }
     }
     add(0, 'ENDSEC', 0, 'EOF');
@@ -359,11 +361,11 @@ const STACK = (() => {
   function partOf(L, mirror) {
     const b = bbox(L.outer);
     const tf = (p) => { let x = p[0] - b.x0, y = p[1] - b.y0; if (mirror) x = b.x1 - b.x0 - x; return [x, y]; };
-    return { k: L.k, tag: L.tag || '', w: b.x1 - b.x0, h: b.y1 - b.y0, outer: L.outer.map((l) => l.map(tf)), inner: L.inner.map((l) => l.map(tf)), holes: L.holes.map((h) => ({ ...h, p: tf(h.p) })), mirror, solid: L.solid, edges: L.edges || [] };
+    return { k: L.k, tag: L.tag || '', w: b.x1 - b.x0, h: b.y1 - b.y0, outer: L.outer.map((l) => l.map(tf)), inner: L.inner.map((l) => l.map(tf)), holes: L.holes.map((h) => ({ ...h, p: tf(h.p) })), marks: (L.marks || []).map((l) => l.map(tf)), mirror, solid: L.solid, edges: L.edges || [] };
   }
   function place(part, x, y, rot) {
     const h = part.h, tf = (p) => (rot ? [x + (h - p[1]), y + p[0]] : [x + p[0], y + p[1]]);
-    return { k: part.k, tag: part.tag, rot, x, y, w: rot ? part.h : part.w, h: rot ? part.w : part.h, mirror: part.mirror, edges: part.edges, outer: part.outer.map((l) => l.map(tf)), inner: part.inner.map((l) => l.map(tf)), holes: part.holes.map((q) => ({ ...q, p: tf(q.p) })) };
+    return { k: part.k, tag: part.tag, rot, x, y, w: rot ? part.h : part.w, h: rot ? part.w : part.h, mirror: part.mirror, edges: part.edges, outer: part.outer.map((l) => l.map(tf)), inner: part.inner.map((l) => l.map(tf)), holes: part.holes.map((q) => ({ ...q, p: tf(q.p) })), marks: (part.marks || []).map((l) => l.map(tf)) };
   }
   function innerRect(loop, gap) {
     const g = offset([ccw(loop)], -gap); if (!g.length) return null;
