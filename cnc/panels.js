@@ -111,6 +111,8 @@ const PANELS = (() => {
     for (const w of walls) if (w.on) push(w.name, rect(w.L, h), w.holes, [], zb, zb + h);
     if (on('Top')) push('Top', outline, caps(Q.topScrew), eTop, H - t, H);
     const nPanels = layers.length, panels = { walls, corners: cs, cut, R, h, zb, pieces, ph, Q, inside, sheet, hasTop: on('Top'), hasBottom: on('Bottom') };
+    const big = Math.max(0, Math.floor(Math.min(...cs.map((c, i) => rodMax(panels, i, t))) + 1e-6));
+    if (Q.rod > big) warn.push(`Dowel holes of Ø${r1(Q.rod)} don’t fit into the corner piece, so they are left out. ${big >= 3 ? `The biggest that fits is Ø${big}.` : 'Make the straight part after the curve longer.'}`);
     // corner layers: one part per angle, laid with its first side along X, with the number needed for the whole box
     if (sheet) {
       const by = new Map(); cs.forEach((c, i) => { const k = Math.round(c.turn * 10); by.set(k, [...(by.get(k) || []), i]); });
@@ -124,6 +126,8 @@ const PANELS = (() => {
     return { panels, layers, warn, edgeNotes, bom: [], n: nPanels, H, all, base, bb: ST.bbox([outline]), autoR, maxR,
       corner: { R, places: n, pieces, h: ph, count: n * pieces, sheet, rest: sheet ? fit.rest : 0, drilled: sheet ? drilled.map((k) => k + 1) : [] }, screws: { corner: walls.reduce((s, w) => s + (w.on ? w.holes.length : 0), 0), cap: capPts.length * nCaps } };
   }
+  // biggest hole along the height of the corner piece: 3 mm of material along the panel side, 2 mm across it
+  const rodMax = (p, i, t) => Math.min(p.cut[i] - p.R * p.corners[i].k - 6, t + p.Q.armT - 4);
   // plan of the corner piece at corner i: its whole outline, the same split into the solid part between the panels
   // and the two arms behind them (for drawing), and the holes that run along its height
   function post(p, i, t) {
@@ -132,7 +136,7 @@ const PANELS = (() => {
     // the inside stays a sharp corner, unless the radius is so big that the piece would get thinner in the bend
     const ci = at(at(c.c, c.u0, -D * c.k), m0, D), inn = arc({ ...c, c: ci }, Math.max(0, p.R - D)).reverse(), out = [a, ...arc(c, p.R), b];
     const wing = (o, u, m) => { const q = at(o, m, t), e = at(q, u, arm), w = [q, e, at(e, m, armT), at(q, m, armT)]; return ST.area(w) < 0 ? w.reverse() : w; };
-    const eb = at(at(b, m1, t), c.u1, arm), ea = at(at(a, m0, t), back, arm), d = (p.R * c.k + p.cut[i]) / 2, room = p.cut[i] - p.R * c.k >= rod + 6;
+    const eb = at(at(b, m1, t), c.u1, arm), ea = at(at(a, m0, t), back, arm), d = (p.R * c.k + p.cut[i]) / 2, room = rod <= rodMax(p, i, t) + 1e-9;
     return { full: tidy([...out, at(b, m1, t), eb, at(eb, m1, armT), ...inn, at(ea, m0, armT), ea, at(a, m0, t)]), poly: tidy([...out, at(b, m1, D), ...inn, at(a, m0, D)]),
       seats: [at(b, m1, t), at(a, m0, t)], before: wing(a, back, m0), after: wing(b, c.u1, m1), holes: rod > 0 && room ? [at(at(c.c, back, d), m0, D / 2), at(at(c.c, c.u1, d), m1, D / 2)].map((q) => ({ p: q, r: rod / 2 })) : [] };
   }

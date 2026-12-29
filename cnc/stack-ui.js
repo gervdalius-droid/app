@@ -120,16 +120,23 @@
       <div id="stPanSize" style="margin:10px 0"></div>
       <div class="g2">${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.arm', 'Arm behind the panel', q.arm, 'min="10"')}${num('panel.armT', 'Arm thickness', q.armT, 'min="2"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${cut ? '' : num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
       ${cut ? `<label class="chk" style="margin-top:8px"><input type="checkbox" data-s="panel.relief" ${q.relief ? 'checked' : ''}>Clear the two inside corners for the cutter, so the panels sit tight</label>` : ''}
-      <p class="hint">Made after your corner DB kampas R25, v3: solid between the panels, with an arm behind each panel for the screws. ${cut ? `The layers are glued on top of each other; two Ø${q.rod} holes through all of them take rods or dowels.` : 'Print the corner with the same radius as here.'}</p></section>
+      <p class="hint">Made after your corner DB kampas R25, v3: solid between the panels, with an arm behind each panel for the screws. ${cut ? `The layers are glued on top of each other; two holes through all of them take rods or dowels.` : 'Print the corner with the same radius as here.'}</p></section>
     <section class="card"><h2>Panels to make</h2><div class="g2">${(b.all || []).slice().reverse().map((x) => `<label class="chk"><input type="checkbox" data-pn="${x}" ${off[x] ? '' : 'checked'}>${x}</label>`).join('')}</div></section>
-    <section class="card"><h2>Screw holes</h2>
+    <section class="card"><h2>Hole sizes</h2>
+      <h3 style="margin-top:0">Screws</h3>
+      <div class="g2">${q.from === 'through' ? '' : num('panel.pilot', 'Blind, in the panels Ø', q.pilot, 'min="1"')}${num('panel.thr', q.from === 'through' ? 'Through panels, top, bottom Ø' : 'Through top and bottom Ø', q.thr, 'min="1"')}</div>
+      <h3>Dowels or rods</h3>
+      <div class="g2">${num('panel.rod', 'Along the corner pieces Ø', q.rod, 'min="0"')}<div></div></div>
+      <p class="hint">0 = no dowel holes.</p>
+      <div id="stHoleTools"></div></section>
+    <section class="card"><h2>Screws</h2>
       <h3 style="margin-top:0">Corner piece to panel</h3>${seg('panel.from', [['inside', 'From inside'], ['through', 'Through the panel']], q.from)}
-      <div class="g3" style="margin-top:8px">${q.from === 'through' ? '' : num('panel.pilot', 'Hole Ø', q.pilot, 'min="1"') + num('panel.pdepth', 'Hole depth', q.pdepth, 'min="1"')}${num('panel.sx', 'From panel end', q.sx, 'min="5"')}${num('panel.per', cut ? 'Screws per 200 mm of height' : 'Screws per piece, each panel', q.per, 'min="1" step="1"')}</div>
+      <div class="g3" style="margin-top:8px">${q.from === 'through' ? '' : num('panel.pdepth', 'Hole depth', q.pdepth, 'min="1"')}${num('panel.sx', 'From panel end', q.sx, 'min="5"')}${num('panel.per', cut ? 'Screws per 200 mm of height' : 'Screws per piece, each panel', q.per, 'min="1" step="1"')}</div>
       <p class="hint">${q.from === 'through' ? 'The screw goes through the panel into the corner piece, so its head shows outside.' : 'The screw goes through the corner piece into a blind hole on the inside of the panel. Nothing shows outside.'}${cut ? ' Every screw meets the middle of a layer, not a glue joint. Drill the arms by hand; the Panels tab lists the layers.' : ''} Screw length: up to ${r1(q.from === 'through' ? P.t + +q.armT : +q.armT + Math.min(+q.pdepth, P.t - 3))} mm.</p>
       <h3>Top and bottom to the sides</h3>
       <label class="chk"><input type="checkbox" data-s="panel.topScrew" ${q.topScrew ? 'checked' : ''}>Holes through the top</label>
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-s="panel.botScrew" ${q.botScrew ? 'checked' : ''}>Holes through the bottom</label>
-      <div class="g2" style="margin-top:8px">${num('panel.thr', 'Through hole Ø', q.thr, 'min="1"')}${num('panel.capSp', 'Spacing', q.capSp, 'min="40"')}</div>
+      <div class="g2" style="margin-top:8px">${num('panel.capSp', 'Spacing', q.capSp, 'min="40"')}<div></div></div>
       <p class="hint">These screws go into the edges of the sides. Drill the edges by hand while the box is held together.</p></section>`;
   }
   const CTS = [15, 16, 18, 19, 20, 22, 25];
@@ -162,7 +169,7 @@
     };
     setTimeout(next, 150);
     const en = $('stEdgeNotes'); if (en) en.innerHTML = R.edgeNotes && R.edgeNotes.length ? `<ul class="msgs" style="margin-top:8px">${R.edgeNotes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
-    renderSizes(); renderSplit(); renderFoot(); renderTabs(); draw();
+    renderSizes(); renderHoleTools(); renderSplit(); renderFoot(); renderTabs(); draw();
   }
   // panel sizes next to the radius, so they can be seen changing with it; equal panels share a line
   function renderSizes() {
@@ -191,7 +198,7 @@
   function tools() {
     const T = CNC.S.tools, hd = P.dowel.d + (P.dowel.clear || 0);
     const prof = T.find((t) => t.id === 'leitz12') || T.find((t) => t.type === 'flat');
-    const drill = T.find((t) => t.type === 'drill' && Math.abs(t.d - hd) <= 0.6) || T.filter((t) => t.type === 'flat' && t.d < hd - 0.4).sort((a, b) => b.d - a.d)[0] || T.find((t) => t.type === 'drill');
+    const drill = holeTool(hd, true);
     return { prof, drill };
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -200,8 +207,8 @@
     const warn = [...R.warn], prof = tools().prof, c = R.corner, hs = new Map();
     if (N.fail.length) warn.push(`${N.fail.map((k) => R.layers[k].name).join(', ')}: too big for the sheet.`);
     if (prof && P.sheet.gap < prof.d + 1) warn.push(`Gap ${P.sheet.gap} mm is too small for the ${prof.name} — use at least ${prof.d + 2} mm.`);
-    for (const L of R.layers) for (const h of L.holes) hs.set(h.d, 1);
-    for (const d of hs.keys()) if (!drillFor(d)) warn.push(`No drill for the Ø${d} screw holes in the tool library. They are drawn, but not drilled.`);
+    for (const L of R.layers) for (const h of L.holes) hs.set(`${h.d}|${h.dowel ? 'dowel' : 'screw'}`, h);
+    for (const h of hs.values()) if (!holeTool(h.d, h.dowel)) warn.push(`No drill for the Ø${h.d} ${h.dowel ? 'dowel' : 'screw'} holes in the tool library. They are drawn, but not drilled.`);
     $('stFoot').innerHTML = `<div class="stat"><b>${R.n}</b><span>panels × ${P.t} mm</span></div><div class="stat"><b>${r1(R.H)} mm</b><span>height</span></div>
       <div class="stat"><b>${N.sheets.length}</b><span>sheet${N.sheets.length === 1 ? '' : 's'} ${P.sheet.W}×${P.sheet.H}</span></div>
       ${c ? `<div class="stat"><b>${c.count}</b><span>${c.sheet ? `corner layers R${r1(c.R)} × ${r1(c.h)} mm, ${c.pieces} per corner` : `corner pieces R${r1(c.R)} × ${r1(c.h)} mm`}</span></div><div class="stat"><b>${R.screws.corner + R.screws.cap}</b><span>screws: ${R.screws.corner} in corners${R.screws.cap ? `, ${R.screws.cap} in top and bottom` : ''}</span></div>` : ''}
@@ -209,6 +216,14 @@
       ${N.sheets.length ? `<button id="stDxfOpen" title="Pick panels and save them as DXF">Export DXF parts…</button>${window.CNCCLOUD ? '<button id="stSheetsCloud" title="One job per sheet in the cloud, with its toolpaths">Save sheets to cloud</button>' : ''}<button id="stSaveAll" title="One CNC Studio job file per sheet">Download sheets</button><button id="stSend" title="Opens this sheet's parts with their toolpaths in CNC Studio (replaces the current job; Undo brings it back)">Open sheet ${sheetI + 1} here</button><button class="pri" id="stNest" title="Sends every panel${c && c.sheet ? ' and corner layer' : ''} as a real shape to the Nesting app">True-shape nest in Nesting app ↗</button>` : ''}
       ${msgList(warn)}`;
   }
+  // what each hole size of the panel construction is made with
+  function renderHoleTools() {
+    const el = $('stHoleTools'); if (!el) return; const hs = new Map();
+    for (const L of R.layers) for (const h of L.holes) hs.set(`${h.dowel ? 'Dowels' : h.blind ? 'Screws, blind' : 'Screws, through'} Ø${h.d}`, h);
+    el.innerHTML = hs.size ? `<table style="width:100%"><tbody>${[...hs].map(([k, h]) => { const t = holeTool(h.d, h.dowel); return `<tr><td>${k}</td><td style="text-align:right;white-space:normal">${t ? esc(t.name) + (t.type === 'drill' ? '' : ', in a spiral') : '<b>no drill in the library</b>'}</td></tr>`; }).join('')}</tbody></table>` : '';
+  }
+  // tool for a hole: dowel holes may be 0.6 mm off the drill size, screw holes 0.3 mm
+  const holeTool = (d, dowel) => (dowel ? CNC.S.tools.filter((t) => t.type === 'drill' && Math.abs(t.d - d) <= 0.6).sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0] : null) || drillFor(d);
   // tool for a screw hole: a drill of that size, or a smaller end mill that bores it
   const drillFor = (d) => CNC.S.tools.find((t) => t.type === 'drill' && Math.abs(t.d - d) <= 0.3) || CNC.S.tools.filter((t) => t.type === 'flat' && t.d < d - 0.4).sort((a, b) => b.d - a.d)[0];
   function renderFoot() {
@@ -216,7 +231,7 @@
     if (N.fail.length) warn.push(`Layer${N.fail.length > 1 ? 's' : ''} ${N.fail.map((k) => k + 1).join(', ')} do${N.fail.length > 1 ? '' : 'es'} not fit on the sheet.`);
     if (tl.prof && P.sheet.gap < tl.prof.d + 1) warn.push(`Gap ${P.sheet.gap} mm is too small for the ${tl.prof.name} — use at least ${tl.prof.d + 2} mm.`);
     if (P.dowel.on && tl.drill && tl.drill.type !== 'drill') warn.push(`No Ø${P.dowel.d} drill in the tool library — holes will be bored with the ${tl.drill.name} in a spiral.`);
-    if (P.dowel.on && !tl.drill) warn.push('No tool in the library can make the dowel holes.');
+    if (P.dowel.on && !tl.drill) warn.push(`No tool in the tool library can make the Ø${r1(P.dowel.d + (P.dowel.clear || 0))} dowel holes. They are drawn, but not drilled. Add a drill of that size.`);
     if (flat()) return footPanels();
     const dw = R.bom.map((b) => `${b.cnt} × Ø${P.dowel.d}×${b.len} mm`).join(' + ');
     $('stFoot').innerHTML = `<div class="stat"><b>${R.n}</b><span>layers × ${P.t} mm</span></div><div class="stat"><b>${R.H} mm</b><span>height</span></div>
@@ -440,7 +455,7 @@
       for (const e of p.edges || []) if (e.cnc && !p.tag) { const k = `${e.kind === 'chamfer' ? 'chamfer' : 'round'}|${Math.min(e.r, o.t)}`; if (!edgeIds.has(k)) edgeIds.set(k, []); edgeIds.get(k).push(...outs); }
     }
     const prof = T.find((t) => t.id === 'leitz12') || T.find((t) => t.type === 'flat');
-    const drillOf = (d, w) => (w === 'Screw' ? drillFor(d) : T.find((t) => t.type === 'drill' && Math.abs(t.d - d) <= 0.6) || T.filter((t) => t.type === 'flat' && t.d < d - 0.4).sort((a, b) => b.d - a.d)[0] || T.find((t) => t.type === 'drill'));
+    const drillOf = (d, w) => holeTool(d, w !== 'Screw');
     const ball = T.find((t) => t.type === 'ball'), tps = [], notes = [];
     const tp = (kind, name, toolId, vecIds, p) => vecIds.length && toolId && tps.push({ id: uid(), kind, name, toolId, vecIds, p });
     const blindD = Math.min(o.blind || 10, o.t - 3);
