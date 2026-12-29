@@ -85,7 +85,7 @@
       ${P._holes || P._cuts ? `<p class="hint">Holes and cut extrudes in the body are left out: only its outside is built.</p>` : ''}
       <div class="row" style="margin-top:8px"><button class="sm" id="stEditBody">Change the body…</button></div></section>
     <section class="card"><h2>How to build it</h2>${seg('method', [['layers', 'Stacked layers'], ['panels', 'Panels + corners']], P.method)}
-      <p class="hint">${flat() ? 'Flat sides, front and back, cut shorter so a printed rounded corner fits between them, with a full top and bottom.' : 'Sheet layers glued on top of each other.'}</p></section>
+      <p class="hint">${flat() ? 'Flat sides, front and back, cut shorter so a rounded corner fits between them, with a full top and bottom.' : 'Sheet layers glued on top of each other.'}</p></section>
     ${flat() ? panelCards() : `    <section class="card"><h2>Layers: full or contour</h2>
       ${P.side !== 'straight' || P.rTop > P.t || P.rBot > P.t ? `<h3 style="margin-top:0">Layer outlines on curves</h3>${seg('steps', [['out', 'Bigger'], ['mid', 'Middle'], ['in', 'Smaller']], P.steps)}<p class="hint">Bigger leaves wood to sand smooth; Smaller gives visible steps.</p><h3>Full or contour</h3>` : ''}
       ${seg('fill', [['contour', 'Contour only'], ['full', 'Full']], P.fill)}
@@ -110,28 +110,54 @@
   // settings of the panel construction: the corner piece, which panels to make, screw holes
   function panelCards() {
     const q = P.panel, b = PANELS.build(panelInput()), R0 = q.R > 0 ? q.R : b.autoR || 25, off = q.off || {};
+    const cut = q.make !== 'print';
     return `<section class="card"><h2>Rounded corner piece</h2>
-      <div class="g2">${num('panel.R', 'Outer radius', R0, 'min="1"')}${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.arm', 'Arm behind the panel', q.arm, 'min="10"')}${num('panel.armT', 'Arm thickness', q.armT, 'min="2"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
-      <p class="hint">Your corner DB kampas R25, v3: solid between the panels, with an arm behind each panel for the screws. Each side gets shorter by the radius plus the straight part and the gap, at both ends.</p></section>
+      ${seg('panel.make', [['sheet', 'Cut from sheet'], ['print', '3D printed']], cut ? 'sheet' : 'print')}
+      ${cut ? `<div style="margin:8px 0 10px">${num('panel.ct', `Layer thickness, ${PANELS.CT.join(' to ')} mm`, q.ct, `min="${PANELS.CT[0]}" max="${PANELS.CT[1]}"`)}
+        <div id="stCt" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px">${CTS.map((v) => `<button type="button" class="sm" data-ct="${v}" style="display:grid;justify-items:start;justify-content:start;text-align:left;padding:4px 8px"><b>${v}</b><span style="font-size:12px;opacity:.8"></span></button>`).join('')}</div><p class="hint" style="margin:6px 0 0">Gap = mm left open above the corner when whole layers don’t fill the height.</p></div>` : '<div style="height:8px"></div>'}
+      <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;align-items:end">${num('panel.R', 'Radius R', R0, 'min="1"')}<div><input type="range" id="stR" aria-label="Radius R" min="1" max="${Math.max(R0, 100)}" step="1" value="${R0}" style="width:100%"><div class="hint" style="display:flex;justify-content:space-between;margin:0"><span id="stRlo"></span><span id="stRhi"></span></div></div></div>
+      <button type="button" class="sm" id="stRback" style="margin-top:6px" hidden></button>
+      <div id="stPanSize" style="margin:10px 0"></div>
+      <div class="g2">${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.arm', 'Arm behind the panel', q.arm, 'min="10"')}${num('panel.armT', 'Arm thickness', q.armT, 'min="2"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${cut ? '' : num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
+      ${cut ? `<label class="chk" style="margin-top:8px"><input type="checkbox" data-s="panel.relief" ${q.relief ? 'checked' : ''}>Clear the two inside corners for the cutter, so the panels sit tight</label>` : ''}
+      <p class="hint">Made after your corner DB kampas R25, v3: solid between the panels, with an arm behind each panel for the screws. ${cut ? `The layers are glued on top of each other; two holes through all of them take rods or dowels.` : 'Print the corner with the same radius as here.'}</p></section>
     <section class="card"><h2>Panels to make</h2><div class="g2">${(b.all || []).slice().reverse().map((x) => `<label class="chk"><input type="checkbox" data-pn="${x}" ${off[x] ? '' : 'checked'}>${x}</label>`).join('')}</div></section>
-    <section class="card"><h2>Screw holes</h2>
+    <section class="card"><h2>Hole sizes</h2>
+      <h3 style="margin-top:0">Screws</h3>
+      <div class="g2">${q.from === 'through' ? '' : num('panel.pilot', 'Blind, in the panels Ø', q.pilot, 'min="1"')}${num('panel.thr', q.from === 'through' ? 'Through panels, top, bottom Ø' : 'Through top and bottom Ø', q.thr, 'min="1"')}</div>
+      <h3>Dowels or rods</h3>
+      <div class="g2">${num('panel.rod', 'Along the corner pieces Ø', q.rod, 'min="0"')}<div></div></div>
+      <p class="hint">0 = no dowel holes.</p>
+      <div id="stHoleTools"></div></section>
+    <section class="card"><h2>Screws</h2>
       <h3 style="margin-top:0">Corner piece to panel</h3>${seg('panel.from', [['inside', 'From inside'], ['through', 'Through the panel']], q.from)}
-      <div class="g3" style="margin-top:8px">${q.from === 'through' ? '' : num('panel.pilot', 'Hole Ø', q.pilot, 'min="1"') + num('panel.pdepth', 'Hole depth', q.pdepth, 'min="1"')}${num('panel.sx', 'From panel end', q.sx, 'min="5"')}${num('panel.per', 'Screws per piece, each panel', q.per, 'min="1" step="1"')}</div>
-      <p class="hint">${q.from === 'through' ? 'The screw goes through the panel into the corner piece, so its head shows outside.' : 'The screw goes through the corner piece into a blind hole on the inside of the panel. Nothing shows outside.'} Screw length: up to ${r1(q.from === 'through' ? P.t + +q.armT : +q.armT + Math.min(+q.pdepth, P.t - 3))} mm.</p>
+      <div class="g3" style="margin-top:8px">${q.from === 'through' ? '' : num('panel.pdepth', 'Hole depth', q.pdepth, 'min="1"')}${num('panel.sx', 'From panel end', q.sx, 'min="5"')}${num('panel.per', cut ? 'Screws per 200 mm of height' : 'Screws per piece, each panel', q.per, 'min="1" step="1"')}</div>
+      <p class="hint">${q.from === 'through' ? 'The screw goes through the panel into the corner piece, so its head shows outside.' : 'The screw goes through the corner piece into a blind hole on the inside of the panel. Nothing shows outside.'}${cut ? ' Every screw meets the middle of a layer, not a glue joint. Drill the arms by hand; the Panels tab lists the layers.' : ''} Screw length: up to ${r1(q.from === 'through' ? P.t + +q.armT : +q.armT + Math.min(+q.pdepth, P.t - 3))} mm.</p>
       <h3>Top and bottom to the sides</h3>
       <label class="chk"><input type="checkbox" data-s="panel.topScrew" ${q.topScrew ? 'checked' : ''}>Holes through the top</label>
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-s="panel.botScrew" ${q.botScrew ? 'checked' : ''}>Holes through the bottom</label>
-      <div class="g2" style="margin-top:8px">${num('panel.thr', 'Through hole Ø', q.thr, 'min="1"')}${num('panel.capSp', 'Spacing', q.capSp, 'min="40"')}</div>
+      <div class="g2" style="margin-top:8px">${num('panel.capSp', 'Spacing', q.capSp, 'min="40"')}<div></div></div>
       <p class="hint">These screws go into the edges of the sides. Drill the edges by hand while the box is held together.</p></section>`;
   }
-  const panelInput = () => ({ ...P, pts: custom, shape: 'custom' });
+  const CTS = [15, 16, 18, 19, 20, 22, 25];
+  const panelInput = () => ({ ...P, pts: custom, shape: 'custom', panel: { ...P.panel, cutter: (tools().prof || {}).d || 12 } });
+  // sheet thickness of a part: corner layers can be of another sheet than the panels
+  const thickOf = (L) => L.t || P.t, thicks = () => [...new Set(N.sheets.map((s) => s.t))];
+  // nesting: every thickness on its own sheets
+  function nestAll() {
+    if (!R.layers.length) return { sheets: [], fail: [] };
+    if (!flat()) { const n = STACK.nest(R.layers, P.sheet); n.sheets.forEach((s) => (s.t = P.t)); return n; }
+    const out = { sheets: [], fail: [] };
+    for (const t of new Set(R.layers.map(thickOf))) { const n = STACK.nest(R.layers.filter((L) => thickOf(L) === t), { ...P.sheet, mirrorTop: false }); n.sheets.forEach((s) => (s.t = t)); out.sheets.push(...n.sheets); out.fail.push(...n.fail); }
+    return out;
+  }
   function calc() {
     const Q = { ...P, pts: custom, shape: P.shape === 'custom' && custom ? 'custom' : P.shape === 'custom' ? 'rrect' : P.shape };
     R = flat() ? PANELS.build(panelInput()) : STACK.build(Q);
     if (!flat() && lastN !== null && R.n !== lastN && Object.keys(P.layerFill || {}).length) { P.layerFill = {}; R = STACK.build(Q); CNC.toast('Layer count changed — single-layer choices were reset'); }
     lastN = flat() ? null : R.n;
     { const ks = pieceList().map((x) => x.key).join(); if (ks !== dxfKeys) { dxfSel = null; dxfKeys = ks; } } // other parts than before: tick them all again
-    N = R.layers.length ? STACK.nest(R.layers, flat() ? { ...P.sheet, mirrorTop: false } : P.sheet) : { sheets: [], fail: [] };
+    N = nestAll();
     if (sheetI >= N.sheets.length) sheetI = 0;
     try { CNC.S.job.stack = P; CNC.persist(); } catch (e) {}
     const score = (ns) => ({ n: ns.sheets.length, last: ns.sheets.length ? ns.sheets[ns.sheets.length - 1].use : 0 });
@@ -143,7 +169,25 @@
     };
     setTimeout(next, 150);
     const en = $('stEdgeNotes'); if (en) en.innerHTML = R.edgeNotes && R.edgeNotes.length ? `<ul class="msgs" style="margin-top:8px">${R.edgeNotes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
-    renderSplit(); renderFoot(); renderTabs(); draw();
+    renderSizes(); renderHoleTools(); renderSplit(); renderFoot(); renderTabs(); draw();
+  }
+  // panel sizes next to the radius, so they can be seen changing with it; equal panels share a line
+  function renderSizes() {
+    const el = $('stPanSize'); if (!el) return;
+    // the slider runs from the panel thickness to the biggest radius that fits this body
+    const s = $('stR'), now = P.panel.R > 0 ? P.panel.R : R.autoR || 25, lo = Math.min(P.t, now), hi = Math.max(P.t, now, R.maxR || 0), bk = $('stRback');
+    s.min = lo; s.max = hi; s.value = now; $('stRlo').textContent = `R${r1(lo)}`; $('stRhi').textContent = `R${r1(hi)}`;
+    bk.hidden = !R.autoR || r1(now) === R.autoR; bk.textContent = `Back to R${R.autoR}`;
+    if ($('stCt') && R.panels) for (const b of $('stCt').children) {
+      const v = +b.dataset.ct, f = PANELS.stackFit(R.panels.h, v), on = R.panels.ph === v;
+      b.setAttribute('aria-pressed', on); b.style.background = on ? 'var(--accent)' : ''; b.style.color = on ? 'var(--accent-fg)' : ''; b.style.borderColor = on ? 'var(--accent)' : '';
+      b.lastChild.textContent = f.rest > 0.5 ? `gap ${r1(f.rest)}` : 'fits'; b.title = `${f.n} layers per corner${f.rest > 0.5 ? `, ${r1(f.rest)} mm short of the sides` : ''}`;
+    }
+    if (!R.panels) { el.innerHTML = `<ul class="msgs">${R.warn.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`; return; }
+    const by = new Map(), p = R.panels;
+    for (const L of R.layers.filter((x) => !x.corner)) { const b = STACK.bbox(L.outer), k = `${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)}${/^(Top|Bottom)$/.test(L.name) ? `, R${r1(p.R)}` : ''}`; by.set(k, [...(by.get(k) || []), L.name]); }
+    const cuts = [...new Set(p.cut.map((c) => r1(c + (p.Q.gap || 0))))];
+    el.innerHTML = `<table style="width:100%"><tbody>${[...by].map(([k, ns]) => `<tr><td>${ns.map(esc).join(', ')}</td><td style="text-align:right"><b>${k}</b></td></tr>`).join('')}${R.corner.sheet ? `<tr><td>Corner layers, ${r1(p.ph)} mm thick</td><td style="text-align:right"><b>${R.corner.places} × ${p.pieces}</b></td></tr>` : ''}</tbody></table><p class="hint" style="margin:6px 0 0">Each side is ${cuts.join(' or ')} mm shorter at each end.</p>`;
   }
   const OPTS = [1, 2, 3, 4, 6, 8]; let variants = {}, variantRun = 0;
   function renderSplit() {
@@ -154,7 +198,7 @@
   function tools() {
     const T = CNC.S.tools, hd = P.dowel.d + (P.dowel.clear || 0);
     const prof = T.find((t) => t.id === 'leitz12') || T.find((t) => t.type === 'flat');
-    const drill = T.find((t) => t.type === 'drill' && Math.abs(t.d - hd) <= 0.6) || T.filter((t) => t.type === 'flat' && t.d < hd - 0.4).sort((a, b) => b.d - a.d)[0] || T.find((t) => t.type === 'drill');
+    const drill = holeTool(hd, true);
     return { prof, drill };
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -163,15 +207,23 @@
     const warn = [...R.warn], prof = tools().prof, c = R.corner, hs = new Map();
     if (N.fail.length) warn.push(`${N.fail.map((k) => R.layers[k].name).join(', ')}: too big for the sheet.`);
     if (prof && P.sheet.gap < prof.d + 1) warn.push(`Gap ${P.sheet.gap} mm is too small for the ${prof.name} — use at least ${prof.d + 2} mm.`);
-    for (const L of R.layers) for (const h of L.holes) hs.set(h.d, 1);
-    for (const d of hs.keys()) if (!drillFor(d)) warn.push(`No drill for the Ø${d} screw holes in the tool library. They are drawn, but not drilled.`);
+    for (const L of R.layers) for (const h of L.holes) hs.set(`${h.d}|${h.dowel ? 'dowel' : 'screw'}`, h);
+    for (const h of hs.values()) if (!holeTool(h.d, h.dowel)) warn.push(`No drill for the Ø${h.d} ${h.dowel ? 'dowel' : 'screw'} holes in the tool library. They are drawn, but not drilled.`);
     $('stFoot').innerHTML = `<div class="stat"><b>${R.n}</b><span>panels × ${P.t} mm</span></div><div class="stat"><b>${r1(R.H)} mm</b><span>height</span></div>
       <div class="stat"><b>${N.sheets.length}</b><span>sheet${N.sheets.length === 1 ? '' : 's'} ${P.sheet.W}×${P.sheet.H}</span></div>
-      ${c ? `<div class="stat"><b>${c.count}</b><span>corner pieces R${r1(c.R)} × ${r1(c.h)} mm</span></div><div class="stat"><b>${R.screws.corner + R.screws.cap}</b><span>screws: ${R.screws.corner} in corners${R.screws.cap ? `, ${R.screws.cap} in top and bottom` : ''}</span></div>` : ''}
+      ${c ? `<div class="stat"><b>${c.count}</b><span>${c.sheet ? `corner layers R${r1(c.R)} × ${r1(c.h)} mm, ${c.pieces} per corner` : `corner pieces R${r1(c.R)} × ${r1(c.h)} mm`}</span></div><div class="stat"><b>${R.screws.corner + R.screws.cap}</b><span>screws: ${R.screws.corner} in corners${R.screws.cap ? `, ${R.screws.cap} in top and bottom` : ''}</span></div>` : ''}
       <span style="flex:1"></span>
-      ${N.sheets.length ? `<button id="stDxfOpen" title="Pick panels and save them as DXF">Export DXF parts…</button>${window.CNCCLOUD ? '<button id="stSheetsCloud" title="One job per sheet in the cloud, with its toolpaths">Save sheets to cloud</button>' : ''}<button id="stSaveAll" title="One CNC Studio job file per sheet">Download sheets</button><button id="stSend" title="Opens this sheet's panels with their toolpaths in CNC Studio (replaces the current job; Undo brings it back)">Open sheet ${sheetI + 1} here</button><button class="pri" id="stNest" title="Sends every panel as a real shape to the Nesting app">True-shape nest in Nesting app ↗</button>` : ''}
+      ${N.sheets.length ? `<button id="stDxfOpen" title="Pick panels and save them as DXF">Export DXF parts…</button>${window.CNCCLOUD ? '<button id="stSheetsCloud" title="One job per sheet in the cloud, with its toolpaths">Save sheets to cloud</button>' : ''}<button id="stSaveAll" title="One CNC Studio job file per sheet">Download sheets</button><button id="stSend" title="Opens this sheet's parts with their toolpaths in CNC Studio (replaces the current job; Undo brings it back)">Open sheet ${sheetI + 1} here</button><button class="pri" id="stNest" title="Sends every panel${c && c.sheet ? ' and corner layer' : ''} as a real shape to the Nesting app">True-shape nest in Nesting app ↗</button>` : ''}
       ${msgList(warn)}`;
   }
+  // what each hole size of the panel construction is made with
+  function renderHoleTools() {
+    const el = $('stHoleTools'); if (!el) return; const hs = new Map();
+    for (const L of R.layers) for (const h of L.holes) hs.set(`${h.dowel ? 'Dowels' : h.blind ? 'Screws, blind' : 'Screws, through'} Ø${h.d}`, h);
+    el.innerHTML = hs.size ? `<table style="width:100%"><tbody>${[...hs].map(([k, h]) => { const t = holeTool(h.d, h.dowel); return `<tr><td>${k}</td><td style="text-align:right;white-space:normal">${t ? esc(t.name) + (t.type === 'drill' ? '' : ', in a spiral') : '<b>no drill in the library</b>'}</td></tr>`; }).join('')}</tbody></table>` : '';
+  }
+  // tool for a hole: dowel holes may be 0.6 mm off the drill size, screw holes 0.3 mm
+  const holeTool = (d, dowel) => (dowel ? CNC.S.tools.filter((t) => t.type === 'drill' && Math.abs(t.d - d) <= 0.6).sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0] : null) || drillFor(d);
   // tool for a screw hole: a drill of that size, or a smaller end mill that bores it
   const drillFor = (d) => CNC.S.tools.find((t) => t.type === 'drill' && Math.abs(t.d - d) <= 0.3) || CNC.S.tools.filter((t) => t.type === 'flat' && t.d < d - 0.4).sort((a, b) => b.d - a.d)[0];
   function renderFoot() {
@@ -179,7 +231,7 @@
     if (N.fail.length) warn.push(`Layer${N.fail.length > 1 ? 's' : ''} ${N.fail.map((k) => k + 1).join(', ')} do${N.fail.length > 1 ? '' : 'es'} not fit on the sheet.`);
     if (tl.prof && P.sheet.gap < tl.prof.d + 1) warn.push(`Gap ${P.sheet.gap} mm is too small for the ${tl.prof.name} — use at least ${tl.prof.d + 2} mm.`);
     if (P.dowel.on && tl.drill && tl.drill.type !== 'drill') warn.push(`No Ø${P.dowel.d} drill in the tool library — holes will be bored with the ${tl.drill.name} in a spiral.`);
-    if (P.dowel.on && !tl.drill) warn.push('No tool in the library can make the dowel holes.');
+    if (P.dowel.on && !tl.drill) warn.push(`No tool in the tool library can make the Ø${r1(P.dowel.d + (P.dowel.clear || 0))} dowel holes. They are drawn, but not drilled. Add a drill of that size.`);
     if (flat()) return footPanels();
     const dw = R.bom.map((b) => `${b.cnt} × Ø${P.dowel.d}×${b.len} mm`).join(' + ');
     $('stFoot').innerHTML = `<div class="stat"><b>${R.n}</b><span>layers × ${P.t} mm</span></div><div class="stat"><b>${R.H} mm</b><span>height</span></div>
@@ -194,7 +246,7 @@
     document.querySelectorAll('#stTabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
     $('stExp').style.display = tab === '3d' ? '' : 'none'; $('stTabL').textContent = flat() ? 'Panels' : 'Layers';
     $('stUptoL').style.display = flat() ? 'none' : ''; $('stNoTopL').style.display = flat() ? '' : 'none';
-    $('stSheetSel').innerHTML = tab === 'sheets' ? N.sheets.map((s, i) => `<button class="sm" data-sheet="${i}" style="${i === sheetI ? 'background:var(--accent);color:var(--accent-fg);border-color:var(--accent)' : ''}">Sheet ${i + 1} · ${s.parts.length} · ${Math.round(s.use * 100)}%</button>`).join('') : '';
+    $('stSheetSel').innerHTML = tab === 'sheets' ? N.sheets.map((s, i) => `<button class="sm" data-sheet="${i}" style="${i === sheetI ? 'background:var(--accent);color:var(--accent-fg);border-color:var(--accent)' : ''}">Sheet ${i + 1}${thicks().length > 1 ? ` · ${s.t} mm` : ''} · ${s.parts.length} · ${Math.round(s.use * 100)}%</button>`).join('') : '';
     const list = $('stList'); list.hidden = tab !== 'layers'; $('stCv').style.display = tab === 'layers' ? 'none' : '';
     $('stHint').textContent = tab === '3d' ? 'Drag to turn · wheel to zoom · right-drag to pan' : tab === 'sheets' ? flat() ? '↓ = cut face down' : 'Numbers = layer (1 = bottom). TOP is cut face down.' : '';
     if (tab === 'layers') {
@@ -209,10 +261,10 @@
 
   function panelTable(where) {
     const c = R.corner; if (!c) return '';
-    return `<table><thead><tr><th>Panel</th><th>Size</th><th>Screw holes</th><th>Sheet</th><th></th></tr></thead><tbody>${R.layers.slice().reverse().map((L) => {
+    return `<table><thead><tr><th>Panel</th><th>Size</th><th>Screw holes</th><th>Sheet</th><th></th></tr></thead><tbody>${R.layers.filter((L) => !L.corner).reverse().map((L) => {
       const b = STACK.bbox(L.outer), bl = L.holes.filter((h) => h.blind).length, th = L.holes.length - bl, w = R.panels.walls.find((x) => x.name === L.name);
       return `<tr><td><b>${L.name}</b></td><td>${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)}${w ? ` <span class="hint">(${r1(w.full)} − ${r1(w.full - w.L)})</span>` : ''}</td><td>${[th ? `${th} × Ø${P.panel.thr} through` : '', bl ? `${bl} × Ø${P.panel.pilot} blind` : ''].filter(Boolean).join(' + ') || '—'}</td><td>${where[L.k] ? [...where[L.k]].join(', ') : '—'}</td><td>${faceDown(L, L) ? 'cut face down' : bl ? 'inside face up' : ''}</td></tr>`;
-    }).join('')}<tr><td><b>Corner piece</b></td><td>R${r1(c.R)}, ${r1(c.h)} mm high</td><td></td><td>3D print</td><td>${c.count} pieces: ${plural(c.places, 'corner')} × ${c.pieces}</td></tr></tbody></table>`;
+    }).join('')}${c.sheet ? R.layers.filter((L) => L.corner).map((L) => { const b = STACK.bbox(L.outer); return `<tr><td><b>${L.name} layer</b> × ${L.qty}</td><td>${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)}, R${r1(c.R)}, ${r1(c.h)} mm thick</td><td>${L.holes.length ? `${L.holes.length} × Ø${L.holes[0].d} through, for rods or dowels` : '—'}</td><td>${where[L.k] ? [...where[L.k]].join(', ') : '—'}</td><td>${plural(L.qty / c.pieces, 'corner')} × ${plural(c.pieces, 'layer')}</td></tr>`; }).join('') + `</tbody></table><p class="hint">Drill the arms by hand for the screws, in the middle of layer ${c.drilled.join(', ')} of each corner (1 = lowest), ${P.panel.sx} mm from the panel end.</p>` : `<tr><td><b>Corner piece</b></td><td>R${r1(c.R)}, ${r1(c.h)} mm high</td><td></td><td>3D print</td><td>${c.count} pieces: ${plural(c.places, 'corner')} × ${c.pieces}</td></tr></tbody></table>`}`;
   }
 
   /* ---------- DXF export of chosen parts ---------- */
@@ -226,11 +278,11 @@
     for (const k of [...dxfSel]) if (!all.some((x) => x.key === k)) dxfSel.delete(k);
     const n = all.filter((x) => dxfSel.has(x.key)).length;
     return `<section class="card" id="stDxf" style="margin-bottom:12px"><h2>Export DXF parts</h2>
-      <p class="hint" style="margin-top:0">Tick the parts you need. Each part is saved flat at 0,0 with its outline (layer OUTSIDE)${flat() ? ' and screw holes (SCREW_THROUGH / SCREW_BLIND)' : ', ring insides (INSIDE) and dowel holes (DOWEL_THROUGH / DOWEL_BLIND)'}.</p>
-      <div class="row" style="flex-wrap:wrap;gap:4px;margin:6px 0">${R.layers.slice().reverse().map((L) => `<span style="display:inline-flex;gap:2px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:2px 4px"><button class="sm ghost" data-dxl="${L.k}" title="Tick or untick ${flat() ? 'this panel' : 'the whole layer'}">${flat() ? L.name : `L${L.k + 1}`}</button>${(L.pieces || [L]).map((pc) => { const k = partName(L, pc); return `<label class="chk" style="gap:3px;margin:0 3px"><input type="checkbox" data-dxk="${k}" ${dxfSel.has(k) ? 'checked' : ''}>${pc.tag || (flat() ? '' : 'whole')}</label>`; }).join('')}</span>`).join('')}</div>
+      <p class="hint" style="margin-top:0">Tick the parts you need. Each part is saved flat at 0,0 with its outline (layer OUTSIDE)${flat() ? ' and holes (SCREW_THROUGH / SCREW_BLIND, DOWEL_THROUGH in corner layers)' : ', ring insides (INSIDE) and dowel holes (DOWEL_THROUGH / DOWEL_BLIND)'}.</p>
+      <div class="row" style="flex-wrap:wrap;gap:4px;margin:6px 0">${R.layers.slice().reverse().map((L) => `<span style="display:inline-flex;gap:2px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:2px 4px"><button class="sm ghost" data-dxl="${L.k}" title="Tick or untick ${flat() ? 'this part' : 'the whole layer'}">${flat() ? `${L.name}${L.qty > 1 ? ` ×${L.qty}` : ''}` : `L${L.k + 1}`}</button>${(L.pieces || [L]).map((pc) => { const k = partName(L, pc); return `<label class="chk" style="gap:3px;margin:0 3px"><input type="checkbox" data-dxk="${k}" ${dxfSel.has(k) ? 'checked' : ''}>${pc.tag || (flat() ? '' : 'whole')}</label>`; }).join('')}</span>`).join('')}</div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="sm" data-dxall="1">All</button><button class="sm" data-dxall="0">None</button>
         <span class="seg">${[['one', 'One DXF, parts in a row'], ['each', 'A DXF per part']].map(([a, b]) => `<button type="button" data-dxm="${a}" aria-pressed="${dxfOpt.mode === a}">${b}</button>`).join('')}</span></div>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" data-dxo="holes" ${dxfOpt.holes ? 'checked' : ''}>Include ${flat() ? 'screw' : 'dowel'} holes</label>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" data-dxo="holes" ${dxfOpt.holes ? 'checked' : ''}>Include ${flat() ? '' : 'dowel '}holes</label>
       <label class="chk"><input type="checkbox" data-dxo="faceDown" ${dxfOpt.faceDown ? 'checked' : ''}>Mirror the parts that are cut face down (as they lie on the CNC)</label>
       <label class="chk"><input type="checkbox" data-dxo="same" ${dxfOpt.same ? 'checked' : ''}>Save identical parts once (the name says how many)</label>
       <div class="row" style="justify-content:flex-end;margin-top:6px">${window.CNCCLOUD ? `<button class="pri" id="stDxfCloud" ${n ? '' : 'disabled'}>Save ${n} part${n === 1 ? '' : 's'} to cloud</button>` : ''}<button ${window.CNCCLOUD ? '' : 'class="pri"'} id="stDxfGo" ${n ? '' : 'disabled'}>Download DXF</button></div></section>`;
@@ -241,10 +293,11 @@
       const mirror = dxfOpt.faceDown && faceDown(L, pc);
       const part = STACK.partOf({ ...pc, k: L.k, tag: pc.tag || '' }, mirror);
       if (!dxfOpt.holes) part.holes = [];
-      return { ...part, key, name: `${flat() ? key : `L${key}${L.k === top ? ' TOP' : ''}`}${mirror ? ' face down' : ''}`, cnt: 1 };
+      return { ...part, key, name: `${flat() ? key : `L${key}${L.k === top ? ' TOP' : ''}`}${mirror ? ' face down' : ''}`, cnt: L.qty || 1 };
     });
     if (!parts.length) { CNC.toast('Tick at least one part'); return; }
-    if (dxfOpt.same) { const m = new Map(); for (const p of parts) { const k = sig(p) + (p.mirror ? 'm' : ''); if (m.has(k)) { const q = m.get(k); q.cnt++; q.also.push(p.key); } else { p.also = []; m.set(k, p); } } parts = [...m.values()]; parts.forEach((p) => { if (p.cnt > 1) p.name += ` x${p.cnt} (also ${p.also.map((k) => (flat() ? k : 'L' + k)).join(', ')})`; }); }
+    if (!dxfOpt.same) parts = parts.flatMap((p) => (p.cnt > 1 ? Array.from({ length: p.cnt }, (_, i) => ({ ...p, name: `${p.name} ${i + 1}`, cnt: 1 })) : [p]));
+    else { const m = new Map(); for (const p of parts) { const k = sig(p) + (p.mirror ? 'm' : ''); if (m.has(k)) { const q = m.get(k); q.cnt += p.cnt; q.also.push(p.key); } else { p.also = []; m.set(k, p); } } parts = [...m.values()]; parts.forEach((p) => { if (p.cnt > 1) p.name += ` x${p.cnt}${p.also.length ? ` (also ${p.also.map((k) => (flat() ? k : 'L' + k)).join(', ')})` : ''}`; }); }
     const base = safe(P.name || 'stack');
     if (dxfOpt.mode === 'each') {
       const fs = parts.map((p) => ({ kind: 'dxf', name: `${base}_${safe(p.name.split(' (')[0].replace(' x', '_x'))}.dxf`, text: STACK.dxf([p], { ...dxfO, labels: false }) }));
@@ -347,8 +400,8 @@
       if (bot) cap(bot, 0);
       const z0 = pan.zb + e, t = P.t, items = [], n = pan.corners.length;
       const posts = pan.corners.map((c, i) => { const m = [c.u0[1] + c.u1[1], -c.u0[0] - c.u1[0]], l = Math.hypot(m[0], m[1]) || 1; return { ...PANELS.post(pan, i, t), off: [(m[0] / l) * e * 0.7, (m[1] / l) * e * 0.7] }; }), armT = pan.Q.armT;
-      const stackOf = (poly, tint, ct = lt, cs = dk) => { for (let k = 0; k < pan.pieces; k++) slab(poly, z0 + k * pan.ph, z0 + (k + 1) * pan.ph, tint, cs, ct); };
-      posts.forEach((p) => { const poly = mv(p.poly, p.off), b = STACK.bbox([poly]); items.push({ d: pr((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0)[2], f: () => { stackOf(poly, 1); for (const hl of p.holes) dot([hl.p[0] + p.off[0], hl.p[1] + p.off[1], z0 + pan.h], [1, 0, 0], [0, 1, 0], hl.r); } }); });
+      const stackOf = (poly, tint, ct = pan.sheet ? topC : lt, cs = pan.sheet ? sideC : dk) => { for (let k = 0; k < pan.pieces; k++) slab(poly, z0 + k * pan.ph, z0 + (k + 1) * pan.ph, tint * (pan.sheet ? (k % 2 ? 0.82 : 0.9) : 1), cs, ct); };
+      posts.forEach((p) => { const poly = mv(p.poly, p.off), b = STACK.bbox([poly]); items.push({ d: pr((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0)[2], f: () => { stackOf(poly, 1); for (const hl of p.holes) dot([hl.p[0] + p.off[0], hl.p[1] + p.off[1], z0 + pan.pieces * pan.ph], [1, 0, 0], [0, 1, 0], hl.r); } }); });
       for (const wl of pan.walls) {
         const o = [-wl.m[0] * e, -wl.m[1] * e], a = [wl.a[0] + o[0], wl.a[1] + o[1]], at = (x, y) => [a[0] + wl.u[0] * x + wl.m[0] * y, a[1] + wl.u[1] * x + wl.m[1] * y], mid = at(wl.L / 2, t / 2);
         const inner = wl.m[0] * toMe[0] + wl.m[1] * toMe[1] > 0, prev = posts[(wl.i - 1 + n) % n], next = posts[wl.i], wings = [[prev.after, prev.off], [next.before, next.off]];
@@ -381,6 +434,7 @@
       g.beginPath(); for (const loop of [...p.outer, ...p.inner]) { loop.forEach((q, n) => (n ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])))); g.closePath(); }
       g.fillStyle = p.k === top && !flat() ? '#f3d9b8' : '#efe3cf'; g.fill('evenodd'); g.strokeStyle = '#2f2a24'; g.lineWidth = 1; g.stroke();
       for (const hl of p.holes) { g.beginPath(); g.arc(X(hl.p[0]), Y(hl.p[1]), Math.max(1.5, hl.r * sc), 0, Math.PI * 2); g.fillStyle = hl.blind ? cssVar('--win') : cssVar('--hot'); g.fill(); }
+      if (R.layers[p.k].corner) continue; // many small, unmistakable pieces: a name would only cover them
       const bb = STACK.bbox(p.outer), cx = X((bb.x0 + bb.x1) / 2), cyy = Y(bb.y0) - Math.min(26, (bb.y1 - bb.y0) * sc * 0.12) - 4;
       const lab = `${flat() ? R.layers[p.k].name : `${p.k + 1}${p.tag || ''}${p.k === top ? ' TOP' : ''}`}${p.mirror ? ' ↓' : ''}`;
       g.font = `600 ${Math.max(11, Math.min(20, (bb.x1 - bb.x0) * sc * 0.08))}px ${cssVar('--ui') || 'sans-serif'}`; g.textAlign = 'center'; g.fillStyle = '#2f2a24'; g.fillText(lab, cx, cyy); g.textAlign = 'left';
@@ -391,38 +445,38 @@
   // shapes + toolpaths for a sheet of placed layer parts: dowel drills, ring insides, edges, outsides
   // parts: [{ name, outer:[loop], inner:[loop], holes:[{p,r?,d?,blind}], edges:[{face,kind,r,cnc}], tag }]
   function jobFromParts(parts, o) {
-    const uid = CNC.uid, vecs = [], word = o.holes === 'screw' ? 'Screw' : 'Dowel', drills = new Map(), ids = { out: [], inn: [] }, edgeIds = new Map(), hd = o.hd, T = CNC.S.tools;
+    const uid = CNC.uid, vecs = [], word = o.holes === 'screw' ? 'Screw' : 'Dowel', drills = new Map(), ids = { out: [], inn: [] }, wordOf = (hl) => (hl.dowel ? 'Dowel' : word), edgeIds = new Map(), hd = o.hd, T = CNC.S.tools;
     const poly = (pts, layer) => ({ id: uid(), type: 'poly', pts: pts.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]), b: pts.map(() => 0), closed: true, layer });
     for (const p of parts) {
       const outs = [];
       for (const l of p.outer) { const v = poly(STACK.area(l) < 0 ? l.slice().reverse() : l, 'STACK outside'); v.part = p.name; vecs.push(v); ids.out.push(v.id); outs.push(v.id); }
       for (const l of p.inner) { const v = poly(STACK.area(l) < 0 ? l.slice().reverse() : l, 'STACK inside'); v.part = p.name; vecs.push(v); ids.inn.push(v.id); }
-      for (const hl of p.holes) { const d = hl.d || hd, k = `${hl.blind ? 1 : 0}|${d}`, v = { id: uid(), type: 'circle', cx: hl.p[0], cy: hl.p[1], r: d / 2, layer: `${word.toUpperCase()} Ø${d} ${hl.blind ? 'blind' : 'through'}`, part: p.name }; vecs.push(v); if (!drills.has(k)) drills.set(k, { d, blind: !!hl.blind, ids: [] }); drills.get(k).ids.push(v.id); }
+      for (const hl of p.holes) { const d = hl.d || hd, k = `${hl.blind ? 1 : 0}|${d}|${wordOf(hl)}`, v = { id: uid(), type: 'circle', cx: hl.p[0], cy: hl.p[1], r: d / 2, layer: `${wordOf(hl).toUpperCase()} Ø${d} ${hl.blind ? 'blind' : 'through'}`, part: p.name }; vecs.push(v); if (!drills.has(k)) drills.set(k, { d, blind: !!hl.blind, word: wordOf(hl), ids: [] }); drills.get(k).ids.push(v.id); }
       for (const e of p.edges || []) if (e.cnc && !p.tag) { const k = `${e.kind === 'chamfer' ? 'chamfer' : 'round'}|${Math.min(e.r, o.t)}`; if (!edgeIds.has(k)) edgeIds.set(k, []); edgeIds.get(k).push(...outs); }
     }
     const prof = T.find((t) => t.id === 'leitz12') || T.find((t) => t.type === 'flat');
-    const drillOf = (d) => (word === 'Screw' ? drillFor(d) : T.find((t) => t.type === 'drill' && Math.abs(t.d - d) <= 0.6) || T.filter((t) => t.type === 'flat' && t.d < d - 0.4).sort((a, b) => b.d - a.d)[0] || T.find((t) => t.type === 'drill'));
+    const drillOf = (d, w) => holeTool(d, w !== 'Screw');
     const ball = T.find((t) => t.type === 'ball'), tps = [], notes = [];
     const tp = (kind, name, toolId, vecIds, p) => vecIds.length && toolId && tps.push({ id: uid(), kind, name, toolId, vecIds, p });
     const blindD = Math.min(o.blind || 10, o.t - 3);
     for (const g of [...drills.values()].sort((a, b) => a.blind - b.blind)) {
-      const drill = drillOf(g.d); if (!drill) { notes.push(`no drill for the Ø${g.d} holes`); continue; }
-      tp('drill', `${word} holes Ø${g.d} ${g.blind ? `blind ${blindD} mm` : 'through'}`, drill.id, g.ids, { depth: g.blind ? blindD : o.t + 0.5, start: 0, peck: drill.type === 'drill' ? 6 : 2, dir: 'climb' });
+      const drill = drillOf(g.d, g.word); if (!drill) { notes.push(`no drill for the Ø${g.d} holes`); continue; }
+      tp('drill', `${g.word} holes Ø${g.d} ${g.blind ? `blind ${blindD} mm` : 'through'}`, drill.id, g.ids, { depth: g.blind ? blindD : o.t + 0.5, start: 0, peck: drill.type === 'drill' ? 6 : 2, dir: 'climb' });
     }
     const lead = () => ({ on: true, len: 10, rad: 50 }), tabs = () => ({ on: false, n: 4, len: 8, h: 3 });
     const pr = { depth: o.t, start: 0, ramp: 30, dir: 'climb', allow: 0 };
     tp('profile', 'Ring insides', prof && prof.id, ids.inn, { ...pr, side: 'inside', order: 'small', lead: lead(), tabs: tabs() });
     for (const [k, vs] of edgeIds) { const [kind, r] = k.split('|'); if (ball) tp('edge', `Edge ${kind === 'chamfer' ? 'chamfer' : 'R'}${r}`, ball.id, vs, { profile: kind, a: +r, b: +r, step: 1, allow: 0.5, roughId: prof && prof.id, ramp: 40, cutout: false, through: 0, dir: 'climb', lead: lead(), tabs: tabs() }); else notes.push('add a ball-nose tool for the edge'); }
-    tp('profile', word === 'Screw' ? 'Panel outsides' : 'Layer outsides', prof && prof.id, ids.out, { ...pr, side: 'outside', order: 'small', lead: lead(), tabs: tabs() });
+    tp('profile', word === 'Screw' ? (parts.some((p) => !p.corner) ? 'Panel outsides' : 'Corner outsides') : 'Layer outsides', prof && prof.id, ids.out, { ...pr, side: 'outside', order: 'small', lead: lead(), tabs: tabs() });
     return { vecs, tps, notes };
   }
   // hole sizes of the chosen construction
-  const holeSpec = () => (flat() ? { hd: P.panel.thr, t: P.t, blind: Math.max(1, Math.min(P.panel.pdepth, P.t - 3)), holes: 'screw' } : { hd: P.dowel.d + (P.dowel.clear || 0), t: P.t, blind: P.dowel.blind });
+  const holeSpec = (T = P.t) => (flat() ? { hd: P.panel.thr, t: T, blind: Math.max(1, Math.min(P.panel.pdepth, P.t - 3)), holes: 'screw' } : { hd: P.dowel.d + (P.dowel.clear || 0), t: T, blind: P.dowel.blind });
   function sheetJob(i) {
     const s = N.sheets[i];
-    const parts = s.parts.map((p) => ({ name: partName(R.layers[p.k], p), tag: p.tag, outer: p.outer, inner: p.inner, holes: p.holes, edges: p.edges }));
-    const { vecs, tps } = jobFromParts(parts, holeSpec());
-    const job = { ...CNC.S.job, jid: window.CNCCLOUD ? CNCCLOUD.newId() : undefined, W: P.sheet.W, H: P.sheet.H, T: P.t, name: `${P.name} – sheet ${i + 1} of ${N.sheets.length}`, stack: P };
+    const parts = s.parts.map((p) => ({ name: partName(R.layers[p.k], p), tag: p.tag, outer: p.outer, inner: p.inner, holes: p.holes, edges: p.edges, corner: R.layers[p.k].corner }));
+    const { vecs, tps } = jobFromParts(parts, holeSpec(s.t));
+    const job = { ...CNC.S.job, jid: window.CNCCLOUD ? CNCCLOUD.newId() : undefined, W: P.sheet.W, H: P.sheet.H, T: s.t, name: `${P.name} – sheet ${i + 1} of ${N.sheets.length}${thicks().length > 1 ? `, ${s.t} mm` : ''}`, stack: P };
     return { job, vecs, tps };
   }
   // every layer as a real shape → the Nesting app (true-shape nesting); its sheets come back with “→ CNC Studio”
@@ -432,8 +486,8 @@
       const outer = pc.outer.slice().sort((a, b) => STACK.area(b) - STACK.area(a))[0]; if (!outer) continue;
       const mirror = faceDown(L, pc);
       const bb = STACK.bbox([outer]), tf = (q) => [mirror ? bb.x1 - q[0] : q[0] - bb.x0, q[1] - bb.y0];
-      list.push({ name: `${P.name} ${flat() ? L.name : `L${L.k + 1}${pc.tag || ''}${L.k === R.layers.length - 1 ? ' TOP' : ''}`}${mirror ? ' ↓' : ''}`, shape: outer.map(tf), holes: pc.inner.map((l) => l.map(tf)),
-        drills: pc.holes.map((h) => { const q = tf(h.p); return { x: q[0], y: q[1], d: h.d || hd, blind: !!h.blind }; }), edges: pc.tag ? [] : (pc.edges || L.edges || []) });
+      for (let i = 0; i < (L.qty || 1); i++) list.push({ thick: thickOf(L), corner: !!L.corner, name: `${P.name} ${flat() ? L.name : `L${L.k + 1}${pc.tag || ''}${L.k === R.layers.length - 1 ? ' TOP' : ''}`}${mirror ? ' ↓' : ''}`, shape: outer.map(tf), holes: pc.inner.map((l) => l.map(tf)),
+        drills: pc.holes.map((h) => { const q = tf(h.p); return { x: q[0], y: q[1], d: h.d || hd, blind: !!h.blind, dowel: !!h.dowel }; }), edges: pc.tag ? [] : (pc.edges || L.edges || []) });
     }
     const data = { kind: 'parts', at: Date.now(), name: P.name, thick: P.t, sheet: { W: P.sheet.W, H: P.sheet.H }, dowelD: hd, blind: spec.blind, holes: spec.holes, parts: list };
     const sameSite = /(^|\.)dedesbaldai\.lt$/.test(location.hostname) || location.hostname === 'localhost';
@@ -453,7 +507,7 @@
     S.bodies = [];
     CNC.snap(); S.job = job; S.vecs = vecs; S.tps = tps; S.dims = []; S.sel = new Set(); S.editing = null; S.step = 'tp';
     dlg.close(); CNC.changed({ now: true }); CNC.renderAll(); CNC.fitView();
-    CNC.toast(`Sheet ${sheetI + 1}: ${N.sheets[sheetI].parts.length} ${flat() ? 'panels' : 'layers'} and ${tps.length} toolpaths ready — check them, then Export (Undo brings the body back)`);
+    CNC.toast(`Sheet ${sheetI + 1}: ${N.sheets[sheetI].parts.length} ${flat() ? 'parts' : 'layers'} and ${tps.length} toolpaths ready — check them, then Export (Undo brings the body back)`);
   }
   async function saveAll() {
     for (let i = 0; i < N.sheets.length; i++) {
@@ -470,14 +524,22 @@
     if (e.target.type === 'number' && !Number.isFinite(v)) return;
     set(P, k, v); clearTimeout(t0); t0 = setTimeout(() => { confirmSend = false; calc(); if (e.target.type === 'checkbox') renderSide(); }, e.target.type === 'checkbox' ? 0 : 250);
   });
+  // the radius slider: the number box, panel sizes and 3D view follow while it moves
+  dlg.addEventListener('input', (e) => {
+    const n = dlg.querySelector('[data-s="panel.R"]'), s = $('stR'); if (!n || !s) return;
+    if (e.target === n) { if (+n.value > 0) s.value = n.value; return; }
+    if (e.target !== s) return; P.panel.R = +s.value; n.value = s.value; confirmSend = false; clearTimeout(t0); t0 = setTimeout(calc, 30);
+  });
   dlg.addEventListener('click', (e) => {
     const b = e.target.closest('button, input[type=range]'); if (!b) return;
+    if (b.id === 'stRback') { P.panel.R = null; renderSide(); calc(); return; }
     if (b.id === 'stClose') { dlg.close(); return; }
     if (b.id === 'stExtrude') { dlg.close(); document.querySelector('[data-cmd="extrude"]') ? document.querySelector('[data-cmd="extrude"]').click() : null; return; }
     if (b.id === 'stEditBody') { CNC.S.job.stack = P; CNC.persist(); dlg.close(); CNC.selectBody(body.id); return; }
     if (b.id === 'stNest') { nestInApp(); return; }
     if (b.dataset.sv) { set(P, b.dataset.sv, b.dataset.sv === 'split' ? STACK.splitN(b.dataset.v) : b.dataset.v); if (b.dataset.sv === 'shape' && b.dataset.v === 'custom' && !custom && selPts) { P.customPts = selPts; custom = selPts; } renderSide(); calc(); return; }
     if (b.dataset.t) { P.t = +b.dataset.t; renderSide(); calc(); return; }
+    if (b.dataset.ct) { P.panel.ct = +b.dataset.ct; dlg.querySelector('[data-s="panel.ct"]').value = b.dataset.ct; clearTimeout(t0); calc(); return; }
     if (b.dataset.lf !== undefined) { const k = +b.dataset.lf, L = R.layers.find((x) => x.k === k); P.layerFill = { ...(P.layerFill || {}) }; P.layerFill[k] = L && L.solid ? 'contour' : 'full'; if (!(P.wall > 0)) P.wall = 120; renderSide(); calc(); return; }
     if (b.id === 'stResetLF') { P.layerFill = {}; renderSide(); calc(); return; }
     if (b.id === 'stUseSel') { P.customPts = selPts; custom = selPts; P.shape = 'custom'; P.layerFill = {}; renderSide(); calc(); return; }
@@ -500,6 +562,7 @@
   dlg.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'stNoTop') { view.noTop = t.checked; draw(); return; }
+    if (t.dataset.s === 'panel.ct') { const v = Math.min(PANELS.CT[1], Math.max(PANELS.CT[0], parseFloat(t.value) || PANELS.DEF.ct)); if (v !== +t.value) CNC.toast(`Corner layers can be ${PANELS.CT.join(' to ')} mm thick`); t.value = P.panel.ct = v; clearTimeout(t0); calc(); return; }
     if (t.dataset.pn) { P.panel.off = { ...(P.panel.off || {}), [t.dataset.pn]: !t.checked }; renderSide(); calc(); return; }
     if (t.dataset.dxk) { t.checked ? dxfSel.add(t.dataset.dxk) : dxfSel.delete(t.dataset.dxk); const sc = $('stList').scrollTop; renderTabs(); $('stList').scrollTop = sc; return; }
     if (t.dataset.s === 'split') { P.split = STACK.splitN(t.value); clearTimeout(t0); renderSide(); calc(); return; }

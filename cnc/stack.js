@@ -339,6 +339,7 @@ const STACK = (() => {
   function dxf(parts, o = {}) {
     const out = [], f = (v) => (Math.round(v * 1e4) / 1e4).toString(), add = (...a) => { for (let i = 0; i < a.length; i += 2) out.push(String(a[i]), String(a[i + 1])); };
     const HOLE = o.holes || 'DOWEL', LAY = ['OUTSIDE', 'INSIDE', `${HOLE}_THROUGH`, `${HOLE}_BLIND`, 'LABEL'], COL = [7, 3, 1, 5, 8];
+    const own = (h) => (h.dowel ? 'DOWEL_THROUGH' : LAY[2]); if (HOLE !== 'DOWEL' && parts.some((p) => (p.holes || []).some((h) => h.dowel))) { LAY.push('DOWEL_THROUGH'); COL.push(6); }
     add(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC');
     add(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER', 70, LAY.length);
     LAY.forEach((n, i) => add(0, 'LAYER', 2, n, 70, 0, 62, COL[i], 6, 'CONTINUOUS'));
@@ -347,7 +348,7 @@ const STACK = (() => {
     for (const p of parts) {
       for (const l of p.outer) loop(l, 'OUTSIDE');
       for (const l of p.inner) loop(l, 'INSIDE');
-      for (const h of p.holes || []) add(0, 'CIRCLE', 8, h.blind ? LAY[3] : LAY[2], 10, f(h.p[0]), 20, f(h.p[1]), 30, 0, 40, f(o.hd ? o.hd / 2 : h.r));
+      for (const h of p.holes || []) add(0, 'CIRCLE', 8, h.blind ? LAY[3] : own(h), 10, f(h.p[0]), 20, f(h.p[1]), 30, 0, 40, f(o.hd ? o.hd / 2 : h.r));
       if (o.labels && p.name) { const b = bbox(p.outer), th = Math.max(8, Math.min(40, (b.x1 - b.x0) * 0.06)); add(0, 'TEXT', 8, 'LABEL', 10, f(b.x0), 20, f(b.y1 + th * 0.6), 30, 0, 40, f(th), 1, p.name); }
     }
     add(0, 'ENDSEC', 0, 'EOF');
@@ -377,7 +378,7 @@ const STACK = (() => {
   }
   function nest(layers, S) {
     const gap = S.gap ?? 15, m = S.margin ?? 10, topK = layers.length ? layers[layers.length - 1].k : -1;
-    const parts = layers.flatMap((L) => L.pieces || [L]).map((L) => partOf(L, (S.mirrorTop !== false && L.k === topK && L.holes.some((h) => h.blind)) || (L.edges || []).some((e) => e.face === 'bottom' && e.cnc))).sort((a, b) => b.w * b.h - a.w * a.h);
+    const parts = layers.flatMap((L) => L.pieces || Array(L.qty || 1).fill(L)).map((L) => partOf(L, (S.mirrorTop !== false && L.k === topK && L.holes.some((h) => h.blind)) || (L.edges || []).some((e) => e.face === 'bottom' && e.cnc))).sort((a, b) => b.w * b.h - a.w * a.h);
     const sheets = [], fail = [];
     const newSheet = () => ({ free: [{ x: m, y: m, w: S.W - 2 * m + gap, h: S.H - 2 * m + gap }], parts: [] });
     const tryFit = (sh, w, h) => { let best = null; for (const f of sh.free) for (const rot of S.rot === false ? [false] : [false, true]) { const pw = (rot ? h : w) + gap, ph = (rot ? w : h) + gap; if (pw <= f.w + 1e-6 && ph <= f.h + 1e-6) { const sc = Math.min(f.w - pw, f.h - ph); if (!best || sc < best.sc || (sc === best.sc && f.y + f.x * 1e-3 < best.f.y + best.f.x * 1e-3)) best = { f, rot, sc, pw, ph }; } } return best; };
