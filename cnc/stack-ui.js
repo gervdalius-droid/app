@@ -119,7 +119,8 @@
       <button type="button" class="sm" id="stRback" style="margin-top:6px" hidden></button>
       <div id="stPanSize" style="margin:10px 0"></div>
       <div class="g2">${num('panel.leg', 'Straight part after the curve', q.leg, 'min="0"')}${num('panel.arm', 'Arm behind the panel', q.arm, 'min="10"')}${cut ? num('panel.armS', 'Arm thickness', armS, 'min="2"') : num('panel.armT', 'Arm thickness', q.armT, 'min="2"')}${num('panel.gap', 'Gap at each joint', q.gap, 'min="0"')}${cut ? '' : num('panel.print', 'Longest piece you print', q.print, 'min="20"')}</div>
-      ${cut ? `<label class="chk" style="margin-top:8px"><input type="checkbox" data-s="panel.fill" ${q.fill ? 'checked' : ''}>Fill the inside corner, so the vacuum holds the piece better</label>
+      ${cut ? `<div class="g2" style="margin-top:8px">${num('panel.tol', 'Extra depth for the panel', q.tol, 'min="0"')}<div></div></div><p class="hint" id="stTol" style="margin:6px 0 0"></p>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" data-s="panel.fill" ${q.fill ? 'checked' : ''}>Fill the inside corner, so the vacuum holds the piece better</label>
       <label class="chk" style="margin-top:8px"><input type="checkbox" data-s="panel.join" ${q.join ? 'checked' : ''}>Join two corners back to back, to saw apart later</label>
       ${q.join ? `<div class="g2" style="margin-top:6px">${num('panel.saw', 'Left between them for the saw', q.saw, 'min="0"')}<div></div></div>` : ''}
       <p class="hint" id="stArea" style="margin:6px 0 0"></p>
@@ -191,6 +192,7 @@
       const L = R.layers.find((x) => x.corner), b = STACK.bbox(L.outer), cm = (n) => Math.round(n / 100);
       $('stArea').textContent = `Each routed part is ${r1(b.x1 - b.x0)} × ${r1(b.y1 - b.y0)} mm with ${cm(Math.abs(STACK.area(L.outer[0])))} cm² lying on the table.${P.panel.join && L.of < 2 ? ` Not joined: the back has to be one straight line for the saw. ${!P.panel.fill ? 'Tick “Fill the inside corner”.' : R.panels.inside ? 'Set the corner screws to “Through the panel” for that.' : ''}` : ''}`;
     }
+    if ($('stTol') && R.panels) $('stTol').textContent = `The cutout is ${+(P.t + R.panels.Q.tol).toFixed(2)} mm deep for a ${+(+P.t).toFixed(2)} mm panel.`;
     if ($('stCtNote') && R.panels) {
       const p = R.panels, th = R.corner.thin, k = Math.floor(p.h / p.ph + 1e-6), hs = [k, k + 1].filter((x) => x).map((x) => r1(P.H - p.h + x * p.ph));
       $('stCtNote').textContent = th.length ? `${th.length > 1 ? 'The top two layers' : 'The top layer'} of each corner ${th.length > 1 ? 'are' : 'is'} milled from ${r1(p.ph)} to ${r1(th[0])} mm on the CNC, so the corner reaches the top. No milling at a body height of ${hs.join(' or ')} mm.` : 'Whole layers fill the height exactly.';
@@ -411,7 +413,7 @@
       const bot = R.layers.find((L) => L.name === 'Bottom'), topL = R.layers.find((L) => L.name === 'Top');
       if (bot) cap(bot, 0);
       const z0 = pan.zb + e, t = P.t, items = [], n = pan.corners.length;
-      const posts = pan.corners.map((c, i) => { const m = [c.u0[1] + c.u1[1], -c.u0[0] - c.u1[0]], l = Math.hypot(m[0], m[1]) || 1; return { ...PANELS.post(pan, i, t), off: [(m[0] / l) * e * 0.7, (m[1] / l) * e * 0.7] }; }), armT = pan.Q.armT;
+      const posts = pan.corners.map((c, i) => { const m = [c.u0[1] + c.u1[1], -c.u0[0] - c.u1[0]], l = Math.hypot(m[0], m[1]) || 1; return { ...PANELS.post(pan, i, t), off: [(m[0] / l) * e * 0.7, (m[1] / l) * e * 0.7] }; }), armT = pan.Q.tol + pan.Q.armT;
       const stackOf = (poly, tint, ct = pan.sheet ? topC : lt, cs = pan.sheet ? sideC : dk) => { for (let k = 0; k < pan.pieces; k++) slab(poly, z0 + pan.slabs[k][0], z0 + pan.slabs[k][1], tint * (pan.sheet ? (k % 2 ? 0.82 : 0.9) : 1), cs, ct); };
       // far side first, then the filled inside corners, then the side nearest to you; within a step from back to front
       const depth = (poly) => { const b = STACK.bbox([poly]); return pr((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0)[2]; };

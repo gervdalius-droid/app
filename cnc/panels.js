@@ -6,10 +6,11 @@
    takes the screws. v3 measures 75 mm from the sharp corner to the panel: R 25 + leg 50.
    It is cut from sheet as a stack of equal layers (make 'sheet', layer thickness ct) or 3D printed (make 'print').
    Cut from sheet it gets a filled inside corner (fill), so the vacuum holds the small pieces, and two
-   layers are routed as one part, back to back (join), with a strip as wide as a saw cut (saw) between them. */
+   layers are routed as one part, back to back (join), with a strip as wide as a saw cut (saw) between them.
+   The step where a panel sits is cut deeper than the panel is thick, by tol, so a 16 mm panel gets 16.5 mm. */
 const PANELS = (() => {
   const ST = typeof STACK !== 'undefined' ? STACK : require('./stack.js');
-  const DEF = { v: 3, R: null, leg: 50, arm: 60, armT: 12, rod: 8, gap: 0, off: {}, print: 200, per: 2, from: 'inside', sx: 30, pilot: 5, pdepth: 12, thr: 5, topScrew: true, botScrew: true, capSp: 200, make: 'sheet', ct: 18, armS: null, fill: true, join: true, saw: 3, relief: true, cutter: 12 };
+  const DEF = { v: 3, R: null, leg: 50, arm: 60, armT: 12, rod: 8, gap: 0, off: {}, print: 200, per: 2, from: 'inside', sx: 30, pilot: 5, pdepth: 12, thr: 5, topScrew: true, botScrew: true, capSp: 200, make: 'sheet', ct: 18, armS: null, fill: true, join: true, saw: 3, relief: true, cutter: 12, tol: 0.5 };
   const CT = [15, 25]; // corner layers: thinnest and thickest sheet
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = (v) => Math.hypot(v[0], v[1]), deg = 180 / Math.PI;
   const cross = (a, b) => a[0] * b[1] - a[1] * b[0], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -57,11 +58,11 @@ const PANELS = (() => {
   };
 
   function build(P) {
-    const Q = { ...DEF, ...(P.panel || {}) }; for (const [k, lo] of [['leg', 0], ['arm', 10], ['armT', 2], ['saw', 0], ['rod', 0], ['gap', 0], ['sx', 5], ['pilot', 1], ['pdepth', 1], ['thr', 1]]) Q[k] = Math.max(lo, +Q[k] || 0);
+    const Q = { ...DEF, ...(P.panel || {}) }; for (const [k, lo] of [['leg', 0], ['arm', 10], ['armT', 2], ['saw', 0], ['tol', 0], ['rod', 0], ['gap', 0], ['sx', 5], ['pilot', 1], ['pdepth', 1], ['thr', 1]]) Q[k] = Math.max(lo, +Q[k] || 0);
     // cut from sheet: arms as drawn when two pieces are joined (that part is big enough and takes less sheet), else wider
     const pairs = Q.fill && Q.join && (Q.from === 'through' || Q.sx - 12 >= Q.arm);
-    if (Q.make !== 'print') Q.armT = Q.armS > 0 ? Math.max(2, +Q.armS) : pairs ? 12 : 25; else Q.fill = false;
-    const t = P.t, H = P.H, warn = [], edgeNotes = [], none = (w) => ({ panels: null, layers: [], warn: [w], edgeNotes: [], bom: [], n: 0, H, all: [], corner: null, screws: { corner: 0, cap: 0 } });
+    if (Q.make !== 'print') Q.armT = Q.armS > 0 ? Math.max(2, +Q.armS) : pairs ? 12 : 25; else { Q.fill = false; Q.tol = 0; }
+    const t = P.t, seat = t + Q.tol, H = P.H, warn = [], edgeNotes = [], none = (w) => ({ panels: null, layers: [], warn: [w], edgeNotes: [], bom: [], n: 0, H, all: [], corner: null, screws: { corner: 0, cap: 0 } });
     if (!(t > 0) || !(H > 0)) return none('Height and material thickness must be above 0.');
     const base = ST.plan(P), sd = sides(base), cs = corners(sd);
     if (!cs) return none('This shape can’t be built from flat panels: it needs straight sides with corners that all point outwards. Slice it into layers instead.');
@@ -74,10 +75,10 @@ const PANELS = (() => {
     if (h < 20) return none('The body is too low for walls between the top and bottom.');
     // how much each side gives up at a corner, measured from the sharp corner point
     const need = R * Math.max(...cs.map((c) => c.k)) + (Q.leg || 0);
-    if (cs.some((c) => R * c.k + (Q.leg || 0) < t * c.k - 1e-9)) warn.push(`A corner piece of ${r1(need)} mm is smaller than the ${t} mm panel, so the walls would run into each other. They are shortened to clear each other; use a radius of at least ${t} mm.`);
+    if (cs.some((c) => R * c.k + (Q.leg || 0) < seat * c.k - 1e-9)) warn.push(`A corner piece of ${r1(need)} mm is smaller than the ${t} mm panel, so the walls would run into each other. They are shortened to clear each other; use a radius of at least ${r1(seat)} mm.`);
     // biggest radius that still leaves a usable panel on every side
     const maxR = Math.floor(Math.min(...sd.map((s, i) => { const c0 = cs[(i - 1 + n) % n], c1 = cs[i]; return (len(sub(c1.c, c0.c)) - 2 * ((Q.leg || 0) + (Q.gap || 0) + Q.sx + 10)) / (c0.k + c1.k); })) + 1e-6);
-    const cut = cs.map((c) => Math.max(R * c.k + (Q.leg || 0), t * c.k));
+    const cut = cs.map((c) => Math.max(R * c.k + (Q.leg || 0), seat * c.k));
     const sheet = Q.make !== 'print', ct = Math.min(CT[1], Math.max(CT[0], +Q.ct || 18)), fit = stackFit(h, ct), per = Math.max(1, Math.round(Q.per || 1));
     const pieces = sheet ? fit.n + fit.thin.length : Math.max(1, Math.ceil(h / Math.max(20, Q.print || 200) - 1e-9)), ph = sheet ? ct : h / pieces;
     const slabs = []; { let z = 0; for (let k = 0; k < pieces; k++) { const d = !sheet || k < fit.n ? ph : fit.thin[k - fit.n]; slabs.push([z, z + d]); z += d; } }
@@ -141,11 +142,11 @@ const PANELS = (() => {
       corner: { R, places: n, pieces, h: ph, count: n * pieces, sheet, thin: sheet ? fit.thin : [], drilled: sheet ? drilled.map((k) => k + 1) : [] }, screws: { corner: walls.reduce((s, w) => s + (w.on ? w.holes.length : 0), 0), cap: capPts.length * nCaps } };
   }
   // biggest hole along the height of the corner piece: 3 mm of material along the panel side, 2 mm across it
-  const rodMax = (p, i, t) => Math.min(p.cut[i] - p.R * p.corners[i].k - 6, t + p.Q.armT - 4);
+  const rodMax = (p, i, t) => Math.min(p.cut[i] - p.R * p.corners[i].k - 6, t + p.Q.tol + p.Q.armT - 4);
   // plan of the corner piece at corner i: its whole outline, the same split into the solid part between the panels
   // and the two arms behind them (for drawing), and the holes that run along its height
   function post(p, i, t) {
-    const c = p.corners[i], { arm, armT, rod } = p.Q, D = t + armT, m0 = [-c.u0[1], c.u0[0]], m1 = [-c.u1[1], c.u1[0]], back = [-c.u0[0], -c.u0[1]];
+    const c = p.corners[i], { arm, armT, rod, tol } = p.Q, T = t + tol, D = T + armT, m0 = [-c.u0[1], c.u0[0]], m1 = [-c.u1[1], c.u1[0]], back = [-c.u0[0], -c.u0[1]];
     const a = at(c.c, c.u0, -p.cut[i]), b = at(c.c, c.u1, p.cut[i]), tidy = (l) => l.filter((q, k) => len(sub(q, l[(k + 1) % l.length])) > 1e-3);
     // the inside stays a sharp corner, unless the radius is so big that the piece would get thinner in the bend
     const ci = at(at(c.c, c.u0, -D * c.k), m0, D), inn = arc({ ...c, c: ci }, Math.max(0, p.R - D)).reverse(), out = [a, ...arc(c, p.R), b];
@@ -153,11 +154,11 @@ const PANELS = (() => {
     // outside, else only so far that a drill and a screw still reach the arms at a right angle
     const reach = p.cut[i] + (p.inside ? Math.min(arm, p.Q.sx - 12) : arm), filled = p.Q.fill && reach > Math.max(D * c.k, p.R * c.k) + 5;
     const f1 = at(at(c.c, c.u1, reach), m1, D), f0 = at(at(c.c, back, reach), m0, D), mid = filled ? [f1, f0] : inn;
-    const wing = (o, u, m) => { const q = at(o, m, t), e = at(q, u, arm), w = [q, e, at(e, m, armT), at(q, m, armT)]; return ST.area(w) < 0 ? w.reverse() : w; };
-    const eb = at(at(b, m1, t), c.u1, arm), ea = at(at(a, m0, t), back, arm), d = (p.R * c.k + p.cut[i]) / 2, room = rod <= rodMax(p, i, t) + 1e-9;
-    return { full: tidy([...out, at(b, m1, t), eb, at(eb, m1, armT), ...mid, at(ea, m0, armT), ea, at(a, m0, t)]), poly: tidy([...out, at(b, m1, D), ...inn, at(a, m0, D)]),
+    const wing = (o, u, m) => { const q = at(o, m, T), e = at(q, u, arm), w = [q, e, at(e, m, armT), at(q, m, armT)]; return ST.area(w) < 0 ? w.reverse() : w; };
+    const eb = at(at(b, m1, T), c.u1, arm), ea = at(at(a, m0, T), back, arm), d = (p.R * c.k + p.cut[i]) / 2, room = rod <= rodMax(p, i, t) + 1e-9;
+    return { full: tidy([...out, at(b, m1, T), eb, at(eb, m1, armT), ...mid, at(ea, m0, armT), ea, at(a, m0, T)]), poly: tidy([...out, at(b, m1, D), ...inn, at(a, m0, D)]),
       // the back: one straight line from arm end to arm end, so two pieces can lie back to back
-      back: filled && reach > p.cut[i] + arm - 1e-6 ? [f1, f0] : null, fill: filled ? tidy([f1, ...inn, f0]) : null, seats: [at(b, m1, t), at(a, m0, t)], before: wing(a, back, m0), after: wing(b, c.u1, m1), holes: rod > 0 && room ? [at(at(c.c, back, d), m0, D / 2), at(at(c.c, c.u1, d), m1, D / 2)].map((q) => ({ p: q, r: rod / 2 })) : [] };
+      back: filled && reach > p.cut[i] + arm - 1e-6 ? [f1, f0] : null, fill: filled ? tidy([f1, ...inn, f0]) : null, seats: [at(b, m1, T), at(a, m0, T)], before: wing(a, back, m0), after: wing(b, c.u1, m1), holes: rod > 0 && room ? [at(at(c.c, back, d), m0, D / 2), at(at(c.c, c.u1, d), m1, D / 2)].map((q) => ({ p: q, r: rod / 2 })) : [] };
   }
   // outline with a round relief of radius r in the two inside corners where the panels sit: a round cutter can't
   // reach into them, and what it leaves would hold the panel's edge off the corner piece
