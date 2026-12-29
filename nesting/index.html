@@ -6075,7 +6075,7 @@ function cncLoadParts(h){
     parts.push({ id:Date.now()+i, name:c.name, origName:c.name, l:Math.ceil(bb[2]-bb[0]), w:Math.ceil(bb[3]-bb[1]), mat:matOf(c), thick:thickOf(c),
       eb:{eb1:'',eb2:'',eb3:'',eb4:''}, op1:'', op2:'', hasCNC:true, allowRotate:true,
       shape:P(c.shape), holes:(c.holes||[]).map(P),
-      cnc:{ src:'cnc-stack', drills:c.drills||[], edges:c.edges||[], dowelD:h.dowelD||8, blind:h.blind||10, holes:h.holes||'', corner:!!c.corner } });
+      cnc:{ src:'cnc-stack', drills:c.drills||[], edges:c.edges||[], dowelD:h.dowelD||8, blind:h.blind||10, holes:h.holes||'', corner:!!c.corner, mill:+c.mill||0 } });
   });
   renderParts();
   var st=document.getElementById('ist'); if(st){ st.style.color='#2f54eb'; st.textContent='✓ '+(h.parts||[]).length+(h.holes==='screw'?' parts':' layers')+' from CNC Studio — true-shape nesting (🧩 DXF nest) starts by itself; then “→ CNC Studio” for each sheet'; }
@@ -6097,7 +6097,7 @@ function openSheetInCnc(){
     thick=Math.max(thick, +p.part.thick||0);
     out.push({ name:p.part.origName||p.part.name, outer:g.outer, holes:g.holes,
       drills:(p.part.cnc.drills||[]).map(function(d){ var q=at({x:d.x, y:d.y}); return {x:q[0], y:q[1], d:d.d, blind:!!d.blind, dowel:!!d.dowel}; }),
-      edges:p.part.cnc.edges||[], corner:!!p.part.cnc.corner });
+      edges:p.part.cnc.edges||[], corner:!!p.part.cnc.corner, mill:p.part.cnc.mill||0 });
   });
   var data={ kind:'sheet', at:Date.now(), name:(document.getElementById('projName').value||'Nested')+' – sheet '+(curSheet+1)+' of '+layouts.length,
     W:lay.sw, H:lay.sh, T:thick||18, parts:out, dowelD:(pl[0].part.cnc.dowelD||8), blind:(pl[0].part.cnc.blind||10), holes:pl[0].part.cnc.holes||'' };

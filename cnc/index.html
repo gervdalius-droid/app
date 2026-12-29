@@ -2071,7 +2071,7 @@ function renderChrome() {
 
 // a sheet nested in the Nesting app comes back here (?from=nesting): outlines, rings, dowel drills, edges → toolpaths
 function importNestSheet(h) {
-  const parts = h.parts.map((p) => ({ name: p.name, outer: [p.outer], inner: p.holes || [], holes: (p.drills || []).map((d) => ({ p: [d.x, d.y], d: d.d, blind: d.blind, dowel: d.dowel })), edges: p.edges || [], corner: p.corner }));
+  const parts = h.parts.map((p) => ({ name: p.name, outer: [p.outer], inner: p.holes || [], holes: (p.drills || []).map((d) => ({ p: [d.x, d.y], d: d.d, blind: d.blind, dowel: d.dowel })), edges: p.edges || [], corner: p.corner, mill: p.mill }));
   const r = STACKUI.jobFromParts(parts, { hd: h.dowelD || 8, t: h.T, blind: h.blind || 10, holes: h.holes });
   snap(); S.job = { ...S.job, jid: newJid(), name: h.name, W: Math.round(h.W), H: Math.round(h.H), T: h.T }; S.vecs = r.vecs; S.tps = r.tps; S.dims = []; S.bodies = []; S.sel = new Set(); S.editing = null; S.step = 'tp';
   changed({ now: true }); if (V.mode !== '2d') setModeView('2d'); fitView();
