@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const oldRender=window.renderCanvas;window.renderCanvas=function(i){oldRender.apply(this,arguments);render(i);};const oldDraw=window.draw;window.draw=function(l){const result=oldDraw.apply(this,arguments);info();return result;};
  const oldToolbar=window.updateCanvasToolbar;window.updateCanvasToolbar=function(){const result=oldToolbar.apply(this,arguments);lastInfo='';info();return result;};const oldLanguage=window.setLanguage;window.setLanguage=function(){const result=oldLanguage.apply(this,arguments);translate();return result;};
  const oldBuild=window.buildTabs;window.buildTabs=function(){const result=oldBuild.apply(this,arguments);if(installed){rail();lastInfo='';info();}return result;};
- const oldNew=window.newProject;window.newProject=function(){const result=oldNew.apply(this,arguments);review.hidden=!layouts.length;return result;};const oldStartup=window.startupNew;window.startupNew=function(){const result=oldStartup.apply(this,arguments);review.hidden=!layouts.length;return result;};
+ const oldNew=window.newProject;window.newProject=function(){const result=oldNew.apply(this,arguments);Promise.resolve(result).then(()=>{review.hidden=!layouts.length;});return result;};const oldStartup=window.startupNew;window.startupNew=function(){const result=oldStartup.apply(this,arguments);review.hidden=!layouts.length;return result;};
  new MutationObserver(()=>{review.hidden=!layouts.length;}).observe($('stats'),{attributes:true,attributeFilter:['style']});let timer;new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(layouts.length&&main.dataset.view==='layout')render(curSheet);},100);}).observe(review);
  if(layouts.length)renderCanvas(curSheet);
 });

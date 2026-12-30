@@ -4,7 +4,7 @@
    Projects are known by their name. Whenever the open project's name changes
    (start-up, Open, New, rename, import) this asks the database whether someone
    else is editing it. Until that is answered — and while only viewing —
-   window.__nestRO is set and saveProject() saves nothing.
+   window.__nestRO is set and saveProject() (File → Save) saves nothing.
    Renaming while viewing = saving your own copy under the new name.
    ============================================================ */
 (function () {
@@ -22,7 +22,8 @@
     edit: function () {
       var dirty = window.__nestRODirty; window.__nestRO = null; window.__nestRODirty = false;
       if (typeof setStatus === "function") setStatus("", "");
-      if (dirty && typeof saveProject === "function") saveProject();
+      // changes made while viewing stay unsaved (the dot): Save writes them now
+      if (typeof nfWorkingCopy === "function") nfWorkingCopy();
     },
     view: function (who) { window.__nestRO = who || {}; },
     copy: function (name) {

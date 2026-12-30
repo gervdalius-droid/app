@@ -156,6 +156,31 @@ input[type=color]{padding:2px 3px;height:27px;cursor:pointer}
 .sec-add-board{display:flex;align-items:center;gap:5px;padding:4px 10px;font-size:12px;font-weight:600;background:#2f54eb;color:#fff;border:1px solid #2f54eb;border-radius:7px;cursor:pointer}
 .sec-add-board:hover{background:#1e3aa8}
 /* ─── Undo / Redo header buttons ───────────────────────────────── */
+/* File bar (file.js): ⌂ · Failas · 💾, the unsaved-changes dot after the name, the File menu, the Save? question */
+.nf-bar{display:inline-flex;align-items:center;gap:2px;margin-right:4px}
+.nf-ib{width:32px;height:32px;display:inline-grid;place-items:center;border:0;background:none;border-radius:8px;color:#1b1e26;cursor:pointer;text-decoration:none;padding:0}
+.nf-ib:hover{background:#e9edf3}
+.nf-ib svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+body.nf-dirty #nfSaveBtn{color:#2f54eb;background:#eef2ff}
+.nf-menuBtn{font:500 13px inherit;font-family:inherit;border:0;background:none;color:#1b1e26;padding:7px 10px;border-radius:8px;cursor:pointer}
+.nf-menuBtn:hover,.nf-menuBtn[aria-expanded=true]{background:#e9edf3}
+.nf-dot{width:8px;height:8px;border-radius:50%;background:#1b1e26;flex:none;visibility:hidden;margin-left:-4px}
+body.nf-dirty .nf-dot{visibility:visible}
+.nf-menu{position:fixed;z-index:9000;min-width:270px;background:#fff;border:1px solid #e6e8ed;border-radius:10px;padding:5px;box-shadow:0 12px 32px rgba(0,0,0,.18)}
+.nf-menu button{display:flex;align-items:center;width:100%;gap:10px;border:0;background:none;padding:7px 10px;min-height:32px;border-radius:6px;font:13px inherit;font-family:inherit;color:#1b1e26;cursor:pointer;text-align:left}
+.nf-menu button:hover{background:#eef2ff}.nf-menu button:disabled{opacity:.4;cursor:default;background:none}
+.nf-menu button kbd{margin-left:auto;font:11px monospace;color:#667085}
+.nf-menu button small{margin-left:auto;font-size:11px;color:#667085;white-space:nowrap}
+.nf-menu button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nf-menu hr{border:0;border-top:1px solid #e6e8ed;margin:4px 2px}
+.nf-menu .mh{font-size:11px;font-weight:600;color:#667085;padding:6px 10px 2px;text-transform:uppercase;letter-spacing:.4px}
+.nf-ask{position:fixed;inset:0;z-index:9500;background:rgba(27,30,38,.35);display:flex;align-items:center;justify-content:center}
+.nf-askbox{background:#fff;border-radius:12px;padding:20px 22px 16px;width:min(440px,92vw);box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.nf-askbox h3{margin:0 0 6px;font-size:17px}
+.nf-askbox p{margin:0 0 16px;font-size:13px;color:#475467}
+.nf-askbtns{display:flex;gap:8px;align-items:center}
+.nf-askbtns button{padding:8px 14px;border:1px solid #d0d5dd;background:#fff;border-radius:8px;font-size:13px;cursor:pointer}
+.nf-askbtns button.pri{background:#2f54eb;border-color:#2f54eb;color:#fff}
 .urbtn{padding:4px 9px;border:1px solid #e6e8ed;border-radius:6px;background:#ffffff;cursor:pointer;font-size:13px;line-height:1;color:#1b1e26}
 .urbtn:hover:not(:disabled){background:#e9edf3}
 .urbtn:disabled{opacity:.35;cursor:default}
@@ -647,13 +672,17 @@ body.print-mode{background:#fff}
       <option value="en">🇬🇧 EN</option>
       <option value="lt">🇱🇹 LT</option>
     </select>
+    <span class="nf-bar">
+      <a class="nf-ib" id="nfHome" href="/hub/shopfloor/" title="Visos programos" aria-label="Visos programos"><svg viewBox="0 0 20 20"><path d="M3 9.5 10 3.5l7 6M5 8.5V16h4v-4h2v4h4V8.5"/></svg></a>
+      <button type="button" class="nf-menuBtn" id="nfFileBtn" aria-haspopup="true" aria-expanded="false" onclick="nfFileMenu(this)">Failas</button>
+      <button type="button" class="nf-ib" id="nfSaveBtn" onclick="nfSave()" title="Išsaugoti (Ctrl+S)" aria-label="Išsaugoti"><svg viewBox="0 0 20 20"><path d="M4 3h10l3 3v11H4z"/><path d="M7 3v5h6V3M7 17v-5h7v5"/></svg></button>
+      <button id="undoBtn" class="urbtn" onclick="undo()" data-i18n-title="undoTip" title="Undo (Ctrl+Z)" disabled>↶</button>
+      <button id="redoBtn" class="urbtn" onclick="redo()" data-i18n-title="redoTip" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
+    </span>
     <label data-i18n="project" style="font-size:10px;color:#667085;font-family:monospace">PROJECT</label>
     <input id="projName" data-i18n-ph="untitled" placeholder="Untitled" onchange="onProjectNameChange()" oninput="scheduleSave()" style="width:190px;font-size:12px;font-weight:500;padding:4px 8px;border:1px solid #e6e8ed;background:#ffffff;border-radius:6px;outline:none"><span id="gvsLink" style="display:none;font-size:10px;color:#2f54eb;font-weight:700;margin-left:6px"></span>
+    <i id="nfDot" class="nf-dot" title="Yra neišsaugotų pakeitimų" aria-hidden="true"></i>
     <span id="saveStatus" class="save-status" title="Save status"></span>
-    <button id="undoBtn" class="urbtn" onclick="undo()" data-i18n-title="undoTip" title="Undo (Ctrl+Z)" disabled>↶</button>
-    <button id="redoBtn" class="urbtn" onclick="redo()" data-i18n-title="redoTip" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
-    <button class="btn bs" onclick="newProjectPrompt()" data-i18n-title="newProjTip" title="Start a new project (current one is preserved)" style="padding:4px 10px;color:#2f54eb;border-color:#2f54eb"><span data-i18n="newProj">🆕 New</span></button>
-    <button class="btn bs" onclick="openHistory()" data-i18n-title="openHistory" title="Open project history" style="padding:4px 10px"><span data-i18n="history">🗂 History</span></button>
     <button id="cncBackBtn" class="btn bs" onclick="openSheetInCnc()" title="Open the shown sheet in CNC Studio with its toolpaths (dowel holes, rings, edges, outlines)" style="display:none;padding:4px 10px;color:#2f54eb;border-color:#2f54eb">→ CNC Studio</button>
     <span id="auth-chip" style="display:none;align-items:center;gap:6px;font-size:11px;color:#9aa3b2;font-family:monospace;background:#232a36;border:1px solid #2c3340;border-radius:6px;padding:3px 8px">
       <span>👤</span><span class="auth-chip-name"></span>
@@ -5499,11 +5528,12 @@ async function saveProject(){
   // someone else is editing this project (or it is not yet confirmed that nobody is) — nothing is saved (locks.js)
   if(window.__nestRO){window.__nestRODirty=true;setStatus('error',_lang==='lt'?'👁 Tik peržiūra — neišsaugoma':'👁 View only — not saved');return;}
   var name=(document.getElementById('projName').value||'').trim();
-  if(!name){setStatus('',t('nameRequired'));return;}
-  // Cheap change detection — no full JSON stringification unless we actually save.
+  if(!name){setStatus('',t('nameRequired'));return false;}
   var fp=cheapFingerprint();
-  if(fp===_lastSavedHash&&name===currentProjectName){setStatus('saved',t('saved'));return;}
   _savingNow=true;_savingSince=Date.now();
+  // Another computer saved this project after it was opened here, or the new
+  // name belongs to another project: ask before replacing it.
+  try{ if(!(await nfCheckOverwrite(name))){ _savingNow=false; setStatus('',''); return false; } }catch(e){ console.warn('overwrite check',e); }
   currentProjectName=name;
   try{localStorage.setItem(LS_LAST_PROJECT,name);}catch(e){}
   var data=collectProjectState();
@@ -5528,6 +5558,7 @@ async function saveProject(){
       _supabaseOnline=true;
       _lastSavedHash=fp;
       _lastSaveLost=false;
+      nfDidSave(name,data,updatedAt);
       setStatus('saved',t('saved'));
       drainPendingQueue();
     }catch(err){
@@ -5537,6 +5568,7 @@ async function saveProject(){
         queueForLater(name);
         _lastSavedHash=fp;
         _lastSaveLost=false;
+        nfDidSave(name,data,updatedAt);
         setStatus('offline',t('offline'));
       } else {
         // Neišsaugota niekur — garsiai pranešti, hash nekeisti (kitas pakeitimas bandys vėl).
@@ -5547,28 +5579,28 @@ async function saveProject(){
   } else if(localOk){
     _lastSavedHash=fp;
     _lastSaveLost=false;
+    nfDidSave(name,data,updatedAt);
     setStatus('saved',t('savedLocal'));
   } else {
     _lastSaveLost=true;
     setStatus('error',t('notSaved'));
   }
   _savingNow=false;
+  return !_lastSaveLost;
 }
 function scheduleSave(){
   try{ _kerfStaleNote(); }catch(e){}
   if(_suppressSave)return;
   if(dragging)return; // never save while user is dragging — defer until drag-end
   recordHistory(); // capture undo step for this change (cheap; deduped by fingerprint)
+  // Saving works as in the other workshop apps (file.js): a change goes to this
+  // browser's working copy only; the project itself (cloud) changes on Save.
   clearTimeout(_saveTimer);
   _saveTimer=setTimeout(function(){
-    // Run save on idle to never compete with user input
-    if(typeof requestIdleCallback==='function'){
-      requestIdleCallback(saveProject,{timeout:2000});
-    } else {
-      saveProject();
-    }
-  },1000);
-  setStatus('saving',t('saving'));
+    _saveTimer=null;
+    if(typeof requestIdleCallback==='function') requestIdleCallback(function(){ nfWorkingCopy(); },{timeout:1500});
+    else nfWorkingCopy();
+  },600);
 }
 function setStatus(cls,text){
   var el=document.getElementById('saveStatus');if(!el)return;
@@ -5627,8 +5659,7 @@ function _applyHistoryState(str){
   _histCurrentStr=str;
   _histCurrentFp=cheapFingerprint();
   updateUndoRedoButtons();
-  // Persist the now-current (undone/redone) state
-  _lastSavedHash='';
+  // the working copy follows; the project itself changes on Save
   scheduleSave();
 }
 
@@ -5694,10 +5725,8 @@ function onProjectNameChange(){
   var newName=(document.getElementById('projName').value||'').trim();
   if(!newName){document.getElementById('projName').value=currentProjectName||'Untitled';return;}
   if(newName===currentProjectName)return;
-  // Renaming is effectively "save as" — creates a new row. Old row stays in history.
-  var oldName=currentProjectName;
-  currentProjectName=newName;
-  _lastSavedHash=''; // force save
+  // A new name is a change like any other: Save writes the project under it
+  // (the project with the old name stays as it was saved).
   scheduleSave();
 }
 
@@ -5740,11 +5769,8 @@ async function listProjects(){
   return arr;
 }
 
-async function loadProjectByName(name){
-  // Save the current project first so we don't lose edits.
-  if(currentProjectName&&hashProjectState()!==_lastSavedHash){
-    await saveProject();
-  }
+async function loadProjectByName(name, noAsk){
+  if(!noAsk && !(await nfAskLeave())) return false;
   setStatus('saving',t('loadingMsg'));
   // Try cloud first, then local.
   var loaded=null;
@@ -5766,6 +5792,7 @@ async function loadProjectByName(name){
   try{localStorage.setItem(LS_LAST_PROJECT,loaded.name);}catch(e){}
   applyProjectState(loaded.data);
   setStatus('saved',t('loaded'));
+  await nfOpened(loaded);   // its saved state; this browser's unsaved changes to it come back
   return true;
 }
 
@@ -5788,6 +5815,7 @@ async function duplicateProjectByName(name){
   }
   src=_newer(src,await localGet(name));
   if(!src)return false;
+  if(!(await nfAskLeave()))return false;
   var newName=name+' (copy)',n=2;
   var existingNames={};(await listProjects()).forEach(function(p){existingNames[p.name]=1;});
   while(existingNames[newName]){newName=name+' (copy '+n+')';n++;}
@@ -5795,8 +5823,11 @@ async function duplicateProjectByName(name){
   currentProjectName=newName;
   document.getElementById('projName').value=newName;
   applyProjectState(src.data);
+  nfOpenedBlank();
+  nfOverwriteOk=newName;
   _lastSavedHash=''; // force save
   await saveProject();
+  if(typeof resetHistory==='function') resetHistory();
   return true;
 }
 
@@ -5863,6 +5894,7 @@ async function histAction(action,name){
     // Load, rename, save, then delete old.
     var ok=await loadProjectByName(name);
     if(!ok)return;
+    nfOverwriteOk=newName;
     currentProjectName=newName;
     document.getElementById('projName').value=newName;
     _lastSavedHash='';
@@ -5872,13 +5904,13 @@ async function histAction(action,name){
   } else if(action==='del'){
     if(!confirm(t('confirmDeleteProject',{name:name})))return;
     await deleteProjectByName(name);
-    if(name===currentProjectName){newProject();}
+    await nfForget(name);
+    if(name===currentProjectName){nfDiscard();newProject();}
     renderHistory();
   }
 }
-function newProject(){
-  // Save current, then start blank.
-  if(currentProjectName&&hashProjectState()!==_lastSavedHash){saveProject();}
+async function newProject(){
+  if(!(await nfAskLeave())) return;
   // Generate a fresh default name
   var base='Untitled',n=1,tryName=base;
   try{
@@ -5901,6 +5933,7 @@ function newProject(){
     _suppressSave=false;
   }
   _lastSavedHash=hashProjectState();
+  nfOpenedBlank();
   setStatus('',t('newProject'));
   if(typeof resetHistory==='function') resetHistory();
   closeHistory();
@@ -5908,6 +5941,7 @@ function newProject(){
 // Header button — prompts the user for a name, then starts a fresh project
 // with that name (never overwrites the current one).
 async function newProjectPrompt(){
+  if(!(await nfAskLeave())) return;   // unsaved changes in the open project: Save / Don't save / Cancel
   // Collect existing project names (both cloud and local) for collision check
   var existing={};
   // listProjects() covers local (IndexedDB + localStorage) and cloud so the picker suggests a truly unique default
@@ -5927,13 +5961,9 @@ async function newProjectPrompt(){
       if(!name)return;
     } else {
       // User confirmed they want to load the existing one instead
-      await loadProjectByName(name);
+      await loadProjectByName(name, true);
       return;
     }
-  }
-  // Make sure current project is fully saved before we wipe state
-  if(currentProjectName&&hashProjectState()!==_lastSavedHash){
-    await saveProject();
   }
   // Clear state and use the chosen name
   currentProjectName=name;
@@ -5952,8 +5982,9 @@ async function newProjectPrompt(){
   } finally {
     _suppressSave=false;
   }
-  _lastSavedHash=''; // force a save on next state change
-  scheduleSave(); // save the empty new project immediately so it shows in history
+  _lastSavedHash=hashProjectState();
+  nfOpenedBlank();
+  if(typeof resetHistory==='function') resetHistory();
   setStatus('',t('newProject'));
 }
 function exportCurrentProject(){
@@ -5978,11 +6009,15 @@ async function importProjectJSON(inputEl){
         name=newName;
       }
     }
+    if(!(await nfAskLeave())){ inputEl.value=''; return; }
     currentProjectName=name;
     document.getElementById('projName').value=name;
     applyProjectState(obj.data);
+    nfOpenedBlank();
+    nfOverwriteOk=name;          // the person already answered about the name above
     _lastSavedHash='';
     await saveProject();
+    if(typeof resetHistory==='function') resetHistory();
     setStatus('saved',t('imported'));
     renderHistory();
   }catch(err){
@@ -6022,7 +6057,7 @@ function bootApp(){
   // ?from=cnc → CNC Studio's 3D stack sends its layers as real shapes for true-shape nesting
   if(!urlName && /[?&]from=cnc\b/.test(location.search)){ cncPartsHandoff(); return; }
   if(urlName){
-    loadProjectByName(urlName).then(function(ok){
+    loadProjectByName(urlName, true).then(function(ok){
       if(!ok){startupNew(true);var pn=document.getElementById('projName');if(pn)pn.value=urlName;}
       if(urlGvs)GVS_PROJECT_ID=urlGvs;
       if(typeof updateGvsBadge==='function')updateGvsBadge();
@@ -6148,7 +6183,7 @@ function showStartupModal(){
   try{lastName=localStorage.getItem(LS_LAST_PROJECT)||'';}catch(e){}
   // Build immediately from local info so the picker appears with no network wait.
   function render(continueName, continueSub, others, total){
-    var html='';
+    var html=(typeof nfStartupCard==='function')?nfStartupCard():'';
     total=total||0;
     if(continueName){
       html+='<button class="startup-card primary" onclick="startupContinue('+JSON.stringify(continueName).replace(/"/g,'&quot;')+')">'
@@ -6215,7 +6250,7 @@ function hideStartupModal(){
 function startupContinue(name){
   _startupPending=false;
   hideStartupModal();
-  loadProjectByName(name).then(function(ok){
+  loadProjectByName(name, true).then(function(ok){
     if(!ok){ startupNew(true); }
     if(typeof resetHistory==='function') resetHistory();
   });
@@ -6238,6 +6273,7 @@ function startupNew(silent){
   currentProjectName='Untitled';
   var pn=document.getElementById('projName'); if(pn) pn.value='Untitled';
   _lastSavedHash=hashProjectState();
+  nfOpenedBlank();
   setStatus('','');
   if(typeof resetHistory==='function') resetHistory();
 }
@@ -22102,6 +22138,7 @@ root.SvgNest = {
 </script>
 <script src="/hub/shared/project-lock.js"></script>
 <script src="locks.js"></script>
+<script src="file.js"></script>
 <script src="xl-label.js"></script>
 <script src="/hub/shared/back.js"></script>
 <script src="/hub/shared/kainynas.js"></script>
