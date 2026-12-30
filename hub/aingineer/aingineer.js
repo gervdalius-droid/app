@@ -46,8 +46,10 @@ async function upload(p, file) {
   const r = await fetch(objUrl(p), { method: 'POST', headers: { apikey: W.cfg.key, Authorization: 'Bearer ' + await W.token(), 'x-upsert': 'true', 'Content-Type': file.type || 'application/octet-stream' }, body: file });
   if (!r.ok) throw new Error('įkėlimas nepavyko (' + r.status + ')');
 }
-async function fetchObj(p) {
-  const r = await fetch(objUrl(p), { headers: { apikey: W.cfg.key, Authorization: 'Bearer ' + await W.token() } });
+// v: failo versija (mtime). Tas pats kelias perrašomas po kiekvieno pakeitimo, o saugyklos talpykla dar kurį laiką grąžina senąjį failą —
+// todėl kiekvienai versijai savas adresas (cacheNonce — kitų parametrų Supabase talpykla nepaiso; kitaip 3D rodytų ankstesnį pakeitimą).
+async function fetchObj(p, v) {
+  const r = await fetch(objUrl(p) + (v ? '?cacheNonce=' + encodeURIComponent(v) : ''), { cache: v ? 'no-store' : 'default', headers: { apikey: W.cfg.key, Authorization: 'Bearer ' + await W.token() } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.blob();
 }
@@ -228,9 +230,9 @@ function packSource(P, version) {
   const f = version != null ? fins.find(x => x.version === version) : fins[fins.length - 1];
   if (f) return { label: 'v' + f.version, files: f.files.map(x => ({ path: x.path, name: x.name })) };
   const files = [];
-  if (P && P.pack) files.push({ path: P.pack.path, name: 'paketas.zip', zip: true });
-  if (P && P.model) files.push({ path: P.model.path, name: 'modelis.sc' });
-  if (P && P.preview) files.push({ path: P.preview.path, name: 'modelis.glb' });
+  if (P && P.pack) files.push({ path: P.pack.path, name: 'paketas.zip', zip: true, v: P.pack.mtime });
+  if (P && P.model) files.push({ path: P.model.path, name: 'modelis.sc', v: P.model.mtime });
+  if (P && P.preview) files.push({ path: P.preview.path, name: 'modelis.glb', v: P.preview.mtime });
   return files.length ? { label: 'juodraštis', files } : null;
 }
 const building = new Set();   // ZIPs being made now (project|version): one at a time each, whichever button was pressed
@@ -248,7 +250,7 @@ async function downloadAll(version, btn) {
     let i = 0;
     for (const f of src.files) {
       lab.textContent = `Ruošiama… ${++i}/${src.files.length}`;
-      const data = new Uint8Array(await (await fetchObj(f.path)).arrayBuffer());
+      const data = new Uint8Array(await (await fetchObj(f.path, f.v)).arrayBuffer());
       // the production ZIP goes in unpacked: CNC programs, drawings, lists, Builder project, each in its folder
       if (f.zip || /_gamyba\.zip$/i.test(f.name)) { for (const [n, d] of Object.entries(unzipSync(data))) if (!n.endsWith('/') && d.length) put(n, d); }
       else put(f.name, data);
@@ -291,7 +293,7 @@ async function preview(p) {
   const view = $('#v3d'), ph = msg => { view.querySelectorAll('.ph').forEach(x => x.remove()); if (msg) view.insertAdjacentHTML('afterbegin', `<div class="ph">${msg}</div>`); };
   if (!p) { if (three) three.clear(); shownProj = null; ph('Dar nėra modelio'); return; }
   try {
-    const [blob, T] = await Promise.all([fetchObj(p.path), initThree()]);
+    const [blob, T] = await Promise.all([fetchObj(p.path, p.mtime), initThree()]);
     if (shownPrev !== key) return;
     const same = shownProj === cur; shownProj = cur;
     const buf = await blob.arrayBuffer();
@@ -353,7 +355,7 @@ async function makeThree() {
   const size = () => { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); want(); };
   new ResizeObserver(size).observe(view); size();
   const tipEl = document.createElement('div'); tipEl.className = 'rztip'; tipEl.hidden = true; view.append(tipEl);
-  const rz = makeResize({ THREE, scene, cam, ctl, canvas: r.domElement, el: view, tip: tipEl, parts: () => parts, want, together: () => $('#rztog').checked, exploded: () => st.exp > 0, onChange: ch => rzSend('resize', ch) });
+  const rz = makeResize({ THREE, scene, cam, ctl, canvas: r.domElement, el: view, tip: tipEl, parts: () => parts, want, together: () => $('#rztog').checked, exploded: () => st.exp > 0, onChange: ch => rzSend('resize', ch), arrows: RZ_ARROWS });
   const cabN = () => { const m = st.cab && /^SP(\d+)$/.exec(st.cab); return m ? +m[1] : null; };
   const rzSync = () => rz.sync(canRz() ? pc.projects[cur].design.pieces : [], cabN());
   let tween = null;
@@ -610,6 +612,7 @@ function quickHtml(d) {
 }
 // ---------- dydžio keitimas tempiant (resize3d.js): užklausa kompiuteriui, atsakymas ir „Atgal“ ----------
 const RZ_ERR = { clash: 'Nepakeista – susikirstų: ', room: 'Nepakeista – netelpa patalpoje.', complex: 'Taip pakeisti nepavyko. Parašykite, ką keisti, pokalbyje.', build: 'Nepakeista – tokio dydžio pagaminti nepavyksta.', range: 'Nepakeista – netinkamas dydis.', same: 'Toks dydis jau yra.', busy: 'Palaukite, kol bus baigta dabartinė užduotis.', bad: 'Nepakeista – patikrinkite skaičius.', no_undo: 'Nebėra ko grąžinti.', no_door: 'Šios durys taip nekeičiamos.', two_doors: 'Dvi durys – lankstai abiejuose šonuose.', no_shelf: 'Čia lentynų nėra.', no_drawer: 'Čia stalčių nėra.', many: 'Kelios dalys – parašykite, kurią keisti.', no_cabinets: 'Šį projektą pirmiausia pakeiskite pokalbyje – tada bus galima tempti.', generic: 'Nepakeista. Pabandykite dar kartą.' };
+const RZ_ARROWS = true;   // false — be tempimo rodyklių, dydžiai tik įrašomi kortelėje
 let rzWait = null, rzNote = null;   // laukiama užklausa; paskutinis pranešimas (projektas, tekstas)
 function rzSay(t, bad) { rzNote = { cur, t, bad }; rzBar(); }
 function rzBar() {
@@ -617,7 +620,7 @@ function rzBar() {
   b.hidden = !canRz() || $('#view').dataset.v !== '3d'; if (b.hidden) return;
   const P = pc.projects[cur], n = three && three.cabN ? three.cabN() : null, p = n && three.rz.piece(n), m = $('#rzmsg');
   const note = rzNote && rzNote.cur === cur ? rzNote : null;
-  m.textContent = rzWait ? 'Perskaičiuojama…' : note ? note.t : !p ? 'Spustelėkite spintelę ir tempkite rodykles.' : 'Rodyklės keičia dydį, apskritimas – vietą.' + ((p.fixed || []).includes('W') ? ' Plotis pagal prietaisą – nekeičiamas.' : ' Alt – be pritraukimo.');
+  m.textContent = rzWait ? 'Perskaičiuojama…' : note ? note.t : !p ? (RZ_ARROWS ? 'Spustelėkite spintelę ir tempkite rodykles.' : 'Spustelėkite spintelę – dydžius keiskite kortelėje.') : (RZ_ARROWS ? 'Rodyklės keičia dydį, apskritimas – vietą.' : 'Įrašykite naujus dydžius kortelėje ir spauskite „Siųsti pakeitimą“.') + ((p.fixed || []).includes('W') ? ' Plotis pagal prietaisą – nekeičiamas.' : (RZ_ARROWS ? ' Alt – be pritraukimo.' : ''));
   m.classList.toggle('bad', !rzWait && !!(note && note.bad));
   $('#rzundo').disabled = !P.undo || !!rzWait || !!runningReq(cur);
 }
@@ -811,7 +814,7 @@ async function drawLive() {
   const b = shot.querySelector('.badge'); if (b) b.outerHTML = badge;
   if (key === liveKey) return; liveKey = key;
   try {
-    const blob = await fetchObj(j.live.path);
+    const blob = await fetchObj(j.live.path, j.live.ts);
     if (liveKey !== key) return;
     const url = URL.createObjectURL(blob);
     shot.innerHTML = `<img alt="Modelio vaizdas iš biuro kompiuterio" src="${url}">` + badge;
@@ -873,7 +876,7 @@ async function scModel(m) {
   $('#mname').textContent = m ? 'Ruošiamas modelis…' : 'Modelio dar nėra';
   if (!m) return;
   try {
-    const blob = await fetchObj(m.path);
+    const blob = await fetchObj(m.path, m.mtime);
     if (scKey !== key) return;
     scFile = new File([blob], fileName(), { type: 'application/octet-stream' });
     chip.disabled = false;

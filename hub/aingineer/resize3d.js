@@ -2,7 +2,7 @@
 // Tik parodo ir surenka pakeitimus; skaičiuoja biuro kompiuteris per Builder (furniture-ai-3d/lib/resize.js), be Claude.
 // Geometrija ta pati kaip vietinėje programėlėje (public/index.html) — taisant vieną, taisyti ir kitą.
 const TXT = { cb_level: 'Lygiai:', cb_front: 'fasadas', cb_wall: 'siena', cb_ceil: 'lubos' }, TT = k => TXT[k] || k;
-export function makeResize({ THREE, scene, cam, ctl, canvas, el, tip, parts, want, together, exploded, onChange }) {
+export function makeResize({ THREE, scene, cam, ctl, canvas, el, tip, parts, want, together, exploded, onChange, arrows = true }) {
 let pieces=[],selN=null,drag=null;
 const giz=new THREE.Group();giz.renderOrder=20;scene.add(giz);const ghost=new THREE.Group();scene.add(ghost);
 const dispose=o=>o.traverse(x=>{if(x.geometry)x.geometry.dispose();if(x.material)x.material.dispose();});
@@ -42,7 +42,7 @@ function lines(p,axis,skip){
   const out=[],f=fr(p),add=(v,label,front)=>out.push({v,label,front});
   for(const q of pieces)if(q.wall===p.wall&&!skip.has(q.n)){const c=copy(q);for(const k of axis==='a'?['L','R']:axis==='z'?['T','B']:['F'])add(edge[k](c),q.id);}
   const V=new THREE.Vector3(),dir=axis==='a'?f.ax:axis==='z'?UP:f.out;
-  for(const m of parts()){const n=m.userData.name,s=/^SP(\d+)/.exec(n),front=/(DURYS|FASAD)/.test(n)&&!/RANKENA/.test(n);if(!(front&&axis!=='a'||/SONINE/.test(n)||/STALVIRSIS/.test(n)&&!(p.type==='base'&&axis==='z')))continue;if(s&&(skip.has(+s[1])||(pieces.find(q=>q.n===+s[1])||{}).wall!==p.wall))continue;
+  for(const m of parts()){const n=m.userData.name,s=/^SP(\d+)/.exec(n),front=/(DURYS|FASAD)/.test(n)&&!/RANKENA/.test(n);if(!(front&&axis==='z'||/SONINE/.test(n)||/STALVIRSIS/.test(n)&&!(p.type==='base'&&axis==='z')))continue;if(s&&(skip.has(+s[1])||(pieces.find(q=>q.n===+s[1])||{}).wall!==p.wall))continue;
     const b=m.userData.box||(m.userData.box=new THREE.Box3().setFromObject(m));let lo=1e9,hi=-1e9;for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){const t=V.set(x,y,z).sub(f.o).dot(dir)*1000;lo=Math.min(lo,t);hi=Math.max(hi,t);}
     const id=s?(pieces.find(q=>q.n===+s[1])||{}).id:n;const own=s&&pieces.find(q=>q.n===+s[1]),oc=own&&copy(own),es=oc?(axis==='z'?[edge.T(oc),edge.B(oc)]:[]):[];for(const v of [lo,hi])if(!(front&&es.some(t=>Math.abs(t-v)<6)))add(Math.round(v*10)/10,id+(front?' '+TT('cb_front'):''),front);}
   if(axis==='a'){add(0,TT('cb_wall'));if(p.frame.len)add(p.frame.len,TT('cb_wall'));}if(axis==='z'){if(p.frame.roomH)add(p.frame.roomH,TT('cb_ceil'));}
@@ -59,7 +59,7 @@ function place(p){   // rodyklės aplink pasirinktą spintelę
   const b=p.y+p.D+25,ma=p.x+p.W/2,mz=p.z+p.H/2;for(const h of giz.children){const k=h.userData.k;h.position.copy(k==='L'?at(p,p.x,b,mz):k==='R'?at(p,p.x+p.W,b,mz):k==='T'?at(p,ma,b,p.z+p.H):k==='B'?at(p,ma,b,p.z):k==='F'?at(p,p.x+p.W*.75,b+20,p.z+p.H*.25):at(p,ma,b,mz));}
 }
 function select(n){
-  wipe(giz);const p=pieces.find(q=>q.n===n);selN=p?n:null;if(p){const f=fr(p),c=copy(p),mk=(k,d,col)=>{const g=k==='M'?new THREE.SphereGeometry(.55,20,14):new THREE.ConeGeometry(.6,1.5,20);if(k!=='M')g.translate(0,.75,0);
+  wipe(giz);const p=pieces.find(q=>q.n===n);selN=p?n:null;if(p&&arrows){const f=fr(p),c=copy(p),mk=(k,d,col)=>{const g=k==='M'?new THREE.SphereGeometry(.55,20,14):new THREE.ConeGeometry(.6,1.5,20);if(k!=='M')g.translate(0,.75,0);
       const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true}));m.renderOrder=20;if(d)m.quaternion.setFromUnitVectors(UP,d);m.userData.k=k;m.userData.col=col;giz.add(m);};
     if(!c.fixed.includes('W')){mk('L',f.ax.clone().negate(),0xff4b1f);mk('R',f.ax.clone(),0xff4b1f);}mk('T',UP.clone(),0x2f56c9);if(p.type==='wall')mk('B',UP.clone().negate(),0x2f56c9);mk('F',f.out.clone(),0x2e7d32);mk('M',null,0x131715);place(c);}
   want();
