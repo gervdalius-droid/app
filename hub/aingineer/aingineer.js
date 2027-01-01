@@ -195,7 +195,7 @@ function drawProject() {
     if (done && chat.some(m => m.role === 'assistant' && m.errorCode && m.ts >= (j.started || q.ts) - 1000)) continue;   // the failure is in the history too
     const mine = chat.find(m => m.role === 'user' && (m.text || '') === (q.text || '') && !!m.finalize === (q.kind === 'finalize') && m.ts >= q.ts - 5000);
     if (done && chat.some(m => m !== mine && m.role === 'user' && m.ts > (j.ts || j.started || q.ts))) continue;   // an old failure: the talk went on
-    if (!mine) h += `<div class="msg me"><div class="meta">${q.kind === 'finalize' ? t('CONFIRMED · ', 'PATVIRTINTA · ') : ''}${when(q.ts)}${(q.files || []).length ? ' · ' + nFiles(q.files.length) : ''}</div>${pics(q.files)}${q.text ? md(q.text) : `<p>${t('Make the final version', 'Paruošti galutinę versiją')}</p>`}</div>`;
+    if (!mine) h += `<div class="msg me"><div class="meta">${q.kind === 'finalize' ? t('CONFIRMED · ', 'PATVIRTINTA · ') : ''}${when(q.ts)}${(q.files || []).length ? ' · ' + nFiles(q.files.length) : ''}</div>${pics(q.files)}${q.text ? md(q.text) : (q.kind === 'finalize' ? `<p>${t('Make the final version', 'Paruošti galutinę versiją')}</p>` : '')}</div>`;
     if (!j) h += ai(`<div class="phase">${online() ? `<span class="spin"></span>${t('Waiting in the queue', 'Laukia eilėje biuro kompiuteryje')}` : `<span class="dot"></span>${t('ai.ngineer is offline — the request runs when it is back', 'Biuro kompiuteris neprisijungęs — užklausa bus atlikta, kai jis prisijungs')}`}</div>`, 'work');
     else if (j.status !== 'done') h += ai(`<div class="phase"><span class="spin"></span>${esc(PHASE[j.phase] || PHASE.work)}${j.steps ? ` <span class="mono muted">${esc(j.steps)} ${t('steps', 'žingsn.')}</span>` : ''}</div>${(j.notes || []).length ? '<ul class="notes">' + j.notes.slice(-4).map(n => `<li>${esc(n.length > 280 ? n.slice(0, 277) + '…' : n)}</li>`).join('') + '</ul>' : ''}`, 'work');
     else h += ai(`<p class="etext">${esc(ERR[j.errorCode] || ERR.generic)}</p>${j.error ? `<p class="mono muted" style="font-size:12px">${esc(j.error.slice(0, 300))}</p>` : ''}`, 'err');
@@ -239,9 +239,9 @@ function drawRight(P) {
 function label(n) {
   if (/_brezinai\.pdf$/i.test(n)) return t('Drawings (PDF)', 'Brėžiniai (PDF)');
   if (/_gamyba\.zip$/i.test(n)) return t('Production pack: CNC, report list (ZIP)', 'Gamybos paketas: CNC, reportlist (ZIP)');
-  if (/\.step$/i.test(n)) return t('STEP (for other CAD programs)', 'STEP (kitoms CAD programoms)');
+  if (/\.step$/i.test(n)) return t('STEP, whole assembly (for other CAD programs)', 'STEP, visas surinkimas (kitoms CAD programoms)');
   if (/\.glb$/i.test(n)) return t('3D model (GLB)', '3D modelis (GLB)');
-  if (/\.sc$/i.test(n)) return t('CAD file (.sc)', 'CAD failas (.sc)');
+  if (/\.sc$/i.test(n)) return t('SolidCraft file, whole assembly (.sc)', 'SolidCraft failas, visas surinkimas (.sc)');
   if (/\.md$/i.test(n)) return t('Summary', 'Santrauka');
   return n;
 }
@@ -319,10 +319,13 @@ function drawDlAll(P) {
   const has = fin ? src.files.map(f => f.name).join(' ') : '';
   const what = fin ? [/_gamyba\.zip/.test(has) ? t('CNC, drawings, Cabinet Studio JSON, part lists', 'CNC, brėžiniai, Builder JSON, detalių sąrašai') : (/_brezinai/.test(has) ? t('drawings', 'brėžiniai') : ''), '3D, CAD'].filter(Boolean).join(', ')
     : [P.pack ? t('Cabinet Studio JSON, part list', 'Builder JSON, detalių sąrašas') : '', '3D, CAD'].filter(Boolean).join(', ') + t(' · CNC and drawings once confirmed', ' · CNC ir brėžiniai — patvirtinus');
-  const k = src.label + '|' + what;
+  // the whole assembly as one CAD file, each with its own button: STEP for other programs, .sc for SolidCraft
+  const one = fin ? [[/\.step$/i, 'STEP', t('whole assembly', 'visas surinkimas'), t('The whole assembly as a STEP file, for other CAD programs', 'Visas surinkimas STEP failu, kitoms CAD programoms')], [/\.sc$/i, 'SolidCraft', t('whole assembly', 'visas surinkimas'), t('The whole assembly as a SolidCraft file (.sc)', 'Visas surinkimas SolidCraft failu (.sc)')]]
+    .map(([re, name, sub, tip]) => { const f = src.files.find(x => re.test(x.name)); return f ? `<button type="button" class="dlone" data-dl="${esc(f.path)}" data-name="${esc(f.name)}" title="${esc(tip)}"><b>${name}</b><small>${esc(sub)}</small></button>` : ''; }).join('') : '';
+  const k = src.label + '|' + what + '|' + one;
   if (el.dataset.k === k && !el.hidden) return;
   el.dataset.k = k; el.hidden = false;
-  el.innerHTML = `<button type="button" class="dlbtn" data-all=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">${t('Download everything', 'Atsisiųsti viską')}</span><small>${fin ? t('Final ', 'Galutinė ') + esc(src.label) : t('Draft — not confirmed yet', 'Juodraštis — dar nepatvirtinta')} · ${esc(what)}</small></span></button>`;
+  el.innerHTML = one + `<button type="button" class="dlbtn" data-all=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span class="t">${t('Download everything', 'Atsisiųsti viską')}</span><small>${fin ? t('Final ', 'Galutinė ') + esc(src.label) : t('Draft — not confirmed yet', 'Juodraštis — dar nepatvirtinta')} · ${esc(what)}</small></span></button>`;
 }
 
 // ---------- 3D viewer: the PC's preview.glb. Cabinets are the model's groups (SP3 B2 Plautuvė 600 → SP3 KAIRE, SP3 DURYS1…) ----------
@@ -860,7 +863,8 @@ function bind() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') pops.forEach(d => { if (d.open) { d.open = false; d.querySelector('summary').focus(); } }); });
   $('#pieces').onclick = e => { const b = e.target.closest('[data-piece]'); if (!b) return; $('#dparts').open = false; if (three && three.pick(b.dataset.piece)) setView('3d'); const t = $('#msg'); t.value = (t.value ? t.value.replace(/\s*$/, ' ') : '') + b.dataset.piece + ' '; t.focus(); };
   $('#finals').onclick = e => { const a = e.target.closest('[data-all]'); if (a) return downloadAll(Number(a.dataset.all), a); const b = e.target.closest('[data-dl]'); if (b) download(b.dataset.dl, b.dataset.name); };
-  $('#dlall').onclick = e => { const a = e.target.closest('[data-all]'); if (a) downloadAll(null, a); };
+  $('#dlall').onclick = async e => { const a = e.target.closest('[data-all]'); if (a) return downloadAll(null, a);
+    const b = e.target.closest('[data-dl]'); if (!b || b.disabled) return; b.disabled = true; try { await download(b.dataset.dl, b.dataset.name); } finally { b.disabled = false; } };
 }
 
 // ---------- live view: the design being built, as an animation of its 3D model (live.js) ----------
