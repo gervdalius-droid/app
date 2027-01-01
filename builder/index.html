@@ -4116,7 +4116,8 @@ function buildCabinet(c, idx, projName) {
   /* the workshop's standard (c.std, set on every new cabinet; one saved before has none and stays as it was): fronts 1.5 mm in from each side,
      3.5 where a wall stands beside it (c.wallSide 'L' / 'R' / 'LR'), upright grain on the fronts, an air gap behind the bottom of tall fridge / oven units */
   var std = +c.std >= 1, wallS = String(c.wallSide || '').toUpperCase(), sg0 = function (k) { return !std ? R.facade.sideGap : wallS.indexOf(k) >= 0 ? R.facade.wallGap : R.facade.stdGap; };
-  var sideGapL = Math.max(0, fgv('l', sg0('L'))), sideGapR = Math.max(0, fgv('r', sg0('R'))), gap = Math.max(0, fgv('mid', R.facade.gap));
+  var nearC = c.near || {}, nearK = function (k, d) { return Math.max(d, +nearC[k] || 0); };   // a board or a deeper cabinet beside the fronts: the whole 3 mm from it (DBRoom.nearFronts)
+  var sideGapL = Math.max(0, fgv('l', nearK('L', sg0('L')))), sideGapR = Math.max(0, fgv('r', nearK('R', sg0('R')))), gap = Math.max(0, fgv('mid', R.facade.gap));
   /* visible sides (c.vis.L / R) and a hung cabinet's visible bottom (c.vis.B): those boards in the front material with the front edging
      on the edges that show (front; top and bottom of a tall or hung cabinet), and the edges of the bottom / top that show at them */
   var vis = c.vis || {}, hungC = c.type === 'PAKABINAMOS' || c.hang === true, tallC = c.type === 'ŪKINĖ', eVis = eFac || eCarc;
@@ -4163,8 +4164,8 @@ function buildCabinet(c, idx, projName) {
 
   if (c.dishwasher) {   // dishwasher cabinet: front only, no programs
     warn.push('indaplovės spintelė: tik fasadas — programų negeneruojama');
-    var dg = R.facade.dishGap, pd = panel(nm('FASADAS1'), 'FASADAS', W - dg, H - gap, fT, 'indaplovės fasadas, ' + num(dg) + ' mm siauresnis už nišą; galinė (vidinė) pusė viršuje, apatinis kraštas Y=0');
-    place(pd, [dg / 2, 0, 0], X, Z, Y); pd.mat = mFac; pd.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
+    var dgL = nearK('L', R.facade.dishGap / 2), dg = dgL + nearK('R', R.facade.dishGap / 2), pd = panel(nm('FASADAS1'), 'FASADAS', W - dg, H - Math.max(0, fgv('top', gap)), fT, 'indaplovės fasadas, ' + num(dg) + ' mm siauresnis už nišą; galinė (vidinė) pusė viršuje, apatinis kraštas Y=0');
+    place(pd, [dgL, 0, 0], X, Z, Y); pd.mat = mFac; pd.eb = { y0:eFac, y1:eFac, x0:eFac, x1:eFac };
     out.push(orient(pd)); finishParts();
     return early();
   }
@@ -6297,8 +6298,8 @@ function buildBox(c, idx, projName) {
     var x0, x1, z0, z1;
     if (inset) { x0 = cx[0] + inGap; x1 = cx[1] - inGap; z0 = zlo + inGap; z1 = zhi - inGap; }
     else {
-      x0 = Lb ? (Lb.outer || Lb.fOuter ? Lb.ext[0][0] + sideGapF : (Lb.ext[0][0] + Lb.ext[0][1]) / 2 + gapF / 2) : cx[0] + gapF / 2;
-      x1 = Rb ? (Rb.outer || Rb.fOuter ? Rb.ext[0][1] - sideGapF : (Rb.ext[0][0] + Rb.ext[0][1]) / 2 - gapF / 2) : cx[1] - gapF / 2;
+      x0 = Lb ? (Lb.outer || Lb.fOuter ? Lb.ext[0][0] + Math.max(sideGapF, +(c.near || {}).L || 0) : (Lb.ext[0][0] + Lb.ext[0][1]) / 2 + gapF / 2) : cx[0] + gapF / 2;
+      x1 = Rb ? (Rb.outer || Rb.fOuter ? Rb.ext[0][1] - Math.max(sideGapF, +(c.near || {}).R || 0) : (Rb.ext[0][0] + Rb.ext[0][1]) / 2 - gapF / 2) : cx[1] - gapF / 2;
       z0 = lo.bd ? (lo.bd.outer || lo.bd.fOuter ? lo.bd.ext[2][0] : (lo.bd.ext[2][0] + lo.bd.ext[2][1]) / 2 + gapF / 2) : zlo + gapF / 2;
       z1 = hiL.bd ? (hiL.bd.outer || hiL.bd.fOuter ? hiL.bd.ext[2][1] - gapF : (hiL.bd.ext[2][0] + hiL.bd.ext[2][1]) / 2 - gapF / 2) : zhi - gapF / 2;
     }
@@ -9229,6 +9230,29 @@ function geo(L) {   // wall start points, direction along the wall, normal into 
 }
 function placed(proj) { var L = proj.layout; return proj.cabinets.map(function (c, i) { return { c:c, i:i, it:L.items[c.id] }; }).filter(function (x) { return x.it && x.it.wall >= 0 && x.it.wall < L.walls.length; }); }
 function vOverlap(a, b) { return Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > 1; }
+/* what stands beside each cabinet's fronts (near_patches.py): c.near = { L, R } = the mm the fronts keep from that side, so that 3 mm stay to a
+   board (divider, side panel, filler) or to the side of a deeper cabinet. all: every cabinet (ai.ngineer), else those by the standard (c.std) */
+function nearFronts(proj, all) {
+  var E = window.DBEngine, L = proj.layout || { items:{}, walls:[] }, its = L.items || {}, GAP = +E.R.facade.gap || 3, out = {};
+  var solids = function (c, i, it) {   // along the wall, from the wall, up: the carcass and the upright boards added to it
+    var x = it ? +it.x || 0 : 0, d = (it ? gapOf(it) : 0) + cabD(c), z = it ? z0Of(c, it, L) : 0, res = [];
+    if (!c.dishwasher && c.kind !== 'panel') res.push({ c:c, x:[x, x + cabW(c)], d:[d - cabD(c), d], z:[z, z + cabH(c)] });
+    sideP(c).forEach(function (p) { var zb = +p.x.zb || 0; res.push({ x:[x + p.x0, x + p.x1], d:[d - p.y1, d - p.y0], z:[z + zb, z + zb + p.H] }); });
+    if ((c.extras || []).some(function (e) { return e && e.kind === 'board' && (e.or === 'V' || e.or === 'F'); })) E.buildCabinet(c, i, 'N').panels.forEach(function (p) {
+      if (p.xi == null || !p.place || Math.abs(p.place.n[2]) > 0.5) return; var P = p.place, b = [0, 1, 2].map(function (k) { var v = [P.u[k] * p.L, P.v[k] * p.W, -P.n[k] * p.T]; return [P.o[k] + v.reduce(function (a, q) { return a + Math.min(0, q); }, 0), P.o[k] + v.reduce(function (a, q) { return a + Math.max(0, q); }, 0)]; });
+      res.push({ x:[x + b[0][0], x + b[0][1]], d:[d - b[1][1], d - b[1][0]], z:[z + b[2][0], z + b[2][1]] }); });
+    return res; };
+  var stand = proj.cabinets.map(function (c, i) { var it = its[c.id]; it = it && it.wall >= 0 ? it : null; return { c:c, i:i, it:it, s:solids(c, i, it) }; }), ch = false;
+  stand.forEach(function (o) { var c = o.c; if (!all && !(+c.std >= 1) && !c.near) return;
+    var x0 = o.it ? +o.it.x || 0 : 0, x1 = x0 + cabW(c), d0 = (o.it ? gapOf(o.it) : 0) + cabD(c), fT = frontT(c), z0 = o.it ? z0Of(c, o.it, L) : 0, n = {};
+    if (fT > 0) stand.forEach(function (q) { if (q !== o && !(o.it && q.it && q.it.wall === o.it.wall)) return;
+      q.s.forEach(function (s) { if (s.c === c || Math.min(s.d[1], d0 + fT) - Math.max(s.d[0], d0) < fT / 2 || Math.min(s.z[1], z0 + cabH(c)) - Math.max(s.z[0], z0) < 5) return;
+        [['L', x0 - s.x[1], s.x[0] < x0 - 1], ['R', s.x[0] - x1, s.x[1] > x1 + 1]].forEach(function (k) { var need = r1(GAP - Math.max(0, k[1])); if (k[2] && k[1] > -1 && need > 0) n[k[0]] = Math.max(n[k[0]] || 0, need); }); }); });
+    n = Object.assign({}, n.L ? { L:n.L } : {}, n.R ? { R:n.R } : {});
+    if (JSON.stringify(n) !== JSON.stringify(c.near || {})) ch = true;
+    if (n.L || n.R || !(+c.std >= 1)) c.near = n; else delete c.near; });
+  return ch;
+}
 /* ---------------------------------------------------------------- doors and windows in the walls: layout.openings
    { id, type:'door' (wooden) | 'gdoor' (with glass) | 'window', wall, x: where the hole starts along the wall, w, h: the hole,
      z: its bottom (a window's sill height; doors 0), hinge:'L'|'R' as seen from the room, swing:'in' (into the room) | 'out', color }
@@ -10840,7 +10864,7 @@ function attach(el, o) {
   if (window.ResizeObserver) { if (RO) RO.disconnect(); var lw = stage.clientWidth; RO = new ResizeObserver(function () { if (C && C.el === el && Math.abs(stage.clientWidth - lw) > 2) { lw = stage.clientWidth; draw(); } }); RO.observe(stage); }
 }
 
-var api = { gapOf:gapOf, attach:attach, ensure:ensure, problems:problems, geo:geo, items3d:items3d, snap:snap, gapAround:gapAround, autoSpot:autoSpot, cabW:cabW, cabD:cabD, cabH:cabH, legH:legH, z0Of:z0Of, wtOf:wtOf, placed:placed, level:level, view:V,
+var api = { gapOf:gapOf, attach:attach, ensure:ensure, nearFronts:nearFronts, problems:problems, geo:geo, items3d:items3d, snap:snap, gapAround:gapAround, autoSpot:autoSpot, cabW:cabW, cabD:cabD, cabH:cabH, legH:legH, z0Of:z0Of, wtOf:wtOf, placed:placed, level:level, view:V,
             sideP:sideP, sideW:sideW, sideRects:sideRects, addSide:addSide, sideFit:sideFit, refit:refit, makeRoom:makeRoom, _state:function () { return { C:C, D:D }; },
             opsOf:opsOf, opRange:opRange, wallPieces:wallPieces, opParts:opParts, opCasTop:opCasTop, isDoor:isDoor, normOps:normOps, OP_CAS:OP_CAS, OP_JAMB:OP_JAMB,
             ptsOf:ptsOf, ptParts:ptParts, ptBox:ptBox, normPts:normPts, PT_DEF:PT_DEF, _scene3d:function () { return scene3d; } };   // the last 3-D picture's faces, for the tests (round_patches.py)
@@ -16157,7 +16181,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 })(typeof window !== 'undefined' ? window : this);
 
 </script>
-<script>window.NV_BUILD="335bc23e20"</script>
+<script>window.NV_BUILD="6b001d301d"</script>
 <script>
 /* =====================================================================
    app.js — Dėdės Baldai spintelių kūrėjas (cabinet creator).
@@ -17257,8 +17281,8 @@ document.addEventListener('pointermove', function (ev) {
   var pt = FGD.svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; var q = pt.matrixTransform(FGD.inv), r = FGD.r, H = +r.dims.H, W = +r.dims.W, g = r.fgaps, k = FGD.k, v, snaps, sn = null;
   if (k === 'bot') { v = (H - q.y) - g.hb; snaps = [[0, t('fgSnapBot')], [g.botMin, t('fgSnapSide')]]; v = Math.max(g.botLow != null ? g.botLow : g.botMin, Math.min(v, FGD.e.z1 - g.hb - 120)); }
   else if (k === 'top') { v = q.y; snaps = [[0, t('fgSnapTop')], [g.mid, ''], [r.fgaps.top, '']]; v = Math.max(0, Math.min(v, 80)); }
-  else if (k === 'l') { v = q.x; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? 1.5 : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
-  else { v = W - q.x; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? 1.5 : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
+  else if (k === 'l') { v = q.x; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? Math.max(1.5, +(cur().near || {}).L || 0) : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
+  else { v = W - q.x; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? Math.max(1.5, +(cur().near || {}).R || 0) : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
   snaps.forEach(function (s0) { if (sn == null && Math.abs(v - s0[0]) < Math.max(2, 7 * Math.abs(FGD.inv.a || 1))) { v = s0[0]; sn = s0[1]; } });
   v = Math.round(v * 2) / 2; FGD.v = v;
   var el = FGD.el, e = FGD.e, a, tx, ty;
@@ -19967,6 +19991,7 @@ function nvRedo() { var H = NV.hist; if (typeof nvpIs === 'function' && nvpIs(S.
 function save() {
   if (!S.proj) return;
   if (typeof nvpGuard === 'function' && nvpGuard()) return;   // produced and locked (65-produced.js) — also while only viewing
+  try { if (RM && RM.nearFronts) RM.nearFronts(S.proj); } catch (e) { if (window.console) console.error(e); }   // 3 mm from a front to a board or a deeper cabinet beside it
   if (S.ro) {   // view only / not yet confirmed that nobody else edits it (locks.js): the change stays on this screen only. It can be
     nvHistNote();   // undone, and it is a change only if the project now differs from the saved one (looking at it is not)
     if (typeof nvfDirty === 'function') { NVF.cur = null; S.roDirty = nvfDirty(); nvfPaintSoon(); } else S.roDirty = true;
@@ -22708,8 +22733,8 @@ document.addEventListener('pointermove', function (ev) {
     return; }
   if (k === 'bot') { v = d.v0 - dy; snaps = [[0, t('fgSnapBot')], [g.botMin, t('fgSnapSide')]]; v = Math.max(g.botLow != null ? g.botLow : g.botMin, Math.min(v, d.e.z1 - g.hb - 120)); }
   else if (k === 'top') { v = d.v0 + dy; snaps = [[0, t('fgSnapTop')], [g.mid, ''], [g.top, '']]; v = Math.max(0, Math.min(v, 80)); }
-  else if (k === 'l') { v = d.v0 + dx; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? 1.5 : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
-  else { v = d.v0 - dx; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? 1.5 : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
+  else if (k === 'l') { v = d.v0 + dx; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? Math.max(1.5, +(cur().near || {}).L || 0) : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
+  else { v = d.v0 - dx; snaps = [[0, t('fgSnapOut')], [cur() && +cur().std >= 1 ? Math.max(1.5, +(cur().near || {}).R || 0) : 3, ''], [+r.dims.t / 2, '']]; v = Math.max(0, Math.min(v, 40)); }
   snaps.forEach(function (s0) { if (sn == null && Math.abs(v - s0[0]) < Math.max(1.5, 6 * d.mm)) { v = s0[0]; sn = s0[1]; } });
   v = Math.round(v * 2) / 2; d.v = v;
   var px = (v - d.v0) / d.mm;   // where the grip is now
@@ -26915,11 +26940,10 @@ app.addEventListener('click', function (e) {   // capture: before the live comma
 }, true);
 
 /* the two files the live app has no gate-safe command for */
-NVA.mpdf = function () {   // all drawing sheets, freshly built (the live drwpdf prints the list last SHOWN on the drawings page)
+NVA.mpdf = function () {   // all drawing sheets, freshly built: the same plain A4 set as in the ZIP (nvplWork) — never the part drawings
   if (!nvmPass()) return false;
-  var list = []; try { list = DR ? drwSheets('all', S.drwPaper, false) : []; } catch (e) { if (window.console) console.error(e); }   // the assembly drawings only — never the part drawings
-  if (!list.length) { toast(t('drwNone'), true); return false; }
-  savePdf(list, projName() + '_brezinai.pdf'); return false;
+  nvplWork().then(function (list) { if (!list.length) { toast(t('drwNone'), true); return; } savePdf(list, projName() + '_brezinai.pdf'); });
+  return false;
 };
 NVA.mpdfp = function () {   // the part drawings: a file of their own, for checking — not for the assembly desk
   if (!nvmPass()) return false;
@@ -27101,7 +27125,7 @@ function nvmFiles(open, nFiles) {
   return '<div class="nvm-files"><h3 class="nv-h3">' + L('Atskiri failai', 'Single files') + '</h3><div class="nvm-fgrid">' +
     nvmFile('.XXL', L('CNC programos', 'CNC programs') + ' <i>' + nFiles + '</i>', L('Į CNC stakles — po programą kiekvienai gręžiamai detalei.', 'To the CNC machine — one program for every drilled part.'), b('data-nv="mxxlzip" title="' + esc(L('Visos .XXL programos viename ZIP faile (aplanke ', 'Every .XXL program in one ZIP file (in the folder ') + projName() + '_XXL)') + '"', '⤓ ZIP') + b('data-act="dlall" title="' + esc(t('xxlAllT')) + '"', L('Po vieną', 'One by one'), 'ghost')) +
     nvmFile('.xlsx', L('Detalių sąrašas', 'Part list'), L('Į Nesting programą — pjovimui ir etiketėms.', 'To the Nesting app — for cutting and labels.'), b('data-act="dl" data-v="xlsm"', dl) + b('data-act="nestopen" title="' + esc(t('nestOpenT')) + '"', '↗ Nesting', 'ghost')) +
-    nvmFile('PDF', L('Brėžiniai', 'Drawings') + ' <i>' + esc(S.drwPaper || 'A3') + '</i>', L('Spausdinti surinkimui ir montavimui.', 'Print them for assembly and fitting.'), b('data-nv="mpdf"', dl)) +
+    nvmFile('PDF', L('Brėžiniai', 'Drawings') + ' <i>A4</i>', L('Spausdinti surinkimui ir montavimui.', 'Print them for assembly and fitting.'), b('data-nv="mpdf"', dl)) +
     nvmFile('PDF', L('Detalių brėžiniai', 'Part drawings') + ' <i>' + esc(S.drwPaper || 'A3') + '</i>', L('Tikrinimui: kiekviena detalė su skylėmis ir matmenimis. Atskiras failas — ne surinkimui.', 'For checking: every part with its holes and dimensions. A separate file — not for assembly.'), b('data-nv="mpdfp"', dl)) +
     nvmFile('.csv', L('Detalių lentelė', 'Part table'), L('Jei sąrašo reikia skaičiuoklėje ar kitoje programoje.', 'When the list is needed in a spreadsheet or another program.'), b('data-act="dl" data-v="csv"', dl)) +
     nvmFile('.json', L('Projekto kopija', 'Project copy'), L('Atsarginė kopija ar perkėlimui į kitą kompiuterį — ne staklėms.', 'A backup, or to move to another computer — not for the machine.'), b('data-nv="mjson"', dl)) +
@@ -29578,6 +29602,7 @@ window.__nv = {
   go: nvGo, undo: nvUndo, redo: nvRedo, render: function () { render(); },
   S: S, cur: cur, info: function () { return S._info; },
   build: function () { return buildProjectAll(); },
+  gate: nvmFresh, ack: nvmAckSet,
   simpleSheets: function (only) { return nvmSimple(only == null ? 'all' : only); }, simplePdf: function () { return nvplPdf(nvmSimple()); },
   handoffSheets: function () { var pj = buildProjectAll(); return nvplWork().then(function (l) { return nvmDrwHandoff(pj, l); }); },   // what ShopFlow gets
    // the plain assembly drawings (src/lib/asmdraw.js)
