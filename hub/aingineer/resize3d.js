@@ -1,5 +1,5 @@
 // Dydžio keitimas tempiant 3D vaizde: rodyklės, pritraukimas prie kaimynų, gretimos spintelės prisitaiko.
-// Tik parodo ir surenka pakeitimus; skaičiuoja biuro kompiuteris per Builder (furniture-ai-3d/lib/resize.js), be Claude.
+// Tik parodo ir surenka pakeitimus; skaičiuoja biuro kompiuteris per Builder (furniture-ai/lib/resize.js), be Claude.
 // Geometrija ta pati kaip vietinėje programėlėje (public/index.html) — taisant vieną, taisyti ir kitą.
 const TXT = { cb_level: 'Lygiai:', cb_front: 'fasadas', cb_wall: 'siena', cb_ceil: 'lubos' }, TT = k => TXT[k] || k;
 export function makeResize({ THREE, scene, cam, ctl, canvas, el, tip, parts, want, together, exploded, onChange, arrows = true }) {
@@ -9,7 +9,8 @@ const dispose=o=>o.traverse(x=>{if(x.geometry)x.geometry.dispose();if(x.material
 const UP=new THREE.Vector3(0,1,0),v3=a=>new THREE.Vector3(...a);
 const fr=p=>({o:v3(p.frame.o),ax:v3(p.frame.ax),out:v3(p.frame.out)});
 const at=(p,a,b,z)=>{const f=fr(p);return f.o.addScaledVector(f.ax,a/1000).addScaledVector(f.out,b/1000).addScaledVector(UP,z/1000);};
-const copy=p=>({n:p.n,wall:p.wall,type:p.type,fixed:p.fixed||[],frame:p.frame,y:p.y||0,x:p.x,z:p.z,W:p.width,H:p.height,D:p.depth});
+const copy=p=>({n:p.n,wall:p.wall,type:p.type,fixed:p.fixed||[],frame:p.frame,y:p.y||0,x:p.x,z:p.z,W:p.width,H:p.height,D:p.depth,add:p.add||{}});
+const sz=(q,k)=>Math.round((q[k]+(q.add[k]||0))*10)/10;   // rodomas bendras spintelės dydis (su fasadu, kojomis)
 const edge={L:p=>p.x,R:p=>p.x+p.W,B:p=>p.z,T:p=>p.z+p.H,F:p=>p.y+p.D};
 const over=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0)>20;
 // perkelia vieną spintelės kraštą į v; gretimos (jei tog) prisitaiko; grąžina, kur kraštas iš tikrųjų atsidūrė
@@ -87,7 +88,7 @@ function dragTo(e){
   for(const [ax,s] of marks){const far=p.frame.len||p.x+p.W+500,b=p.y+p.D+30,top=p.frame.roomH||2700,A=ax==='a'?at(p,s.at,b,0):ax==='z'?at(p,0,b,s.at):at(p,0,s.at,p.z+p.H),B=ax==='a'?at(p,s.at,b,top):ax==='z'?at(p,far,b,s.at):at(p,far,s.at,p.z+p.H);
     const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([A,B]),new THREE.LineBasicMaterial({color:0xff4b1f,depthTest:false}));l.renderOrder=18;ghost.add(l);}
   place(p);const r=v=>Math.round(v*10)/10,bb=el.getBoundingClientRect();tip.hidden=false;tip.className='rztip'+(marks.length?' snap':'');tip.style.left=Math.min(e.clientX-bb.left,bb.width-190)+'px';tip.style.top=Math.max(60,e.clientY-bb.top)+'px';
-  const id=n=>(pieces.find(q=>q.n===n)||{}).id;tip.textContent=(g.k==='M'?`x ${r(p.x)}${p.type==='wall'?' · z '+r(p.z):''}`:`${r(p.W)} × ${r(p.H)} × ${r(p.D)}`)+(marks.length?'\n'+TT('cb_level')+' '+marks.map(m=>m[1].label).join(', '):'')+ch.filter(c=>c.n!==p.n).slice(0,3).map(c=>{const q=all.find(o=>o.n===c.n);return `\n${id(c.n)}: ${r(q.W)} × ${r(q.H)} × ${r(q.D)}`;}).join('');
+  const id=n=>(pieces.find(q=>q.n===n)||{}).id;tip.textContent=(g.k==='M'?`x ${r(p.x)}${p.type==='wall'?' · z '+r(p.z):''}`:`${sz(p,'W')} × ${sz(p,'H')} × ${sz(p,'D')}`)+(marks.length?'\n'+TT('cb_level')+' '+marks.map(m=>m[1].label).join(', '):'')+ch.filter(c=>c.n!==p.n).slice(0,3).map(c=>{const q=all.find(o=>o.n===c.n);return `\n${id(c.n)}: ${sz(q,'W')} × ${sz(q,'H')} × ${sz(q,'D')}`;}).join('');
 }
 function cancel(){want();drag=null;ctl.enabled=true;tip.hidden=true;wipe(ghost);const p=pieces.find(q=>q.n===selN);if(p)place(copy(p));}
 el.addEventListener('pointerdown',e=>{if(e.button||drag)return;const h=hitGiz(e);if(!h)return;e.stopPropagation();e.preventDefault();const p=pieces.find(q=>q.n===selN);if(!p)return;const k=h.object.userData.k,c=copy(p),f=fr(p),ray=rayOf(e),start=h.object.position.clone();
