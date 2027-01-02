@@ -543,9 +543,11 @@ ${quickHtml(rp)}<div class="cq">${(LANG === 'lt' ? ['Pridėti lentyną', 'Durys 
     else if (b.dataset.part) select(st.cab, st.part === b.dataset.part ? null : b.dataset.part, false);
     else if (b.dataset.eye) { const n = b.dataset.eye; st.hidden.has(n) ? st.hidden.delete(n) : st.hidden.add(n); if (st.part === n) st.part = null; changed(); }
     else if (b.dataset.qk) { const p = rz.piece(cabN()); if (!p) return; const v = b.dataset.v; rzSend('quick', [{ n: p.n, [b.dataset.qk]: v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v, ...(b.dataset.sec ? { sec: +b.dataset.sec } : {}) }]); }
+    else if (b.dataset.jt) { const p = rz.piece(cabN()); if (p) rzSend('quick', jointOps(p.n, b.dataset.jt, b.dataset.id, b.dataset.v)); }
     else if (b.dataset.q) { const t = e.target.closest('form').t; t.value = (t.value.trim() ? t.value.trim() + '; ' : '') + b.dataset.q.toLowerCase(); t.focus(); }
   });
-  $('#cab').addEventListener('change', e => { const ct = e.target.dataset.cat; if (!ct) return; const k = st.cab + '|' + ct; e.target.checked ? st.cabOff.delete(k) : st.cabOff.add(k); changed(); });
+  $('#cab').addEventListener('toggle', e => { if (e.target.classList.contains('jts')) jtOpen = e.target.open; }, true);
+  $('#cab').addEventListener('change', e => { const s = e.target; if (s.dataset.jt) { const p = rz.piece(cabN()); if (p) rzSend('quick', jointOps(p.n, s.dataset.jt, s.dataset.id, s.value)); return; } const ct = e.target.dataset.cat; if (!ct) return; const k = st.cab + '|' + ct; e.target.checked ? st.cabOff.delete(k) : st.cabOff.add(k); changed(); });
   $('#cab').addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, c = cabs.get(st.cab); if (!c) return;
     const old = f.dataset.dims.split(',').map(Number), nw = [f.w.value, f.h.value, f.d.value].map(Number), lab = LANG === 'lt' ? ['plotis', 'aukštis', 'gylis'] : ['width', 'height', 'depth'];
@@ -678,10 +680,28 @@ function quickHtml(d) {
   return '<div class="quick">' + ds.map((o, i) => seg('Lankstai' + (ds.length > 1 ? (i === 0 ? ' (apačia)' : i === ds.length - 1 ? ' (viršus)' : ' (vidurys)') : ''), 'hinge', [['left', 'Kairėje'], ['right', 'Dešinėje']], o.side, o.sec)).join('')
     + (q.vis ? `<div class="qr"><span>Matomas šonas</span><div class="seg sm" role="group" aria-label="Matomas šonas"><button type="button" data-qk="visL" data-v="${!q.vis.L}" aria-pressed="${!!q.vis.L}">Kairys</button><button type="button" data-qk="visR" data-v="${!q.vis.R}" aria-pressed="${!!q.vis.R}">Dešinys</button></div></div>` : '')
     + (ds.length || q.nDrawers || q.nDoors ? seg('Atidarymas', 'grip', [['bar', 'Rankena'], ['push', 'Paspaudus']], q.grip) : '')
-    + (q.shelves != null ? step('Lentynos', 'shelves', q.shelves, 0, 12) : '') + (q.nDoors ? seg('Durys', 'nDoors', [[1, '1'], [2, '2']], q.nDoors) : '') + (q.nDrawers ? step('Stalčiai', 'nDrawers', q.nDrawers, 1, 6) : '') + '</div>';
+    + (q.shelves != null ? step('Lentynos', 'shelves', q.shelves, 0, 12) : '') + (q.nDoors ? seg('Durys', 'nDoors', [[1, '1'], [2, '2']], q.nDoors) : '') + (q.nDrawers ? step('Stalčiai', 'nDrawers', q.nDrawers, 1, 6) : '') + '</div>' + jointsHtml(q);
+}
+// jungtys: visos iš karto, kiekviena atskirai (tipas ir kiekis), nesujungtos plokštės, nugara ir lentynos (furniture-ai/lib/resize.js)
+const JT = [['confirmat', 'Konfirmatai'], ['cam', 'Ekscentrikai'], ['dowel', 'Kaiščiai']];
+let jtOpen = false;
+function jointsHtml(q) {
+  const js = q.joints || []; if (!js.length && !(q.loose || []).length) return '';
+  const all = js.length && js.every(j => j.type === js[0].type) ? js[0].type : '';
+  const seg = (lab, k, opts, cur) => `<div class="qr"><span>${lab}</span><div class="seg sm" role="group" aria-label="${lab}">${opts.map(([v, t]) => `<button type="button" data-jt="${k}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${t}</button>`).join('')}</div></div>`;
+  const sel = (k, id, cur, opts, lab) => `<select data-jt="${k}" data-id="${esc(id)}" aria-label="${esc(lab)}">${cur ? '' : '<option value="" selected disabled>Skirtingos</option>'}${opts.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  return `<details class="jts"${jtOpen ? ' open' : ''}><summary>Jungtys (${js.length})</summary>${(q.issues || []).map(i => `<p class="jbad">${esc(i)}</p>`).join('')}`
+    + (js.length ? seg('Visos čia', 'all', JT, all) + seg('Visame projekte', 'proj', JT, '') : '')
+    + (q.back ? seg('Nugara', 'back', [['nail', 'Prikalta'], ['in', 'Įleista']], q.back) : '') + ('shelfFix' in q ? seg('Lentynos', 'shelf', [['false', 'Ant laikiklių'], ['true', 'Fiksuotos']], q.shelfFix) : '')
+    + `<ul>${js.map(j => `<li><span>${esc(j.name)}</span><div>${sel('one', j.key, j.type, JT, j.name)}<button type="button" class="jn" data-jt="n" data-id="${esc(j.key)}" data-v="${j.n - 1}"${j.n <= 1 ? ' disabled' : ''} aria-label="${esc(j.name)}: mažiau">−</button><b>${j.n}</b><button type="button" class="jn" data-jt="n" data-id="${esc(j.key)}" data-v="${j.n + 1}"${j.n >= 12 ? ' disabled' : ''} aria-label="${esc(j.name)}: daugiau">+</button></div></li>`).join('')}`
+    + `${(q.loose || []).map(b => `<li><span>${esc(b)}</span><div>${sel('board', b, 'none', [['none', 'Nesujungta'], ...JT], b)}</div></li>`).join('')}</ul></details>`;
+}
+function jointOps(n, k, id, v) {
+  if (k === 'proj') return rzPieces(cur).filter(p => p.n && ((p.quick || {}).joints || []).length).map(p => ({ n: p.n, joinAll: v }));
+  return [{ n, ...(k === 'all' ? { joinAll: v } : k === 'back' ? { back: v } : k === 'shelf' ? { shelfFix: v === 'true' } : k === 'one' ? { joint: id, type: v } : k === 'board' ? { board: id, type: v } : { joint: id, count: +v }) }];
 }
 // ---------- dydžio keitimas tempiant (resize3d.js): užklausa kompiuteriui, atsakymas ir „Atgal“ ----------
-const RZ_ERR = { clash: 'Nepakeista – susikirstų: ', room: 'Nepakeista – netelpa patalpoje.', complex: 'Taip pakeisti nepavyko. Parašykite, ką keisti, pokalbyje.', build: 'Nepakeista – tokio dydžio pagaminti nepavyksta.', range: 'Nepakeista – netinkamas dydis.', same: 'Toks dydis jau yra.', busy: 'Palaukite, kol bus baigta dabartinė užduotis.', bad: 'Nepakeista – patikrinkite skaičius.', no_undo: 'Nebėra ko grąžinti.', no_door: 'Šios durys taip nekeičiamos.', two_doors: 'Dvi durys – lankstai abiejuose šonuose.', no_shelf: 'Čia lentynų nėra.', no_drawer: 'Čia stalčių nėra.', many: 'Kelios dalys – parašykite, kurią keisti.', old: 'Projektas iš ankstesnės versijos – parašykite pokalbyje „atnaujink projektą“, tada dydžius bus galima tempti.', made: 'Nepakeista – modelis nepasikeitė taip, kaip prašyta. Parašykite pokalbyje.', no_cabinets: 'Šį projektą pirmiausia pakeiskite pokalbyje – tada bus galima tempti.', generic: 'Nepakeista. Pabandykite dar kartą.' };
+const RZ_ERR = { clash: 'Nepakeista – susikirstų: ', room: 'Nepakeista – netelpa patalpoje.', complex: 'Taip pakeisti nepavyko. Parašykite, ką keisti, pokalbyje.', build: 'Nepakeista – tokio dydžio pagaminti nepavyksta.', range: 'Nepakeista – netinkamas dydis.', same: 'Toks dydis jau yra.', busy: 'Palaukite, kol bus baigta dabartinė užduotis.', bad: 'Nepakeista – patikrinkite skaičius.', no_undo: 'Nebėra ko grąžinti.', no_joint: 'Tokios jungties čia nebėra – atverkite spintelę iš naujo.', no_touch: 'Nepakeista – šios plokštės briaunos nieko neliečia, todėl jungti nėra prie ko.', no_room: 'Nepakeista – tiek jungčių čia netelpa.', no_door: 'Šios durys taip nekeičiamos.', two_doors: 'Dvi durys – lankstai abiejuose šonuose.', no_shelf: 'Čia lentynų nėra.', no_drawer: 'Čia stalčių nėra.', many: 'Kelios dalys – parašykite, kurią keisti.', old: 'Projektas iš ankstesnės versijos – parašykite pokalbyje „atnaujink projektą“, tada dydžius bus galima tempti.', made: 'Nepakeista – modelis nepasikeitė taip, kaip prašyta. Parašykite pokalbyje.', no_cabinets: 'Šį projektą pirmiausia pakeiskite pokalbyje – tada bus galima tempti.', generic: 'Nepakeista. Pabandykite dar kartą.' };
 const RZ_ARROWS = true;   // false — be tempimo rodyklių, dydžiai tik įrašomi kortelėje
 let rzWait = null, rzNote = null;   // laukiama užklausa; paskutinis pranešimas (projektas, tekstas)
 function rzSay(t, bad) { rzNote = { cur, t, bad }; rzBar(); }
@@ -697,7 +717,7 @@ function rzBar() {
 // „SP3 × SP8“ → spintelių žymos iš detalių sąrašo (B2 × W1), kiekviena pora vieną kartą
 const rzNames = (pid, l) => { const ps = rzPieces(pid); return [...new Set((l || []).map(x => String(x).split(' × ').map(n => { const m = /^SP(\d+)$/.exec(n), p = m && ps.find(q => q.n === +m[1]); return p ? p.id : n.replace(/^STALVIRSIS.*/, 'stalviršis'); }).sort().join(' × ')))].join(', '); };
 async function rzSend(kind, changes) {
-  const back = () => three && three.rz.cancel();
+  const back = () => { document.querySelectorAll('#cab select[data-jt]').forEach(s => { const o = [...s.options].find(x => x.defaultSelected); if (o) s.value = o.value; }); if (three) three.rz.cancel(); };   // nepakeista: sąrašuose vėl tai, kas yra
   if (rzWait || sending || !canRz()) return back();
   if (runningReq(cur)) { back(); return rzSay(RZ_ERR.busy, true); }
   if (!online()) { back(); return rzSay('Biuro kompiuteris neprisijungęs.', true); }
