@@ -126,7 +126,7 @@ function render() {
 <h2>${t('Projects', 'Projektai')}</h2><ul class="plist" id="plist"></ul></nav>
 <div class="dropsheet" id="dropsheet" hidden><div><b>${t('Drop here', 'Paleiskite čia')}</b><span>${t('Photos, sketches, PDF, DXF or STEP are added to the message', 'Nuotraukos, eskizai, PDF, DXF ar STEP bus pridėti prie žinutės')}</span></div></div>
 <aside class="right" aria-label="${t('Results', 'Rezultatai')}"><div class="rtop"><div class="seg" role="group" aria-label="${t('View', 'Rodinys')}" id="rtabs"><button type="button" data-v="live" aria-pressed="false">${t('Live', 'Gyvai')}</button><button type="button" data-v="3d" aria-pressed="true">${t('3D view', '3D vaizdas')}</button></div><button type="button" class="btn ghost" id="big" aria-pressed="false">${t('Enlarge', 'Padidinti')}</button></div>
-<div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="${t('Camera direction', 'Kameros kryptis')}" id="cams"><button type="button" data-cam="iso" title="${t('3D view', 'Erdvinis vaizdas')}">3D</button><button type="button" data-cam="front" title="${t('From the front', 'Iš priekio')}">${t('Front', 'Priekis')}</button><button type="button" data-cam="side" title="${t('From the side', 'Iš šono')}">${t('Side', 'Šonas')}</button><button type="button" data-cam="top" title="${t('From above', 'Iš viršaus')}">${t('Top', 'Viršus')}</button></div><label class="tg"><input type="checkbox" id="vedges" checked> ${t('Edges', 'Briaunos')}</label><label class="tg"><input type="checkbox" id="vxray"> ${t('X-ray', 'Peršviesti')}</label><div class="seg sm vtg" role="group" aria-label="Kas matoma" id="vtg"><button type="button" data-tg="fasadai" aria-pressed="true" title="Rodyti arba paslėpti fasadus" hidden>Fasadai</button><button type="button" data-tg="prietaisai" aria-pressed="true" title="Rodyti arba paslėpti buitinę techniką: orkaitę, kaitlentę, plautuvę…" hidden>Technika</button><button type="button" data-tg="fit" aria-pressed="false" title="Plokštės permatomos, matosi bėgeliai, lankstai, ekscentrikai" hidden>Matyti furnitūrą</button></div><details class="vlayers" id="vlayers" hidden><summary>${t('Show', 'Rodyti')}</summary><ul></ul></details><label class="tg ex">${t('Explode', 'Išskleisti')} <input type="range" id="vexp" min="0" max="100" value="0" aria-label="${t('Explode the parts', 'Išskleisti detales')}"></label><button type="button" class="mchip" id="mchip" disabled title="${t('Download the CAD model (.sc), opens in SolidCraft', 'Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje')}"><span id="mname">${t('No model yet', 'Modelio dar nėra')}</span></button><span id="scinfo"></span></div>
+<div class="vbar" id="vbar"><div class="seg sm" role="group" aria-label="${t('Camera direction', 'Kameros kryptis')}" id="cams"><button type="button" data-cam="iso" title="${t('3D view', 'Erdvinis vaizdas')}">3D</button><button type="button" data-cam="front" title="${t('From the front', 'Iš priekio')}">${t('Front', 'Priekis')}</button><button type="button" data-cam="side" title="${t('From the side', 'Iš šono')}">${t('Side', 'Šonas')}</button><button type="button" data-cam="top" title="${t('From above', 'Iš viršaus')}">${t('Top', 'Viršus')}</button></div><label class="tg"><input type="checkbox" id="vedges" checked> ${t('Edges', 'Briaunos')}</label><label class="tg"><input type="checkbox" id="vxray"> ${t('X-ray', 'Peršviesti')}</label><div class="seg sm vtg" role="group" aria-label="Kas matoma" id="vtg"><button type="button" data-tg="fasadai" aria-pressed="true" title="Rodyti arba paslėpti fasadus" hidden>Fasadai</button><button type="button" data-tg="prietaisai" aria-pressed="true" title="Rodyti arba paslėpti buitinę techniką: orkaitę, kaitlentę, plautuvę…" hidden>Technika</button><button type="button" data-tg="fit" aria-pressed="false" title="Plokštės permatomos, matosi bėgeliai, lankstai, ekscentrikai" hidden>Matyti furnitūrą</button><button type="button" data-tg="jt" aria-pressed="false" title="Plokštės permatomos, matosi tik jungtys: kuo ir kur sujungta" hidden>Jungtys</button></div><span class="jtkey" id="jtkey" hidden></span><details class="vlayers" id="vlayers" hidden><summary>${t('Show', 'Rodyti')}</summary><ul></ul></details><label class="tg ex">${t('Explode', 'Išskleisti')} <input type="range" id="vexp" min="0" max="100" value="0" aria-label="${t('Explode the parts', 'Išskleisti detales')}"></label><button type="button" class="mchip" id="mchip" disabled title="${t('Download the CAD model (.sc), opens in SolidCraft', 'Atsisiųsti CAD modelį (.sc), atidaromą SolidCraft programoje')}"><span id="mname">${t('No model yet', 'Modelio dar nėra')}</span></button><span id="scinfo"></span></div>
 <div class="view" id="view" data-v="3d"><div class="pane" id="v3d"><div class="ph">${t('No model yet', 'Dar nėra modelio')}</div><div class="vinfo" id="vinfo" hidden></div><div class="vsize" id="vsize"></div><div class="vhint">${t('Rotate — mouse · Pan — right button · Zoom — wheel · Click a cabinet, again for a part · Esc — back', 'Sukti — pelė · Stumti — dešinys klavišas · Artinti — ratukas · Spustelėkite spintelę, dar kartą — detalę · Esc — atgal')}</div></div><div class="pane" id="vlive"><div class="shot"><div class="ph">${LIVE_PH()}</div></div><div class="rp" id="rp" hidden><button type="button" id="rpplay" aria-label="${t('Play the build', 'Rodyti kūrimo eigą')}"></button><input type="range" id="rpr" min="0" max="1000" value="0" aria-label="${t('Build step', 'Kūrimo žingsnis')}"><button type="button" class="op" id="rpopen" aria-pressed="false" hidden>${t('Open doors and drawers', 'Atidaryti duris ir stalčius')}</button></div></div></div>
 <div class="rzbar" id="rzbar" hidden><span class="rzmsg" id="rzmsg" role="status"></span><label class="tg"><input type="checkbox" id="rztog" checked> Kartu su gretimomis</label><button type="button" class="btn ghost sm" id="rzundo" disabled>Atgal</button></div>
 <section class="cab" id="cab" hidden aria-label="${t('Selected cabinet', 'Pasirinkta spintelė')}"></section>
@@ -354,6 +354,8 @@ async function preview(p) {
 }
 // what a part is, from its name
 const CATS = { korpusas: 'Korpusas', fasadai: 'Fasadai', stalciai: 'Stalčiai', lentynos: 'Lentynos', kojos: 'Kojos', furnitura: 'Furnitūra', stalvirsis: 'Stalviršis', prietaisai: 'Buitinė technika', patalpa: 'Patalpa' };
+// jungtys modelyje: jas prideda biuro kompiuteris (furniture-ai/lib/connectors.js)
+const JT3 = /^(Konfirmatai|Ekscentrikai|Kaiščiai|Lentynų laikikliai)$/;
 function catOf(part, comp) {
   if (/^room\b|^patalp/i.test(comp)) return 'patalpa';
   if (/stalvir/i.test(comp)) return 'stalvirsis';
@@ -437,6 +439,7 @@ async function makeThree() {
 
   const shown = m => {
     const u = m.userData;
+    if (st.fit === 'jt' && u.cat === 'furnitura' && !u.jt) return false;   // „Jungtys“: be lankstų ir bėgelių
     if (st.hidden.has(u.name) || st.off.has(u.cat) || st.cabOff.has(u.cab + '|' + u.cat)) return false;
     if (st.solo && st.cab && u.cab !== st.cab) return false;
     return true;
@@ -447,7 +450,7 @@ async function makeThree() {
       m.visible = shown(m);
       m.material.emissive.copy(isPart || inCab || hov ? hiColor : black);
       // in the fittings view the hardware is one strong colour, whatever is selected
-      if (hw) { if (!u.col) u.col = m.material.color.clone(); m.material.color.copy(st.fit ? hwColor : u.col); if (st.fit && !isPart) m.material.emissive.copy(black); }
+      if (hw) { if (!u.col) u.col = m.material.color.clone(); m.material.color.copy(st.fit === true ? hwColor : u.col); if (st.fit && !isPart) m.material.emissive.copy(black); }
       m.material.emissiveIntensity = isPart ? 0.5 : inCab ? (st.part ? 0.04 : 0.12) : hov ? 0.12 : 0;
       // peršviečiant: pasirinkta detalė lieka kieta, redaguojama spintelė pusiau permatoma (matosi vidus), kitos — vos matomos
       const see = xr && !isPart && !hw;   // the fittings stay solid
@@ -583,11 +586,12 @@ ${quickHtml(rp)}<div class="cq">${(LANG === 'lt' ? ['Pridėti lentyną', 'Durys 
   // the three everyday switches next to the camera buttons; fronts and appliances are the same layers as in the "Rodyti" list
   const toggles = () => {
     const have = new Set(parts.map(m => m.userData.cat));
-    for (const b of document.querySelectorAll('#vtg [data-tg]')) { const k = b.dataset.tg; b.hidden = !have.has(k === 'fit' ? 'furnitura' : k); b.setAttribute('aria-pressed', String(k === 'fit' ? st.fit : !st.off.has(k))); }
+    for (const b of document.querySelectorAll('#vtg [data-tg]')) { const k = b.dataset.tg; b.hidden = k === 'jt' ? !parts.some(m => m.userData.jt) : !have.has(k === 'fit' ? 'furnitura' : k); b.setAttribute('aria-pressed', String(k === 'fit' ? st.fit === true : k === 'jt' ? st.fit === 'jt' : !st.off.has(k))); }
+    $('#jtkey').hidden = st.fit !== 'jt'; if (st.fit === 'jt') $('#jtkey').innerHTML = [['k', 'Konfirmatai'], ['e', 'Ekscentrikai'], ['d', 'Kaiščiai'], ['l', 'Lentynų laikikliai']].filter(x => parts.some(m => m.userData.jt && m.userData.name.endsWith(x[1]))).map(x => `<span class="${x[0]}">${x[1]}</span>`).join('');
     $('#vtg').hidden = !document.querySelector('#vtg [data-tg]:not([hidden])');
   };
   $('#vtg').onclick = e => { const b = e.target.closest('[data-tg]'); if (!b) return; const k = b.dataset.tg;
-    if (k === 'fit') { st.fit = !st.fit; if (st.fit) st.off.delete('furnitura'); } else st.off.has(k) ? st.off.delete(k) : st.off.add(k);
+    if (k === 'fit' || k === 'jt') { const v = k === 'jt' ? 'jt' : true; st.fit = st.fit === v ? false : v; if (st.fit) st.off.delete('furnitura'); } else st.off.has(k) ? st.off.delete(k) : st.off.add(k);
     layers(); changed(); };
   $('#vlayers').addEventListener('change', e => { const c = e.target.dataset.layer; if (!c) return; e.target.checked ? st.off.delete(c) : st.off.add(c); toggles(); changed(); });
 
@@ -634,7 +638,7 @@ ${quickHtml(rp)}<div class="cq">${(LANG === 'lt' ? ['Pridėti lentyną', 'Durys 
           const cb = cbox.get(x.key), cs = cb.getSize(new THREE.Vector3()), cc = cb.getCenter(new THREE.Vector3());
           const name = x.part.replace(/_/g, ' ').trim();
           const rest = name.startsWith(x.key) ? name.slice(x.key.length).replace(/^[\s_-]+/, '') : name;
-          m.userData = { edges: ed, p0: m.position.clone(), name, cab: x.key, cat: catOf(rest, x.comp), noEdge: /^(Ekscentrikai|Konfirmatai)$/.test(rest),
+          m.userData = { edges: ed, p0: m.position.clone(), name, cab: x.key, cat: catOf(rest, x.comp), noEdge: JT3.test(rest), jt: JT3.test(rest),
             dir: mc.clone().sub(center).divide(new THREE.Vector3(s.x || 1, s.y || 1, s.z || 1)),
             cdir: mc.clone().sub(cc).divide(new THREE.Vector3(cs.x || 1, cs.y || 1, cs.z || 1)), cR: Math.max(cs.x, cs.y, cs.z) || R };
           m.name = name;
